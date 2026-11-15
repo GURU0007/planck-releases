@@ -78,12 +78,12 @@
     <div class="absolute top-1/2 -right-20 w-80 h-80 bg-cyan-600/10 rounded-full blur-3xl"></div>
   </div>
 
-  <!-- TOP HEADER: CLEAN MINIMAL HUD -->
-  <header class="bg-slate-950/85 border-b border-slate-800/60 px-3 sm:px-4 py-2 flex items-center justify-between shrink-0 z-20 gap-2 backdrop-blur-xl">
+  <!-- TOP HEADER: CLEAN MINIMAL HUD (100% INLINE SVGs - ZERO FLICKER) -->
+  <header class="bg-slate-950/90 border-b border-slate-800/80 px-3 sm:px-4 py-2 flex items-center justify-between shrink-0 z-20 gap-2 backdrop-blur-xl">
     <!-- Brand & Connection Status -->
     <div class="flex items-center space-x-2 shrink-0">
-      <a href="/" class="p-1 rounded-lg text-slate-500 hover:text-slate-300 transition" title="Back to Planck.ai Landing">
-        <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+      <a href="/" class="p-1 rounded-lg text-slate-400 hover:text-white transition" title="Back to Landing">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
       </a>
       <div class="flex items-center gap-1.5">
         <img src="/icon.svg" alt="Planck.ai" class="w-4 h-4 rounded-md shrink-0 shadow-xs" />
@@ -93,55 +93,56 @@
     </div>
 
     <!-- Mode Selector: Q&A vs Prompter -->
-    <div class="flex items-center bg-slate-900/80 rounded-lg p-0.5 border border-slate-800 text-[11px] shrink-0 font-medium">
+    <div class="flex items-center bg-slate-900/90 rounded-lg p-0.5 border border-slate-800 text-[11px] shrink-0 font-medium">
       <button id="viewQaBtn" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 font-semibold">
-        <i data-lucide="sparkles" class="w-3 h-3 text-indigo-200"></i>
+        <svg class="w-3 h-3 text-indigo-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
         <span>Q&A</span>
       </button>
       <button id="viewPrompterBtn" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-slate-200 transition flex items-center gap-1">
-        <i data-lucide="align-left" class="w-3 h-3 text-slate-400"></i>
-        <span class="hidden xs:inline">Prompter</span>
+        <svg class="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="17" x2="3" y1="12" y2="12"/><line x1="19" x2="3" y1="18" y2="18"/></svg>
+        <span>Prompter</span>
       </button>
     </div>
 
-    <!-- Minimalist HUD Actions -->
+    <!-- Essential Actions (Guaranteed Inline SVGs & Visible Labels) -->
     <div class="flex items-center gap-1.5 shrink-0">
       <!-- 📸 Snap Code (Ctrl+Shift+S) -->
-      <button onclick="window.PlanckCodeSnapper.snap()" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-200 font-medium px-2 py-1 rounded-lg text-xs flex items-center gap-1 transition cursor-pointer" title="Snap & Solve Coding Problem (Ctrl+Shift+S)">
-        <i data-lucide="camera" class="w-3.5 h-3.5 text-indigo-400"></i>
-        <span class="hidden sm:inline">Snap</span>
+      <button id="snapCodeBtn" onclick="window.PlanckCodeSnapper.snap()" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/30 transition shrink-0 cursor-pointer" title="Snap & Solve Coding Problem (Ctrl+Shift+S)">
+        <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+        <span>Snap Code</span>
       </button>
 
       <!-- 🎙️ Capture Meet Audio Toggle -->
-      <button id="liveCaptureMeetBtn" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-200 font-medium px-2 py-1 rounded-lg text-xs flex items-center gap-1 transition shrink-0" title="Capture Interview Audio from Google Meet / Screen">
-        <i data-lucide="headphones" class="w-3.5 h-3.5 text-emerald-400"></i>
-        <span id="liveCaptureBtnText" class="hidden sm:inline">Audio</span>
+      <button id="liveCaptureMeetBtn" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition shrink-0 cursor-pointer" title="Capture Interview Audio from Google Meet / Screen">
+        <svg id="liveCaptureBtnIcon" class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+        <span id="liveCaptureBtnText">Capture Audio</span>
       </button>
 
       <!-- 📞 Phone Interview Screen -->
-      <button id="phoneBridgeBtn" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 transition" title="Phone Copilot (*67* Stealth Forwarding)">
-        <i data-lucide="phone" class="w-3.5 h-3.5"></i>
+      <button id="phoneBridgeBtn" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 font-medium px-2 py-1 rounded-lg text-xs flex items-center gap-1 transition shrink-0" title="Phone Copilot (*67* Stealth Forwarding)">
+        <svg class="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        <span class="hidden sm:inline">Phone</span>
       </button>
 
       <!-- 🎚️ Opacity / Glass Mode Slider -->
-      <button id="opacityToggleBtn" onclick="cycleOpacity()" class="px-1.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-400 hover:text-slate-200 transition" title="Window Opacity / Transparency">
+      <button id="opacityToggleBtn" onclick="cycleOpacity()" class="px-1.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 hover:text-white transition shrink-0" title="Window Opacity / Transparency">
         <span id="opacityLabel">100%</span>
       </button>
 
       <!-- 🔍 Font Size Scaling (A- / A+) -->
-      <div class="flex items-center bg-slate-900 rounded-lg border border-slate-800 text-[11px] font-semibold text-slate-400">
+      <div class="flex items-center bg-slate-900 rounded-lg border border-slate-800 text-[11px] font-semibold text-slate-300 shrink-0">
         <button onclick="adjustFontSize(-1)" class="px-1.5 py-0.5 hover:text-white hover:bg-slate-800 rounded-l-lg transition" title="Decrease Font Size">A-</button>
         <button onclick="adjustFontSize(1)" class="px-1.5 py-0.5 hover:text-white hover:bg-slate-800 rounded-r-lg border-l border-slate-800 transition" title="Increase Font Size">A+</button>
       </div>
 
       <!-- Always on Top Floating Pin -->
-      <button id="pipFloatBtn" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition" title="Float Window Always-on-Top">
-        <i data-lucide="pin" class="w-3.5 h-3.5"></i>
+      <button id="pipFloatBtn" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0" title="Float Window Always-on-Top">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
       </button>
 
       <!-- 🧹 Clear Screen -->
-      <button id="clearScreenBtn" onclick="clearActiveTurn()" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-rose-400 transition" title="Clear Screen Buffer">
-        <i data-lucide="eraser" class="w-3.5 h-3.5"></i>
+      <button id="clearScreenBtn" onclick="clearActiveTurn()" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-rose-400 transition shrink-0" title="Clear Screen Buffer">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
       </button>
     </div>
   </header>
@@ -293,7 +294,7 @@
 
         <div class="flex items-center gap-2">
           <button id="qaCopyBtn" class="text-xs text-slate-400 hover:text-indigo-400 flex items-center gap-1 font-medium transition cursor-pointer" title="Copy answer">
-            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
             <span class="hidden xs:inline">Copy</span>
           </button>
         </div>
@@ -303,7 +304,7 @@
       <div id="qaAnswerContent" class="flex-1 overflow-y-auto font-sans text-sm sm:text-base text-slate-100 leading-relaxed pr-1 space-y-3 select-text">
         <div class="h-full flex flex-col items-center justify-center text-slate-500 space-y-2 py-8">
           <div class="w-9 h-9 rounded-xl bg-indigo-950/40 border border-indigo-800/40 flex items-center justify-center text-indigo-400">
-            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <svg class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
           </div>
           <p class="text-xs text-center max-w-sm text-slate-400 leading-relaxed font-medium">
             Answers of meaningful, interview-grade depth stream here automatically when the interviewer asks a question.
@@ -315,7 +316,7 @@
     <!-- BOTTOM DRAWER: COMPACT PAST TURNS BAR -->
     <div id="qaHistoryBar" class="bg-slate-900/40 border border-slate-800/40 rounded-lg px-3 py-1 flex items-center justify-between text-xs text-slate-400 shrink-0">
       <div class="flex items-center gap-2 truncate text-[11px]">
-        <i data-lucide="history" class="w-3 h-3 text-slate-500 shrink-0"></i>
+        <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
         <span class="text-slate-400 shrink-0">History:</span>
         <span id="qaHistoryPreview" class="truncate text-slate-500 italic">No previous turns yet</span>
       </div>
