@@ -349,6 +349,87 @@ app.post('/api/context', (req, res) => {
   }
 });
 
+// ========================================================
+// LIVE LEETCODE & CODING PROBLEM SNAPPER SOLVER
+// ========================================================
+app.post('/api/code/solve', async (req, res) => {
+  const { problemText, language = 'Python', roomId } = req.body;
+  if (!problemText || !problemText.trim()) {
+    return res.status(400).json({ error: 'Problem text is required' });
+  }
+
+  const selectedLang = language || 'Python';
+  console.log(`[Code Snapper] Solving problem in ${selectedLang}: "${problemText.substring(0, 60)}..."`);
+
+  if (!masterGroq) {
+    return res.status(500).json({ error: 'Groq LLM is not configured' });
+  }
+
+  try {
+    const systemPrompt = `You are a World-Class Competitive Programmer and Staff Software Engineer at Google/Meta.
+Solve the following coding interview problem in ${selectedLang}.
+
+STRICT OUTPUT FORMAT:
+### APPROACH (SPOKEN SCRIPT)
+2 to 3 concise, highly articulate sentences the candidate can say aloud to the interviewer explaining the intuition, data structure chosen, and algorithm.
+
+### PRODUCTION CODE
+\`\`\`${selectedLang.toLowerCase()}
+// optimal implementation with comments and type annotations
+\`\`\`
+
+### COMPLEXITY
+- Time Complexity: Big-O with clear justification.
+- Space Complexity: Big-O with clear justification.
+
+### KEY EDGE CASES
+List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
+
+    const userPrompt = `Coding Problem Statement to solve in ${selectedLang}:\n${problemText}`;
+
+    let completion;
+    try {
+      completion = await masterGroq.chat.completions.create({
+        model: 'qwen/qwen3.8-27b',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ],
+        max_tokens: 600,
+        temperature: 0.15,
+      });
+    } catch (e1) {
+      console.warn('[Code Solver Fallback to gpt-oss-20b]:', e1.message);
+      completion = await masterGroq.chat.completions.create({
+        model: 'openai/gpt-oss-20b',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ],
+        max_tokens: 600,
+        temperature: 0.15,
+      });
+    }
+
+    const solution = completion.choices[0]?.message?.content || '';
+
+    // Broadcast to room if connected
+    if (roomId && liveRooms.has(roomId)) {
+      broadcastToRoom(roomId, {
+        type: 'code_solution_ready',
+        language: selectedLang,
+        solution
+      });
+    }
+
+    return res.json({ ok: true, language: selectedLang, solution });
+  } catch (err) {
+    console.error('[Code Solver Error]:', err.message);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+
 app.get('/api/status', (req, res) => {
   res.json({
     deepgramConfigured: Boolean(process.env.DEEPGRAM_API_KEY && process.env.DEEPGRAM_API_KEY !== 'YOUR_DEEPGRAM_API_KEY'),

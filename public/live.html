@@ -116,6 +116,13 @@
         <span id="liveCaptureBtnText">Capture Google Meet Audio</span>
       </button>
 
+      <!-- 📸 Snap & Solve LeetCode Button -->
+      <button onclick="window.PlanckCodeSnapper.snap()" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0 cursor-pointer" title="Snap & Solve LeetCode Problem (Ctrl+Shift+S or Paste Ctrl+V)">
+        <i data-lucide="camera" class="w-3.5 h-3.5 text-white"></i>
+        <span>Snap Code</span>
+      </button>
+
+
       <!-- Live Room Badge -->
       <div class="hidden sm:flex items-center gap-1 bg-slate-900/90 border border-slate-800 text-slate-300 px-2 py-1 rounded-lg text-xs font-mono font-semibold shrink-0 cursor-pointer hover:border-slate-700 transition" title="Click to switch Room ID" id="roomIdDisplayBox">
         <span class="text-slate-500">Room:</span>
@@ -1378,5 +1385,6 @@
     connectSpectator();
     if (window.lucide) lucide.createIcons();
   </script>
+  <script src="/code_snapper.js"></script>
 </body>
 </html>

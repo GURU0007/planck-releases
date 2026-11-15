@@ -134,6 +134,13 @@
         <span class="sm:hidden">Resume</span>
       </button>
 
+      <!-- 📸 Snap Code / LeetCode Solver Button -->
+      <button onclick="window.PlanckCodeSnapper.snap()" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1.5 rounded-xl transition text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 shrink-0 cursor-pointer" title="Snap & Solve Coding Problem (Ctrl+Shift+S or Paste Screenshot)">
+        <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Snap Code</span>
+      </button>
+
+
       <!-- User Auth & Minutes Ledger -->
       <div id="navbarAuthContainer" class="shrink-0 flex items-center"></div>
     </div>
@@ -460,6 +467,7 @@
   </div>
 
   <script src="/auth.js"></script>
+  <script src="/code_snapper.js"></script>
   <script src="/app.js?v=kinetic-4"></script>
   <script>
     lucide.createIcons();

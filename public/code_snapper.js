@@ -1,0 +1,381 @@
+// =========================================================================
+// PLANCK.AI: Live LeetCode & Coding Problem Snapper Engine
+// 1-Click Camera Capture (📸) + Global Hotkey (Ctrl+Shift+S) + Clipboard Paste (Ctrl+V)
+// 100% Stealth & Ghost Mouse Preservation
+// =========================================================================
+
+(function(window) {
+  'use strict';
+
+  let currentLanguage = localStorage.getItem('planck_code_lang') || 'Python';
+  let isSolving = false;
+  let lastCapturedText = '';
+
+  // 1. Tesseract.js Lazy Loader (CDN)
+  let tesseractLoading = null;
+  function ensureTesseract() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    if (tesseractLoading) return tesseractLoading;
+
+    tesseractLoading = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      script.onload = () => {
+        console.log('[Code Snapper] Tesseract.js OCR engine ready');
+        resolve(window.Tesseract);
+      };
+      script.onerror = () => reject(new Error('Failed to load OCR engine'));
+      document.head.appendChild(script);
+    });
+
+    return tesseractLoading;
+  }
+
+  // 2. Pre-load Tesseract in background after 2 seconds
+  setTimeout(() => {
+    ensureTesseract().catch(() => {});
+  }, 2000);
+
+  // 3. Capture Screen Frame from active video stream or prompt screen share
+  async function captureScreenImage() {
+    // Check if there is an active video element or audioStream with video track
+    const existingVideo = document.querySelector('video');
+    if (existingVideo && existingVideo.srcObject && existingVideo.videoWidth > 100) {
+      return snapCanvasFromVideo(existingVideo);
+    }
+
+    if (window._planck_audio && window._planck_audio.audioStream) {
+      const videoTracks = window._planck_audio.audioStream.getVideoTracks();
+      if (videoTracks.length > 0) {
+        return snapFromMediaStream(window._planck_audio.audioStream);
+      }
+    }
+
+    // Prompt user to select screen or window to snap
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { cursor: 'never' },
+        audio: false
+      });
+      const dataUrl = await snapFromMediaStream(stream);
+      stream.getTracks().forEach(t => t.stop());
+      return dataUrl;
+    } catch (err) {
+      console.warn('[Screen Capture Cancelled]:', err.message);
+      return null;
+    }
+  }
+
+  function snapCanvasFromVideo(videoEl) {
+    const canvas = document.createElement('canvas');
+    canvas.width = videoEl.videoWidth || 1280;
+    canvas.height = videoEl.videoHeight || 720;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  }
+
+  function snapFromMediaStream(stream) {
+    return new Promise((resolve) => {
+      const video = document.createElement('video');
+      video.muted = true;
+      video.autoplay = true;
+      video.srcObject = stream;
+      video.onloadedmetadata = () => {
+        video.play();
+        setTimeout(() => {
+          const dataUrl = snapCanvasFromVideo(video);
+          video.pause();
+          video.srcObject = null;
+          resolve(dataUrl);
+        }, 80);
+      };
+    });
+  }
+
+  // 4. Extract Text via OCR and Send to Groq
+  async function solveImage(imageDataUrl) {
+    if (!imageDataUrl) return;
+    openCodeModal();
+    showCodeLoading('Reading problem from screen...');
+
+    try {
+      const Tesseract = await ensureTesseract();
+      const ocrResult = await Tesseract.recognize(imageDataUrl, 'eng', {
+        logger: m => {
+          if (m.status === 'recognizing text') {
+            showCodeLoading(`Extracting text (${Math.round(m.progress * 100)}%)...`);
+          }
+        }
+      });
+
+      const extractedText = ocrResult.data?.text || '';
+      if (!extractedText.trim() || extractedText.trim().length < 15) {
+        throw new Error('Could not clearly read coding text from image. Try pasting with Ctrl+V or sniping again.');
+      }
+
+      lastCapturedText = extractedText;
+      await solveProblemText(extractedText);
+    } catch (err) {
+      showCodeError(err.message);
+    }
+  }
+
+  // 5. Send Problem Text to Groq Backend
+  async function solveProblemText(problemText, lang = currentLanguage) {
+    openCodeModal();
+    showCodeLoading(`Generating optimal ${lang} algorithm in <1.2s...`);
+
+    try {
+      const res = await fetch('/api/code/solve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          problemText,
+          language: lang,
+          roomId: localStorage.getItem('planck_room_id') || 'main_room'
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        throw new Error(data.error || 'Failed to solve coding problem');
+      }
+
+      renderCodeSolution(data.solution, lang);
+    } catch (err) {
+      showCodeError(err.message);
+    }
+  }
+
+  // 6. UI Modal Renderer
+  function ensureCodeModal() {
+    let modal = document.getElementById('planckCodeModal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'planckCodeModal';
+    modal.className = 'fixed inset-0 z-50 hidden flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4';
+    modal.innerHTML = `
+      <div class="relative w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+        <!-- Header -->
+        <div class="px-4 sm:px-6 py-3 border-b border-slate-800 flex items-center justify-between bg-slate-950/80 shrink-0">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg bg-indigo-600/30 border border-indigo-500/50 flex items-center justify-center text-indigo-400">
+              <i data-lucide="code-2" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                <span>Code Snapper &amp; LeetCode Solver</span>
+                <span class="text-[10px] bg-emerald-950 border border-emerald-700/60 text-emerald-300 font-mono px-1.5 py-0.2 rounded font-bold">1.2s Groq</span>
+              </h3>
+            </div>
+          </div>
+
+          <!-- Controls: Language Selector, Copy & Close -->
+          <div class="flex items-center gap-2">
+            <select id="codeLangSelect" class="bg-slate-950 border border-slate-800 text-slate-200 text-xs font-semibold rounded-lg px-2.5 py-1 focus:outline-none focus:border-indigo-500">
+              <option value="Python">Python</option>
+              <option value="Java">Java</option>
+              <option value="C++">C++</option>
+              <option value="TypeScript">TypeScript</option>
+              <option value="Go">Go</option>
+              <option value="SQL">SQL</option>
+            </select>
+
+            <button id="copyCodeSolutionBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-sm transition" title="Copy clean code to clipboard">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span id="copyBtnText">Copy</span>
+            </button>
+
+            <button onclick="window.PlanckCodeSnapper.close()" class="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Body Area -->
+        <div id="codeModalBody" class="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1 font-sans text-xs">
+          <!-- Loading State -->
+          <div id="codeLoadingState" class="py-12 flex flex-col items-center justify-center text-center space-y-3">
+            <div class="w-10 h-10 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+            <p id="codeLoadingText" class="text-xs font-semibold text-slate-300">Snapping problem...</p>
+            <p class="text-[11px] text-slate-500">Tip: Press <kbd class="px-1.5 py-0.5 bg-slate-800 rounded font-mono text-slate-300">Ctrl + Shift + S</kbd> anytime to snap without touching mouse</p>
+          </div>
+
+          <!-- Content Output -->
+          <div id="codeResultContainer" class="hidden space-y-4">
+            <div id="codeOutputFormatted" class="space-y-4 text-slate-200 leading-relaxed"></div>
+          </div>
+
+          <!-- Error Alert -->
+          <div id="codeErrorAlert" class="hidden p-3.5 bg-rose-950/80 border border-rose-800 rounded-xl text-xs text-rose-300 flex items-center gap-2">
+            <i data-lucide="alert-circle" class="w-4 h-4 text-rose-400 shrink-0"></i>
+            <span id="codeErrorMsg"></span>
+          </div>
+        </div>
+
+        <!-- Footer Guidance -->
+        <div class="px-4 py-2 border-t border-slate-800/80 bg-slate-950/60 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
+          <div class="flex items-center gap-2">
+            <i data-lucide="keyboard" class="w-3.5 h-3.5 text-indigo-400"></i>
+            <span>Snap: <kbd class="px-1 bg-slate-800 rounded text-slate-300">Ctrl+Shift+S</kbd> • Paste Snipping Tool: <kbd class="px-1 bg-slate-800 rounded text-slate-300">Ctrl+V</kbd></span>
+          </div>
+          <span class="text-emerald-400 font-semibold">100% Invisible to Zoom Screen-share</span>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    // Language change re-solves
+    const langSelect = modal.querySelector('#codeLangSelect');
+    langSelect.value = currentLanguage;
+    langSelect.onchange = () => {
+      currentLanguage = langSelect.value;
+      localStorage.setItem('planck_code_lang', currentLanguage);
+      if (lastCapturedText) {
+        solveProblemText(lastCapturedText, currentLanguage);
+      }
+    };
+
+    // Copy pure code
+    const copyBtn = modal.querySelector('#copyCodeSolutionBtn');
+    copyBtn.onclick = () => {
+      const codeBlock = modal.querySelector('pre code') || modal.querySelector('pre');
+      if (codeBlock) {
+        navigator.clipboard.writeText(codeBlock.innerText);
+        const copyText = modal.querySelector('#copyBtnText');
+        copyText.textContent = 'Copied!';
+        setTimeout(() => { copyText.textContent = 'Copy'; }, 1800);
+      }
+    };
+
+    if (window.lucide) window.lucide.createIcons();
+    return modal;
+  }
+
+  function showCodeLoading(msg) {
+    const modal = ensureCodeModal();
+    modal.classList.remove('hidden');
+    modal.querySelector('#codeLoadingState')?.classList.remove('hidden');
+    modal.querySelector('#codeResultContainer')?.classList.add('hidden');
+    modal.querySelector('#codeErrorAlert')?.classList.add('hidden');
+    const txt = modal.querySelector('#codeLoadingText');
+    if (txt) txt.textContent = msg;
+  }
+
+  function showCodeError(errText) {
+    const modal = ensureCodeModal();
+    modal.classList.remove('hidden');
+    modal.querySelector('#codeLoadingState')?.classList.add('hidden');
+    modal.querySelector('#codeResultContainer')?.classList.add('hidden');
+    const alert = modal.querySelector('#codeErrorAlert');
+    const msg = modal.querySelector('#codeErrorMsg');
+    if (alert && msg) {
+      msg.textContent = errText;
+      alert.classList.remove('hidden');
+    }
+  }
+
+  function renderCodeSolution(rawText, lang) {
+    const modal = ensureCodeModal();
+    modal.querySelector('#codeLoadingState')?.classList.add('hidden');
+    modal.querySelector('#codeErrorAlert')?.classList.add('hidden');
+    const container = modal.querySelector('#codeResultContainer');
+    const output = modal.querySelector('#codeOutputFormatted');
+
+    // Convert markdown code blocks to styled HTML
+    let formatted = rawText;
+
+    // Highlight Approach
+    formatted = formatted.replace(/### APPROACH[^\n]*/i, '<div class="p-3 bg-indigo-950/50 border border-indigo-700/60 rounded-xl mb-3"><div class="text-xs font-bold text-indigo-300 uppercase tracking-wide mb-1 flex items-center gap-1.5"><i data-lucide="message-square" class="w-3.5 h-3.5"></i> Spoken Script (Say this aloud):</div><div class="text-slate-200 font-medium">');
+    
+    // Highlight Code
+    formatted = formatted.replace(/### PRODUCTION CODE[^\n]*/i, '</div></div><div class="text-xs font-bold text-white uppercase tracking-wide mb-1 flex items-center gap-1.5"><i data-lucide="terminal" class="w-3.5 h-3.5 text-emerald-400"></i> Optimal Solution (' + lang + '):</div>');
+
+    // Fenced Code blocks
+    formatted = formatted.replace(/```[a-z]*\n([\s\S]*?)```/gi, (match, code) => {
+      return `<pre class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 font-mono text-[11px] sm:text-xs text-emerald-300 overflow-x-auto shadow-inner leading-relaxed"><code>${escapeHtml(code.trim())}</code></pre>`;
+    });
+
+    // Complexity
+    formatted = formatted.replace(/### COMPLEXITY[^\n]*/i, '<div class="mt-3 p-3 bg-slate-950 border border-slate-800 rounded-xl"><div class="text-xs font-bold text-amber-300 uppercase tracking-wide mb-1 flex items-center gap-1.5"><i data-lucide="activity" class="w-3.5 h-3.5"></i> Complexity Analysis:</div><div class="text-slate-300 space-y-1">');
+
+    // Edge Cases
+    formatted = formatted.replace(/### KEY EDGE CASES[^\n]*/i, '</div></div><div class="mt-3 p-3 bg-slate-950 border border-slate-800 rounded-xl"><div class="text-xs font-bold text-cyan-300 uppercase tracking-wide mb-1 flex items-center gap-1.5"><i data-lucide="shield-alert" class="w-3.5 h-3.5"></i> Edge Cases to Verbally Highlight:</div><div class="text-slate-300">');
+
+    output.innerHTML = formatted;
+    container.classList.remove('hidden');
+
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function openCodeModal() {
+    const modal = ensureCodeModal();
+    modal.classList.remove('hidden');
+  }
+
+  function closeCodeModal() {
+    const modal = document.getElementById('planckCodeModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  // 7. Ghost Mouse Snapping Trigger
+  async function triggerSnap() {
+    // Blur button immediately so cursor appearance doesn't linger
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
+
+    const dataUrl = await captureScreenImage();
+    if (dataUrl) {
+      await solveImage(dataUrl);
+    }
+  }
+
+  // 8. Global Hotkey (Ctrl + Shift + S) & Clipboard Paste (Ctrl + V)
+  window.addEventListener('keydown', (e) => {
+    // Ctrl + Shift + S / Cmd + Shift + S
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'S' || e.key === 's')) {
+      e.preventDefault();
+      triggerSnap();
+    }
+    // Escape closes modal
+    if (e.key === 'Escape') {
+      closeCodeModal();
+    }
+  });
+
+  // Clipboard Paste (Ctrl + V / Win + Shift + S Paste)
+  window.addEventListener('paste', async (e) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf('image') !== -1) {
+        const file = items[i].getAsFile();
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          solveImage(event.target.result);
+        };
+        reader.readAsDataURL(file);
+        break;
+      }
+    }
+  });
+
+  // Expose API
+  window.PlanckCodeSnapper = {
+    snap: triggerSnap,
+    solveImage,
+    solveText: solveProblemText,
+    open: openCodeModal,
+    close: closeCodeModal
+  };
+
+})(window);

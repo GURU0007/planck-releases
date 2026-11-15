@@ -118,6 +118,15 @@ function createStealthWindow() {
     app.quit();
   });
 
+  // Global Stealth Code Snapper Hotkey: Ctrl+Shift+S (Preserves exact mouse cursor position!)
+  globalShortcut.register('CommandOrControl+Shift+S', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      console.log('[Stealth] Hotkey Ctrl+Shift+S triggered - snapping screen without moving mouse cursor...');
+      mainWindow.webContents.executeJavaScript('if (window.PlanckCodeSnapper) window.PlanckCodeSnapper.snap();');
+    }
+  });
+
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
