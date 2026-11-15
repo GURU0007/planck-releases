@@ -31,37 +31,66 @@
     return tesseractLoading;
   }
 
-  // 2. Pre-load Tesseract in background after 2 seconds
+  // Pre-load Tesseract in background
   setTimeout(() => {
     ensureTesseract().catch(() => {});
-  }, 2000);
+  }, 1500);
 
-  // 3. Capture Screen Frame from active video stream or prompt screen share
+  // 2. Capture Screen Frame from active video stream or prompt screen share
   async function captureScreenImage() {
-    // Check if there is an active video element or audioStream with video track
+    // A. Check window._planck_liveAudioStream (from live.html Google Meet screen capture)
+    if (window._planck_liveAudioStream) {
+      const vTracks = window._planck_liveAudioStream.getVideoTracks();
+      if (vTracks && vTracks.length > 0 && vTracks[0].readyState === 'live') {
+        try {
+          return await snapFromMediaStream(window._planck_liveAudioStream);
+        } catch (e) {
+          console.warn('[Screen Snapper] Error snapping liveAudioStream:', e);
+        }
+      }
+    }
+
+    // B. Check window._planck_audio (from index.html / app.js)
+    if (window._planck_audio && window._planck_audio.audioStream) {
+      const videoTracks = window._planck_audio.audioStream.getVideoTracks();
+      if (videoTracks && videoTracks.length > 0 && videoTracks[0].readyState === 'live') {
+        try {
+          return await snapFromMediaStream(window._planck_audio.audioStream);
+        } catch (e) {
+          console.warn('[Screen Snapper] Error snapping audioStream:', e);
+        }
+      }
+    }
+
+    // C. Check active <video> elements on page
     const existingVideo = document.querySelector('video');
     if (existingVideo && existingVideo.srcObject && existingVideo.videoWidth > 100) {
       return snapCanvasFromVideo(existingVideo);
     }
 
-    if (window._planck_audio && window._planck_audio.audioStream) {
-      const videoTracks = window._planck_audio.audioStream.getVideoTracks();
-      if (videoTracks.length > 0) {
-        return snapFromMediaStream(window._planck_audio.audioStream);
-      }
-    }
-
-    // Prompt user to select screen or window to snap
+    // D. Prompt user for screen / window capture with safe fallbacks
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { cursor: 'never' },
-        audio: false
-      });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { cursor: 'never' },
+          audio: false
+        });
+      } catch (e1) {
+        // Fallback for browsers that reject cursor constraint
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: false
+        });
+      }
+
       const dataUrl = await snapFromMediaStream(stream);
-      stream.getTracks().forEach(t => t.stop());
+      stream.getTracks().forEach(t => {
+        try { t.stop(); } catch (e) {}
+      });
       return dataUrl;
     } catch (err) {
-      console.warn('[Screen Capture Cancelled]:', err.message);
+      console.warn('[Screen Capture Cancelled or Denied]:', err.message);
       return null;
     }
   }
@@ -76,54 +105,64 @@
   }
 
   function snapFromMediaStream(stream) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const video = document.createElement('video');
       video.muted = true;
       video.autoplay = true;
+      video.playsInline = true;
       video.srcObject = stream;
+
+      const timeoutId = setTimeout(() => {
+        try { video.pause(); video.srcObject = null; } catch (e) {}
+        reject(new Error('Screen frame capture timed out'));
+      }, 4000);
+
       video.onloadedmetadata = () => {
-        video.play();
-        setTimeout(() => {
-          const dataUrl = snapCanvasFromVideo(video);
-          video.pause();
-          video.srcObject = null;
-          resolve(dataUrl);
-        }, 80);
+        video.play().then(() => {
+          setTimeout(() => {
+            clearTimeout(timeoutId);
+            try {
+              const dataUrl = snapCanvasFromVideo(video);
+              video.pause();
+              video.srcObject = null;
+              resolve(dataUrl);
+            } catch (err) {
+              reject(err);
+            }
+          }, 120);
+        }).catch(reject);
       };
     });
   }
 
-  // 4. Extract Text via OCR and Send to Groq
+  // 3. Extract Text via OCR and Send to Groq
   async function solveImage(imageDataUrl) {
     if (!imageDataUrl) return;
     openCodeModal();
-    
-    // Display captured screen image preview
-    const modal = document.getElementById('planckCodeModal');
-    if (modal) {
-      const imgCard = modal.querySelector('#capturedImageCard');
-      const imgEl = modal.querySelector('#capturedImagePreview');
-      if (imgCard && imgEl) {
-        imgEl.src = imageDataUrl;
-        imgCard.classList.remove('hidden');
-      }
+
+    const modal = ensureCodeModal();
+    const imgCard = modal.querySelector('#capturedImageCard');
+    const imgEl = modal.querySelector('#capturedImagePreview');
+    if (imgCard && imgEl) {
+      imgEl.src = imageDataUrl;
+      imgCard.classList.remove('hidden');
     }
 
-    showCodeLoading('Reading problem from screen image...');
+    showCodeLoading('Reading problem from screen image via OCR...');
 
     try {
       const Tesseract = await ensureTesseract();
       const ocrResult = await Tesseract.recognize(imageDataUrl, 'eng', {
         logger: m => {
           if (m.status === 'recognizing text') {
-            showCodeLoading(`Extracting text (${Math.round(m.progress * 100)}%)...`);
+            showCodeLoading(`Extracting problem text (${Math.round((m.progress || 0) * 100)}%)...`);
           }
         }
       });
 
       const extractedText = ocrResult.data?.text || '';
       if (!extractedText.trim() || extractedText.trim().length < 15) {
-        throw new Error('Could not clearly read coding text from image. Try pasting with Ctrl+V or sniping again.');
+        throw new Error('Could not clearly read text from screen. Try pasting text below or snapping again.');
       }
 
       lastCapturedText = extractedText;
@@ -133,7 +172,7 @@
     }
   }
 
-  // 5. Send Problem Text to Groq Backend
+  // 4. Send Problem Text to Groq Backend
   async function solveProblemText(problemText, lang = currentLanguage) {
     openCodeModal();
     showCodeLoading(`Generating optimal ${lang} algorithm in <1.2s...`);
@@ -160,16 +199,16 @@
     }
   }
 
-  // 6. UI Modal Renderer
+  // 5. UI Modal Renderer
   function ensureCodeModal() {
     let modal = document.getElementById('planckCodeModal');
     if (modal) return modal;
 
     modal = document.createElement('div');
     modal.id = 'planckCodeModal';
-    modal.className = 'fixed inset-0 z-50 hidden flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4';
+    modal.className = 'fixed inset-0 z-50 hidden flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4';
     modal.innerHTML = `
-      <div class="relative w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+      <div class="relative w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden text-white">
         <!-- Header -->
         <div class="px-4 sm:px-6 py-3 border-b border-slate-800 flex items-center justify-between bg-slate-950/80 shrink-0">
           <div class="flex items-center gap-2">
@@ -195,12 +234,12 @@
               <option value="SQL">SQL</option>
             </select>
 
-            <button id="copyCodeSolutionBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-sm transition" title="Copy clean code to clipboard">
+            <button id="copyCodeSolutionBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-sm transition cursor-pointer" title="Copy clean code to clipboard">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
               <span id="copyBtnText">Copy</span>
             </button>
 
-            <button onclick="window.PlanckCodeSnapper.close()" class="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition">
+            <button onclick="window.PlanckCodeSnapper.close()" class="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition cursor-pointer" title="Close Modal (Esc)">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
             </button>
           </div>
@@ -208,23 +247,57 @@
 
         <!-- Body Area -->
         <div id="codeModalBody" class="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1 font-sans text-xs">
+          <!-- Quick Snap, Upload & Paste Actions Panel (Always Available) -->
+          <div id="codeActionsPanel" class="p-3 bg-slate-950/70 border border-slate-800/80 rounded-2xl flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <button id="snapAgainBtn" type="button" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                <span>Snap Screen</span>
+              </button>
+              <label for="codeImageUploadInput" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-semibold px-2.5 py-1.5 rounded-xl text-xs flex items-center gap-1.5 border border-slate-700/80 transition cursor-pointer">
+                <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                <span>Upload Image</span>
+              </label>
+              <input type="file" id="codeImageUploadInput" accept="image/*" class="hidden" />
+            </div>
+            <div class="text-[11px] text-slate-400 flex items-center gap-1">
+              <span>Or paste:</span>
+              <kbd class="px-1.5 py-0.5 bg-slate-800 rounded font-mono text-slate-200">Ctrl + V</kbd>
+            </div>
+          </div>
+
           <!-- Captured Screen Image Preview -->
-          <div id="capturedImageCard" class="hidden mb-3 rounded-2xl border border-slate-800 bg-slate-950/80 p-2.5 overflow-hidden shadow-lg">
+          <div id="capturedImageCard" class="hidden rounded-2xl border border-slate-800 bg-slate-950/80 p-2.5 overflow-hidden shadow-lg">
             <div class="flex items-center justify-between text-[11px] text-slate-400 font-semibold mb-1.5 px-1">
               <span class="flex items-center gap-1.5 text-indigo-400 font-bold">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
                 <span>Captured Problem Screenshot</span>
               </span>
-              <button type="button" onclick="const p = document.getElementById('capturedImagePreview'); p.classList.toggle('max-h-24'); p.classList.toggle('max-h-80');" class="text-[10px] text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-900 border border-slate-800 transition">Toggle View Size</button>
+              <button type="button" id="toggleImageSizeBtn" class="text-[10px] text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-900 border border-slate-800 transition cursor-pointer">Toggle Size</button>
             </div>
-            <img id="capturedImagePreview" src="" alt="Captured screen problem" class="w-full max-h-24 object-contain rounded-xl border border-slate-800/60 bg-black/60 transition-all cursor-pointer" onclick="this.classList.toggle('max-h-24'); this.classList.toggle('max-h-80');" title="Click to expand/collapse" />
+            <img id="capturedImagePreview" src="" alt="Captured screen problem" class="w-full max-h-24 object-contain rounded-xl border border-slate-800/60 bg-black/60 transition-all cursor-pointer" title="Click to expand/collapse" />
           </div>
 
           <!-- Loading State -->
-          <div id="codeLoadingState" class="py-12 flex flex-col items-center justify-center text-center space-y-3">
-            <div class="w-10 h-10 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+          <div id="codeLoadingState" class="py-8 flex flex-col items-center justify-center text-center space-y-3">
+            <div class="w-9 h-9 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
             <p id="codeLoadingText" class="text-xs font-semibold text-slate-300">Snapping problem...</p>
             <p class="text-[11px] text-slate-500">Tip: Press <kbd class="px-1.5 py-0.5 bg-slate-800 rounded font-mono text-slate-300">Ctrl + Shift + S</kbd> anytime to snap without touching mouse</p>
+          </div>
+
+          <!-- Manual Problem Text Area -->
+          <div id="codeManualTextBox" class="border border-slate-800/80 rounded-2xl bg-slate-950/60 p-3 space-y-2">
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span class="font-semibold text-slate-300">Or Paste Problem Description Text:</span>
+              <span class="text-slate-500">LeetCode / HackerRank / Codeforces</span>
+            </div>
+            <textarea id="codeManualTextInput" rows="2" placeholder="Paste problem statement, constraints, or code snippet here..." class="w-full bg-slate-900/80 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition resize-y font-mono"></textarea>
+            <div class="flex justify-end">
+              <button id="codeManualSolveBtn" type="button" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-3 py-1 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer">
+                <svg class="w-3 h-3 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <span>Solve Algorithm</span>
+              </button>
+            </div>
           </div>
 
           <!-- Content Output -->
@@ -240,13 +313,11 @@
         </div>
 
         <!-- Footer Guidance -->
-        <div class="px-4 py-2 border-t border-slate-800/80 bg-slate-950/60 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
+        <div class="px-4 py-2 border-t border-slate-800/80 bg-slate-950/80 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
           <div class="flex items-center gap-2">
             <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/></svg>
             <span>Snap: <kbd class="px-1 bg-slate-800 rounded text-slate-300">Ctrl+Shift+S</kbd> • Paste Snipping Tool: <kbd class="px-1 bg-slate-800 rounded text-slate-300">Ctrl+V</kbd></span>
           </div>
-          <span class="text-emerald-400 font-semibold">100% Invisible to Zoom Screen-share</span>
-        </div>
           <span class="text-emerald-400 font-semibold">100% Invisible to Zoom Screen-share</span>
         </div>
       </div>
@@ -256,28 +327,69 @@
 
     // Language change re-solves
     const langSelect = modal.querySelector('#codeLangSelect');
-    langSelect.value = currentLanguage;
-    langSelect.onchange = () => {
-      currentLanguage = langSelect.value;
-      localStorage.setItem('planck_code_lang', currentLanguage);
-      if (lastCapturedText) {
-        solveProblemText(lastCapturedText, currentLanguage);
-      }
-    };
+    if (langSelect) {
+      langSelect.value = currentLanguage;
+      langSelect.onchange = () => {
+        currentLanguage = langSelect.value;
+        localStorage.setItem('planck_code_lang', currentLanguage);
+        if (lastCapturedText) {
+          solveProblemText(lastCapturedText, currentLanguage);
+        }
+      };
+    }
 
     // Copy pure code
     const copyBtn = modal.querySelector('#copyCodeSolutionBtn');
-    copyBtn.onclick = () => {
-      const codeBlock = modal.querySelector('pre code') || modal.querySelector('pre');
-      if (codeBlock) {
-        navigator.clipboard.writeText(codeBlock.innerText);
-        const copyText = modal.querySelector('#copyBtnText');
-        copyText.textContent = 'Copied!';
-        setTimeout(() => { copyText.textContent = 'Copy'; }, 1800);
-      }
-    };
+    if (copyBtn) {
+      copyBtn.onclick = () => copyCode();
+    }
 
-    if (window.lucide) window.lucide.createIcons();
+    // Snap Again Button
+    const snapAgainBtn = modal.querySelector('#snapAgainBtn');
+    if (snapAgainBtn) {
+      snapAgainBtn.onclick = () => triggerSnap();
+    }
+
+    // File Upload Handler
+    const fileInput = modal.querySelector('#codeImageUploadInput');
+    if (fileInput) {
+      fileInput.onchange = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = (evt) => {
+            solveImage(evt.target.result);
+          };
+          reader.readAsDataURL(file);
+        }
+      };
+    }
+
+    // Toggle Image Preview Size
+    const toggleImgBtn = modal.querySelector('#toggleImageSizeBtn');
+    const imgPreview = modal.querySelector('#capturedImagePreview');
+    if (toggleImgBtn && imgPreview) {
+      const toggleFn = () => {
+        imgPreview.classList.toggle('max-h-24');
+        imgPreview.classList.toggle('max-h-80');
+      };
+      toggleImgBtn.onclick = toggleFn;
+      imgPreview.onclick = toggleFn;
+    }
+
+    // Manual Solve Button
+    const manualSolveBtn = modal.querySelector('#codeManualSolveBtn');
+    const manualTextInput = modal.querySelector('#codeManualTextInput');
+    if (manualSolveBtn && manualTextInput) {
+      manualSolveBtn.onclick = () => {
+        const txt = manualTextInput.value.trim();
+        if (txt) {
+          lastCapturedText = txt;
+          solveProblemText(txt);
+        }
+      };
+    }
+
     return modal;
   }
 
@@ -317,16 +429,14 @@
   function beautifyCode(code, lang) {
     if (!code) return '';
     let clean = code.trim();
-    // Strip leading language backticks if trapped in capture
     clean = clean.replace(/^```[a-zA-Z0-9#+-]*\s*/i, '').replace(/```$/g, '').trim();
 
-    // If code already has proper multi-line structure, normalize line breaks & return
     const lines = clean.split(/\r?\n/);
     if (lines.length > 3) {
       return clean;
     }
 
-    // If code was squashed into a single line (e.g. minified Java/C++/JS):
+    // If code was squashed into a single line (minified):
     let formatted = '';
     let indent = 0;
     const tokens = clean.split(/([;{}])/);
@@ -364,7 +474,7 @@
     let complexity = '';
     let edgeCases = '';
 
-    // 1. Extract Code Block (handles flexible ```lang fences, with or without newlines)
+    // 1. Extract Code Block
     const codeRegex = /```[a-zA-Z0-9#+-]*\s*([\s\S]*?)(?:```|$)/i;
     const codeMatch = rawText.match(codeRegex);
     if (codeMatch && codeMatch[1]) {
@@ -451,15 +561,15 @@
     // Edge Cases Section
     if (edgeCases) {
       const edgeLines = edgeCases.split('\n').filter(l => l.trim()).map(line => {
-        const cleanLine = line.replace(/^[0-9]+[.)]\s*|^[-*•]\s*/, '').trim();
-        return `<li class="flex items-start gap-2 text-xs text-slate-300"><span class="text-cyan-400 font-bold shrink-0">•</span><span>${escapeHtml(cleanLine)}</span></li>`;
+        const cleanLine = line.replace(/^[-*•]\s*/, '').trim();
+        return `<li class="flex items-start gap-2 text-xs text-slate-300"><span class="text-indigo-400 font-bold shrink-0">✓</span><span>${escapeHtml(cleanLine)}</span></li>`;
       }).join('');
 
       html += `
         <div class="p-3.5 bg-slate-950/80 border border-slate-800 rounded-xl">
-          <div class="text-xs font-bold text-cyan-300 uppercase tracking-wide mb-2 flex items-center gap-1.5">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-            <span>Edge Cases to Verbally Highlight</span>
+          <div class="text-xs font-bold text-indigo-300 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <span>Key Edge Cases Addressed</span>
           </div>
           <ul class="space-y-1.5">${edgeLines}</ul>
         </div>
@@ -469,17 +579,17 @@
     return html;
   }
 
-  function renderCodeSolution(rawText, lang) {
+  function renderCodeSolution(rawSolutionMarkdown, lang) {
     const modal = ensureCodeModal();
-    modal.querySelector('#codeLoadingState')?.classList.add('hidden');
-    modal.querySelector('#codeErrorAlert')?.classList.add('hidden');
-    const container = modal.querySelector('#codeResultContainer');
-    const output = modal.querySelector('#codeOutputFormatted');
+    const loading = modal.querySelector('#codeLoadingState');
+    const resContainer = modal.querySelector('#codeResultContainer');
+    const outFormatted = modal.querySelector('#codeOutputFormatted');
 
-    output.innerHTML = parseCodeSolutionMarkdown(rawText, lang);
-    container.classList.remove('hidden');
-
-    if (window.lucide) window.lucide.createIcons();
+    if (loading) loading.classList.add('hidden');
+    if (resContainer) resContainer.classList.remove('hidden');
+    if (outFormatted) {
+      outFormatted.innerHTML = parseCodeSolutionMarkdown(rawSolutionMarkdown, lang);
+    }
   }
 
   function copyCode() {
@@ -488,13 +598,13 @@
     const codeBlock = modal.querySelector('pre code') || modal.querySelector('pre');
     if (codeBlock) {
       navigator.clipboard.writeText(codeBlock.innerText);
-      const innerText = modal.querySelector('#innerCopyBtnText');
-      const copyText = modal.querySelector('#copyBtnText');
-      if (innerText) innerText.textContent = 'Copied!';
-      if (copyText) copyText.textContent = 'Copied!';
+      const topBtnText = modal.querySelector('#copyBtnText');
+      const innerBtnText = modal.querySelector('#innerCopyBtnText');
+      if (topBtnText) topBtnText.textContent = 'Copied!';
+      if (innerBtnText) innerBtnText.textContent = '✓ Copied!';
       setTimeout(() => {
-        if (innerText) innerText.textContent = 'Copy Code';
-        if (copyText) copyText.textContent = 'Copy';
+        if (topBtnText) topBtnText.textContent = 'Copy';
+        if (innerBtnText) innerBtnText.textContent = 'Copy Code';
       }, 1800);
     }
   }
@@ -509,20 +619,33 @@
     if (modal) modal.classList.add('hidden');
   }
 
-  // 7. Ghost Mouse Snapping Trigger
+  // 6. Ghost Mouse Snapping Trigger
   async function triggerSnap() {
-    // Blur button immediately so cursor appearance doesn't linger
     if (document.activeElement && typeof document.activeElement.blur === 'function') {
       document.activeElement.blur();
     }
 
+    // Always open modal immediately so user sees instant visual responsiveness!
+    openCodeModal();
+    showCodeLoading('Preparing screen frame...');
+
     const dataUrl = await captureScreenImage();
     if (dataUrl) {
       await solveImage(dataUrl);
+    } else {
+      // Screen capture was cancelled or denied by user
+      const modal = ensureCodeModal();
+      modal.querySelector('#codeLoadingState')?.classList.add('hidden');
+      // If we don't have results yet, focus the manual text input
+      const res = modal.querySelector('#codeResultContainer');
+      if (res && res.classList.contains('hidden')) {
+        const txt = modal.querySelector('#codeManualTextInput');
+        if (txt) txt.focus();
+      }
     }
   }
 
-  // 8. Global Hotkey (Ctrl + Shift + S) & Clipboard Paste (Ctrl + V)
+  // 7. Global Hotkey (Ctrl + Shift + S) & Clipboard Paste (Ctrl + V)
   window.addEventListener('keydown', (e) => {
     // Ctrl + Shift + S / Cmd + Shift + S
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'S' || e.key === 's')) {
@@ -543,17 +666,19 @@
     for (let i = 0; i < items.length; i++) {
       if (items[i].type.indexOf('image') !== -1) {
         const file = items[i].getAsFile();
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          solveImage(event.target.result);
-        };
-        reader.readAsDataURL(file);
-        break;
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            solveImage(event.target.result);
+          };
+          reader.readAsDataURL(file);
+          break;
+        }
       }
     }
   });
 
-  // Expose API
+  // Expose API immediately
   window.PlanckCodeSnapper = {
     snap: triggerSnap,
     solveImage,
