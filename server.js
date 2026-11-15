@@ -310,21 +310,24 @@ function cleanQuestionForLLM(rawText) {
   return cleaned;
 }
 
-// Check if a sentence is an incomplete thought (dangling connector / conjunction)
+// Check if a sentence is an incomplete thought (only genuine trailing open prepositions / conjunctions)
 function isIncompleteThought(text) {
-  const trimmed = text.trim().toLowerCase().replace(/[.,?!]+$/, '');
-  const words = trimmed.split(/\s+/);
-  if (words.length < 3) return true; // Questions need at least 3-4 words
+  if (!text) return true;
+  const raw = text.trim();
+  if (raw.endsWith('?')) return false; // Explicit question mark is always complete!
 
+  const trimmed = raw.toLowerCase().replace(/[.,?!]+$/, '');
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length < 2) return true; // Need at least 2 words (e.g. "Explain why", "Define polymorphism")
+
+  // Trailing open connectors that cannot end a complete spoken thought
   const lastWord = words[words.length - 1];
-  const danglingEndings = [
-    'and', 'or', 'between', 'with', 'to', 'for', 'in', 'on', 'at', 'by',
-    'the', 'a', 'an', 'that', 'which', 'who', 'because', 'so', 'if', 'when',
-    'is', 'are', 'was', 'were', 'about', 'like', 'then', 'as', 'into', 'than',
-    'what', 'why', 'how', 'where', 'when', 'who', 'which'
+  const trailingConnectors = [
+    'and', 'or', 'but', 'nor', 'between', 'with', 'to', 'for', 'in', 'on', 'at', 'by',
+    'the', 'a', 'an', 'into', 'onto', 'than', 'because', 'although', 'whether'
   ];
 
-  return danglingEndings.includes(lastWord);
+  return trailingConnectors.includes(lastWord);
 }
 
 // Candidate context
@@ -1562,6 +1565,41 @@ wss.on('connection', (ws, req) => {
         }, 3000);
       });
 
+      async function triggerAutoAnswer(triggerSource) {
+        if (clientGenerationMode !== 'auto') return;
+        if (isGenerating) return;
+        const accumulatedText = currentTurnPhrases.join(' ').trim();
+        if (!accumulatedText || accumulatedText.length < 8) return;
+
+        // If the thought ends in a dangling connector without a question mark, wait for more speech
+        if (isIncompleteThought(accumulatedText)) {
+          console.log(`[Turn Hold] Incomplete thought ("${accumulatedText}"). Waiting...`);
+          return;
+        }
+
+        const now = Date.now();
+        if (now - lastAnswerGeneratedTime < 1000) return;
+
+        if (turnDebounceTimer) {
+          clearTimeout(turnDebounceTimer);
+          turnDebounceTimer = null;
+        }
+
+        const questionToAnswer = accumulatedText;
+        currentTurnPhrases = [];
+        console.log(`[Copilot Auto-Trigger] ${triggerSource} Confirmed: "${questionToAnswer}"`);
+
+        try {
+          isGenerating = true;
+          await generateInstantAnswer(questionToAnswer, ws, groq, roomId);
+        } catch (err) {
+          console.error('[Copilot Auto-Trigger Error]:', err);
+        } finally {
+          isGenerating = false;
+          lastAnswerGeneratedTime = Date.now();
+        }
+      }
+
       dgConnection.on(LiveTranscriptionEvents.Transcript, async (data) => {
         let rawText = data.channel.alternatives[0]?.transcript || '';
         if (!rawText.trim()) return;
@@ -1572,33 +1610,33 @@ wss.on('connection', (ws, req) => {
         const isFinal = data.is_final;
         const isSpeechFinal = data.speech_final;
 
-        // Reset the turn debounce timer whenever new audio words arrive
-        if (turnDebounceTimer) {
-          clearTimeout(turnDebounceTimer);
-          turnDebounceTimer = null;
-        }
-
         if (isFinal) {
           currentTurnPhrases.push(correctedText);
           console.log(`[Nova-3 Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length})`);
 
-          // Start / reset debounce silence timer (1400ms): guarantees full monologues and questions are captured
-          if (clientGenerationMode === 'auto') {
-            const accumulatedText = currentTurnPhrases.join(' ').trim();
-            if (accumulatedText.length >= 10 && !isIncompleteThought(accumulatedText)) {
-              turnDebounceTimer = setTimeout(async () => {
-                const now = Date.now();
-                if (!isGenerating && currentTurnPhrases.length > 0 && (now - lastAnswerGeneratedTime > 1500)) {
-                  const questionToAnswer = currentTurnPhrases.join(' ').trim();
-                  console.log(`[Copilot Auto-Trigger] Silence Confirmed (1400ms timer): "${questionToAnswer}"`);
-                  currentTurnPhrases = [];
-                  isGenerating = true;
-                  await generateInstantAnswer(questionToAnswer, ws, groq, roomId);
-                  lastAnswerGeneratedTime = Date.now();
-                  isGenerating = false;
-                }
-              }, 1400);
+          // Start or reset the silence debounce timer (1200ms)
+          if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
+          turnDebounceTimer = setTimeout(() => {
+            triggerAutoAnswer('Silence Timer (1200ms)');
+          }, 1200);
+
+          // If Deepgram marked speech_final and the thought is complete, trigger promptly after a short 350ms confirmation pause
+          if (isSpeechFinal) {
+            const currentTurn = currentTurnPhrases.join(' ').trim();
+            if (!isIncompleteThought(currentTurn)) {
+              if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
+              turnDebounceTimer = setTimeout(() => {
+                triggerAutoAnswer('SpeechFinal (350ms)');
+              }, 350);
             }
+          }
+        } else if (rawText.trim().length > 3) {
+          // If speaker is actively uttering interim words, keep extending the silence timer
+          if (turnDebounceTimer) {
+            clearTimeout(turnDebounceTimer);
+            turnDebounceTimer = setTimeout(() => {
+              triggerAutoAnswer('Interim Pause (1200ms)');
+            }, 1200);
           }
         }
 
@@ -1624,24 +1662,8 @@ wss.on('connection', (ws, req) => {
 
       // Handle Deepgram UtteranceEnd event (fired when speaker stops talking for > 1800ms)
       dgConnection.on(LiveTranscriptionEvents.UtteranceEnd, async () => {
-        const fullTurnText = currentTurnPhrases.join(' ').trim();
-        if (!fullTurnText) return;
-        console.log(`[Deepgram UtteranceEnd] Speaker pause: "${fullTurnText}"`);
-
-        if (clientGenerationMode === 'auto') {
-          if (isIncompleteThought(fullTurnText)) return;
-          if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
-          const now = Date.now();
-          if (!isGenerating && fullTurnText.length >= 10 && (now - lastAnswerGeneratedTime > 1500)) {
-            console.log(`[Copilot Auto-Trigger] UtteranceEnd Answer: "${fullTurnText}"`);
-            currentTurnPhrases = [];
-            isGenerating = true;
-
-            await generateInstantAnswer(fullTurnText, ws, groq, roomId);
-            lastAnswerGeneratedTime = Date.now();
-            isGenerating = false;
-          }
-        }
+        console.log(`[Deepgram UtteranceEnd] Speaker pause confirmed`);
+        await triggerAutoAnswer('UtteranceEnd');
       });
 
       dgConnection.on(LiveTranscriptionEvents.Error, (err) => {
