@@ -24,6 +24,9 @@ Thumbs.db
 debug_*.js
 test_*.js
 list_*.js
+parse_*.js
+*.har
+
 
 # Electron Desktop Builds & Distribution Archives
 dist/

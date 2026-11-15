@@ -210,7 +210,7 @@
     }
   }
 
-  // 6. Auth Modal
+  // 6. Auth Modal (Pure JavaScript, Zero Native Form Navigations)
   function ensureAuthModal() {
     let modal = document.getElementById('planckAuthModal');
     if (modal) return modal;
@@ -225,7 +225,7 @@
         <div class="absolute -bottom-20 -left-20 w-48 h-48 bg-purple-500/20 rounded-full blur-3xl pointer-events-none"></div>
 
         <!-- Close Button -->
-        <button id="authModalCloseBtn" onclick="window.PlanckAuth.closeAuthModal()" class="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition">
+        <button id="authModalCloseBtn" type="button" onclick="window.PlanckAuth.closeAuthModal()" class="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
 
@@ -250,8 +250,8 @@
           <span id="authErrorText"></span>
         </div>
 
-        <!-- Auth Form -->
-        <form id="planckAuthForm" onsubmit="return false;" class="space-y-3.5">
+        <!-- Auth Inputs Container (Zero Form Re-loads) -->
+        <div id="planckAuthForm" class="space-y-3.5">
           <div id="authNameField">
             <label class="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
             <input id="authNameInput" type="text" placeholder="John Doe" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
@@ -259,19 +259,19 @@
 
           <div>
             <label class="block text-xs font-semibold text-slate-300 mb-1">Email Address</label>
-            <input id="authEmailInput" type="email" required placeholder="you@example.com" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
+            <input id="authEmailInput" type="email" placeholder="you@example.com" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
           </div>
 
           <div>
             <label class="block text-xs font-semibold text-slate-300 mb-1">Password</label>
-            <input id="authPasswordInput" type="password" required placeholder="••••••••" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
+            <input id="authPasswordInput" type="password" placeholder="••••••••" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
           </div>
 
-          <button id="authSubmitBtn" type="submit" class="w-full mt-2 py-3 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold rounded-xl text-xs shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2">
+          <button id="authSubmitBtn" type="button" class="w-full mt-2 py-3 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold rounded-xl text-xs shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2 cursor-pointer">
             <span id="authSubmitText">Claim 60 Free Minutes</span>
             <i data-lucide="arrow-right" class="w-4 h-4"></i>
           </button>
-        </form>
+        </div>
 
         <!-- Security Note -->
         <div class="mt-4 pt-4 border-t border-slate-800/80 text-center text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
@@ -307,19 +307,33 @@
       hideAuthError();
     };
 
-    // Bind submit
-    const form = modal.querySelector('#planckAuthForm');
-    form.onsubmit = async () => {
+    // Form submission logic (Pure client-side fetch, zero full-page browser reloads!)
+    async function handleAuthSubmit(e) {
+      if (e) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+      }
+
       const email = modal.querySelector('#authEmailInput').value.trim();
       const password = modal.querySelector('#authPasswordInput').value;
       const fullName = modal.querySelector('#authNameInput').value.trim();
       const isSignUp = !nameField.classList.contains('hidden');
 
-      if (!email || !password) return;
+      if (!email) {
+        showAuthError('Please enter your email address.');
+        return;
+      }
+      if (!password) {
+        showAuthError('Please enter your password.');
+        return;
+      }
 
       const submitBtn = modal.querySelector('#authSubmitBtn');
+      const submitTextEl = modal.querySelector('#authSubmitText');
       submitBtn.disabled = true;
       submitBtn.classList.add('opacity-70');
+      const originalText = submitTextEl.textContent;
+      submitTextEl.textContent = isSignUp ? 'Creating account...' : 'Signing in...';
 
       try {
         hideAuthError();
@@ -329,12 +343,25 @@
           await login(email, password);
         }
       } catch (err) {
-        showAuthError(err.message);
+        showAuthError(err.message || 'Authentication failed. Please check your credentials.');
       } finally {
         submitBtn.disabled = false;
         submitBtn.classList.remove('opacity-70');
+        submitTextEl.textContent = originalText;
       }
-    };
+    }
+
+    const submitBtn = modal.querySelector('#authSubmitBtn');
+    submitBtn.onclick = handleAuthSubmit;
+
+    modal.querySelectorAll('#authEmailInput, #authPasswordInput, #authNameInput').forEach(input => {
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleAuthSubmit(e);
+        }
+      });
+    });
 
     if (window.lucide) {
       window.lucide.createIcons();
