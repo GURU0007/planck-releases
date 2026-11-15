@@ -113,6 +113,7 @@
           <div class="flex items-center gap-2">
             <span id="recruiterPulseDot" class="w-2.5 h-2.5 rounded-full bg-indigo-400 animate-pulse"></span>
             <span id="recruiterSpeechLabel" class="text-xs sm:text-sm font-bold text-white tracking-tight">Recruiter Speech (Live Audio)</span>
+            <span id="speechWordCountBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold border border-slate-700/50">0 words</span>
             <span id="callTimerDisplay" class="hidden text-emerald-400 font-bold text-xs font-mono ml-1.5">00:00</span>
           </div>
 
@@ -691,6 +692,22 @@
           const cleanedText = cleanSpeech(rawText);
           speechBox.value = cleanedText;
           speechBox.scrollTop = speechBox.scrollHeight;
+
+          // Real-time Context Depth & Word Counter
+          const words = cleanedText ? cleanedText.split(/\s+/).filter(Boolean).length : 0;
+          const badge = document.getElementById('speechWordCountBadge');
+          if (badge) {
+            if (words >= 45) {
+              badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 font-semibold border border-emerald-700/60 animate-pulse';
+              badge.textContent = `${words} words • Full Context Captured`;
+            } else if (words > 0) {
+              badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-950 text-indigo-300 font-semibold border border-indigo-700/60';
+              badge.textContent = `${words} words`;
+            } else {
+              badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold border border-slate-700/50';
+              badge.textContent = `0 words`;
+            }
+          }
         }
       }
 
@@ -736,6 +753,14 @@
     function clearSpeechBox() {
       const speechBox = document.getElementById('recruiterSpeechBox');
       if (speechBox) speechBox.value = '';
+      const badge = document.getElementById('speechWordCountBadge');
+      if (badge) {
+        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold border border-slate-700/50';
+        badge.textContent = '0 words';
+      }
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'clear_speech', roomId }));
+      }
     }
 
     function generateAnswerNow() {

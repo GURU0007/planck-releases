@@ -881,8 +881,12 @@ telecomWss.on('connection', (ws, req) => {
 
   let recruiterTurnUtterances = []; // Continuously accumulates recruiter utterances across mid-sentence pauses
   let isGenerating = false;
-  let turnSilenceTimer = null;
   let lastAnsweredQuestion = '';
+
+  const activeRoom = liveRooms.get(roomId);
+  if (activeRoom) {
+    activeRoom.telecomUtterances = recruiterTurnUtterances;
+  }
 
   dgConnection.on(LiveTranscriptionEvents.Open, () => {
     console.log(`[Telecom STT] Deepgram Nova-3 active for phone call ${callControlId} (8000Hz mulaw)`);
@@ -904,7 +908,7 @@ telecomWss.on('connection', (ws, req) => {
       const accumulatedSpeech = deduplicatePhrases(rawAccumulated);
       console.log(`[Phone Recruiter STT] "${corrected}" (Full turn so far: ${accumulatedSpeech.length} chars)`);
 
-      // Broadcast full cumulative speech to recruiter dashboard in real-time!
+      // Broadcast full cumulative speech to recruiter dashboard in real-time (holds 2-3+ minutes continuously!)
       broadcastToRoom(roomId, {
         type: 'transcript',
         text: corrected,
@@ -912,38 +916,6 @@ telecomWss.on('connection', (ws, req) => {
         isFinal,
         isPhoneCall: true
       });
-
-      // Clear any pending silence timer
-      if (turnSilenceTimer) clearTimeout(turnSilenceTimer);
-
-      // Conversational Silence Threshold: Wait 1800ms of sustained quiet before deciding recruiter finished question
-      turnSilenceTimer = setTimeout(async () => {
-        const fullQ = recruiterTurnUtterances.join(' ').trim();
-
-        // Check if there is genuine question substance (not just greetings or trailing words)
-        if (fullQ.length >= 20 && !isIncompleteThought(fullQ) && !isGenerating) {
-          if (fullQ === lastAnsweredQuestion) return;
-
-          const lower = fullQ.toLowerCase();
-          const hasQuestionIntent = 
-            lower.includes('?') ||
-            /\b(how|what|why|explain|tell me|describe|walk me|can you|could you|difference|thoughts on|approach|compare|experience with)\b/i.test(lower) ||
-            fullQ.length > 55;
-
-          if (hasQuestionIntent) {
-            isGenerating = true;
-            lastAnsweredQuestion = fullQ;
-            console.log(`[Phone Copilot Auto-Trigger] Full Recruiter Context (${fullQ.length} chars): "${fullQ}"`);
-
-            const roomObj = liveRooms.get(roomId);
-            await generateInstantAnswer(fullQ, roomObj?.hostWs, groq, roomId);
-            isGenerating = false;
-
-            // Reset accumulator for the next recruiter turn
-            recruiterTurnUtterances = [];
-          }
-        }
-      }, 1800);
     } else {
       // Send interim words without wiping accumulator
       broadcastToRoom(roomId, {
@@ -1065,7 +1037,16 @@ wss.on('connection', (ws, req) => {
         }
         if (parsed.type === 'trigger_manual_answer') {
           console.log(`[Spectator Trigger Manual Answer] Generating for: "${parsed.text}" in room "${roomId}"`);
+          // Clear turn buffer for the next question
+          if (room && room.telecomUtterances) {
+            room.telecomUtterances.length = 0;
+          }
           await generateInstantAnswer(parsed.text, ws, masterGroq, roomId);
+        }
+        if (parsed.type === 'clear_speech') {
+          if (room && room.telecomUtterances) {
+            room.telecomUtterances.length = 0;
+          }
         }
       } catch (e) {}
     });
@@ -1500,6 +1481,19 @@ CRITICAL FORMAT REQUIREMENTS (PUNCHY BULLETS MODE - SCANABLE IN <2 SECONDS):
 • Keep total verbal response under 65 words so it can be spoken naturally.`;
   }
 
+  // Multi-Turn Stateful Narrative Continuity Ledger
+  let narrativeContext = '';
+  if (room && room.narrativeLedger && room.narrativeLedger.length > 0) {
+    narrativeContext = `
+INTERVIEW NARRATIVE ESTABLISHED SO FAR (PREVIOUS TURNS YOU ESTABLISHED):
+${room.narrativeLedger.map((item, idx) => `- Turn ${idx + 1}: Recruiter asked: "${item.q}". You established: "${item.a}"`).join('\n')}
+
+NARRATIVE CONTINUITY RULES:
+- If the interviewer refers back to earlier points (e.g. "as you mentioned earlier", "building on that", "you mentioned Kafka"), seamlessly tie your response to the architecture, scale, and tools you already established above.
+- NEVER contradict previous claims or established numbers.
+`;
+  }
+
   const messages = [
     {
       role: 'system',
@@ -1507,13 +1501,20 @@ CRITICAL FORMAT REQUIREMENTS (PUNCHY BULLETS MODE - SCANABLE IN <2 SECONDS):
 
 ${styleInstructions}
 
-CONVERSATIONAL INTELLIGENCE & INTRO FILTERING:
-1. IGNORE RECRUITER SMALL TALK & INTRODUCTIONS:
-   - Recruiters often begin with conversational filler ("Hi Guru, how are you today? My name is Sarah from Amazon, thanks for taking time to speak with us...").
-   - Completely IGNORE their greeting, company pitch, or small talk. Do NOT say "Hello" back and do NOT repeat their introduction.
-   - Extract the TRUE technical question or architectural inquiry asked at the core of their turn, and answer that directly.
-2. ZERO BULLET POINTS & ZERO LABELS:
-   - Deliver only natural, fluid spoken paragraphs with zero markdown symbols (*, •, -) so the candidate can read continuously.
+CONVERSATIONAL INTELLIGENCE & MONOLOGUE PROCESSING:
+1. 1-3 MINUTE RECRUITER MONOLOGUES (100–450 WORDS):
+   - Recruiters and interviewers often speak for 1 to 3 minutes setting up context before asking their question. Their monologue typically contains:
+     * Company & Team Scenario (e.g. Payments settlement, Healthcare compliance, AdTech streaming).
+     * Scale & SLA Metrics (e.g. 15,000 TPS, 99.99% uptime, multi-region failover).
+     * Architecture Challenges & Stack (e.g. migrating Java monolith to Spring Boot, Kafka outbox, Postgres).
+     * Core Technical Question (usually at the very end).
+   - SILENTLY EXTRACT all mentioned technologies, scale metrics, and business challenges.
+   - Completely IGNORE greetings ("Hi Guru, how are you..."), small talk, and company overview filler.
+   - ANSWER THE CORE QUESTION DIRECTLY while weaving in their mentioned tech stack and scale, so the candidate sounds like an expert senior peer for their exact team.
+2. STRICT SPOKEN PARAGRAPH FORMAT (2 TO 3 PARAGRAPHS):
+   - Absolutely NO bullet points, NO asterisks, NO markdown labels ("Situation:", "Action:").
+   - Output ONLY 2 to 3 natural, fluid paragraphs separated by clean blank lines.
+   - Spoken conversational cadence, first-person perspective ("In my experience", "I designed", "we implemented").
 
 STT PHONETIC ERROR CORRECTION (MANDATORY):
 1. The question comes from live speech-to-text and often contains phonetic mishearings or filler words:
@@ -1523,7 +1524,7 @@ STT PHONETIC ERROR CORRECTION (MANDATORY):
    - "docker compose" / "docker composed".
 2. Silently deduce the TRUE technical concept the interviewer intended and answer it directly.
 3. NEVER lecture the interviewer on their mishearing or grammar. Answer the real technical concept with complete confidence.
-
+${narrativeContext}
 Candidate Profile:
 ${optimizedContext}`
     },
@@ -1563,6 +1564,19 @@ ${optimizedContext}`
           answer: room.currentAnswer,
           time: new Date().toLocaleTimeString()
         });
+
+        // Update Narrative Ledger for stateful multi-turn interview continuity
+        if (!room.narrativeLedger) room.narrativeLedger = [];
+        const firstPara = room.currentAnswer.split(/\n\s*\n/)[0] || room.currentAnswer;
+        const cleanSummary = firstPara.replace(/[*_`#]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+        room.narrativeLedger.push({
+          q: room.currentQuestion.replace(/\s+/g, ' ').slice(0, 90),
+          a: cleanSummary
+        });
+        // Keep rolling last 4 key turns to maintain state without token bloat (~200 tokens total)
+        if (room.narrativeLedger.length > 4) {
+          room.narrativeLedger.shift();
+        }
       }
 
       broadcast({ type: 'answer_done' });
