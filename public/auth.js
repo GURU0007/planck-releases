@@ -193,10 +193,15 @@
       `;
     } else {
       authContainer.innerHTML = `
-        <button onclick="window.PlanckAuth.openAuthModal('signup')" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-          <span>Free Trial (60m)</span>
-        </button>
+        <div class="flex items-center gap-2">
+          <button onclick="window.PlanckAuth.openAuthModal('signin')" class="text-slate-300 hover:text-white font-semibold px-2.5 py-1.5 rounded-xl text-xs transition">
+            Sign In
+          </button>
+          <button onclick="window.PlanckAuth.openAuthModal('signup')" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span>Free Trial (60m)</span>
+          </button>
+        </div>
       `;
     }
 
