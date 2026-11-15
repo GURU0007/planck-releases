@@ -1906,47 +1906,26 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId) {
   });
 
   const optimizedContext = getOptimizedCandidateContext(candidateContext);
-  const currentStyle = (room && room.answerStyle) || (roomId === 'main_room' ? 'deep' : 'bullets');
-  let styleInstructions = '';
-  let maxTokensToGenerate = 160;
+  const maxTokensToGenerate = 450;
+  const styleInstructions = `
+CRITICAL INTERVIEW ANSWER FORMAT (MEANINGFUL LENGTH & HIGH-IMPACT STRUCTURE):
+You are preparing the candidate's exact spoken response for a Senior / Staff Software Engineer interview.
+Generate a comprehensive, articulate answer of meaningful length (~130 to 180 words, spoken smoothly in ~50 seconds).
+Format as 3 fluid, high-impact paragraphs separated by double linebreaks:
 
-  if (currentStyle === 'deep') {
-    maxTokensToGenerate = 280;
-    styleInstructions = `
-CRITICAL FORMAT REQUIREMENTS (FLUID SPOKEN PARAGRAPHS - STRICTLY ZERO BULLETS):
-The candidate is speaking live on a phone screen with a recruiter and will read this answer smoothly aloud.
+1. DIRECT THESIS & CORE INTUITION (1-2 sentences):
+   - Deliver an immediate, authoritative answer addressing the core question and establishing your technical stance with confidence.
 
-1. ZERO BULLET POINTS, ZERO ASTERISKS, ZERO LISTS:
-   - Absolutely NO bullets (•, -, *).
-   - Absolutely NO markdown bold or italic asterisks (* or **).
-   - Absolutely NO section headers (do NOT write "Situation:", "Task:", "Action:", or "Result:").
-   - Output ONLY 2 to 3 fluid, natural paragraphs separated by clean blank lines.
+2. TECHNICAL DEEP-DIVE & ARCHITECTURE MECHANICS (2-3 detailed sentences):
+   - Explain the concrete "how" and "why" using precise engineering mechanics, algorithms, protocols, data structures, or trade-offs (e.g. latency vs consistency, memory vs CPU, throughput bottlenecks).
 
-2. SPOKEN STAR NARRATIVE:
-   - Paragraph 1: Set up the real-world context and technical problem naturally (e.g., "In my recent architecture work with distributed microservices, we faced a major challenge with data consistency across independent services without risking distributed deadlocks.")
-   - Paragraph 2: Dive straight into the technical mechanics and architectural solution (e.g., "To solve this, I implemented an orchestrator-based Saga alongside a transactional outbox table in Postgres. Instead of fragile two-phase commits, every business mutation wrote the domain state and an outbox event in the same local ACID transaction, and an asynchronous worker published those events to Kafka with guaranteed at-least-once delivery and idempotency.")
-   - Paragraph 3: Wrap up with measurable production results and impact (e.g., "This completely eliminated event loss and partial failures, gave us strict eventual consistency across all services, and handled over eight thousand requests per second seamlessly during peak traffic.")
+3. PRODUCTION LESSON & REAL-WORLD IMPACT (1-2 sentences):
+   - Anchor the answer in battle-tested production reality, citing real-world metrics, edge cases handled, or concrete operational wins (e.g. zero data loss, SLA preservation, idempotent retries).
 
-3. CONVERSATIONAL CADENCE:
-   - Tone: Highly knowledgeable, articulate senior engineer speaking naturally.
-   - First-person perspective ("In my experience", "I designed", "we implemented").
-   - Length: 110 to 140 words total so the candidate can speak it in ~50 seconds without breaking flow.`;
-  } else if (currentStyle === 'direct') {
-    maxTokensToGenerate = 90;
-    styleInstructions = `
-CRITICAL FORMAT REQUIREMENTS (RAPID-FIRE / DIRECT MODE):
-• 1 to 2 crisp, high-impact sentences maximum answering the question directly.
-• Zero bullet points, zero fluff. Direct, authoritative verbal response under 35 words.`;
-  } else {
-    // Default: 'bullets'
-    maxTokensToGenerate = 150;
-    styleInstructions = `
-CRITICAL FORMAT REQUIREMENTS (PUNCHY BULLETS MODE - SCANABLE IN <2 SECONDS):
-• DIRECT ANSWER: 1 crisp sentence answering the core technical distinction directly.
-• 2 TO 3 CONCISE BULLET POINTS:
-  - Format each bullet as: • **Concept Name**: Direct technical mechanics, lifecycle, and runtime role.
-• Keep total verbal response under 65 words so it can be spoken naturally.`;
-  }
+CADENCE & SPOKEN RULES:
+- First-person, natural senior engineering tone ("In my previous systems...", "I typically approach this by...", "The primary trade-off we evaluated was...").
+- STRICTLY ZERO bullet points (•, -, *), ZERO asterisks, and ZERO section titles (do NOT write "Direct Answer:", "Section 1:", etc.).
+- Output ONLY pure, clean conversational text ready to be spoken smoothly to the interviewer.`;
 
   // Multi-Turn Stateful Narrative Continuity Ledger
   let narrativeContext = '';

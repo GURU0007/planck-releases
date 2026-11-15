@@ -72,73 +72,70 @@
     <div class="absolute top-1/2 -right-20 w-80 h-80 bg-cyan-600/10 rounded-full blur-3xl"></div>
   </div>
 
-  <!-- TOP HEADER: VIEW MODE TOGGLE & STATUS -->
-  <header class="bg-slate-950/90 border-b border-slate-800/80 px-3 sm:px-5 py-2.5 flex items-center justify-between shrink-0 shadow-lg z-20 gap-2 backdrop-blur-md">
-    <!-- Logo & Back Link -->
-    <div class="flex items-center space-x-2.5 shrink-0">
-      <a href="/" class="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition" title="Back to Planck.ai Landing">
-        <i data-lucide="arrow-left" class="w-4 h-4"></i>
+  <!-- TOP HEADER: CLEAN MINIMAL HUD -->
+  <header class="bg-slate-950/85 border-b border-slate-800/60 px-3 sm:px-4 py-2 flex items-center justify-between shrink-0 z-20 gap-2 backdrop-blur-xl">
+    <!-- Brand & Connection Status -->
+    <div class="flex items-center space-x-2 shrink-0">
+      <a href="/" class="p-1 rounded-lg text-slate-500 hover:text-slate-300 transition" title="Back to Planck.ai Landing">
+        <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
       </a>
-      <div class="bg-gradient-to-br from-indigo-500 to-indigo-800 text-amber-300 p-1.5 rounded-xl shadow-md flex items-center justify-center ring-1 ring-indigo-400/30 shrink-0">
-        <i data-lucide="zap" class="w-3.5 h-3.5 fill-amber-300 text-amber-300"></i>
-      </div>
-      <div>
-        <h1 class="font-extrabold text-xs sm:text-sm text-white tracking-tight leading-tight flex items-center gap-1.5">
-          planck<span class="text-indigo-400">.ai</span>
-          <span class="text-[10px] bg-indigo-950/80 text-indigo-300 border border-indigo-800/60 font-mono font-bold px-1.5 py-0.5 rounded uppercase tracking-wider">Copilot</span>
-        </h1>
+      <div class="flex items-center gap-1.5">
+        <span id="hostStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+        <span class="font-extrabold text-xs text-white tracking-tight">planck<span class="text-indigo-400">.ai</span></span>
+        <span id="hostStatusText" class="text-[10px] text-slate-400 font-mono hidden xs:inline">Live</span>
       </div>
     </div>
 
-    <!-- Mode Selector: Q&A Copilot vs Teleprompter -->
-    <div class="flex items-center bg-slate-900/90 rounded-lg p-0.5 border border-slate-800 text-xs shrink-0 font-semibold">
-      <button id="viewQaBtn" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 font-bold">
+    <!-- Mode Selector: Q&A vs Prompter -->
+    <div class="flex items-center bg-slate-900/80 rounded-lg p-0.5 border border-slate-800 text-[11px] shrink-0 font-medium">
+      <button id="viewQaBtn" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 font-semibold">
         <i data-lucide="sparkles" class="w-3 h-3 text-indigo-200"></i>
-        <span>Q&A Copilot</span>
+        <span>Q&A</span>
       </button>
-      <button id="viewPrompterBtn" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-slate-200 transition flex items-center gap-1 font-medium">
+      <button id="viewPrompterBtn" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-slate-200 transition flex items-center gap-1">
         <i data-lucide="align-left" class="w-3 h-3 text-slate-400"></i>
         <span class="hidden xs:inline">Prompter</span>
       </button>
     </div>
 
-    <!-- Spectator Status Controls -->
+    <!-- Minimalist HUD Actions -->
     <div class="flex items-center gap-1.5 shrink-0">
-      <!-- Phone Interview / Telecom Bridge Button -->
-      <button id="phoneBridgeBtn" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0" title="Connect Recruiter Phone Calls (Carrier *67* Stealth Forwarding)">
-        <i data-lucide="phone-call" class="w-3.5 h-3.5 text-white"></i>
-        <span>Phone Copilot</span>
+      <!-- 📸 Snap Code (Ctrl+Shift+S) -->
+      <button onclick="window.PlanckCodeSnapper.snap()" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-200 font-medium px-2 py-1 rounded-lg text-xs flex items-center gap-1 transition cursor-pointer" title="Snap & Solve Coding Problem (Ctrl+Shift+S)">
+        <i data-lucide="camera" class="w-3.5 h-3.5 text-indigo-400"></i>
+        <span class="hidden sm:inline">Snap</span>
       </button>
 
-      <!-- 1-Click Capture Google Meet Audio Button -->
-      <button id="liveCaptureMeetBtn" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition shrink-0" title="Capture interviewer voice from Google Meet tab (zero candidate mic)">
-        <i data-lucide="headphones" class="w-3.5 h-3.5 text-white"></i>
-        <span id="liveCaptureBtnText">Capture Google Meet Audio</span>
+      <!-- 🎙️ Capture Meet Audio Toggle -->
+      <button id="liveCaptureMeetBtn" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-200 font-medium px-2 py-1 rounded-lg text-xs flex items-center gap-1 transition shrink-0" title="Capture Interview Audio from Google Meet / Screen">
+        <i data-lucide="headphones" class="w-3.5 h-3.5 text-emerald-400"></i>
+        <span id="liveCaptureBtnText" class="hidden sm:inline">Audio</span>
       </button>
 
-      <!-- 📸 Snap & Solve LeetCode Button -->
-      <button onclick="window.PlanckCodeSnapper.snap()" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0 cursor-pointer" title="Snap & Solve LeetCode Problem (Ctrl+Shift+S or Paste Ctrl+V)">
-        <i data-lucide="camera" class="w-3.5 h-3.5 text-white"></i>
-        <span>Snap Code</span>
+      <!-- 📞 Phone Interview Screen -->
+      <button id="phoneBridgeBtn" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 transition" title="Phone Copilot (*67* Stealth Forwarding)">
+        <i data-lucide="phone" class="w-3.5 h-3.5"></i>
       </button>
 
+      <!-- 🎚️ Opacity / Glass Mode Slider -->
+      <button id="opacityToggleBtn" onclick="cycleOpacity()" class="px-1.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-400 hover:text-slate-200 transition" title="Window Opacity / Transparency">
+        <span id="opacityLabel">100%</span>
+      </button>
 
-      <!-- Live Room Badge -->
-      <div class="hidden sm:flex items-center gap-1 bg-slate-900/90 border border-slate-800 text-slate-300 px-2 py-1 rounded-lg text-xs font-mono font-semibold shrink-0 cursor-pointer hover:border-slate-700 transition" title="Click to switch Room ID" id="roomIdDisplayBox">
-        <span class="text-slate-500">Room:</span>
-        <span id="roomIdDisplay" class="truncate max-w-[80px]">...</span>
+      <!-- 🔍 Font Size Scaling (A- / A+) -->
+      <div class="flex items-center bg-slate-900 rounded-lg border border-slate-800 text-[11px] font-semibold text-slate-400">
+        <button onclick="adjustFontSize(-1)" class="px-1.5 py-0.5 hover:text-white hover:bg-slate-800 rounded-l-lg transition" title="Decrease Font Size">A-</button>
+        <button onclick="adjustFontSize(1)" class="px-1.5 py-0.5 hover:text-white hover:bg-slate-800 rounded-r-lg border-l border-slate-800 transition" title="Increase Font Size">A+</button>
       </div>
 
-      <!-- Host Connection Indicator -->
-      <div id="hostStatusBadge" class="flex items-center gap-1.5 bg-amber-950/60 border border-amber-800/60 text-amber-300 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0">
-        <span id="hostStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
-        <span id="hostStatusText" class="hidden xs:inline">Connecting</span>
-      </div>
+      <!-- Always on Top Floating Pin -->
+      <button id="pipFloatBtn" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition" title="Float Window Always-on-Top">
+        <i data-lucide="pin" class="w-3.5 h-3.5"></i>
+      </button>
 
-      <!-- Always on Top Floating Pin (Document Picture-in-Picture) -->
-      <button id="pipFloatBtn" class="border border-indigo-700/60 bg-indigo-950/60 hover:bg-indigo-900/60 text-indigo-300 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 shadow-sm transition shrink-0" title="Float window Always on Top above all apps">
-        <i data-lucide="pin" class="w-3 h-3 text-indigo-400"></i>
-        <span class="hidden sm:inline">Float</span>
+      <!-- 🧹 Clear Screen -->
+      <button id="clearScreenBtn" onclick="clearActiveTurn()" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-rose-400 transition" title="Clear Screen Buffer">
+        <i data-lucide="eraser" class="w-3.5 h-3.5"></i>
       </button>
     </div>
   </header>
@@ -257,92 +254,69 @@
     </div>
   </div>
 
-  <!-- VIEW 1: DEDICATED Q&A COPILOT (DEFAULT PRIMARY INTERVIEW VIEW) -->
-  <main id="qaViewContainer" class="flex-1 min-h-0 w-full overflow-hidden flex flex-col p-2.5 sm:p-4 gap-2.5 sm:gap-3 bg-slate-950">
+  <!-- VIEW 1: DEDICATED Q&A COPILOT (CLEAN MINIMALIST INTERVIEW HUD) -->
+  <main id="qaViewContainer" class="flex-1 min-h-0 w-full overflow-hidden flex flex-col p-2.5 sm:p-4 gap-2.5 bg-slate-950">
     
-    <!-- TOP CARD: INTERVIEWER QUESTION & LIVE SPEECH -->
-    <div id="interviewerQuestionCard" class="bg-slate-900/90 border border-slate-800/80 rounded-2xl p-3.5 sm:p-4 backdrop-blur-md shadow-lg shadow-black/20 shrink-0 transition">
-      <div class="flex items-center justify-between mb-1.5">
-        <div class="flex items-center gap-1.5 text-[11px] font-mono font-bold text-indigo-400 uppercase tracking-wider">
-          <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
-          <span id="questionCardLabel">Interviewer Speaking (Live)</span>
+    <!-- TOP CARD: COMPACT INTERVIEWER QUESTION -->
+    <div id="interviewerQuestionCard" class="bg-slate-900/60 border border-slate-800/60 rounded-xl px-3.5 py-2.5 backdrop-blur-md shadow-sm shrink-0 transition">
+      <div class="flex items-center justify-between mb-1 text-[11px] font-mono text-indigo-400">
+        <div class="flex items-center gap-1.5 font-bold uppercase tracking-wider">
+          <span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse"></span>
+          <span id="questionCardLabel">Interviewer Speaking</span>
         </div>
-        <span id="questionTimestamp" class="text-[11px] font-mono text-slate-500">Listening...</span>
+        <span id="questionTimestamp" class="text-slate-500 font-normal">Listening</span>
       </div>
       
-      <!-- Liquid Silk Live Question Text -->
-      <div class="min-h-[38px] flex items-center">
-        <p id="qaLiveSpeechText" class="text-sm sm:text-base md:text-lg font-bold text-white leading-snug break-words">
-          <span class="text-slate-400 font-normal italic text-sm">Waiting for interviewer's question... (Candidate mic is 100% excluded)</span>
-          <span class="inline-block w-1.5 h-4 bg-indigo-500 ml-1.5 align-middle animate-pulse rounded-2xs"></span>
+      <div class="min-h-[26px] flex items-center">
+        <p id="qaLiveSpeechText" class="text-xs sm:text-sm font-semibold text-slate-200 leading-snug break-words">
+          <span class="text-slate-500 font-normal italic">Waiting for interviewer's question...</span>
+          <span class="inline-block w-1.5 h-3.5 bg-indigo-500 ml-1.5 align-middle animate-pulse rounded-2xs"></span>
         </p>
-      </div>
-
-      <!-- Quick Step Instruction Banner -->
-      <div id="liveStepGuide" class="mt-2.5 pt-2.5 border-t border-slate-800/80 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-          <span>Click <strong>"Capture Google Meet Audio"</strong> &bull; Select <strong>"Entire Screen"</strong> (check <em>"Share system audio"</em>) or <strong>"Chrome Tab"</strong> (check <em>"Also share tab audio"</em>) &bull; <span class="text-emerald-300 font-semibold">Works with earphones</span></span>
-        </div>
-        <button id="guideCaptureBtn" class="bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold px-2.5 py-1 rounded-md text-[11px] transition">
-          Start Capture
-        </button>
       </div>
     </div>
 
-    <!-- MAIN CARD: REALTIME INSTANT AI ANSWER & TALKING POINTS -->
-    <div class="flex-1 min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-3.5 sm:p-5 backdrop-blur-md shadow-lg shadow-black/20 flex flex-col overflow-hidden">
-      <!-- Answer Subheader -->
-      <div class="flex items-center justify-between mb-2.5 border-b border-slate-800/80 pb-2.5 shrink-0 flex-wrap gap-2">
+    <!-- MAIN CARD: SPACIOUS, HIGH-LEGIBILITY INTERVIEW PROMPTER -->
+    <div class="flex-1 min-h-0 bg-slate-900/40 border border-slate-800/50 rounded-xl p-3.5 sm:p-5 backdrop-blur-md shadow-sm flex flex-col overflow-hidden relative">
+      <!-- Minimalist Header (Single Unified Interview Mode) -->
+      <div class="flex items-center justify-between mb-2.5 border-b border-slate-800/40 pb-2 shrink-0">
         <div class="flex items-center gap-2">
-          <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]"></div>
-          <h2 class="text-xs sm:text-sm font-bold text-white">Instant AI Talking Points</h2>
-        </div>
-
-        <!-- Answer Style Selector (Bullets vs Deep vs Direct) -->
-        <div class="flex items-center bg-slate-950/90 rounded-lg p-0.5 border border-slate-800 text-[10px] sm:text-xs font-semibold">
-          <button id="styleBulletsBtn" onclick="setAnswerStyle('bullets')" class="px-2 py-0.5 rounded-md bg-emerald-600 text-white font-bold transition flex items-center gap-1 shadow-xs" title="3 concise talking points (<15 words each)">
-            <span>⚡ Bullets</span>
-          </button>
-          <button id="styleDeepBtn" onclick="setAnswerStyle('deep')" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-slate-200 transition flex items-center gap-1" title="Deep architectural trade-offs, scalability & code">
-            <span>📐 Deep</span>
-          </button>
-          <button id="styleDirectBtn" onclick="setAnswerStyle('direct')" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-slate-200 transition flex items-center gap-1" title="Direct 1-2 sentence quick answer">
-            <span>🎯 Direct</span>
-          </button>
+          <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.5)]"></span>
+          <span class="text-xs font-bold text-white tracking-wide">Interview Prompter</span>
+          <span id="qaAnswerStatusBadge" class="text-[10px] text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded-full font-medium border border-slate-700/40">Ready</span>
         </div>
 
         <div class="flex items-center gap-2">
-          <button id="qaCopyBtn" class="text-xs text-slate-400 hover:text-indigo-400 flex items-center gap-1 font-semibold transition" title="Copy answer">
-            <i data-lucide="copy" class="w-3.5 h-3.5"></i> <span class="hidden xs:inline">Copy</span>
+          <button id="qaCopyBtn" class="text-xs text-slate-400 hover:text-indigo-400 flex items-center gap-1 font-medium transition cursor-pointer" title="Copy answer">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span class="hidden xs:inline">Copy</span>
           </button>
-          <span id="qaAnswerStatusBadge" class="text-[10px] sm:text-xs bg-slate-800 text-slate-400 px-2.5 py-0.5 rounded-full font-semibold border border-slate-700/60">Standing by</span>
         </div>
       </div>
 
-      <!-- Answer Content Stream -->
-      <div id="qaAnswerContent" class="flex-1 overflow-y-auto font-sans text-sm sm:text-base text-slate-200 leading-relaxed pr-1 space-y-2">
-        <div class="h-full flex flex-col items-center justify-center text-slate-500 space-y-2 py-6">
-          <div class="w-10 h-10 rounded-2xl bg-indigo-950/60 border border-indigo-800/60 flex items-center justify-center">
-            <i data-lucide="sparkles" class="w-5 h-5 text-indigo-400"></i>
+      <!-- Answer Content Stream (High-Legibility Typography) -->
+      <div id="qaAnswerContent" class="flex-1 overflow-y-auto font-sans text-sm sm:text-base text-slate-100 leading-relaxed pr-1 space-y-3 select-text">
+        <div class="h-full flex flex-col items-center justify-center text-slate-500 space-y-2 py-8">
+          <div class="w-9 h-9 rounded-xl bg-indigo-950/40 border border-indigo-800/40 flex items-center justify-center text-indigo-400">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
           </div>
-          <p class="text-xs text-center max-w-sm text-slate-400 leading-relaxed">
-            When the interviewer finishes speaking, sub-120ms talking points and solutions stream right here.
+          <p class="text-xs text-center max-w-sm text-slate-400 leading-relaxed font-medium">
+            Answers of meaningful, interview-grade depth stream here automatically when the interviewer asks a question.
           </p>
         </div>
       </div>
     </div>
 
-    <!-- BOTTOM DRAWER: PAST TURNS HISTORY (COLLAPSIBLE) -->
-    <div id="qaHistoryBar" class="bg-slate-900/80 border border-slate-800/80 rounded-xl px-3 py-1.5 flex items-center justify-between text-xs text-slate-400 shrink-0">
-      <div class="flex items-center gap-2 truncate">
-        <i data-lucide="history" class="w-3.5 h-3.5 text-slate-500 shrink-0"></i>
-        <span class="font-bold text-slate-300 shrink-0">History:</span>
-        <span id="qaHistoryPreview" class="truncate text-slate-500 text-[11px]">No previous turns yet</span>
+    <!-- BOTTOM DRAWER: COMPACT PAST TURNS BAR -->
+    <div id="qaHistoryBar" class="bg-slate-900/40 border border-slate-800/40 rounded-lg px-3 py-1 flex items-center justify-between text-xs text-slate-400 shrink-0">
+      <div class="flex items-center gap-2 truncate text-[11px]">
+        <i data-lucide="history" class="w-3 h-3 text-slate-500 shrink-0"></i>
+        <span class="text-slate-400 shrink-0">History:</span>
+        <span id="qaHistoryPreview" class="truncate text-slate-500 italic">No previous turns yet</span>
       </div>
-      <button id="qaHistoryToggleBtn" class="text-[11px] font-bold text-indigo-400 hover:text-indigo-300 shrink-0 ml-2">
-        View All (<span id="qaHistoryCount">0</span>)
+      <button id="qaHistoryToggleBtn" class="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 shrink-0 ml-2">
+        Turns (<span id="qaHistoryCount">0</span>)
       </button>
+    </div>
     </div>
 
     <!-- Expandable History Modal / Drawer -->
@@ -613,24 +587,53 @@
     let activeAnswerId = null;
     let currentAnswerStyle = 'bullets';
 
-    function setAnswerStyle(style, notifyServer = true) {
-      currentAnswerStyle = style;
-      ['styleBulletsBtn', 'styleDeepBtn', 'styleDirectBtn'].forEach(id => {
-        const btn = document.getElementById(id);
-        if (!btn) return;
-        btn.className = 'px-2 py-0.5 rounded-md text-slate-400 hover:text-slate-200 transition flex items-center gap-1';
-      });
-      const activeBtnId = style === 'deep' ? 'styleDeepBtn' : (style === 'direct' ? 'styleDirectBtn' : 'styleBulletsBtn');
-      const activeBtn = document.getElementById(activeBtnId);
-      if (activeBtn) {
-        activeBtn.className = 'px-2 py-0.5 rounded-md bg-emerald-600 text-white font-bold transition flex items-center gap-1 shadow-xs';
-      }
-      if (notifyServer) {
-        const target = (liveHostWs && liveHostWs.readyState === WebSocket.OPEN) ? liveHostWs : (specWs && specWs.readyState === WebSocket.OPEN ? specWs : null);
-        if (target) {
-          target.send(JSON.stringify({ type: 'set_answer_style', style }));
-        }
-      }
+    function setAnswerStyle() {
+      // Single unified interview mode
+    }
+
+    // Dynamic Font Scaling (A- / A+)
+    const fontSizes = ['text-xs', 'text-sm', 'text-base', 'text-lg', 'text-xl'];
+    let currentFontSizeIdx = 2; // Default text-base
+
+    function adjustFontSize(delta) {
+      currentFontSizeIdx = Math.max(0, Math.min(fontSizes.length - 1, currentFontSizeIdx + delta));
+      const chosenClass = fontSizes[currentFontSizeIdx];
+      qaAnswerContent.className = `flex-1 overflow-y-auto font-sans ${chosenClass} text-slate-100 leading-relaxed pr-1 space-y-3 select-text`;
+    }
+
+    // Dynamic Opacity / Glass Mode (Cycles 100% -> 85% -> 70% -> 50%)
+    const opacities = [
+      { label: '100%', val: '1.0' },
+      { label: '85%', val: '0.85' },
+      { label: '70%', val: '0.70' },
+      { label: '50%', val: '0.50' }
+    ];
+    let opacityIdx = 0;
+
+    function cycleOpacity() {
+      opacityIdx = (opacityIdx + 1) % opacities.length;
+      document.body.style.opacity = opacities[opacityIdx].val;
+      const lbl = document.getElementById('opacityLabel');
+      if (lbl) lbl.textContent = opacities[opacityIdx].label;
+    }
+
+    function clearActiveTurn() {
+      currentAiAnswer = '';
+      currentQuestion = '';
+      qaAnswerContent.innerHTML = `
+        <div class="h-full flex flex-col items-center justify-center text-slate-500 space-y-2 py-8">
+          <div class="w-9 h-9 rounded-xl bg-indigo-950/40 border border-indigo-800/40 flex items-center justify-center text-indigo-400">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+          </div>
+          <p class="text-xs text-center max-w-sm text-slate-400 leading-relaxed font-medium">
+            Answers of meaningful, interview-grade depth stream here automatically when the interviewer asks a question.
+          </p>
+        </div>
+      `;
+      qaLiveSpeechText.innerHTML = `<span class="text-slate-500 font-normal italic">Waiting for interviewer's question...</span>`;
+      qaAnswerStatusBadge.textContent = 'Ready';
+      qaAnswerStatusBadge.className = 'text-[10px] text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded-full font-medium border border-slate-700/40';
+      if (window.lucide) lucide.createIcons();
     }
 
     function connectSpectator() {
@@ -816,46 +819,57 @@
       }
     }
 
-    // Render formatted clean answers with bold tags, bullet points, and code
+    // Render formatted clean answers of meaningful interview length
     function renderFormattedQaAnswer(text) {
       if (!text || !text.trim()) {
         qaAnswerContent.innerHTML = `<p class="text-xs text-slate-500 italic">Streaming answer...</p>`;
         return;
       }
 
-      // Convert **bold** to strong HTML
-      let cleaned = text.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-white">$1</strong>');
+      // Convert **bold** to high-contrast strong tags
+      let cleaned = text.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-white tracking-wide">$1</strong>');
       cleaned = cleaned.replace(/\*(.*?)\*/g, '$1');
-      cleaned = cleaned.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      cleaned = cleaned.replace(/\r\n/g, '\n').trim();
 
-      const rawLines = cleaned.split('\n').map(l => l.trim()).filter(Boolean);
+      // Check if code block exists
+      if (cleaned.includes('```')) {
+        const parts = cleaned.split(/(```[a-z]*[\s\S]*?```)/i);
+        const formattedParts = parts.map(part => {
+          if (part.startsWith('```')) {
+            const codeContent = part.replace(/^```[a-z]*\s*/i, '').replace(/```$/g, '').trim();
+            return `<pre class="bg-slate-950 border border-slate-800 text-emerald-300 p-3.5 rounded-xl font-mono text-xs overflow-x-auto whitespace-pre leading-relaxed my-2 shadow-inner"><code>${escapeHtml(codeContent)}</code></pre>`;
+          }
+          const paras = part.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+          return paras.map(p => `<p class="text-slate-100 font-medium leading-relaxed mb-3 last:mb-0 transition-all">${p.replace(/\n/g, ' ')}</p>`).join('');
+        }).join('');
+        qaAnswerContent.innerHTML = formattedParts;
+        return;
+      }
 
-      const formattedHtml = rawLines.map(line => {
-        // Numbered item: "1. ..."
-        const numMatch = line.match(/^(\d+)[.)]\s*(.*)/);
+      // Split into paragraphs by double newlines or single newlines
+      const paragraphs = cleaned.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+
+      const formattedHtml = paragraphs.map(p => {
+        // Numbered item or bullet item
+        const numMatch = p.match(/^(\d+)[.)]\s*(.*)/);
         if (numMatch) {
           return `
-            <div class="flex items-start gap-2.5 py-1.5 border-b border-slate-800/60 last:border-0">
-              <span class="shrink-0 w-5 h-5 rounded-md bg-indigo-950 text-indigo-300 font-bold text-xs flex items-center justify-center border border-indigo-800/80 mt-0.5">${numMatch[1]}</span>
-              <div class="flex-1 text-white font-semibold text-sm sm:text-base leading-snug">${numMatch[2]}</div>
+            <div class="flex items-start gap-2.5 py-1.5 border-b border-slate-800/40 last:border-0">
+              <span class="shrink-0 w-5 h-5 rounded-md bg-indigo-950/80 text-indigo-300 font-bold text-xs flex items-center justify-center border border-indigo-800/60 mt-0.5">${numMatch[1]}</span>
+              <div class="flex-1 text-slate-100 font-medium leading-relaxed">${numMatch[2]}</div>
             </div>
           `;
         }
-        // Bullet item: "• ..." or "- ..."
-        if (line.startsWith('•') || line.startsWith('-')) {
-          const content = line.replace(/^[•\-]\s*/, '');
+        if (p.startsWith('•') || p.startsWith('-')) {
+          const content = p.replace(/^[•\-]\s*/, '');
           return `
-            <div class="flex items-start gap-2 py-1 text-white font-semibold text-sm sm:text-base leading-snug">
+            <div class="flex items-start gap-2 py-1 text-slate-100 font-medium leading-relaxed">
               <span class="text-indigo-400 font-bold text-base leading-tight">•</span>
               <div class="flex-1">${content}</div>
             </div>
           `;
         }
-        // Code block or standard paragraph
-        if (line.startsWith('```') || line.endsWith('```')) {
-          return `<pre class="bg-slate-950 border border-slate-800 text-amber-300 p-2.5 rounded-xl font-mono text-xs overflow-x-auto my-1.5">${escapeHtml(line.replace(/```[a-z]*/g, ''))}</pre>`;
-        }
-        return `<p class="text-white font-semibold text-sm sm:text-base leading-snug py-1">${line}</p>`;
+        return `<p class="text-slate-100 font-medium leading-relaxed mb-3 last:mb-0 transition-all">${p.replace(/\n/g, ' ')}</p>`;
       }).join('');
 
       qaAnswerContent.innerHTML = formattedHtml;
