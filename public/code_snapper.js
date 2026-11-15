@@ -278,6 +278,171 @@
     }
   }
 
+  function escapeHtml(str) {
+    if (!str) return '';
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // Automatic Code Beautifier & Indentation Formatter
+  function beautifyCode(code, lang) {
+    if (!code) return '';
+    let clean = code.trim();
+    // Strip leading language backticks if trapped in capture
+    clean = clean.replace(/^```[a-zA-Z0-9#+-]*\s*/i, '').replace(/```$/g, '').trim();
+
+    // If code already has proper multi-line structure, normalize line breaks & return
+    const lines = clean.split(/\r?\n/);
+    if (lines.length > 3) {
+      return clean;
+    }
+
+    // If code was squashed into a single line (e.g. minified Java/C++/JS):
+    let formatted = '';
+    let indent = 0;
+    const tokens = clean.split(/([;{}])/);
+
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i].trim();
+      if (!token) continue;
+
+      if (token === '{') {
+        formatted += ' {\n';
+        indent++;
+      } else if (token === '}') {
+        indent = Math.max(0, indent - 1);
+        formatted += '\n' + '    '.repeat(indent) + '}\n';
+      } else if (token === ';') {
+        formatted += ';\n';
+      } else {
+        if (formatted.endsWith('\n')) {
+          formatted += '    '.repeat(indent) + token;
+        } else {
+          formatted += (formatted.length > 0 ? ' ' : '') + token;
+        }
+      }
+    }
+
+    return formatted.trim();
+  }
+
+  // Parse structured markdown into high-contrast prompter cards
+  function parseCodeSolutionMarkdown(rawText, lang) {
+    if (!rawText) return '<div class="text-slate-400 italic">No solution available</div>';
+
+    let spokenScript = '';
+    let codeBlock = '';
+    let complexity = '';
+    let edgeCases = '';
+
+    // 1. Extract Code Block (handles flexible ```lang fences, with or without newlines)
+    const codeRegex = /```[a-zA-Z0-9#+-]*\s*([\s\S]*?)(?:```|$)/i;
+    const codeMatch = rawText.match(codeRegex);
+    if (codeMatch && codeMatch[1]) {
+      codeBlock = beautifyCode(codeMatch[1], lang);
+    }
+
+    // 2. Extract Spoken Script / Approach
+    const approachMatch = rawText.match(/(?:###\s*APPROACH[^\n]*|Spoken Script[^\n]*)([\s\S]*?)(?:###\s*PRODUCTION CODE|Optimal Solution|```|$)/i);
+    if (approachMatch && approachMatch[1]) {
+      spokenScript = approachMatch[1].trim();
+    }
+
+    // 3. Extract Complexity
+    const compMatch = rawText.match(/(?:###\s*COMPLEXITY[^\n]*|Complexity Analysis[^\n]*)([\s\S]*?)(?:###\s*KEY EDGE CASES|Edge Cases|$)/i);
+    if (compMatch && compMatch[1]) {
+      complexity = compMatch[1].trim();
+    }
+
+    // 4. Extract Edge Cases
+    const edgeMatch = rawText.match(/(?:###\s*KEY EDGE CASES[^\n]*|Edge Cases[^\n]*)([\s\S]*?)$/i);
+    if (edgeMatch && edgeMatch[1]) {
+      edgeCases = edgeMatch[1].trim();
+    }
+
+    // Fallback if no markdown sections matched
+    if (!codeBlock && !spokenScript) {
+      return `<pre class="p-4 bg-slate-950 font-mono text-xs text-emerald-300 rounded-xl whitespace-pre-wrap leading-relaxed select-text">${escapeHtml(rawText)}</pre>`;
+    }
+
+    let html = '';
+
+    // Spoken Script Section
+    if (spokenScript) {
+      html += `
+        <div class="p-4 bg-indigo-950/60 border border-indigo-500/40 rounded-2xl shadow-lg">
+          <div class="flex items-center gap-2 text-xs font-bold text-indigo-300 uppercase tracking-wider mb-2">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-400">
+              <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+            </span>
+            <span>Spoken Script (Say this aloud to interviewer)</span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-100 font-medium leading-relaxed">${escapeHtml(spokenScript)}</p>
+        </div>
+      `;
+    }
+
+    // Code Section
+    if (codeBlock) {
+      html += `
+        <div class="rounded-2xl border border-slate-800 bg-slate-950 overflow-hidden shadow-xl">
+          <div class="flex items-center justify-between px-4 py-2.5 bg-slate-900 border-b border-slate-800 text-xs font-mono">
+            <div class="flex items-center gap-2 text-indigo-300 font-bold">
+              <i data-lucide="terminal" class="w-4 h-4 text-emerald-400"></i>
+              <span>Optimal Solution (${escapeHtml(lang)})</span>
+            </div>
+            <button onclick="window.PlanckCodeSnapper.copyCode()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition text-[11px] font-sans font-semibold flex items-center gap-1.5 cursor-pointer">
+              <i data-lucide="copy" class="w-3 h-3"></i>
+              <span id="innerCopyBtnText">Copy Code</span>
+            </button>
+          </div>
+          <pre class="p-4 font-mono text-[11px] sm:text-xs text-emerald-300 overflow-x-auto whitespace-pre leading-relaxed select-text font-normal"><code>${escapeHtml(codeBlock)}</code></pre>
+        </div>
+      `;
+    }
+
+    // Complexity Section
+    if (complexity) {
+      const compLines = complexity.split('\n').filter(l => l.trim()).map(line => {
+        const cleanLine = line.replace(/^[-*•]\s*/, '').trim();
+        return `<li class="flex items-start gap-2 text-xs text-slate-300"><span class="text-amber-400 font-bold shrink-0">•</span><span>${escapeHtml(cleanLine)}</span></li>`;
+      }).join('');
+
+      html += `
+        <div class="p-3.5 bg-slate-950/80 border border-slate-800 rounded-xl">
+          <div class="text-xs font-bold text-amber-300 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+            <i data-lucide="activity" class="w-3.5 h-3.5"></i>
+            <span>Complexity Analysis</span>
+          </div>
+          <ul class="space-y-1.5">${compLines}</ul>
+        </div>
+      `;
+    }
+
+    // Edge Cases Section
+    if (edgeCases) {
+      const edgeLines = edgeCases.split('\n').filter(l => l.trim()).map(line => {
+        const cleanLine = line.replace(/^[0-9]+[.)]\s*|^[-*•]\s*/, '').trim();
+        return `<li class="flex items-start gap-2 text-xs text-slate-300"><span class="text-cyan-400 font-bold shrink-0">•</span><span>${escapeHtml(cleanLine)}</span></li>`;
+      }).join('');
+
+      html += `
+        <div class="p-3.5 bg-slate-950/80 border border-slate-800 rounded-xl">
+          <div class="text-xs font-bold text-cyan-300 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+            <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+            <span>Edge Cases to Verbally Highlight</span>
+          </div>
+          <ul class="space-y-1.5">${edgeLines}</ul>
+        </div>
+      `;
+    }
+
+    return html;
+  }
+
   function renderCodeSolution(rawText, lang) {
     const modal = ensureCodeModal();
     modal.querySelector('#codeLoadingState')?.classList.add('hidden');
@@ -285,34 +450,27 @@
     const container = modal.querySelector('#codeResultContainer');
     const output = modal.querySelector('#codeOutputFormatted');
 
-    // Convert markdown code blocks to styled HTML
-    let formatted = rawText;
-
-    // Highlight Approach
-    formatted = formatted.replace(/### APPROACH[^\n]*/i, '<div class="p-3 bg-indigo-950/50 border border-indigo-700/60 rounded-xl mb-3"><div class="text-xs font-bold text-indigo-300 uppercase tracking-wide mb-1 flex items-center gap-1.5"><i data-lucide="message-square" class="w-3.5 h-3.5"></i> Spoken Script (Say this aloud):</div><div class="text-slate-200 font-medium">');
-    
-    // Highlight Code
-    formatted = formatted.replace(/### PRODUCTION CODE[^\n]*/i, '</div></div><div class="text-xs font-bold text-white uppercase tracking-wide mb-1 flex items-center gap-1.5"><i data-lucide="terminal" class="w-3.5 h-3.5 text-emerald-400"></i> Optimal Solution (' + lang + '):</div>');
-
-    // Fenced Code blocks
-    formatted = formatted.replace(/```[a-z]*\n([\s\S]*?)```/gi, (match, code) => {
-      return `<pre class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 font-mono text-[11px] sm:text-xs text-emerald-300 overflow-x-auto shadow-inner leading-relaxed"><code>${escapeHtml(code.trim())}</code></pre>`;
-    });
-
-    // Complexity
-    formatted = formatted.replace(/### COMPLEXITY[^\n]*/i, '<div class="mt-3 p-3 bg-slate-950 border border-slate-800 rounded-xl"><div class="text-xs font-bold text-amber-300 uppercase tracking-wide mb-1 flex items-center gap-1.5"><i data-lucide="activity" class="w-3.5 h-3.5"></i> Complexity Analysis:</div><div class="text-slate-300 space-y-1">');
-
-    // Edge Cases
-    formatted = formatted.replace(/### KEY EDGE CASES[^\n]*/i, '</div></div><div class="mt-3 p-3 bg-slate-950 border border-slate-800 rounded-xl"><div class="text-xs font-bold text-cyan-300 uppercase tracking-wide mb-1 flex items-center gap-1.5"><i data-lucide="shield-alert" class="w-3.5 h-3.5"></i> Edge Cases to Verbally Highlight:</div><div class="text-slate-300">');
-
-    output.innerHTML = formatted;
+    output.innerHTML = parseCodeSolutionMarkdown(rawText, lang);
     container.classList.remove('hidden');
 
     if (window.lucide) window.lucide.createIcons();
   }
 
-  function escapeHtml(str) {
-    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function copyCode() {
+    const modal = document.getElementById('planckCodeModal');
+    if (!modal) return;
+    const codeBlock = modal.querySelector('pre code') || modal.querySelector('pre');
+    if (codeBlock) {
+      navigator.clipboard.writeText(codeBlock.innerText);
+      const innerText = modal.querySelector('#innerCopyBtnText');
+      const copyText = modal.querySelector('#copyBtnText');
+      if (innerText) innerText.textContent = 'Copied!';
+      if (copyText) copyText.textContent = 'Copied!';
+      setTimeout(() => {
+        if (innerText) innerText.textContent = 'Copy Code';
+        if (copyText) copyText.textContent = 'Copy';
+      }, 1800);
+    }
   }
 
   function openCodeModal() {
@@ -375,7 +533,8 @@
     solveImage,
     solveText: solveProblemText,
     open: openCodeModal,
-    close: closeCodeModal
+    close: closeCodeModal,
+    copyCode
   };
 
 })(window);

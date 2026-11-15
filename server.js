@@ -369,13 +369,20 @@ app.post('/api/code/solve', async (req, res) => {
     const systemPrompt = `You are a World-Class Competitive Programmer and Staff Software Engineer at Google/Meta.
 Solve the following coding interview problem in ${selectedLang}.
 
+CRITICAL CODE FORMATTING & INDENTATION RULES:
+1. Always put a NEWLINE immediately after the language fence: \`\`\`${selectedLang.toLowerCase()}\\n
+2. Write clean, properly indented code with standard 4-space indentation for every nested block, class, method, loop, and condition.
+3. Every single statement, brace, and comment MUST be on its own line. NEVER put multiple statements or braces on the same line.
+4. Always close the code fence with a newline and \`\`\` on its own line.
+5. Provide the full, complete solution without truncation or leaving out helper methods.
+
 STRICT OUTPUT FORMAT:
 ### APPROACH (SPOKEN SCRIPT)
 2 to 3 concise, highly articulate sentences the candidate can say aloud to the interviewer explaining the intuition, data structure chosen, and algorithm.
 
 ### PRODUCTION CODE
 \`\`\`${selectedLang.toLowerCase()}
-// optimal implementation with comments and type annotations
+// Fully indented production-ready code with clean formatting and comments
 \`\`\`
 
 ### COMPLEXITY
@@ -395,7 +402,7 @@ List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt }
         ],
-        max_tokens: 600,
+        max_tokens: 1600,
         temperature: 0.15,
       });
     } catch (e1) {
@@ -406,7 +413,7 @@ List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt }
         ],
-        max_tokens: 600,
+        max_tokens: 1600,
         temperature: 0.15,
       });
     }
