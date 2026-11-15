@@ -26,6 +26,7 @@ function createStealthWindow() {
     y: 40,
     alwaysOnTop: true,
     transparent: false,
+    opacity: 0.85, // Default see-through transparency to background desktop & apps!
     frame: true,
     title: 'Planck.ai Stealth Copilot',
     // Win32 WS_EX_TOOLWINDOW: OS-level exclusion from Windows Taskbar & Alt+Tab
@@ -40,6 +41,27 @@ function createStealthWindow() {
       nodeIntegration: false,
       contextIsolation: true,
     }
+  });
+
+  // Dynamic Window Opacity Controller: web page can set OS-level transparency
+  mainWindow.on('page-title-updated', (event, title) => {
+    if (title && title.startsWith('__OPACITY__:')) {
+      event.preventDefault();
+      const opacity = parseFloat(title.replace('__OPACITY__:', ''));
+      if (!isNaN(opacity) && opacity >= 0.15 && opacity <= 1.0) {
+        mainWindow.setOpacity(opacity);
+      }
+    }
+  });
+
+  // Inject Electron stealth environment flags into web context
+  mainWindow.webContents.on('dom-ready', () => {
+    mainWindow.webContents.executeJavaScript(`
+      window._isElectronStealthApp = true;
+      window._electronSetWindowOpacity = function(val) {
+        document.title = "__OPACITY__:" + val;
+      };
+    `);
   });
 
   // Explicitly enforce taskbar invisibility on Windows
@@ -123,6 +145,27 @@ function createStealthWindow() {
     if (mainWindow && !mainWindow.isDestroyed()) {
       console.log('[Stealth] Hotkey Ctrl+Shift+S triggered - snapping screen without moving mouse cursor...');
       mainWindow.webContents.executeJavaScript('if (window.PlanckCodeSnapper) window.PlanckCodeSnapper.snap();');
+    }
+  });
+
+  // Global Opacity Hotkeys: Ctrl+Shift+Up (increase opacity) / Ctrl+Shift+Down (decrease opacity to see backside)
+  globalShortcut.register('CommandOrControl+Shift+Up', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const current = mainWindow.getOpacity();
+      const next = Math.min(1.0, current + 0.1);
+      mainWindow.setOpacity(next);
+      console.log('[Stealth] Opacity set to:', next.toFixed(2));
+      mainWindow.webContents.executeJavaScript(`if (typeof applyOpacity === 'function') applyOpacity(${Math.round(next * 100)});`);
+    }
+  });
+
+  globalShortcut.register('CommandOrControl+Shift+Down', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const current = mainWindow.getOpacity();
+      const next = Math.max(0.15, current - 0.1);
+      mainWindow.setOpacity(next);
+      console.log('[Stealth] Opacity set to:', next.toFixed(2));
+      mainWindow.webContents.executeJavaScript(`if (typeof applyOpacity === 'function') applyOpacity(${Math.round(next * 100)});`);
     }
   });
 
