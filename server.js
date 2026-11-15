@@ -654,6 +654,139 @@ app.get('/api/auth/me', async (req, res) => {
   });
 });
 
+// ========================================================
+// SUBSCRIPTION TIERS & MONTHLY PRICING ENGINE
+// ========================================================
+const SUBSCRIPTION_PLANS = {
+  starter: {
+    id: 'starter',
+    name: 'Starter Sprint',
+    price: 19.99,
+    originalPrice: 59.99,
+    discountPercent: 67,
+    minutes: 300,
+    hours: '5 Hours',
+    badge: '67% OFF LAUNCH SPECIAL',
+    popular: false,
+    description: 'Perfect for candidates with 3-5 technical interviews lined up this month.',
+    features: [
+      '300 Minutes of Live Voice Copilot',
+      'Instant Q&A Answers (~120ms TTFT)',
+      'Google Meet & Screen Audio Capture',
+      'Real-Time Speech Transcription',
+      '3 Fluid Spoken Paragraphs Mode',
+      'Full Cancel Anytime Guarantee'
+    ]
+  },
+  pro: {
+    id: 'pro',
+    name: 'Pro Job Hunter',
+    price: 29.99,
+    originalPrice: 89.99,
+    discountPercent: 67,
+    minutes: 500,
+    hours: '8.3 Hours',
+    badge: 'MOST POPULAR • 67% OFF',
+    popular: true,
+    description: 'Best value for active job hunters with multiple interview rounds and take-home screens.',
+    features: [
+      '500 Minutes of Live Voice Copilot',
+      '1-Click Code Snapper & LeetCode Solver',
+      'Phone Copilot (*67* Call Forwarding)',
+      'Priority Groq LLM Inference Pool',
+      'Multi-Turn Interview Continuity',
+      'Everything in Starter'
+    ]
+  },
+  elite: {
+    id: 'elite',
+    name: 'Elite Career Pass',
+    price: 39.99,
+    originalPrice: 119.99,
+    discountPercent: 67,
+    minutes: 700,
+    hours: '11.6 Hours',
+    badge: 'BEST VALUE • 67% OFF',
+    popular: false,
+    description: 'Maximum power for senior/staff candidates interviewing across multiple tier-1 tech firms.',
+    features: [
+      '700 Minutes of Live Voice Copilot',
+      'Max Generation Tokens (~250 words)',
+      'Unlimited LeetCode Code Snapper Snaps',
+      'Dedicated LLM Pool & Zero Rate Limits',
+      'Custom Resume Profile Embeddings',
+      'Everything in Pro'
+    ]
+  }
+};
+
+app.get('/api/subscription/plans', (req, res) => {
+  res.json({ ok: true, plans: Object.values(SUBSCRIPTION_PLANS) });
+});
+
+app.post('/api/subscription/upgrade', async (req, res) => {
+  const { planId } = req.body;
+  const plan = SUBSCRIPTION_PLANS[planId];
+  if (!plan) {
+    return res.status(400).json({ error: 'Invalid plan selected' });
+  }
+
+  const token = req.cookies?.auth_token;
+  if (!token) {
+    return res.status(401).json({ error: 'Please sign in or create an account to activate your subscription', requiresAuth: true });
+  }
+
+  const authData = await getAuthenticatedUser(token);
+  if (!authData || !authData.user) {
+    return res.status(401).json({ error: 'User session expired. Please sign in again.', requiresAuth: true });
+  }
+
+  try {
+    const newExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const currentBalance = authData.subscription.minutes_balance || 0;
+    const newBalance = currentBalance + plan.minutes;
+
+    if (supabase) {
+      await supabase
+        .from('user_subscriptions')
+        .update({
+          plan_tier: plan.id,
+          minutes_balance: newBalance,
+          minutes_interview: newBalance,
+          minutes_recruiter: newBalance,
+          minutes_practice: newBalance,
+          total_minutes_granted: (authData.subscription.total_minutes_granted || 60) + plan.minutes,
+          expires_at: newExp,
+          is_active: true
+        })
+        .eq('user_id', authData.user.id);
+    } else {
+      authData.subscription.plan_tier = plan.id;
+      authData.subscription.minutes_balance = newBalance;
+      authData.subscription.expires_at = newExp;
+      authData.subscription.is_active = true;
+    }
+
+    console.log(`[Subscription Upgrade] User ${authData.user.email} upgraded to ${plan.name} (+${plan.minutes} mins, total: ${newBalance}m)`);
+
+    return res.json({
+      ok: true,
+      message: `Successfully upgraded to ${plan.name}! ${plan.minutes} minutes added to your account.`,
+      plan: plan,
+      subscription: {
+        planTier: plan.id,
+        minutesBalance: newBalance,
+        totalMinutesGranted: (authData.subscription.total_minutes_granted || 60) + plan.minutes,
+        expiresAt: newExp,
+        isActive: true
+      }
+    });
+  } catch (err) {
+    console.error('[Subscription Upgrade Error]:', err);
+    return res.status(500).json({ error: 'Failed to process subscription upgrade: ' + err.message });
+  }
+});
+
 
 // ========================================================
 // TELECOM SILENT FORKING & PHONE INTERVIEW ENGINE

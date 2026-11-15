@@ -25,6 +25,7 @@ debug_*.js
 test_*.js
 list_*.js
 parse_*.js
+check_*.js
 *.har
 
 

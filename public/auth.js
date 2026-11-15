@@ -143,22 +143,23 @@
 
       let pillHtml = '';
       if (isFree) {
-        // Free trial shows category specific remaining + total remaining
+        // Free trial shows category specific remaining + total remaining - clickable to upgrade!
         pillHtml = `
-          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs ${pillColor}" title="Free Trial: 20m per mode (60m total across all 3 modes)">
+          <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Free Trial: Click to Upgrade Plan (from $19.99/mo)">
             <i data-lucide="clock" class="w-3.5 h-3.5"></i>
             <span id="navMinutesDisplay">${activeCatMins}m free</span>
-            <span class="text-[10px] text-slate-400 font-normal">(${totalMins}m total)</span>
-          </div>
+            <span class="text-[10px] text-slate-400 font-normal">(${totalMins}m)</span>
+            <span class="ml-0.5 text-[9px] bg-indigo-600 text-white font-black px-1.5 py-0.5 rounded-md uppercase tracking-tight">Upgrade</span>
+          </button>
         `;
       } else {
         // Paid subscriber has NO category cap!
         pillHtml = `
-          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs ${pillColor}" title="Paid Plan: Unrestricted usage across all features">
+          <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Paid Plan: Click to Manage / Upgrade Plan">
             <i data-lucide="clock" class="w-3.5 h-3.5"></i>
             <span id="navMinutesDisplay">${totalMins} mins</span>
             <span class="text-[10px] text-indigo-400 uppercase font-bold">${tier}</span>
-          </div>
+          </button>
         `;
       }
 
@@ -178,12 +179,16 @@
             </button>
 
             <!-- Dropdown Menu -->
-            <div class="absolute right-0 mt-1 w-52 bg-slate-900 border border-slate-800 rounded-xl shadow-xl py-1.5 hidden group-hover:block hover:block z-50 backdrop-blur-md">
+            <div class="absolute right-0 mt-1 w-56 bg-slate-900 border border-slate-800 rounded-xl shadow-xl py-1.5 hidden group-hover:block hover:block z-50 backdrop-blur-md">
               <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
                 ${currentUser.email}
                 <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">${isFree ? 'Free Trial (60m Total)' : `${tier} Plan (Unrestricted)`}</div>
               </div>
-              <button onclick="window.PlanckAuth.logout()" class="w-full text-left px-3 py-2 text-xs text-rose-400 hover:bg-slate-800/80 flex items-center gap-2 transition">
+              <button onclick="window.PlanckAuth.openPricingModal()" class="w-full text-left px-3 py-2 text-xs text-indigo-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-2 transition font-bold border-b border-slate-800/60 cursor-pointer">
+                <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <span>Upgrade Plan (from $19.99)</span>
+              </button>
+              <button onclick="window.PlanckAuth.logout()" class="w-full text-left px-3 py-2 text-xs text-rose-400 hover:bg-slate-800/80 flex items-center gap-2 transition cursor-pointer">
                 <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
                 <span>Sign Out</span>
               </button>
@@ -193,11 +198,15 @@
       `;
     } else {
       authContainer.innerHTML = `
-        <div class="flex items-center gap-2">
-          <button onclick="window.PlanckAuth.openAuthModal('signin')" class="text-slate-300 hover:text-white font-semibold px-2.5 py-1.5 rounded-xl text-xs transition">
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <button onclick="window.PlanckAuth.openPricingModal()" class="text-indigo-400 hover:text-indigo-300 font-bold px-2 py-1.5 rounded-xl text-xs flex items-center gap-1 transition cursor-pointer">
+            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+            <span>Pricing</span>
+          </button>
+          <button onclick="window.PlanckAuth.openAuthModal('signin')" class="text-slate-300 hover:text-white font-semibold px-2.5 py-1.5 rounded-xl text-xs transition cursor-pointer">
             Sign In
           </button>
-          <button onclick="window.PlanckAuth.openAuthModal('signup')" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0">
+          <button onclick="window.PlanckAuth.openAuthModal('signup')" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0 cursor-pointer">
             <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
             <span>Free Trial (60m)</span>
           </button>
@@ -399,6 +408,323 @@
     if (modal) modal.classList.add('hidden');
   }
 
+  // ========================================================
+  // 7. Dynamic Subscription Pricing Modal (Strike-Through 67% OFF)
+  // ========================================================
+  function ensurePricingModal() {
+    let modal = document.getElementById('planckPricingModal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'planckPricingModal';
+    modal.className = 'fixed inset-0 z-50 hidden flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 overflow-y-auto';
+    modal.innerHTML = `
+      <div class="relative w-full max-w-4xl bg-slate-950 border border-slate-800 rounded-3xl p-5 sm:p-8 shadow-2xl my-auto overflow-hidden">
+        <!-- Ambient Glows -->
+        <div class="absolute -top-24 -right-24 w-72 h-72 bg-indigo-600/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-24 -left-24 w-72 h-72 bg-purple-600/20 rounded-full blur-3xl pointer-events-none"></div>
+
+        <!-- Close Button -->
+        <button id="pricingModalCloseBtn" type="button" onclick="window.PlanckAuth.closePricingModal()" class="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800/80 transition cursor-pointer z-10">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+
+        <!-- Header -->
+        <div class="text-center max-w-xl mx-auto mb-6 sm:mb-8">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-950/80 border border-indigo-500/30 text-indigo-300 text-xs font-bold tracking-wide uppercase mb-3">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i>
+            <span>Limited-Time Launch Special • Save 67%</span>
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-black text-white tracking-tight">
+            Supercharge Your Interview Success
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-2">
+            Choose the plan tailored to your interview volume. Real-time sub-150ms voice answers, screen capture &amp; code snapper. Cancel anytime.
+          </p>
+        </div>
+
+        <!-- Alert / Feedback Banner -->
+        <div id="pricingAlertBanner" class="hidden mb-6 p-3.5 rounded-2xl text-xs font-semibold flex items-center gap-2.5 transition">
+          <span id="pricingAlertText"></span>
+        </div>
+
+        <!-- 3-Tier Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+          
+          <!-- TIER 1: STARTER SPRINT -->
+          <div class="bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-2xl p-5 flex flex-col justify-between transition hover:shadow-lg">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Starter Sprint</span>
+                <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">67% OFF</span>
+              </div>
+              <div class="mt-2 mb-1 flex items-baseline gap-2">
+                <span class="text-3xl font-black text-white">$19.99</span>
+                <span class="text-sm font-semibold text-slate-500 line-through">$59.99</span>
+                <span class="text-xs font-medium text-slate-400">/ month</span>
+              </div>
+              <div class="inline-flex items-center gap-1 text-xs font-bold text-indigo-400 mb-4">
+                <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                <span>300 Minutes (5 Hours)</span>
+              </div>
+              <p class="text-xs text-slate-400 leading-relaxed mb-4">
+                Ideal for candidates scheduling 3-5 technical screens this month.
+              </p>
+
+              <div class="space-y-2 border-t border-slate-800/80 pt-4 text-xs text-slate-300">
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                  <span>300 Mins of Live Copilot (~120ms TTFT)</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                  <span>Desktop &amp; Meeting Tab Audio Capture</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                  <span>Natural 3-Paragraph Spoken Mode</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                  <span>100% Invisible Screenshare HUD</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                  <span>Cancel Anytime Guarantee</span>
+                </div>
+              </div>
+            </div>
+
+            <button id="pricingBtn_starter" onclick="window.PlanckAuth.upgradePlan('starter')" class="mt-6 w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition shadow cursor-pointer flex items-center justify-center gap-1.5">
+              <span>Choose Starter ($19.99)</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
+          <!-- TIER 2: PRO JOB HUNTER (MOST POPULAR) -->
+          <div class="bg-gradient-to-b from-indigo-950/60 to-slate-900/90 border-2 border-indigo-500 shadow-xl shadow-indigo-600/20 rounded-2xl p-5 flex flex-col justify-between relative transform md:-translate-y-1 transition">
+            <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-[10px] font-black uppercase tracking-wider px-3 py-0.5 rounded-full shadow-md">
+              🔥 Most Popular • 67% Off
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-2 mt-1">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-300">Pro Job Hunter</span>
+                <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-900/80 text-indigo-200 border border-indigo-700">Best Value</span>
+              </div>
+              <div class="mt-2 mb-1 flex items-baseline gap-2">
+                <span class="text-3xl font-black text-white">$29.99</span>
+                <span class="text-sm font-semibold text-slate-500 line-through">$89.99</span>
+                <span class="text-xs font-medium text-slate-400">/ month</span>
+              </div>
+              <div class="inline-flex items-center gap-1 text-xs font-bold text-indigo-300 mb-4">
+                <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                <span>500 Minutes (8.3 Hours)</span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed mb-4">
+                Recommended for active job searches across multiple companies and technical rounds.
+              </p>
+
+              <div class="space-y-2 border-t border-indigo-900/60 pt-4 text-xs text-slate-200">
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
+                  <span class="font-bold text-white">500 Mins of Live Voice Copilot</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
+                  <span>1-Click Code Snapper &amp; LeetCode Solver</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
+                  <span>Silent Phone Copilot (*67* call forwarding)</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
+                  <span>Priority Ultra-Low-Latency LLM Pool</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
+                  <span>Multi-Turn Turn Memory Continuity</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
+                  <span>Everything in Starter Sprint</span>
+                </div>
+              </div>
+            </div>
+
+            <button id="pricingBtn_pro" onclick="window.PlanckAuth.upgradePlan('pro')" class="mt-6 w-full py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-extrabold text-xs transition shadow-lg shadow-indigo-600/30 cursor-pointer flex items-center justify-center gap-1.5 active:scale-95">
+              <span>Upgrade to Pro ($29.99)</span>
+              <i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>
+            </button>
+          </div>
+
+          <!-- TIER 3: ELITE CAREER PASS -->
+          <div class="bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-2xl p-5 flex flex-col justify-between transition hover:shadow-lg">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-purple-400">Elite Career Pass</span>
+                <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-800">Max Time</span>
+              </div>
+              <div class="mt-2 mb-1 flex items-baseline gap-2">
+                <span class="text-3xl font-black text-white">$39.99</span>
+                <span class="text-sm font-semibold text-slate-500 line-through">$119.99</span>
+                <span class="text-xs font-medium text-slate-400">/ month</span>
+              </div>
+              <div class="inline-flex items-center gap-1 text-xs font-bold text-purple-300 mb-4">
+                <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                <span>700 Minutes (11.6 Hours)</span>
+              </div>
+              <p class="text-xs text-slate-400 leading-relaxed mb-4">
+                For Senior/Staff candidates navigating intensive multi-stage technical loops.
+              </p>
+
+              <div class="space-y-2 border-t border-slate-800/80 pt-4 text-xs text-slate-300">
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
+                  <span class="font-bold text-white">700 Mins of Live Voice Copilot</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
+                  <span>Max Extended Generation Tokens (~250 words)</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
+                  <span>Unlimited LeetCode Code Snapper Snaps</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
+                  <span>Dedicated LLM Inference with Zero Throttling</span>
+                </div>
+                <div class="flex items-start gap-2">
+                  <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
+                  <span>Everything in Pro Job Hunter</span>
+                </div>
+              </div>
+            </div>
+
+            <button id="pricingBtn_elite" onclick="window.PlanckAuth.upgradePlan('elite')" class="mt-6 w-full py-2.5 px-4 rounded-xl bg-purple-700 hover:bg-purple-600 text-white font-bold text-xs transition shadow cursor-pointer flex items-center justify-center gap-1.5">
+              <span>Choose Elite ($39.99)</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
+        </div>
+
+        <!-- Trust Badges & Guarantee Footer -->
+        <div class="mt-6 pt-5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-500">
+          <div class="flex items-center gap-2">
+            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
+            <span>Instant activation • 30-day billing cycle • Cancel anytime in 1 click</span>
+          </div>
+          <div class="flex items-center gap-4">
+            <span class="flex items-center gap-1"><i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i> Instant Credit</span>
+            <span class="flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5 text-indigo-400"></i> Secure Checkout</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    if (window.lucide) {
+      window.lucide.createIcons();
+    }
+
+    return modal;
+  }
+
+  function showPricingBanner(msg, type = 'success') {
+    const banner = document.getElementById('pricingAlertBanner');
+    const text = document.getElementById('pricingAlertText');
+    if (!banner || !text) return;
+
+    text.textContent = msg;
+    banner.classList.remove('hidden', 'bg-emerald-950/90', 'border-emerald-600', 'text-emerald-200', 'bg-rose-950/90', 'border-rose-600', 'text-rose-200');
+
+    if (type === 'success') {
+      banner.classList.add('bg-emerald-950/90', 'border', 'border-emerald-600', 'text-emerald-200');
+    } else {
+      banner.classList.add('bg-rose-950/90', 'border', 'border-rose-600', 'text-rose-200');
+    }
+  }
+
+  function hidePricingBanner() {
+    const banner = document.getElementById('pricingAlertBanner');
+    if (banner) banner.classList.add('hidden');
+  }
+
+  function openPricingModal() {
+    const modal = ensurePricingModal();
+    hidePricingBanner();
+    modal.classList.remove('hidden');
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function closePricingModal() {
+    const modal = document.getElementById('planckPricingModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  async function upgradePlan(planId) {
+    if (!currentUser) {
+      closePricingModal();
+      openAuthModal('signup');
+      showAuthError('Please create an account or sign in to activate your discounted plan.');
+      return;
+    }
+
+    const btn = document.getElementById(`pricingBtn_${planId}`);
+    let originalHtml = '';
+    if (btn) {
+      originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.classList.add('opacity-70');
+      btn.innerHTML = `<span class="inline-block animate-spin mr-1.5">⏳</span> Activating Plan...`;
+    }
+
+    try {
+      hidePricingBanner();
+      const res = await fetch('/api/subscription/upgrade', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ planId })
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        throw new Error(data.error || 'Failed to activate plan');
+      }
+
+      // Update local subscription object
+      if (data.subscription) {
+        currentSubscription = {
+          ...currentSubscription,
+          ...data.subscription
+        };
+      }
+
+      renderNavAuthUI(true);
+      notifyListeners();
+      showPricingBanner(data.message || `Plan successfully upgraded to ${planId.toUpperCase()}!`, 'success');
+
+      // Also trigger browser celebration if available or close smoothly
+      setTimeout(() => {
+        closePricingModal();
+      }, 2000);
+
+    } catch (err) {
+      showPricingBanner(err.message || 'Upgrade failed. Please try again.', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.classList.remove('opacity-70');
+        btn.innerHTML = originalHtml;
+        if (window.lucide) window.lucide.createIcons();
+      }
+    }
+  }
+
   // Update minute counter in real-time when WebSocket emits quota_update
   function updateMinutesBalance(payload) {
     if (!currentSubscription) return;
@@ -430,6 +756,9 @@
     logout,
     openAuthModal,
     closeAuthModal,
+    openPricingModal,
+    closePricingModal,
+    upgradePlan,
     onAuthStateChanged,
     updateMinutesBalance,
     getUser: () => currentUser,

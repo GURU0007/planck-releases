@@ -139,6 +139,9 @@
 
     <!-- Essential Actions Toolbar (Fully Responsive, Never Hidden) -->
     <div class="flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap justify-end">
+      <!-- Minutes Balance & Auth Controls -->
+      <div id="navbarAuthContainer" class="shrink-0 flex items-center"></div>
+
       <!-- 📸 Snap Code (Ctrl+Shift+S) -->
       <button id="snapCodeBtn" onclick="window.PlanckCodeSnapper.snap()" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-md shadow-indigo-600/30 transition shrink-0 cursor-pointer" title="Snap & Solve Coding Problem (Ctrl+Shift+S)">
         <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
@@ -1481,5 +1484,6 @@
     connectSpectator();
   </script>
   <script src="/code_snapper.js"></script>
+  <script src="/auth.js"></script>
 </body>
 </html>
