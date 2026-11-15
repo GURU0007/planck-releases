@@ -55,6 +55,12 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 
+// Lightweight health check endpoint for Render health probes & uptime monitoring (0ms, 0 memory)
+app.get(['/healthz', '/health', '/ping'], (req, res) => {
+  res.status(200).send('OK');
+});
+
+
 
 // 1. First Landing Page (Product Overview & 4 Feature Fields)
 app.get('/', (req, res) => {
@@ -88,6 +94,25 @@ app.use(express.static(path.join(__dirname, 'public'), {
 // Otter-Style Live Session Rooms Network
 // Map: roomId -> { hostWs, spectators: Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null }
 const liveRooms = new Map();
+
+// Periodic Memory Scavenger: Cleans up abandoned rooms & stale calls to keep RAM usage low (<40%)
+setInterval(() => {
+  for (const [rId, room] of liveRooms.entries()) {
+    if (rId === 'main_room' || rId === 'session_default') continue;
+    const isHostActive = room.hostWs && room.hostWs.readyState === WebSocket.OPEN;
+    const hasSpectators = room.spectators && room.spectators.size > 0;
+    if (!isHostActive && !hasSpectators) {
+      liveRooms.delete(rId);
+    }
+  }
+  const now = Date.now();
+  for (const [callId, callData] of activeTelecomCalls.entries()) {
+    if (callData.startTime && (now - callData.startTime > 30 * 60 * 1000)) {
+      activeTelecomCalls.delete(callId);
+    }
+  }
+}, 10 * 60 * 1000);
+
 
 // Spectator Teleprompter Route
 app.get('/live', (req, res) => {

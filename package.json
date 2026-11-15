@@ -4,7 +4,7 @@
   "description": "Real-time Google Voice Call Copilot with Deepgram STT and Groq LLM",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node --max-old-space-size=256 --optimize-for-size server.js",
     "stealth": "npx electron stealth-overlay.js",
     "build:stealth": "npx @electron/packager ./stealth-package Planck-Stealth --platform=win32 --arch=x64 --out=dist --overwrite"
   },
