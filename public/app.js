@@ -1020,6 +1020,15 @@ let activeBubble = null;
 function handleWebSocketMessage(event) {
   const data = JSON.parse(event.data);
 
+  if (data.type === 'quota_update' && window.PlanckAuth) {
+    window.PlanckAuth.updateMinutesBalance(data.minutesBalance);
+  }
+
+  if (data.type === 'quota_depleted') {
+    alert('Your 30-day minute balance has reached 0. Please top up your minutes to continue.');
+    if (typeof stopRecording === 'function') stopRecording();
+  }
+
   if (data.type === 'spectator_count') {
     const count = data.count || 0;
     if (spectatorBadgeCount) {

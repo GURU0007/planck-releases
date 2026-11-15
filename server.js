@@ -4,12 +4,23 @@ const http = require('http');
 const path = require('path');
 const url = require('url');
 const WebSocket = require('ws');
+const cookieParser = require('cookie-parser');
 const { createClient, LiveTranscriptionEvents } = require('@deepgram/sdk');
 const Groq = require('groq-sdk');
+const { createClient: createSupabaseClient } = require('@supabase/supabase-js');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
 const server = http.createServer(app);
+
+// Initialize Supabase Admin Client
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
+const supabase = (supabaseUrl && supabaseKey) ? createSupabaseClient(supabaseUrl, supabaseKey) : null;
+if (supabase) {
+  console.log('[Supabase] Initialized with URL:', supabaseUrl);
+}
+
 
 // Multiplex WebSocket servers:
 // 1. /ws -> Main Browser / Desktop Stealth HUD audio & control
@@ -42,6 +53,8 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(cookieParser());
+
 
 // 1. First Landing Page (Product Overview & 4 Feature Fields)
 app.get('/', (req, res) => {
@@ -317,8 +330,204 @@ app.get('/api/status', (req, res) => {
     groqConfigured: Boolean(process.env.GROQ_API_KEY && process.env.GROQ_API_KEY !== 'YOUR_GROQ_API_KEY'),
     telnyxConfigured: Boolean(process.env.TELNYX_API_KEY && process.env.TELNYX_API_KEY !== 'YOUR_TELNYX_API_KEY'),
     telnyxNumber: process.env.TELNYX_PHONE_NUMBER || '+19793400234',
+    authConfigured: Boolean(supabase),
   });
 });
+
+// ========================================================
+// AUTHENTICATION & USER MINUTES SYSTEM (HTTP-ONLY COOKIES)
+// ========================================================
+
+// Parse raw Cookie header from WebSocket requests
+function parseCookies(cookieHeader) {
+  const list = {};
+  if (!cookieHeader) return list;
+  cookieHeader.split(';').forEach(cookie => {
+    let [name, ...rest] = cookie.split('=');
+    name = name?.trim();
+    if (!name) return;
+    const value = rest.join('=').trim();
+    list[name] = decodeURIComponent(value);
+  });
+  return list;
+}
+
+// Fetch authenticated user profile & remaining minute balance
+async function getAuthenticatedUser(token) {
+  if (!token || !supabase) return null;
+  try {
+    const { data: { user }, error } = await supabase.auth.getUser(token);
+    if (error || !user) return null;
+
+    let { data: sub } = await supabase
+      .from('user_subscriptions')
+      .select('*')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    // Auto-create subscription row if missing
+    if (!sub) {
+      const defaultExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+      const { data: newSub } = await supabase
+        .from('user_subscriptions')
+        .insert({
+          user_id: user.id,
+          plan_tier: 'free',
+          minutes_balance: 15,
+          total_minutes_granted: 15,
+          expires_at: defaultExp
+        })
+        .select()
+        .single();
+      sub = newSub;
+    }
+
+    return {
+      user,
+      subscription: sub || {
+        plan_tier: 'free',
+        minutes_balance: 15,
+        expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        is_active: true
+      }
+    };
+  } catch (e) {
+    console.warn('[Auth Error in getAuthenticatedUser]:', e.message);
+    return null;
+  }
+}
+
+// Cookie options for secure HttpOnly cookie
+function getAuthCookieOptions() {
+  const isProd = process.env.NODE_ENV === 'production';
+  return {
+    httpOnly: true,                               // 100% immune to XSS theft
+    secure: isProd,                               // Encrypted over HTTPS
+    sameSite: isProd ? 'none' : 'lax',           // Cross-site compatible for production
+    maxAge: 30 * 24 * 60 * 60 * 1000,            // 30 days
+    path: '/'
+  };
+}
+
+// POST /api/auth/signup
+app.post('/api/auth/signup', async (req, res) => {
+  const { email, password, fullName } = req.body;
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email and password are required' });
+  }
+  if (!supabase) {
+    return res.status(500).json({ error: 'Supabase authentication is not configured' });
+  }
+
+  try {
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { full_name: fullName || '' }
+      }
+    });
+
+    if (error) {
+      return res.status(400).json({ error: error.message });
+    }
+
+    if (data.session) {
+      res.cookie('auth_token', data.session.access_token, getAuthCookieOptions());
+      return res.json({ ok: true, user: data.user, hasSession: true });
+    }
+
+    return res.json({
+      ok: true,
+      user: data.user,
+      hasSession: false,
+      message: 'Account created! Please check your email to confirm your account or sign in.'
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/auth/login
+app.post('/api/auth/login', async (req, res) => {
+  const { email, password } = req.body;
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email and password are required' });
+  }
+  if (!supabase) {
+    return res.status(500).json({ error: 'Supabase authentication is not configured' });
+  }
+
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      return res.status(401).json({ error: error.message });
+    }
+
+    res.cookie('auth_token', data.session.access_token, getAuthCookieOptions());
+    return res.json({ ok: true, user: data.user });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/auth/session (Converts OAuth callback token to HttpOnly cookie)
+app.post('/api/auth/session', async (req, res) => {
+  const { accessToken } = req.body;
+  if (!accessToken) {
+    return res.status(400).json({ error: 'Access token is required' });
+  }
+
+  try {
+    const authData = await getAuthenticatedUser(accessToken);
+    if (!authData) {
+      return res.status(401).json({ error: 'Invalid access token' });
+    }
+
+    res.cookie('auth_token', accessToken, getAuthCookieOptions());
+    return res.json({ ok: true, user: authData.user, subscription: authData.subscription });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/auth/logout
+app.post('/api/auth/logout', (req, res) => {
+  res.clearCookie('auth_token', getAuthCookieOptions());
+  return res.json({ ok: true, message: 'Logged out successfully' });
+});
+
+// GET /api/auth/me (Returns user profile and real-time remaining minutes)
+app.get('/api/auth/me', async (req, res) => {
+  const token = req.cookies?.auth_token;
+  if (!token) {
+    return res.json({ authenticated: false });
+  }
+
+  const authData = await getAuthenticatedUser(token);
+  if (!authData) {
+    res.clearCookie('auth_token', getAuthCookieOptions());
+    return res.json({ authenticated: false });
+  }
+
+  return res.json({
+    authenticated: true,
+    user: {
+      id: authData.user.id,
+      email: authData.user.email,
+      fullName: authData.user.user_metadata?.full_name || authData.user.user_metadata?.name || '',
+      avatarUrl: authData.user.user_metadata?.avatar_url || ''
+    },
+    subscription: {
+      planTier: authData.subscription.plan_tier || 'free',
+      minutesBalance: authData.subscription.minutes_balance || 0,
+      totalMinutesGranted: authData.subscription.total_minutes_granted || 15,
+      expiresAt: authData.subscription.expires_at,
+      isActive: authData.subscription.is_active ?? true
+    }
+  });
+});
+
 
 // ========================================================
 // TELECOM SILENT FORKING & PHONE INTERVIEW ENGINE
@@ -1066,6 +1275,32 @@ wss.on('connection', (ws, req) => {
 
   // 2. HANDLE HOST CONNECTION
   console.log(`[WebSocket] Host connected (Sample Rate: ${clientSampleRate}Hz, Room: ${roomId})`);
+  
+  // Extract and verify secure HttpOnly cookie
+  const cookies = parseCookies(req.headers.cookie);
+  const authToken = cookies.auth_token;
+  let authUser = null;
+  let userSub = null;
+  let activeAudioSeconds = 0;
+  let lastAudioTickTime = 0;
+
+  if (authToken && supabase) {
+    getAuthenticatedUser(authToken).then(authData => {
+      if (authData) {
+        authUser = authData.user;
+        userSub = authData.subscription;
+        console.log(`[WS Host Authenticated] User: ${authUser.email} | Minutes Balance: ${userSub.minutes_balance}`);
+        
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({
+            type: 'quota_update',
+            minutesBalance: userSub.minutes_balance
+          }));
+        }
+      }
+    }).catch(e => console.warn('[WS Auth Check Exception]:', e.message));
+  }
+
   let room = liveRooms.get(roomId);
   if (!room) {
     room = { hostWs: ws, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: providedPin || null, answerStyle: 'bullets' };
@@ -1333,6 +1568,61 @@ wss.on('connection', (ws, req) => {
   // Receive binary PCM audio chunks or control messages directly
   ws.on('message', (message, isBinary) => {
     if (isBinary) {
+      // Real-time minute quota metering
+      if (authUser && userSub) {
+        if (userSub.minutes_balance <= 0) {
+          ws.send(JSON.stringify({
+            type: 'quota_depleted',
+            minutesBalance: 0,
+            message: 'Your 30-day minute balance has reached 0. Please top up to continue.'
+          }));
+          return;
+        }
+
+        const now = Date.now();
+        if (lastAudioTickTime === 0) lastAudioTickTime = now;
+        const deltaSec = (now - lastAudioTickTime) / 1000;
+        if (deltaSec > 0 && deltaSec < 5) {
+          activeAudioSeconds += deltaSec;
+        }
+        lastAudioTickTime = now;
+
+        // When 60s of active live streaming audio is reached, deduct 1 minute
+        if (activeAudioSeconds >= 60) {
+          activeAudioSeconds = 0;
+          const newBal = Math.max(0, userSub.minutes_balance - 1);
+          userSub.minutes_balance = newBal;
+          console.log(`[Minute Deduct] User ${authUser.email} | -1 min | Remaining: ${newBal}`);
+
+          supabase.from('user_subscriptions')
+            .update({ minutes_balance: newBal, updated_at: new Date().toISOString() })
+            .eq('user_id', authUser.id)
+            .then(() => {})
+            .catch(e => console.error('[Deduct Error]:', e.message));
+
+          supabase.from('credit_transactions').insert({
+            user_id: authUser.id,
+            amount_minutes: -1,
+            balance_after: newBal,
+            transaction_type: 'usage_interview',
+            description: '1 minute live interview audio'
+          }).then(() => {}).catch(() => {});
+
+          ws.send(JSON.stringify({
+            type: 'quota_update',
+            minutesBalance: newBal
+          }));
+
+          if (newBal <= 0) {
+            ws.send(JSON.stringify({
+              type: 'quota_depleted',
+              minutesBalance: 0,
+              message: 'Your minutes have reached 0. Please top up to continue.'
+            }));
+          }
+        }
+      }
+
       if (isDgReady && dgConnection.getReadyState() === 1) {
         dgConnection.send(message);
       }
