@@ -1955,7 +1955,7 @@ ${optimizedContext}`
 
   for (const model of modelsToTry) {
     try {
-      console.log(`[Groq] Generating answer with model: ${model} [Style: ${currentStyle}]`);
+      console.log(`[Groq] Generating answer with model: ${model} [Interview Mode]`);
       const stream = await activeGroq.chat.completions.create({
         model: model,
         messages: messages,
