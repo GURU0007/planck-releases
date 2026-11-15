@@ -97,7 +97,19 @@
   async function solveImage(imageDataUrl) {
     if (!imageDataUrl) return;
     openCodeModal();
-    showCodeLoading('Reading problem from screen...');
+    
+    // Display captured screen image preview
+    const modal = document.getElementById('planckCodeModal');
+    if (modal) {
+      const imgCard = modal.querySelector('#capturedImageCard');
+      const imgEl = modal.querySelector('#capturedImagePreview');
+      if (imgCard && imgEl) {
+        imgEl.src = imageDataUrl;
+        imgCard.classList.remove('hidden');
+      }
+    }
+
+    showCodeLoading('Reading problem from screen image...');
 
     try {
       const Tesseract = await ensureTesseract();
@@ -196,6 +208,18 @@
 
         <!-- Body Area -->
         <div id="codeModalBody" class="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1 font-sans text-xs">
+          <!-- Captured Screen Image Preview -->
+          <div id="capturedImageCard" class="hidden mb-3 rounded-2xl border border-slate-800 bg-slate-950/80 p-2.5 overflow-hidden shadow-lg">
+            <div class="flex items-center justify-between text-[11px] text-slate-400 font-semibold mb-1.5 px-1">
+              <span class="flex items-center gap-1.5 text-indigo-400 font-bold">
+                <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                <span>Captured Problem Screenshot</span>
+              </span>
+              <button type="button" onclick="const p = document.getElementById('capturedImagePreview'); p.classList.toggle('max-h-24'); p.classList.toggle('max-h-80');" class="text-[10px] text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-900 border border-slate-800 transition">Toggle View Size</button>
+            </div>
+            <img id="capturedImagePreview" src="" alt="Captured screen problem" class="w-full max-h-24 object-contain rounded-xl border border-slate-800/60 bg-black/60 transition-all cursor-pointer" onclick="this.classList.toggle('max-h-24'); this.classList.toggle('max-h-80');" title="Click to expand/collapse" />
+          </div>
+
           <!-- Loading State -->
           <div id="codeLoadingState" class="py-12 flex flex-col items-center justify-center text-center space-y-3">
             <div class="w-10 h-10 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>

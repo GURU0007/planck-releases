@@ -4,10 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>planck.ai — Interview Copilot</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Lucide Icons (Local High-Speed Bundle with CDN Fallback) -->
+  <script src="/lucide.min.js"></script>
+  <script>
+    if (!window.lucide) {
+      document.write('<script src="https://unpkg.com/lucide@latest"><\/script>');
+    }
+  </script>
   <style>
     /* Dark scrollbars */
     ::-webkit-scrollbar {
@@ -80,9 +86,9 @@
         <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
       </a>
       <div class="flex items-center gap-1.5">
-        <span id="hostStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+        <img src="/icon.svg" alt="Planck.ai" class="w-4 h-4 rounded-md shrink-0 shadow-xs" />
         <span class="font-extrabold text-xs text-white tracking-tight">planck<span class="text-indigo-400">.ai</span></span>
-        <span id="hostStatusText" class="text-[10px] text-slate-400 font-mono hidden xs:inline">Live</span>
+        <span id="hostStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0 ml-0.5" title="Connected"></span>
       </div>
     </div>
 
@@ -1395,9 +1401,19 @@
       })
       .catch(() => {});
 
+    // Robust Multi-Stage Icon Renderer (Guarantees icons render immediately)
+    function renderAllIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+    renderAllIcons();
+    document.addEventListener('DOMContentLoaded', renderAllIcons);
+    window.addEventListener('load', renderAllIcons);
+    [80, 250, 600, 1500, 3000].forEach(delay => setTimeout(renderAllIcons, delay));
+
     // Auto-connect
     connectSpectator();
-    if (window.lucide) lucide.createIcons();
   </script>
   <script src="/code_snapper.js"></script>
 </body>
