@@ -228,7 +228,7 @@
     modal.id = 'planckAuthModal';
     modal.className = 'fixed inset-0 z-50 hidden flex items-center justify-center bg-black/80 backdrop-blur-sm p-4';
     modal.innerHTML = `
-      <div class="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl overflow-hidden">
+      <div class="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl overflow-hidden font-sans">
         <!-- Ambient Glow -->
         <div class="absolute -top-20 -right-20 w-48 h-48 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
         <div class="absolute -bottom-20 -left-20 w-48 h-48 bg-purple-500/20 rounded-full blur-3xl pointer-events-none"></div>
@@ -419,7 +419,7 @@
     modal.id = 'planckPricingModal';
     modal.className = 'fixed inset-0 z-50 hidden flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 overflow-y-auto';
     modal.innerHTML = `
-      <div class="relative w-full max-w-4xl bg-slate-950 border border-slate-800 rounded-3xl p-5 sm:p-8 shadow-2xl my-auto overflow-hidden">
+      <div class="relative w-full max-w-4xl bg-slate-950 border border-slate-800 rounded-3xl p-5 sm:p-8 shadow-2xl my-auto overflow-hidden font-sans">
         <!-- Ambient Glows -->
         <div class="absolute -top-24 -right-24 w-72 h-72 bg-indigo-600/20 rounded-full blur-3xl pointer-events-none"></div>
         <div class="absolute -bottom-24 -left-24 w-72 h-72 bg-purple-600/20 rounded-full blur-3xl pointer-events-none"></div>
