@@ -715,21 +715,58 @@ app.post('/api/telecom/hangup', async (req, res) => {
   res.json({ ok: true, message: 'Call hung up' });
 });
 
-// UI Action: Outbound Recruiter Call (Direct from Browser)
+// Twilio Bridge TwiML (Candidate picks up phone -> Connects to Recruiter while streaming audio to Planck)
+app.post(['/api/twilio/bridge-twiml', '/api/telecom/twilio/bridge-twiml'], (req, res) => {
+  const recruiterPhone = (req.query.recruiter || req.body?.recruiter || '').trim();
+  const targetRoomId = (req.query.roomId || req.body?.roomId || 'main_room').trim();
+  const streamWsUrl = (process.env.PUBLIC_WS_URL || 'wss://planck-ai.onrender.com') + '/telecom-stream';
+
+  console.log(`[Twilio Bridge TwiML] Candidate answered. Dialing recruiter: ${recruiterPhone} in room "${targetRoomId}"`);
+
+  const twiml = `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Say voice="Polly.Joanna-Neural">Connecting you to the recruiter now.</Say>
+  <Start>
+    <Stream url="${streamWsUrl}">
+      <Parameter name="roomId" value="${targetRoomId}" />
+    </Stream>
+  </Start>
+  <Dial callerId="${TWILIO_MASTER_DID}" timeout="35">
+    <Number>${recruiterPhone}</Number>
+  </Dial>
+</Response>`;
+
+  res.setHeader('Content-Type', 'text/xml');
+  res.send(twiml);
+});
+
+// UI Action: Outbound Recruiter Call (2-Way Phone Bridge or Direct)
 app.post('/api/telecom/outbound', async (req, res) => {
-  const { to, roomId } = req.body;
-  if (!to) return res.status(400).json({ error: 'Phone number is required' });
+  const { to, candidatePhone, roomId } = req.body;
+  if (!to) return res.status(400).json({ error: 'Recruiter phone number is required' });
 
   const targetRoomId = (roomId || 'main_room').trim();
+  const candidate = (candidatePhone || '').trim();
 
   // Try Twilio first
   try {
     const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
     const params = new URLSearchParams();
-    params.append('To', to);
-    params.append('From', TWILIO_MASTER_DID);
-    params.append('Url', `https://planck-ai.onrender.com/api/twilio/voice`);
-    params.append('StatusCallback', `https://planck-ai.onrender.com/api/twilio/status`);
+
+    if (candidate) {
+      // 2-Way Phone Bridge: Dial candidate's phone first, then connect to recruiter
+      console.log(`[Twilio 2-Way Bridge] Calling candidate ${candidate} to bridge recruiter ${to}`);
+      params.append('To', candidate);
+      params.append('From', TWILIO_MASTER_DID);
+      params.append('Url', `https://planck-ai.onrender.com/api/twilio/bridge-twiml?recruiter=${encodeURIComponent(to)}&roomId=${encodeURIComponent(targetRoomId)}`);
+      params.append('StatusCallback', `https://planck-ai.onrender.com/api/twilio/status`);
+    } else {
+      // Direct call to target number
+      params.append('To', to);
+      params.append('From', TWILIO_MASTER_DID);
+      params.append('Url', `https://planck-ai.onrender.com/api/twilio/voice`);
+      params.append('StatusCallback', `https://planck-ai.onrender.com/api/twilio/status`);
+    }
 
     const twilioRes = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls.json`, {
       method: 'POST',
@@ -741,7 +778,7 @@ app.post('/api/telecom/outbound', async (req, res) => {
     });
     const twilioData = await twilioRes.json();
     if (twilioRes.ok) {
-      return res.json({ ok: true, data: twilioData, provider: 'twilio' });
+      return res.json({ ok: true, data: twilioData, provider: 'twilio', mode: candidate ? 'bridge' : 'direct' });
     }
     console.warn('[Twilio Dial Error, falling back to Telnyx]:', twilioData);
   } catch (twErr) {

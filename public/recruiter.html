@@ -212,12 +212,30 @@
             Dial once on your phone. When a recruiter calls your personal number, tap <strong class="text-rose-400">Decline (Red button)</strong>. The call instantly routes here with live AI answers!
           </p>
 
-          <div class="bg-slate-950 border border-indigo-800/80 rounded-xl px-3 py-2 flex items-center justify-between font-mono text-amber-300 font-bold text-sm">
-            <span id="carrierCodeDisplay">*67*12543904880#</span>
-            <button id="copyCarrierCodeBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1 rounded-lg transition active:scale-95 flex items-center gap-1">
-              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-              <span id="copyBtnText">Copy</span>
-            </button>
+          <div>
+            <div class="text-[10px] text-slate-400 mb-1 font-semibold uppercase tracking-wider">1. Activate Forward Code</div>
+            <div class="bg-slate-950 border border-indigo-800/80 rounded-xl px-3 py-2 flex items-center justify-between font-mono text-amber-300 font-bold text-sm">
+              <span id="carrierCodeDisplay">*67*12543904880#</span>
+              <button id="copyCarrierCodeBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1 rounded-lg transition active:scale-95 flex items-center gap-1">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span id="copyBtnText">Copy</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Deactivate Code Box -->
+          <div class="pt-1 border-t border-slate-800/60">
+            <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1 font-semibold uppercase tracking-wider">
+              <span>2. Deactivate &amp; Restore Voicemail</span>
+              <span class="text-slate-500 font-mono normal-case">Universal GSM</span>
+            </div>
+            <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 flex items-center justify-between font-mono text-rose-300 font-bold text-xs">
+              <span id="carrierDeactivateCodeDisplay">##67#</span>
+              <button id="copyDeactivateCodeBtn" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold px-2.5 py-1 rounded-lg transition active:scale-95 flex items-center gap-1">
+                <i data-lucide="copy" class="w-3 h-3"></i>
+                <span id="copyDeactBtnText">Copy</span>
+              </button>
+            </div>
           </div>
 
           <div class="flex items-center gap-1.5 text-[11px] text-emerald-400 bg-emerald-950/30 border border-emerald-800/40 rounded-lg px-2.5 py-1.5">
@@ -226,22 +244,31 @@
           </div>
         </div>
 
-        <!-- TAB 2: CALL RECRUITER (OUTBOUND DIALER) -->
+        <!-- TAB 2: CALL RECRUITER (2-WAY PHONE BRIDGE) -->
         <div id="tabCallRecruiterPane" class="space-y-2.5 hidden">
           <div class="flex items-center justify-between text-[11px]">
-            <span class="text-slate-400 font-medium">Browser WebRTC Dialer</span>
-            <span class="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded font-mono">Caller ID: Your Phone</span>
+            <span class="text-slate-400 font-medium">2-Way Phone Bridge</span>
+            <span class="text-[10px] bg-emerald-950 border border-emerald-800 text-emerald-400 px-2 py-0.5 rounded font-mono">Talk on Your Phone</span>
           </div>
 
-          <p class="text-xs text-slate-400 leading-relaxed">
-            Recruiter asked you to call them? Type their number below to call directly from your browser.
+          <p class="text-xs text-slate-300 leading-relaxed">
+            Planck rings your cell phone first. Answer it, and Planck instantly dials the recruiter, connects both of you, and streams talking points to this screen!
           </p>
 
           <div class="space-y-2">
-            <input type="tel" id="outboundNumberInput" placeholder="+1 (415) 555-0199" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-            <button id="startOutboundCallBtn" class="w-full bg-emerald-600 hover:bg-emerald-500 active:scale-98 text-white font-bold py-2 rounded-xl shadow-md shadow-emerald-600/25 transition text-xs flex items-center justify-center gap-2">
+            <div>
+              <label class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block mb-1">Your Cell Phone</label>
+              <input type="tel" id="candidatePhoneInput" value="+19722659162" placeholder="Your cell: +1 (972) 265-9162" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+
+            <div>
+              <label class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block mb-1">Recruiter's Phone</label>
+              <input type="tel" id="outboundNumberInput" placeholder="Recruiter: +1 (415) 555-0199" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+
+            <button id="startOutboundCallBtn" class="w-full bg-emerald-600 hover:bg-emerald-500 active:scale-98 text-white font-bold py-2.5 rounded-xl shadow-md shadow-emerald-600/25 transition text-xs flex items-center justify-center gap-2">
               <i data-lucide="phone-call" class="w-4 h-4"></i>
-              <span>Call Recruiter Now</span>
+              <span id="startOutboundCallText">Call &amp; Bridge Recruiter</span>
             </button>
           </div>
         </div>
@@ -412,12 +439,29 @@
       };
     }
 
+    // Copy Deactivate Code
+    const carrierDeactivateCodeDisplay = document.getElementById('carrierDeactivateCodeDisplay');
+    const copyDeactivateCodeBtn = document.getElementById('copyDeactivateCodeBtn');
+    const copyDeactBtnText = document.getElementById('copyDeactBtnText');
+
+    if (copyDeactivateCodeBtn && carrierDeactivateCodeDisplay) {
+      copyDeactivateCodeBtn.onclick = () => {
+        navigator.clipboard.writeText(carrierDeactivateCodeDisplay.textContent.trim()).then(() => {
+          if (copyDeactBtnText) copyDeactBtnText.textContent = 'Copied!';
+          setTimeout(() => { if (copyDeactBtnText) copyDeactBtnText.textContent = 'Copy'; }, 2000);
+        });
+      };
+    }
+
     // Load Carrier Config
     fetch('/api/telecom/config')
       .then(r => r.json())
       .then(cfg => {
         if (cfg && cfg.carrierForwardCode && carrierCodeDisplay) {
           carrierCodeDisplay.textContent = cfg.carrierForwardCode;
+        }
+        if (cfg && cfg.carrierDeactivateCode && carrierDeactivateCodeDisplay) {
+          carrierDeactivateCodeDisplay.textContent = cfg.carrierDeactivateCode;
         }
       })
       .catch(() => {});
@@ -851,25 +895,33 @@
       };
     }
 
-    // Outbound Recruiter Call Button
+    // Outbound Recruiter Call Button (2-Way Phone Bridge)
     if (startOutboundCallBtn && outboundNumberInput) {
       startOutboundCallBtn.onclick = async () => {
         const to = outboundNumberInput.value.trim();
-        if (!to) return alert('Please enter a valid phone number');
+        const candidatePhoneInput = document.getElementById('candidatePhoneInput');
+        const candidatePhone = candidatePhoneInput ? candidatePhoneInput.value.trim() : '';
+
+        if (!to) return alert('Please enter the recruiter phone number');
 
         startOutboundCallBtn.disabled = true;
-        startOutboundCallBtn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Dialing Recruiter...';
+        startOutboundCallBtn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Ringing Your Phone First...';
         if (window.lucide) lucide.createIcons();
 
         try {
           const res = await fetch('/api/telecom/outbound', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ to, roomId })
+            body: JSON.stringify({ to, candidatePhone, roomId })
           });
           const d = await res.json();
           if (d.ok) {
-            phoneStatusText.textContent = `Dialing ${to}...`;
+            if (d.mode === 'bridge') {
+              phoneStatusText.textContent = `📞 Ringing ${candidatePhone}... Answer your phone!`;
+              alert(`Planck is ringing your cell phone (${candidatePhone}).\n\nPick up your phone — you will hear "Connecting you to recruiter", and you will be connected directly to the recruiter!`);
+            } else {
+              phoneStatusText.textContent = `Dialing ${to}...`;
+            }
           } else {
             alert(d.error || 'Failed to place call');
           }
@@ -877,7 +929,7 @@
           alert('Call error: ' + err.message);
         } finally {
           startOutboundCallBtn.disabled = false;
-          startOutboundCallBtn.innerHTML = '<i data-lucide="phone-call" class="w-4 h-4"></i> Call Recruiter Now';
+          startOutboundCallBtn.innerHTML = '<i data-lucide="phone-call" class="w-4 h-4"></i> Call &amp; Bridge Recruiter';
           if (window.lucide) lucide.createIcons();
         }
       };
