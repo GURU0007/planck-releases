@@ -70,6 +70,59 @@
     .k-sentence-roll {
       animation: sentenceRollUp 220ms ease forwards;
     }
+    /* Custom stealth range slider */
+    input[type=range] {
+      -webkit-appearance: none;
+      background: #1e293b;
+      border-radius: 9999px;
+      height: 6px;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      height: 16px;
+      width: 16px;
+      border-radius: 50%;
+      background: #6366f1;
+      border: 2px solid #ffffff;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(99, 102, 241, 0.7);
+      transition: transform 0.1s ease;
+    }
+    input[type=range]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+    input[type=range]::-moz-range-thumb {
+      height: 16px;
+      width: 16px;
+      border-radius: 50%;
+      background: #6366f1;
+      border: 2px solid #ffffff;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(99, 102, 241, 0.7);
+    }
+    /* Glass HUD Mode (Frosted See-Through Background) */
+    body.glass-hud-mode {
+      background-color: rgba(2, 6, 23, 0.40) !important;
+      backdrop-filter: blur(14px) !important;
+      -webkit-backdrop-filter: blur(14px) !important;
+    }
+    body.glass-hud-mode #qaViewContainer,
+    body.glass-hud-mode #prompterViewContainer {
+      background-color: transparent !important;
+    }
+    body.glass-hud-mode #interviewerQuestionCard {
+      background-color: rgba(15, 23, 42, 0.35) !important;
+      backdrop-filter: blur(16px) !important;
+      border-color: rgba(99, 102, 241, 0.25) !important;
+    }
+    body.glass-hud-mode #qaAnswerContent {
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    }
+    body.glass-hud-mode #qaViewContainer > div:nth-child(2) {
+      background-color: rgba(15, 23, 42, 0.30) !important;
+      backdrop-filter: blur(16px) !important;
+      border-color: rgba(99, 102, 241, 0.20) !important;
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans h-screen h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden selection:bg-indigo-500 selection:text-white">
@@ -80,74 +133,115 @@
     <div class="absolute top-1/2 -right-20 w-80 h-80 bg-cyan-600/10 rounded-full blur-3xl"></div>
   </div>
 
-  <!-- TOP HEADER: CLEAN MINIMAL HUD (100% INLINE SVGs - ZERO FLICKER) -->
-  <header class="bg-slate-950/90 border-b border-slate-800/80 px-3 sm:px-4 py-2 flex items-center justify-between shrink-0 z-20 gap-2 backdrop-blur-xl">
+  <!-- TOP HEADER: RESPONSIVE CLEAN HUD (ALL TOOLS PRESERVED AT ANY WINDOW SIZE) -->
+  <header class="bg-slate-950/90 border-b border-slate-800/80 px-2 sm:px-4 py-1.5 sm:py-2 flex flex-wrap items-center justify-between shrink-0 z-20 gap-1.5 sm:gap-2 backdrop-blur-xl">
     <!-- Brand & Connection Status -->
-    <div class="flex items-center space-x-2 shrink-0">
+    <div class="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
       <a href="/" class="p-1 rounded-lg text-slate-400 hover:text-white transition" title="Back to Landing">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
       </a>
       <div class="flex items-center gap-1.5">
         <img src="/icon.svg" alt="Planck.ai" class="w-4 h-4 rounded-md shrink-0 shadow-xs" />
-        <span class="font-extrabold text-xs text-white tracking-tight">planck<span class="text-indigo-400">.ai</span></span>
+        <span class="hidden sm:inline font-extrabold text-xs text-white tracking-tight">planck<span class="text-indigo-400">.ai</span></span>
         <span id="hostStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0 ml-0.5" title="Connected"></span>
       </div>
     </div>
 
     <!-- Mode Selector: Q&A vs Prompter -->
-    <div class="flex items-center bg-slate-900/90 rounded-lg p-0.5 border border-slate-800 text-[11px] shrink-0 font-medium">
-      <button id="viewQaBtn" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 font-semibold">
+    <div class="flex items-center bg-slate-900/90 rounded-lg p-0.5 border border-slate-800 text-[10px] sm:text-[11px] shrink-0 font-medium">
+      <button id="viewQaBtn" class="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 font-semibold">
         <svg class="w-3 h-3 text-indigo-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
         <span>Q&A</span>
       </button>
-      <button id="viewPrompterBtn" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-slate-200 transition flex items-center gap-1">
+      <button id="viewPrompterBtn" class="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-slate-400 hover:text-slate-200 transition flex items-center gap-1">
         <svg class="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="17" x2="3" y1="12" y2="12"/><line x1="19" x2="3" y1="18" y2="18"/></svg>
-        <span>Prompter</span>
+        <span class="hidden xs:inline">Prompter</span>
+        <span class="xs:hidden">Tele</span>
       </button>
     </div>
 
-    <!-- Essential Actions (Guaranteed Inline SVGs & Visible Labels) -->
-    <div class="flex items-center gap-1.5 shrink-0">
+    <!-- Essential Actions Toolbar (Fully Responsive, Never Hidden) -->
+    <div class="flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap justify-end">
       <!-- 📸 Snap Code (Ctrl+Shift+S) -->
-      <button id="snapCodeBtn" onclick="window.PlanckCodeSnapper.snap()" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/30 transition shrink-0 cursor-pointer" title="Snap & Solve Coding Problem (Ctrl+Shift+S)">
+      <button id="snapCodeBtn" onclick="window.PlanckCodeSnapper.snap()" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-md shadow-indigo-600/30 transition shrink-0 cursor-pointer" title="Snap & Solve Coding Problem (Ctrl+Shift+S)">
         <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
-        <span>Snap Code</span>
+        <span class="hidden md:inline">Snap Code</span>
+        <span class="hidden xs:inline md:hidden">Snap</span>
       </button>
 
       <!-- 🎙️ Capture Meet Audio Toggle -->
-      <button id="liveCaptureMeetBtn" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition shrink-0 cursor-pointer" title="Capture Interview Audio from Google Meet / Screen">
+      <button id="liveCaptureMeetBtn" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-md shadow-emerald-600/30 transition shrink-0 cursor-pointer" title="Capture Interview Audio from Google Meet / Screen">
         <svg id="liveCaptureBtnIcon" class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
-        <span id="liveCaptureBtnText">Capture Audio</span>
+        <span id="liveCaptureBtnText" class="hidden md:inline">Capture Audio</span>
+        <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Audio</span>
       </button>
 
       <!-- 📞 Phone Interview Screen -->
-      <button id="phoneBridgeBtn" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 font-medium px-2 py-1 rounded-lg text-xs flex items-center gap-1 transition shrink-0" title="Phone Copilot (*67* Stealth Forwarding)">
+      <button id="phoneBridgeBtn" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 font-medium px-1.5 sm:px-2 py-1 rounded-lg text-xs flex items-center gap-1 transition shrink-0 cursor-pointer" title="Phone Copilot (*67* Stealth Forwarding)">
         <svg class="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-        <span class="hidden sm:inline">Phone</span>
+        <span class="hidden md:inline">Phone</span>
       </button>
 
-      <!-- 🎚️ Opacity / Glass Mode Slider -->
-      <button id="opacityToggleBtn" onclick="cycleOpacity()" class="px-1.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 hover:text-white transition shrink-0" title="Window Opacity / Transparency">
-        <span id="opacityLabel">100%</span>
+      <!-- 🎚️ Opacity / Glass Mode Slider Bar Toggle Button -->
+      <button id="opacityToggleBtn" onclick="toggleTransparencyBar()" class="px-1.5 sm:px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-indigo-500/40 hover:border-indigo-400 text-slate-300 hover:text-white transition shrink-0 flex items-center gap-1 cursor-pointer" title="Adjust Window Transparency & Glass Mode (Click to open slider bar)">
+        <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="13" r="3"/></svg>
+        <span id="opacityLabel" class="text-[10px] sm:text-[11px] font-mono font-bold text-indigo-300">100%</span>
       </button>
 
       <!-- 🔍 Font Size Scaling (A- / A+) -->
-      <div class="flex items-center bg-slate-900 rounded-lg border border-slate-800 text-[11px] font-semibold text-slate-300 shrink-0">
+      <div class="flex items-center bg-slate-900 rounded-lg border border-slate-800 text-[10px] sm:text-[11px] font-semibold text-slate-300 shrink-0">
         <button onclick="adjustFontSize(-1)" class="px-1.5 py-0.5 hover:text-white hover:bg-slate-800 rounded-l-lg transition" title="Decrease Font Size">A-</button>
         <button onclick="adjustFontSize(1)" class="px-1.5 py-0.5 hover:text-white hover:bg-slate-800 rounded-r-lg border-l border-slate-800 transition" title="Increase Font Size">A+</button>
       </div>
 
       <!-- Always on Top Floating Pin -->
-      <button id="pipFloatBtn" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0" title="Float Window Always-on-Top">
+      <button id="pipFloatBtn" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer" title="Float Window Always-on-Top">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
       </button>
 
       <!-- 🧹 Clear Screen -->
-      <button id="clearScreenBtn" onclick="clearActiveTurn()" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-rose-400 transition shrink-0" title="Clear Screen Buffer">
+      <button id="clearScreenBtn" onclick="clearActiveTurn()" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-rose-400 transition shrink-0 cursor-pointer" title="Clear Screen Buffer">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
       </button>
     </div>
   </header>
+
+  <!-- INTERACTIVE STEALTH TRANSPARENCY & GLASS CONTROL BAR -->
+  <div id="transparencyControlBar" class="bg-slate-900/95 border-b border-indigo-900/50 px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs backdrop-blur-xl z-20 transition-all shadow-md">
+    <div class="flex items-center gap-2 sm:gap-3 flex-1 min-w-[200px]">
+      <div class="flex items-center gap-1.5 text-slate-300 font-semibold shrink-0">
+        <svg class="w-3.5 h-3.5 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="13" r="3"/></svg>
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Opacity:</span>
+        <span id="transparencyValueText" class="font-mono text-indigo-300 font-extrabold w-10 text-xs">100%</span>
+      </div>
+
+      <!-- Live Interactive Opacity Slider (15% to 100%) -->
+      <div class="flex-1 flex items-center gap-2 max-w-xs min-w-[110px]">
+        <span class="text-[10px] font-mono text-slate-500">15%</span>
+        <input type="range" id="transparencySlider" min="15" max="100" value="100" step="1" class="flex-1 h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500" title="Drag to adjust window transparency" />
+        <span class="text-[10px] font-mono text-slate-500">100%</span>
+      </div>
+    </div>
+
+    <!-- Quick Preset Buttons & Glass Mode Toggle -->
+    <div class="flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap">
+      <button onclick="setOpacityLevel(25)" id="presetBtn25" class="preset-btn px-2 py-0.5 rounded-md text-[10px] font-mono bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer" title="25% Ghost Transparency">Ghost 25%</button>
+      <button onclick="setOpacityLevel(50)" id="presetBtn50" class="preset-btn px-2 py-0.5 rounded-md text-[10px] font-mono bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer" title="50% Stealth Transparency">Stealth 50%</button>
+      <button onclick="setOpacityLevel(75)" id="presetBtn75" class="preset-btn px-2 py-0.5 rounded-md text-[10px] font-mono bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer" title="75% Glass Transparency">Glass 75%</button>
+      <button onclick="setOpacityLevel(100)" id="presetBtn100" class="preset-btn px-2 py-0.5 rounded-md text-[10px] font-mono bg-indigo-600 text-white font-bold transition cursor-pointer" title="100% Solid Opacity">Solid 100%</button>
+
+      <!-- Glass Background HUD Toggle -->
+      <button id="glassModeToggleBtn" onclick="toggleGlassBackground()" class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/60 transition flex items-center gap-1 cursor-pointer" title="Toggle Frosted Glass HUD (Make background translucent so you can see through to the interview or code editor)">
+        <span>🪟 Glass HUD:</span>
+        <span id="glassModeStatus" class="text-indigo-400 font-bold">OFF</span>
+      </button>
+
+      <!-- Close / Hide Bar Button -->
+      <button onclick="toggleTransparencyBar(false)" class="p-1 text-slate-400 hover:text-white rounded-md hover:bg-slate-800 transition ml-0.5 cursor-pointer" title="Hide Transparency Bar (Click the % button in header to reopen anytime)">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+  </div>
 
   <!-- PIN REQUIRED OVERLAY -->
   <div id="pinModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
@@ -603,29 +697,118 @@
 
     // Dynamic Font Scaling (A- / A+)
     const fontSizes = ['text-xs', 'text-sm', 'text-base', 'text-lg', 'text-xl'];
-    let currentFontSizeIdx = 2; // Default text-base
+    let currentFontSizeIdx = parseInt(localStorage.getItem('planck_live_font_size') || '2', 10);
+    if (isNaN(currentFontSizeIdx) || currentFontSizeIdx < 0 || currentFontSizeIdx >= fontSizes.length) {
+      currentFontSizeIdx = 2; // Default text-base
+    }
 
     function adjustFontSize(delta) {
       currentFontSizeIdx = Math.max(0, Math.min(fontSizes.length - 1, currentFontSizeIdx + delta));
       const chosenClass = fontSizes[currentFontSizeIdx];
-      qaAnswerContent.className = `flex-1 overflow-y-auto font-sans ${chosenClass} text-slate-100 leading-relaxed pr-1 space-y-3 select-text`;
+      if (qaAnswerContent) {
+        qaAnswerContent.className = `flex-1 overflow-y-auto font-sans ${chosenClass} text-slate-100 leading-relaxed pr-1 space-y-3 select-text`;
+      }
+      localStorage.setItem('planck_live_font_size', currentFontSizeIdx.toString());
     }
 
-    // Dynamic Opacity / Glass Mode (Cycles 100% -> 85% -> 70% -> 50%)
-    const opacities = [
-      { label: '100%', val: '1.0' },
-      { label: '85%', val: '0.85' },
-      { label: '70%', val: '0.70' },
-      { label: '50%', val: '0.50' }
-    ];
-    let opacityIdx = 0;
+    // ========================================================
+    // STEALTH TRANSPARENCY SLIDER BAR & GLASS HUD CONTROLLER
+    // ========================================================
+    let currentOpacity = parseInt(localStorage.getItem('planck_live_opacity') || '100', 10);
+    if (isNaN(currentOpacity)) currentOpacity = 100;
+    let isGlassMode = localStorage.getItem('planck_live_glass') === 'true';
 
+    const transparencyControlBar = document.getElementById('transparencyControlBar');
+    const transparencySlider = document.getElementById('transparencySlider');
+    const transparencyValueText = document.getElementById('transparencyValueText');
+    const opacityLabel = document.getElementById('opacityLabel');
+    const glassModeStatus = document.getElementById('glassModeStatus');
+
+    function applyOpacity(val) {
+      val = Math.max(15, Math.min(100, parseInt(val, 10)));
+      currentOpacity = val;
+      const dec = (val / 100).toFixed(2);
+      document.body.style.opacity = dec;
+
+      if (transparencySlider) transparencySlider.value = val;
+      if (transparencyValueText) transparencyValueText.textContent = val + '%';
+      if (opacityLabel) opacityLabel.textContent = val + '%';
+
+      // Update preset buttons styling
+      [25, 50, 75, 100].forEach(p => {
+        const btn = document.getElementById(`presetBtn${p}`);
+        if (btn) {
+          if (Math.abs(val - p) <= 5) {
+            btn.className = 'preset-btn px-2 py-0.5 rounded-md text-[10px] font-mono bg-indigo-600 text-white font-bold transition shadow-xs';
+          } else {
+            btn.className = 'preset-btn px-2 py-0.5 rounded-md text-[10px] font-mono bg-slate-800 hover:bg-slate-700 text-slate-300 transition';
+          }
+        }
+      });
+
+      localStorage.setItem('planck_live_opacity', val.toString());
+    }
+
+    function setOpacityLevel(val) {
+      applyOpacity(val);
+    }
+
+    function toggleTransparencyBar(forceState) {
+      if (!transparencyControlBar) return;
+      if (typeof forceState === 'boolean') {
+        if (forceState) transparencyControlBar.classList.remove('hidden');
+        else transparencyControlBar.classList.add('hidden');
+      } else {
+        transparencyControlBar.classList.toggle('hidden');
+      }
+    }
+
+    // Quick cycle opacity
     function cycleOpacity() {
-      opacityIdx = (opacityIdx + 1) % opacities.length;
-      document.body.style.opacity = opacities[opacityIdx].val;
-      const lbl = document.getElementById('opacityLabel');
-      if (lbl) lbl.textContent = opacities[opacityIdx].label;
+      const presets = [100, 75, 50, 25];
+      let next = 100;
+      for (let i = 0; i < presets.length; i++) {
+        if (currentOpacity > presets[i]) {
+          next = presets[i];
+          break;
+        }
+      }
+      applyOpacity(next);
     }
+
+    function toggleGlassBackground() {
+      isGlassMode = !isGlassMode;
+      applyGlassMode(isGlassMode);
+    }
+
+    function applyGlassMode(active) {
+      isGlassMode = active;
+      if (active) {
+        document.body.classList.add('glass-hud-mode');
+        if (glassModeStatus) {
+          glassModeStatus.textContent = 'ON';
+          glassModeStatus.className = 'text-emerald-400 font-bold';
+        }
+      } else {
+        document.body.classList.remove('glass-hud-mode');
+        if (glassModeStatus) {
+          glassModeStatus.textContent = 'OFF';
+          glassModeStatus.className = 'text-indigo-400 font-bold';
+        }
+      }
+      localStorage.setItem('planck_live_glass', active.toString());
+    }
+
+    if (transparencySlider) {
+      transparencySlider.addEventListener('input', (e) => {
+        applyOpacity(e.target.value);
+      });
+    }
+
+    // Initialize saved opacity, glass mode, and font scale on boot
+    applyOpacity(currentOpacity);
+    applyGlassMode(isGlassMode);
+    adjustFontSize(0);
 
     function clearActiveTurn() {
       currentAiAnswer = '';
@@ -1111,8 +1294,10 @@
           setupLiveAudioProcessing();
 
           isCapturingAudio = true;
-          liveCaptureMeetBtn.className = 'bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/25 transition shrink-0';
-          liveCaptureBtnText.textContent = 'Stop Capturing Meet';
+          liveCaptureMeetBtn.className = 'bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-md shadow-rose-600/30 transition shrink-0 cursor-pointer';
+          if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Stop Capture';
+          const liveCaptureBtnTextShort = document.getElementById('liveCaptureBtnTextShort');
+          if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Stop';
 
           if (hostStatusBadge) hostStatusBadge.className = 'flex items-center gap-1.5 bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0';
           if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0'; hostStatusDot.title = 'Meet Audio Active'; }
@@ -1219,8 +1404,10 @@
       }
 
       if (liveCaptureMeetBtn) {
-        liveCaptureMeetBtn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition shrink-0 cursor-pointer';
-        liveCaptureBtnText.textContent = 'Capture Audio';
+        liveCaptureMeetBtn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-md shadow-emerald-600/30 transition shrink-0 cursor-pointer';
+        if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Capture Audio';
+        const liveCaptureBtnTextShort = document.getElementById('liveCaptureBtnTextShort');
+        if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Audio';
       }
 
       if (liveStepGuide) {

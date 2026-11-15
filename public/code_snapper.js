@@ -216,8 +216,9 @@
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
             </div>
             <div>
-              <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                <span>Code Snapper &amp; LeetCode Solver</span>
+              <h3 class="text-sm font-bold text-white flex items-center gap-1.5 sm:gap-2">
+                <span class="hidden sm:inline">Code Snapper &amp; LeetCode Solver</span>
+                <span class="sm:hidden">Code Snapper</span>
                 <span class="text-[10px] bg-emerald-950 border border-emerald-700/60 text-emerald-300 font-mono px-1.5 py-0.2 rounded font-bold">1.2s Groq</span>
               </h3>
             </div>
