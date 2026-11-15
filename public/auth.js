@@ -1,6 +1,8 @@
 // =========================================================================
 // PLANCK.AI: Client-Side Auth & Minute Ledger Manager
 // Pure HttpOnly Cookie-Based Security (100% Protected from XSS Script Injection)
+// Free Trial: 60 Free Minutes (20m Interview + 20m Recruiter + 20m Practice)
+// Paid Subscribers: Unrestricted Usage Across All Categories!
 // =========================================================================
 
 (function(window) {
@@ -9,6 +11,21 @@
   let currentUser = null;
   let currentSubscription = null;
   let authListeners = [];
+
+  // Detect current feature mode from URL
+  function getCurrentCategory() {
+    const path = window.location.pathname;
+    const params = new URLSearchParams(window.location.search);
+    if (path.includes('recruiter') || params.get('mode') === 'recruiter') return 'recruiter';
+    if (params.get('mode') === 'practice') return 'practice';
+    return 'interview';
+  }
+
+  function getCategoryName(cat) {
+    if (cat === 'recruiter') return 'Recruiter Screen';
+    if (cat === 'practice') return 'Practice Mode';
+    return 'Interview Copilot';
+  }
 
   // Register state change listener
   function onAuthStateChanged(callback) {
@@ -70,7 +87,7 @@
     return data;
   }
 
-  // 3. Sign Up (Auto-grants 15 Free Trial Minutes!)
+  // 3. Sign Up (Auto-grants 60 Free Trial Minutes: 20m + 20m + 20m!)
   async function signup(email, password, fullName) {
     const res = await fetch('/api/auth/signup', {
       method: 'POST',
@@ -105,10 +122,18 @@
     if (!authContainer) return;
 
     if (isAuthenticated && currentUser) {
-      const mins = currentSubscription?.minutesBalance ?? 15;
       const tier = currentSubscription?.planTier || 'free';
-      const isLow = mins <= 5;
-      const isDepleted = mins <= 0;
+      const isFree = tier === 'free';
+      const totalMins = currentSubscription?.minutesBalance ?? (isFree ? 60 : 0);
+
+      const currentCat = getCurrentCategory();
+      let activeCatMins = 20;
+      if (currentCat === 'recruiter') activeCatMins = currentSubscription?.minutesRecruiter ?? 20;
+      else if (currentCat === 'practice') activeCatMins = currentSubscription?.minutesPractice ?? 20;
+      else activeCatMins = currentSubscription?.minutesInterview ?? 20;
+
+      const isLow = isFree ? (activeCatMins <= 3) : (totalMins <= 15);
+      const isDepleted = isFree ? (activeCatMins <= 0) : (totalMins <= 0);
 
       let pillColor = 'bg-indigo-950/80 border-indigo-500/40 text-indigo-300';
       if (isLow) pillColor = 'bg-amber-950/80 border-amber-500/40 text-amber-300 animate-pulse';
@@ -116,13 +141,31 @@
 
       const shortEmail = currentUser.email ? currentUser.email.split('@')[0] : 'User';
 
+      let pillHtml = '';
+      if (isFree) {
+        // Free trial shows category specific remaining + total remaining
+        pillHtml = `
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs ${pillColor}" title="Free Trial: 20m per mode (60m total across all 3 modes)">
+            <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+            <span id="navMinutesDisplay">${activeCatMins}m free</span>
+            <span class="text-[10px] text-slate-400 font-normal">(${totalMins}m total)</span>
+          </div>
+        `;
+      } else {
+        // Paid subscriber has NO category cap!
+        pillHtml = `
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs ${pillColor}" title="Paid Plan: Unrestricted usage across all features">
+            <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+            <span id="navMinutesDisplay">${totalMins} mins</span>
+            <span class="text-[10px] text-indigo-400 uppercase font-bold">${tier}</span>
+          </div>
+        `;
+      }
+
       authContainer.innerHTML = `
         <div class="flex items-center gap-2">
           <!-- Minutes Balance Pill -->
-          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs ${pillColor}" title="${mins} minutes remaining in your 30-day cycle">
-            <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-            <span id="navMinutesDisplay">${mins} mins</span>
-          </div>
+          ${pillHtml}
 
           <!-- User Profile & Sign Out Dropdown -->
           <div class="relative group">
@@ -135,10 +178,10 @@
             </button>
 
             <!-- Dropdown Menu -->
-            <div class="absolute right-0 mt-1 w-48 bg-slate-900 border border-slate-800 rounded-xl shadow-xl py-1.5 hidden group-hover:block hover:block z-50 backdrop-blur-md">
+            <div class="absolute right-0 mt-1 w-52 bg-slate-900 border border-slate-800 rounded-xl shadow-xl py-1.5 hidden group-hover:block hover:block z-50 backdrop-blur-md">
               <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
                 ${currentUser.email}
-                <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">${tier} plan</div>
+                <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">${isFree ? 'Free Trial (60m Total)' : `${tier} Plan (Unrestricted)`}</div>
               </div>
               <button onclick="window.PlanckAuth.logout()" class="w-full text-left px-3 py-2 text-xs text-rose-400 hover:bg-slate-800/80 flex items-center gap-2 transition">
                 <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
@@ -150,9 +193,9 @@
       `;
     } else {
       authContainer.innerHTML = `
-        <button onclick="window.PlanckAuth.openAuthModal('login')" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0">
-          <i data-lucide="user" class="w-3.5 h-3.5"></i>
-          <span>Sign In</span>
+        <button onclick="window.PlanckAuth.openAuthModal('signup')" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span>Free Trial (60m)</span>
         </button>
       `;
     }
@@ -162,7 +205,7 @@
     }
   }
 
-  // 6. Auth Modal (Inject dynamically if not present)
+  // 6. Auth Modal
   function ensureAuthModal() {
     let modal = document.getElementById('planckAuthModal');
     if (modal) return modal;
@@ -187,13 +230,13 @@
             <i data-lucide="zap" class="w-6 h-6 fill-white"></i>
           </div>
           <h2 class="text-xl font-black text-white tracking-tight">planck<span class="text-indigo-400">.ai</span></h2>
-          <p id="authModalSubtitle" class="text-xs text-slate-400 mt-1">Get 15 free minutes immediately • No credit card required</p>
+          <p id="authModalSubtitle" class="text-xs text-slate-400 mt-1">60 free minutes (20m Interview + 20m Recruiter + 20m Practice) • No credit card</p>
         </div>
 
         <!-- Tab Switcher -->
         <div class="flex bg-slate-950/80 p-1 rounded-xl border border-slate-800 mb-5 text-xs font-bold">
-          <button id="authTabSignIn" type="button" class="flex-1 py-2 rounded-lg bg-indigo-600 text-white shadow-sm transition">Sign In</button>
-          <button id="authTabSignUp" type="button" class="flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition">Create Account</button>
+          <button id="authTabSignUp" type="button" class="flex-1 py-2 rounded-lg bg-indigo-600 text-white shadow-sm transition">Create Account (60m)</button>
+          <button id="authTabSignIn" type="button" class="flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition">Sign In</button>
         </div>
 
         <!-- Error Alert Banner -->
@@ -204,7 +247,7 @@
 
         <!-- Auth Form -->
         <form id="planckAuthForm" onsubmit="return false;" class="space-y-3.5">
-          <div id="authNameField" class="hidden">
+          <div id="authNameField">
             <label class="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
             <input id="authNameInput" type="text" placeholder="John Doe" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
           </div>
@@ -220,7 +263,7 @@
           </div>
 
           <button id="authSubmitBtn" type="submit" class="w-full mt-2 py-3 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold rounded-xl text-xs shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2">
-            <span id="authSubmitText">Sign In</span>
+            <span id="authSubmitText">Claim 60 Free Minutes</span>
             <i data-lucide="arrow-right" class="w-4 h-4"></i>
           </button>
         </form>
@@ -235,7 +278,6 @@
 
     document.body.appendChild(modal);
 
-    // Bind tab clicks
     const tabSignIn = modal.querySelector('#authTabSignIn');
     const tabSignUp = modal.querySelector('#authTabSignUp');
     const nameField = modal.querySelector('#authNameField');
@@ -255,8 +297,8 @@
       tabSignUp.className = 'flex-1 py-2 rounded-lg bg-indigo-600 text-white shadow-sm transition';
       tabSignIn.className = 'flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition';
       nameField.classList.remove('hidden');
-      submitText.textContent = 'Create Account & Claim 15 Mins';
-      subtitle.textContent = 'Get 15 free interview minutes immediately • No credit card';
+      submitText.textContent = 'Claim 60 Free Minutes';
+      subtitle.textContent = '60 free minutes (20m Interview + 20m Recruiter + 20m Practice) • No credit card';
       hideAuthError();
     };
 
@@ -310,13 +352,13 @@
     if (banner) banner.classList.add('hidden');
   }
 
-  function openAuthModal(mode = 'login') {
+  function openAuthModal(mode = 'signup') {
     const modal = ensureAuthModal();
     modal.classList.remove('hidden');
-    if (mode === 'signup') {
-      modal.querySelector('#authTabSignUp')?.click();
-    } else {
+    if (mode === 'signin' || mode === 'login') {
       modal.querySelector('#authTabSignIn')?.click();
+    } else {
+      modal.querySelector('#authTabSignUp')?.click();
     }
   }
 
@@ -326,14 +368,21 @@
   }
 
   // Update minute counter in real-time when WebSocket emits quota_update
-  function updateMinutesBalance(newMins) {
-    if (currentSubscription) {
-      currentSubscription.minutesBalance = newMins;
+  function updateMinutesBalance(payload) {
+    if (!currentSubscription) return;
+
+    if (typeof payload === 'number') {
+      currentSubscription.minutesBalance = payload;
+    } else if (payload && typeof payload === 'object') {
+      if (payload.minutesBalance !== undefined) currentSubscription.minutesBalance = payload.minutesBalance;
+      if (payload.categoryBalance !== undefined && payload.category) {
+        if (payload.category === 'recruiter') currentSubscription.minutesRecruiter = payload.categoryBalance;
+        if (payload.category === 'practice') currentSubscription.minutesPractice = payload.categoryBalance;
+        if (payload.category === 'interview') currentSubscription.minutesInterview = payload.categoryBalance;
+      }
     }
-    const display = document.getElementById('navMinutesDisplay');
-    if (display) {
-      display.textContent = `${newMins} mins`;
-    }
+
+    renderNavAuthUI(Boolean(currentUser));
   }
 
   // Auto initialize on DOMContentLoaded

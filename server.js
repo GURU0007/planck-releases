@@ -365,7 +365,7 @@ async function getAuthenticatedUser(token) {
       .eq('user_id', user.id)
       .maybeSingle();
 
-    // Auto-create subscription row if missing
+    // Auto-create subscription row if missing (60 Mins Free Trial: 20m Interview + 20m Recruiter + 20m Practice)
     if (!sub) {
       const defaultExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       const { data: newSub } = await supabase
@@ -373,8 +373,11 @@ async function getAuthenticatedUser(token) {
         .insert({
           user_id: user.id,
           plan_tier: 'free',
-          minutes_balance: 15,
-          total_minutes_granted: 15,
+          minutes_balance: 60,
+          minutes_interview: 20,
+          minutes_recruiter: 20,
+          minutes_practice: 20,
+          total_minutes_granted: 60,
           expires_at: defaultExp
         })
         .select()
@@ -386,7 +389,11 @@ async function getAuthenticatedUser(token) {
       user,
       subscription: sub || {
         plan_tier: 'free',
-        minutes_balance: 15,
+        minutes_balance: 60,
+        minutes_interview: 20,
+        minutes_recruiter: 20,
+        minutes_practice: 20,
+        total_minutes_granted: 60,
         expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
         is_active: true
       }
@@ -521,7 +528,10 @@ app.get('/api/auth/me', async (req, res) => {
     subscription: {
       planTier: authData.subscription.plan_tier || 'free',
       minutesBalance: authData.subscription.minutes_balance || 0,
-      totalMinutesGranted: authData.subscription.total_minutes_granted || 15,
+      minutesInterview: authData.subscription.minutes_interview ?? 20,
+      minutesRecruiter: authData.subscription.minutes_recruiter ?? 20,
+      minutesPractice: authData.subscription.minutes_practice ?? 20,
+      totalMinutesGranted: authData.subscription.total_minutes_granted || 60,
       expiresAt: authData.subscription.expires_at,
       isActive: authData.subscription.is_active ?? true
     }
@@ -1275,6 +1285,14 @@ wss.on('connection', (ws, req) => {
 
   // 2. HANDLE HOST CONNECTION
   console.log(`[WebSocket] Host connected (Sample Rate: ${clientSampleRate}Hz, Room: ${roomId})`);
+
+  // Detect feature category: 'recruiter', 'practice', or 'interview'
+  let currentCategory = 'interview';
+  if (parsedUrl.query.mode === 'recruiter' || roomId === 'main_room') {
+    currentCategory = 'recruiter';
+  } else if (parsedUrl.query.mode === 'practice') {
+    currentCategory = 'practice';
+  }
   
   // Extract and verify secure HttpOnly cookie
   const cookies = parseCookies(req.headers.cookie);
@@ -1289,11 +1307,16 @@ wss.on('connection', (ws, req) => {
       if (authData) {
         authUser = authData.user;
         userSub = authData.subscription;
-        console.log(`[WS Host Authenticated] User: ${authUser.email} | Minutes Balance: ${userSub.minutes_balance}`);
+        const catCol = currentCategory === 'recruiter' ? 'minutes_recruiter' : (currentCategory === 'practice' ? 'minutes_practice' : 'minutes_interview');
+        const catBal = userSub[catCol] ?? 20;
+
+        console.log(`[WS Host Authenticated] User: ${authUser.email} | Mode: ${currentCategory} (${catBal}m left) | Total: ${userSub.minutes_balance}m`);
         
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({
             type: 'quota_update',
+            category: currentCategory,
+            categoryBalance: catBal,
             minutesBalance: userSub.minutes_balance
           }));
         }
@@ -1570,11 +1593,29 @@ wss.on('connection', (ws, req) => {
     if (isBinary) {
       // Real-time minute quota metering
       if (authUser && userSub) {
+        const isFreeTrial = (userSub.plan_tier || 'free') === 'free';
+        const catCol = currentCategory === 'recruiter' ? 'minutes_recruiter' : (currentCategory === 'practice' ? 'minutes_practice' : 'minutes_interview');
+        const catBal = userSub[catCol] ?? 20;
+
+        // 1. Quota Pre-Check: Free trial enforces per-category 20m cap; Paid plans have NO category cap!
+        if (isFreeTrial && catBal <= 0) {
+          ws.send(JSON.stringify({
+            type: 'quota_depleted',
+            isFreeTrial: true,
+            category: currentCategory,
+            categoryBalance: 0,
+            minutesBalance: userSub.minutes_balance,
+            message: `You have used your 20 free trial minutes for ${currentCategory}. Try our other modes (20m each) or upgrade to an unlimited monthly plan!`
+          }));
+          return;
+        }
+
         if (userSub.minutes_balance <= 0) {
           ws.send(JSON.stringify({
             type: 'quota_depleted',
+            isFreeTrial,
             minutesBalance: 0,
-            message: 'Your 30-day minute balance has reached 0. Please top up to continue.'
+            message: 'Your minute balance has reached 0. Please top up to continue.'
           }));
           return;
         }
@@ -1587,15 +1628,29 @@ wss.on('connection', (ws, req) => {
         }
         lastAudioTickTime = now;
 
-        // When 60s of active live streaming audio is reached, deduct 1 minute
+        // 2. When 60s of active live streaming audio is reached, deduct 1 minute
         if (activeAudioSeconds >= 60) {
           activeAudioSeconds = 0;
-          const newBal = Math.max(0, userSub.minutes_balance - 1);
-          userSub.minutes_balance = newBal;
-          console.log(`[Minute Deduct] User ${authUser.email} | -1 min | Remaining: ${newBal}`);
+          const newTotalBal = Math.max(0, userSub.minutes_balance - 1);
+          userSub.minutes_balance = newTotalBal;
+
+          const updatePayload = {
+            minutes_balance: newTotalBal,
+            updated_at: new Date().toISOString()
+          };
+
+          let newCatBal = null;
+          if (isFreeTrial) {
+            newCatBal = Math.max(0, catBal - 1);
+            userSub[catCol] = newCatBal;
+            updatePayload[catCol] = newCatBal;
+            console.log(`[Minute Deduct - Free Trial] User ${authUser.email} | ${currentCategory}: -1m (${newCatBal}m left) | Total: ${newTotalBal}m`);
+          } else {
+            console.log(`[Minute Deduct - Paid Subscriber] User ${authUser.email} | -1m unrestricted | Remaining: ${newTotalBal}m`);
+          }
 
           supabase.from('user_subscriptions')
-            .update({ minutes_balance: newBal, updated_at: new Date().toISOString() })
+            .update(updatePayload)
             .eq('user_id', authUser.id)
             .then(() => {})
             .catch(e => console.error('[Deduct Error]:', e.message));
@@ -1603,21 +1658,30 @@ wss.on('connection', (ws, req) => {
           supabase.from('credit_transactions').insert({
             user_id: authUser.id,
             amount_minutes: -1,
-            balance_after: newBal,
-            transaction_type: 'usage_interview',
-            description: '1 minute live interview audio'
+            balance_after: isFreeTrial ? newCatBal : newTotalBal,
+            category: currentCategory,
+            transaction_type: `usage_${currentCategory}`,
+            description: `1 minute live audio in ${currentCategory} (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
           }).then(() => {}).catch(() => {});
 
           ws.send(JSON.stringify({
             type: 'quota_update',
-            minutesBalance: newBal
+            isFreeTrial,
+            category: currentCategory,
+            categoryBalance: newCatBal,
+            minutesBalance: newTotalBal
           }));
 
-          if (newBal <= 0) {
+          if ((isFreeTrial && newCatBal <= 0) || newTotalBal <= 0) {
             ws.send(JSON.stringify({
               type: 'quota_depleted',
-              minutesBalance: 0,
-              message: 'Your minutes have reached 0. Please top up to continue.'
+              isFreeTrial,
+              category: currentCategory,
+              categoryBalance: newCatBal,
+              minutesBalance: newTotalBal,
+              message: isFreeTrial
+                ? `You have used your 20 free trial minutes for ${currentCategory}. Try our other modes (20m each) or upgrade to an unlimited monthly plan!`
+                : `Your monthly minute balance has reached 0. Please top up to continue.`
             }));
           }
         }

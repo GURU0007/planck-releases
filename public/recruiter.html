@@ -652,6 +652,14 @@
     }
 
     function handleMessage(data) {
+      if (data.type === 'quota_update' && window.PlanckAuth) {
+        window.PlanckAuth.updateMinutesBalance(data);
+      }
+
+      if (data.type === 'quota_depleted') {
+        alert(data.message || 'Your minute quota has been depleted. Please top up your minutes to continue.');
+      }
+
       // 0. Live Recruiter Audio Output to Laptop Speakers
       if (data.type === 'audio_stream_chunk' && data.payload) {
         playTelecomAudioChunk(data.payload);
