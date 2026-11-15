@@ -1203,8 +1203,8 @@ telecomWss.on('connection', (ws, req) => {
     smart_format: true,
     punctuate: true,
     interim_results: true,
-    endpointing: 350,
-    utterance_end_ms: 1000,
+    endpointing: 1200,
+    utterance_end_ms: 1800,
     vad_events: true,
     encoding: 'mulaw',
     sample_rate: 8000,
@@ -1532,8 +1532,8 @@ wss.on('connection', (ws, req) => {
         smart_format: true,
         punctuate: true,
         interim_results: true,
-        endpointing: 350, // 350ms natural speech pause (prevents cutting off mid-sentence)
-        utterance_end_ms: 1000, // 1000ms confirms true end of utterance
+        endpointing: 1200, // 1200ms natural speech pause allows full monologues & complex questions without cutting off
+        utterance_end_ms: 1800, // 1800ms confirms true end of utterance
         vad_events: true, // Native Deepgram Voice Activity Detection
         encoding: 'linear16',
         sample_rate: clientSampleRate,
@@ -1572,7 +1572,7 @@ wss.on('connection', (ws, req) => {
         const isFinal = data.is_final;
         const isSpeechFinal = data.speech_final;
 
-        // While user is actively speaking, cancel any pending 1-second timer
+        // Reset the turn debounce timer whenever new audio words arrive
         if (turnDebounceTimer) {
           clearTimeout(turnDebounceTimer);
           turnDebounceTimer = null;
@@ -1580,25 +1580,24 @@ wss.on('connection', (ws, req) => {
 
         if (isFinal) {
           currentTurnPhrases.push(correctedText);
-          console.log(`[Nova-3 Final] "${correctedText}" (speech_final: ${isSpeechFinal})`);
+          console.log(`[Nova-3 Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length})`);
 
-          // Start / reset debounce silence timer (800ms) on any final sentence
+          // Start / reset debounce silence timer (1400ms): guarantees full monologues and questions are captured
           if (clientGenerationMode === 'auto') {
             const accumulatedText = currentTurnPhrases.join(' ').trim();
-            if (accumulatedText.length >= 8 && !isIncompleteThought(accumulatedText)) {
-              if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
+            if (accumulatedText.length >= 10 && !isIncompleteThought(accumulatedText)) {
               turnDebounceTimer = setTimeout(async () => {
                 const now = Date.now();
                 if (!isGenerating && currentTurnPhrases.length > 0 && (now - lastAnswerGeneratedTime > 1500)) {
                   const questionToAnswer = currentTurnPhrases.join(' ').trim();
-                  console.log(`[Copilot Auto-Trigger] Silence Confirmed (800ms timer): "${questionToAnswer}"`);
+                  console.log(`[Copilot Auto-Trigger] Silence Confirmed (1400ms timer): "${questionToAnswer}"`);
                   currentTurnPhrases = [];
                   isGenerating = true;
                   await generateInstantAnswer(questionToAnswer, ws, groq, roomId);
                   lastAnswerGeneratedTime = Date.now();
                   isGenerating = false;
                 }
-              }, 800);
+              }, 1400);
             }
           }
         }
@@ -1621,33 +1620,9 @@ wss.on('connection', (ws, req) => {
 
         // Mirror to spectators in real-time (~100ms)
         broadcastToSpectators(transcriptPayload);
-
-        // TURN COMPLETION EVALUATION ON SPEECH_FINAL:
-        if (isSpeechFinal) {
-          const fullTurnText = currentTurnPhrases.join(' ').trim() || correctedText;
-
-          if (clientGenerationMode === 'auto') {
-            if (isIncompleteThought(fullTurnText)) {
-              console.log(`[Turn Hold] Incomplete thought detected ("${fullTurnText}"). Waiting...`);
-              return;
-            }
-
-            if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
-            const now = Date.now();
-            if (!isGenerating && fullTurnText.length >= 8 && (now - lastAnswerGeneratedTime > 1500)) {
-              console.log(`[Copilot Auto-Trigger] SpeechFinal Confirmed: "${fullTurnText}"`);
-              currentTurnPhrases = [];
-              isGenerating = true;
-
-              await generateInstantAnswer(fullTurnText, ws, groq, roomId);
-              lastAnswerGeneratedTime = Date.now();
-              isGenerating = false;
-            }
-          }
-        }
       });
 
-      // Handle Deepgram UtteranceEnd event (fired when speaker stops talking)
+      // Handle Deepgram UtteranceEnd event (fired when speaker stops talking for > 1800ms)
       dgConnection.on(LiveTranscriptionEvents.UtteranceEnd, async () => {
         const fullTurnText = currentTurnPhrases.join(' ').trim();
         if (!fullTurnText) return;
@@ -1657,7 +1632,7 @@ wss.on('connection', (ws, req) => {
           if (isIncompleteThought(fullTurnText)) return;
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           const now = Date.now();
-          if (!isGenerating && fullTurnText.length >= 8 && (now - lastAnswerGeneratedTime > 1500)) {
+          if (!isGenerating && fullTurnText.length >= 10 && (now - lastAnswerGeneratedTime > 1500)) {
             console.log(`[Copilot Auto-Trigger] UtteranceEnd Answer: "${fullTurnText}"`);
             currentTurnPhrases = [];
             isGenerating = true;
@@ -1943,33 +1918,26 @@ NARRATIVE CONTINUITY RULES:
   const messages = [
     {
       role: 'system',
-      content: `You are an elite Staff Software Engineer providing instant, glanceable interview talking points for a live technical interview. The candidate will speak these points aloud.
+      content: `You are an elite Staff Software Engineer providing instant talking points for a live technical interview. The candidate speaks these points aloud.
 
-${styleInstructions}
+CRITICAL ANSWER FORMAT:
+Generate a comprehensive, articulate answer of meaningful depth (~130 to 180 words, spoken smoothly in ~50 seconds).
+Format as exactly 3 fluid spoken paragraphs separated by blank lines:
 
-CONVERSATIONAL INTELLIGENCE & MONOLOGUE PROCESSING:
-1. 1-3 MINUTE RECRUITER MONOLOGUES (100–450 WORDS):
-   - Recruiters and interviewers often speak for 1 to 3 minutes setting up context before asking their question. Their monologue typically contains:
-     * Company & Team Scenario (e.g. Payments settlement, Healthcare compliance, AdTech streaming).
-     * Scale & SLA Metrics (e.g. 15,000 TPS, 99.99% uptime, multi-region failover).
-     * Architecture Challenges & Stack (e.g. migrating Java monolith to Spring Boot, Kafka outbox, Postgres).
-     * Core Technical Question (usually at the very end).
-   - SILENTLY EXTRACT all mentioned technologies, scale metrics, and business challenges.
-   - Completely IGNORE greetings ("Hi Guru, how are you..."), small talk, and company overview filler.
-   - ANSWER THE CORE QUESTION DIRECTLY while weaving in their mentioned tech stack and scale, so the candidate sounds like an expert senior peer for their exact team.
-2. STRICT SPOKEN PARAGRAPH FORMAT (2 TO 3 PARAGRAPHS):
-   - Absolutely NO bullet points, NO asterisks, NO markdown labels ("Situation:", "Action:").
-   - Output ONLY 2 to 3 natural, fluid paragraphs separated by clean blank lines.
-   - Spoken conversational cadence, first-person perspective ("In my experience", "I designed", "we implemented").
+1. DIRECT THESIS & CORE INTUITION (1-2 sentences):
+   - Deliver an immediate, authoritative answer addressing the core question and establishing your technical stance with confidence.
 
-STT PHONETIC ERROR CORRECTION (MANDATORY):
-1. The question comes from live speech-to-text and often contains phonetic mishearings or filler words:
-   - "beam" -> "Bean" (Spring Bean vs React Component).
-   - "screen book" -> "Spring Boot".
-   - "cubernetes" / "cooper net" -> "Kubernetes".
-   - "docker compose" / "docker composed".
-2. Silently deduce the TRUE technical concept the interviewer intended and answer it directly.
-3. NEVER lecture the interviewer on their mishearing or grammar. Answer the real technical concept with complete confidence.
+2. TECHNICAL DEEP-DIVE & ARCHITECTURE MECHANICS (2-3 detailed sentences):
+   - Explain the concrete "how" and "why" using precise engineering mechanics, algorithms, protocols, data structures, or trade-offs.
+
+3. PRODUCTION LESSON & REAL-WORLD IMPACT (1-2 sentences):
+   - Anchor the answer in battle-tested production reality, citing real-world metrics, edge cases handled, or concrete operational wins.
+
+SPOKEN CADENCE RULES:
+- First-person natural senior engineering tone ("In my previous systems...", "The primary trade-off we evaluated was...").
+- STRICTLY ZERO bullet points, ZERO asterisks, and ZERO section titles.
+- Output ONLY pure, clean conversational text ready to be spoken smoothly to the interviewer.
+- If the interviewer's question contains a 1-3 minute monologue, absorb all context, ignore greetings/filler, and answer the core question directly.
 ${narrativeContext}
 Candidate Profile:
 ${optimizedContext}`
@@ -1980,8 +1948,8 @@ ${optimizedContext}`
     }
   ];
 
-  // Primary model and fallback model with separate rate limit pools
-  const modelsToTry = ['qwen/qwen3.8-27b', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
+  // Primary model and verified fallback models on Groq
+  const modelsToTry = ['qwen/qwen3.8-27b', 'allam-2-7b', 'openai/gpt-oss-20b'];
   let streamSuccess = false;
   let lastError = null;
 
@@ -1996,12 +1964,18 @@ ${optimizedContext}`
         max_tokens: maxTokensToGenerate,
       });
 
+      let tokensReceived = 0;
       for await (const chunk of stream) {
         const token = chunk.choices[0]?.delta?.content || '';
         if (token) {
+          tokensReceived++;
           if (room) room.currentAnswer += token;
           broadcast({ type: 'answer_token', token });
         }
+      }
+
+      if (tokensReceived === 0) {
+        throw new Error(`Model ${model} produced 0 content tokens`);
       }
 
       if (room) {
