@@ -101,15 +101,15 @@
   </header>
 
   <!-- MAIN WORKSPACE -->
-  <main class="flex-1 min-h-0 w-full overflow-hidden flex flex-col lg:flex-row p-3 sm:p-5 gap-3 sm:gap-4 bg-slate-950">
+  <main class="flex-1 min-h-0 w-full overflow-hidden flex flex-col lg:flex-row p-2 sm:p-3 gap-2 sm:gap-3 bg-slate-950">
 
-    <!-- LEFT / MAIN PANE: LIVE RECRUITER SPEECH & INSTANT TALKING POINTS (70% WIDTH ON DESKTOP) -->
-    <section class="flex-1 min-h-0 flex flex-col gap-3 sm:gap-4 overflow-hidden">
+    <!-- LEFT / MAIN PANE: LIVE RECRUITER SPEECH & INSTANT TALKING POINTS (EXPANDED TO MAXIMUM CANVAS) -->
+    <section class="flex-1 min-h-0 flex flex-col gap-2 sm:gap-3 overflow-hidden">
 
-      <!-- CARD 1: RECRUITER'S LIVE SPEECH (CLEAN BOX) -->
-      <div class="h-[44%] min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-4 sm:p-5 backdrop-blur-md shadow-lg shadow-black/20 flex flex-col overflow-hidden">
+      <!-- CARD 1: RECRUITER'S LIVE SPEECH (1 PART OF 3 TOTAL SIZE) -->
+      <div class="flex-[1] min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-3 sm:p-3.5 backdrop-blur-md shadow-lg shadow-black/20 flex flex-col overflow-hidden">
         <!-- Header -->
-        <div class="flex items-center justify-between mb-2.5 pb-2 border-b border-slate-800/80 shrink-0">
+        <div class="flex items-center justify-between mb-1.5 pb-1.5 border-b border-slate-800/70 shrink-0">
           <div class="flex items-center gap-2">
             <span id="recruiterPulseDot" class="w-2.5 h-2.5 rounded-full bg-indigo-400 animate-pulse"></span>
             <span id="recruiterSpeechLabel" class="text-xs sm:text-sm font-bold text-white tracking-tight">Recruiter Speech (Live Audio)</span>
@@ -118,26 +118,26 @@
           </div>
 
           <div class="flex items-center gap-2">
-            <button onclick="clearSpeechBox()" class="px-2.5 py-1 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs font-medium transition flex items-center gap-1">
-              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <button onclick="clearSpeechBox()" class="px-2 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs font-medium transition flex items-center gap-1">
+              <i data-lucide="trash-2" class="w-3 h-3"></i>
               <span>Clear</span>
             </button>
-            <button id="mainGenerateBtn" onclick="generateAnswerNow()" class="px-4 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-indigo-600 hover:from-emerald-500 hover:to-indigo-500 active:scale-95 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition">
-              <i data-lucide="zap" class="w-4 h-4 text-amber-300"></i>
+            <button id="mainGenerateBtn" onclick="generateAnswerNow()" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-indigo-600 hover:from-emerald-500 hover:to-indigo-500 active:scale-95 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition">
+              <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-300"></i>
               <span>Generate Answer <kbd class="ml-1 px-1.5 py-0.5 bg-black/40 rounded text-[10px] font-mono border border-white/20">Space / Enter</kbd></span>
             </button>
           </div>
         </div>
 
-        <!-- Single Clean Speech Box -->
+        <!-- Single Clean Speech Box (Zero inner border/bezel, seamlessly integrated) -->
         <div class="flex-1 min-h-0 relative flex flex-col">
-          <textarea id="recruiterSpeechBox" placeholder="Recruiter's live speech will stream here... Press SPACE or ENTER (or click Generate Answer above) to get instant talking points." class="w-full h-full bg-slate-950/80 border border-slate-800/80 rounded-xl p-3.5 text-slate-100 text-sm sm:text-base leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-600 font-sans selection:bg-indigo-500 selection:text-white placeholder:text-slate-500 placeholder:italic"></textarea>
+          <textarea id="recruiterSpeechBox" placeholder="Recruiter's live speech will stream here... Press SPACE or ENTER (or click Generate Answer) to get instant talking points." class="w-full h-full bg-transparent border-0 p-1 text-slate-100 text-sm sm:text-base leading-relaxed resize-none focus:outline-none font-sans selection:bg-indigo-500 selection:text-white placeholder:text-slate-500 placeholder:italic"></textarea>
         </div>
 
         <!-- Footer hint -->
-        <div class="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400 shrink-0">
-          <div class="flex items-center gap-1.5 text-slate-400">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <div class="mt-1 pt-1 border-t border-slate-800/60 flex items-center justify-between text-xs text-slate-400 shrink-0">
+          <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
             <span>Silent Inbound Stream Active</span>
           </div>
           <div class="text-[11px] text-slate-400 flex items-center gap-1.5">
@@ -146,13 +146,13 @@
         </div>
       </div>
 
-      <!-- CARD 2: INSTANT AI TALKING POINTS (PROMPTER) -->
-      <div class="flex-1 min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-4 sm:p-5 backdrop-blur-md shadow-lg shadow-black/20 flex flex-col overflow-hidden">
+      <!-- CARD 2: INSTANT AI TALKING POINTS (PROMPTER) - 2 PARTS OF 3 TOTAL SIZE -->
+      <div class="flex-[2] min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-4 sm:p-5 backdrop-blur-md shadow-lg shadow-black/20 flex flex-col overflow-hidden">
         <!-- Subheader -->
-        <div class="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-3 shrink-0 flex-wrap gap-2">
+        <div class="flex items-center justify-between mb-2.5 pb-2 border-b border-slate-800/80 shrink-0 flex-wrap gap-2">
           <div class="flex items-center gap-2">
             <div class="w-3 h-3 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.6)]"></div>
-            <h2 class="text-sm sm:text-base font-bold text-white">Instant AI Talking Points (Recruiter Screen)</h2>
+            <h2 class="text-sm sm:text-base font-bold text-white tracking-tight">Instant AI Talking Points (Recruiter Screen)</h2>
           </div>
 
           <!-- Deep STAR Badge -->
@@ -162,31 +162,31 @@
           </div>
         </div>
 
-        <!-- Live Answer Streaming Container -->
+        <!-- Live Answer Streaming Container (Full Canvas Reading View) -->
         <div id="recruiterAnswerContainer" class="flex-1 overflow-y-auto pr-1 space-y-3 font-sans">
           <div id="answerEmptyState" class="h-full flex flex-col items-center justify-center text-slate-500 space-y-2 py-8">
             <div class="w-12 h-12 rounded-2xl bg-slate-800/60 border border-slate-700/60 flex items-center justify-center text-indigo-400">
               <i data-lucide="sparkles" class="w-6 h-6"></i>
             </div>
             <p class="text-sm text-center text-slate-400 max-w-md">
-              When the recruiter asks about your background, experience, or tech stack, instant bullet answers will stream here in <strong>&lt;500ms</strong>.
+              When the recruiter asks about your background, experience, or tech stack, instant fluid talking points will stream here in <strong>&lt;200ms</strong>.
             </p>
           </div>
-          <div id="recruiterAnswerContent" class="text-slate-100 text-sm sm:text-base leading-relaxed space-y-2.5 hidden"></div>
+          <div id="recruiterAnswerContent" class="text-slate-100 hidden"></div>
         </div>
 
         <!-- Footer Status -->
-        <div class="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400 shrink-0">
+        <div class="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400 shrink-0">
           <span id="answerLatencyBadge" class="bg-slate-950 border border-slate-800 px-2.5 py-1 rounded-lg font-mono text-[11px] text-emerald-400 font-bold">
             ⚡ Ultra-Fast Groq Active (<200ms)
           </span>
-          <span class="text-slate-500">Auto-scroll enabled</span>
+          <span class="text-slate-500 text-[11px]">Auto-scroll enabled</span>
         </div>
       </div>
     </section>
 
-    <!-- RIGHT PANE: OUTBOUND DIALER & CALL HISTORY (30% WIDTH ON DESKTOP) -->
-    <aside class="w-full lg:w-96 flex flex-col gap-3 sm:gap-4 shrink-0 overflow-hidden">
+    <!-- RIGHT PANE: CARRIER FORWARDING & DIALER (COMPACT 320px WIDTH ON DESKTOP) -->
+    <aside class="w-full lg:w-80 flex flex-col gap-2 sm:gap-3 shrink-0 overflow-hidden">
 
       <!-- CARRIER FORWARDING & OUTBOUND DIALER CARD -->
       <div class="bg-slate-900/90 border border-slate-800/80 rounded-2xl p-3.5 sm:p-4 backdrop-blur-md shadow-lg shadow-black/20 shrink-0 space-y-3">
@@ -828,18 +828,17 @@
     function renderAnswer(raw) {
       if (!raw || !raw.trim()) return;
       // Strip any accidental markdown bold/italic asterisks or backticks for seamless verbal reading
-      const clean = raw.replace(/[*_`]/g, '').trim();
+      const clean = raw.replace(/[*_`#]/g, '').trim();
       const paragraphs = clean.split(/\n\s*\n/).map(p => p.trim()).filter(p => p.length > 0);
       
-      let html = '';
+      let html = '<div class="space-y-4 sm:space-y-5 px-1 py-1">';
       paragraphs.forEach(para => {
         const cleanPara = para.replace(/^\s*[-•*]\s*/gm, '').trim();
         if (cleanPara) {
-          html += `<div class="bg-slate-950/80 border border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-sm">
-            <p class="text-slate-100 text-sm sm:text-base leading-relaxed tracking-normal font-normal">${escapeHtml(cleanPara)}</p>
-          </div>`;
+          html += `<p class="text-slate-100 text-base sm:text-lg leading-relaxed sm:leading-loose font-normal tracking-wide">${escapeHtml(cleanPara)}</p>`;
         }
       });
+      html += '</div>';
       recruiterAnswerContent.innerHTML = html;
     }
 
