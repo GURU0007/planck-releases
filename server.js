@@ -310,11 +310,30 @@ function cleanQuestionForLLM(rawText) {
   return cleaned;
 }
 
-// Check if a sentence is an incomplete thought (only genuine trailing open prepositions / conjunctions)
+// Check if spoken text contains explicit question intent or an interview directive
+function hasQuestionOrDirectiveIntent(text) {
+  if (!text) return false;
+  const raw = text.trim();
+  if (raw.endsWith('?')) return true;
+
+  const lower = raw.toLowerCase();
+
+  // Common interview question starters and interrogatives
+  const interrogativePatterns = [
+    /\b(how|why|what|which|where|when|who|whose|whom)\b/i,
+    /\b(can you|could you|would you|will you|do you|did you|have you|has it|is there|are there|does it)\b/i,
+    // Directive starters (e.g. "Explain B-Trees", "Walk me through Kafka lag", "Design Twitter")
+    /\b(explain|walk me through|describe|design|implement|compare|contrast|tell me about|discuss|elaborate|clarify|solve|optimize)\b/i,
+    /\b(what's the difference|how would you|how do you|why would you)\b/i
+  ];
+
+  return interrogativePatterns.some(pattern => pattern.test(lower));
+}
+
+// Check if a sentence is an incomplete thought (trailing open prepositions, conjunctions, or dangling setup)
 function isIncompleteThought(text) {
   if (!text) return true;
   const raw = text.trim();
-  if (raw.endsWith('?')) return false; // Explicit question mark is always complete!
 
   const trimmed = raw.toLowerCase().replace(/[.,?!]+$/, '');
   const words = trimmed.split(/\s+/).filter(Boolean);
@@ -324,10 +343,37 @@ function isIncompleteThought(text) {
   const lastWord = words[words.length - 1];
   const trailingConnectors = [
     'and', 'or', 'but', 'nor', 'between', 'with', 'to', 'for', 'in', 'on', 'at', 'by',
-    'the', 'a', 'an', 'into', 'onto', 'than', 'because', 'although', 'whether'
+    'the', 'a', 'an', 'into', 'onto', 'than', 'because', 'although', 'whether', 'like',
+    'such', 'where', 'while', 'as', 'since', 'suppose', 'assuming', 'if'
   ];
 
-  return trailingConnectors.includes(lastWord);
+  if (trailingConnectors.includes(lastWord)) return true;
+
+  // If text is short and ends with a question mark, verify it's a real question
+  if (raw.endsWith('?')) {
+    // If it has at least 3 words and question intent, it's complete!
+    if (words.length >= 3) return false;
+  }
+
+  // If there is NO question mark and NO question/directive intent, this is likely setup context
+  // Hold and wait for the actual question to follow unless it's a stand-alone directive
+  if (!hasQuestionOrDirectiveIntent(raw)) {
+    // Treat purely declarative sentences without a question as incomplete context setup
+    return true;
+  }
+
+  return false;
+}
+
+// Calculate adaptive silence debounce timeout based on speech length (Snappy, Natural, Never Laggy)
+function getAdaptiveSilenceTimeout(wordCount) {
+  if (wordCount < 15) {
+    return 950; // Punchy, short question (e.g. "What is ACID?") -> 950ms
+  } else if (wordCount <= 35) {
+    return 1200; // Medium question -> 1200ms
+  } else {
+    return 1500; // Complex multi-clause system design setup -> 1500ms (1.5s instead of 2.0s)
+  }
 }
 
 // Candidate context
@@ -1747,17 +1793,20 @@ wss.on('connection', (ws, req) => {
 
         if (isFinal) {
           currentTurnPhrases.push(correctedText);
-          console.log(`[Nova-3 Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length})`);
+          const currentTurn = currentTurnPhrases.join(' ').trim();
+          const turnWordCount = currentTurn.split(/\s+/).filter(Boolean).length;
+          const adaptiveSilenceMs = getAdaptiveSilenceTimeout(turnWordCount);
 
-          // Start or reset the silence debounce timer (1200ms)
+          console.log(`[Nova-3 Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, adaptiveTimeout: ${adaptiveSilenceMs}ms)`);
+
+          // Start or reset the silence debounce timer (Adaptive: 950ms short, 1200ms medium, 1500ms long scenario)
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           turnDebounceTimer = setTimeout(() => {
-            triggerAutoAnswer('Silence Timer (1200ms)');
-          }, 1200);
+            triggerAutoAnswer(`Adaptive Silence Timer (${adaptiveSilenceMs}ms)`);
+          }, adaptiveSilenceMs);
 
-          // If Deepgram marked speech_final and the thought is complete, trigger promptly after a short 350ms confirmation pause
+          // If Deepgram marked speech_final and the thought is complete with question intent, trigger promptly after a short 350ms confirmation pause
           if (isSpeechFinal) {
-            const currentTurn = currentTurnPhrases.join(' ').trim();
             if (!isIncompleteThought(currentTurn)) {
               if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
               turnDebounceTimer = setTimeout(() => {
@@ -1767,11 +1816,15 @@ wss.on('connection', (ws, req) => {
           }
         } else if (rawText.trim().length > 3) {
           // If speaker is actively uttering interim words, keep extending the silence timer
+          const currentTurn = currentTurnPhrases.join(' ').trim();
+          const turnWordCount = currentTurn.split(/\s+/).filter(Boolean).length;
+          const adaptiveSilenceMs = getAdaptiveSilenceTimeout(turnWordCount);
+
           if (turnDebounceTimer) {
             clearTimeout(turnDebounceTimer);
             turnDebounceTimer = setTimeout(() => {
-              triggerAutoAnswer('Interim Pause (1200ms)');
-            }, 1200);
+              triggerAutoAnswer(`Interim Pause (${adaptiveSilenceMs}ms)`);
+            }, adaptiveSilenceMs);
           }
         }
 
