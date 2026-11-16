@@ -892,57 +892,18 @@ const masterGroq = process.env.GROQ_API_KEY ? new Groq({ apiKey: process.env.GRO
 
 // Manual AI Answer Trigger Endpoint (Dual WebSocket + REST Direct)
 app.post('/api/telecom/generate', async (req, res) => {
-  const { text, roomId } = req.body;
+  const { text, roomId, guidance } = req.body;
   if (!text || !text.trim()) return res.status(400).json({ error: 'Text is required' });
   const targetRoomId = (roomId || 'main_room').trim();
-  console.log(`[REST Trigger Answer] Generating for: "${text.substring(0, 80)}..." in room "${targetRoomId}"`);
+  console.log(`[REST Trigger Answer] Generating for: "${text.substring(0, 80)}..." in room "${targetRoomId}" with guidance: "${guidance || 'default'}"`);
 
-  // Start streaming over WebSocket to active room
-  generateInstantAnswer(text, null, masterGroq, targetRoomId).catch(err => {
-    console.error('[REST Trigger Error]', err);
-  });
-
-  // Also generate and return complete answer directly in response for 100% guarantee!
   try {
-    let completion;
-    try {
-      completion = await masterGroq.chat.completions.create({
-        model: 'qwen/qwen3.8-27b',
-        messages: [
-          {
-            role: 'system',
-            content: `You are an elite Staff Software Engineer providing instant, glanceable interview talking points for a live recruiter phone interview. The candidate will speak these points aloud over the phone.
-
-CRITICAL FORMAT REQUIREMENTS (FLUID SPOKEN PARAGRAPHS - STRICTLY ZERO BULLETS):
-1. IGNORE RECRUITER SMALL TALK & INTRODUCTIONS: Completely ignore filler greetings ("Hello", "How are you", "My name is..."). Focus 100% on answering the core technical question.
-2. ZERO BULLET POINTS, ZERO ASTERISKS, ZERO SECTION HEADERS: Absolutely NO bullets (•, -, *), NO asterisks (**), NO labels ("Situation:", "Action:"). Output ONLY 2 to 3 natural, fluid paragraphs separated by clean double line breaks.
-3. SPOKEN CONVERSATIONAL TONE: First-person ("In my experience", "I designed", "we implemented"). Length: 110 to 140 words total so the candidate can read aloud smoothly.`
-          },
-          { role: 'user', content: text }
-        ],
-        max_tokens: 280,
-        temperature: 0.25,
-      });
-    } catch (primaryErr) {
-      console.warn('[REST Primary Model Fallback to gpt-oss-20b]:', primaryErr.message);
-      completion = await masterGroq.chat.completions.create({
-        model: 'openai/gpt-oss-20b',
-        messages: [
-          {
-            role: 'system',
-            content: `You are an elite Staff Software Engineer providing instant, glanceable interview talking points for a live recruiter phone interview. Zero bullets. Output 2-3 natural spoken paragraphs.`
-          },
-          { role: 'user', content: text }
-        ],
-        max_tokens: 280,
-        temperature: 0.25,
-      });
-    }
-    const answer = completion.choices[0]?.message?.content || '';
-    return res.json({ ok: true, answer });
+    await generateInstantAnswer(text, null, masterGroq, targetRoomId, guidance);
+    const room = liveRooms.get(targetRoomId);
+    return res.json({ ok: true, answer: room ? room.currentAnswer : '' });
   } catch (err) {
-    console.warn('[Direct Completion Error, relying on WS stream]:', err.message);
-    return res.json({ ok: true, message: 'Answer streaming via WebSocket' });
+    console.error('[REST Trigger Error]:', err.message);
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -1584,6 +1545,12 @@ wss.on('connection', (ws, req) => {
           }
           await generateInstantAnswer(parsed.text, ws, masterGroq, roomId);
         }
+        if (parsed.type === 'steer_answer') {
+          console.log(`[Spectator Trigger Steer Answer] Directive: "${parsed.guidance}" for question: "${parsed.question}" in room "${roomId}"`);
+          const q = parsed.question || (room ? room.currentQuestion : '');
+          if (room) room.currentQuestion = q;
+          await generateInstantAnswer(q, ws, masterGroq, roomId, parsed.guidance);
+        }
         if (parsed.type === 'clear_speech') {
           if (room && room.telecomUtterances) {
             room.telecomUtterances.length = 0;
@@ -2167,8 +2134,8 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
         time: new Date().toLocaleTimeString()
       });
     }
-    broadcast({ type: 'answer_token', token: quickResponse });
-    broadcast({ type: 'answer_done' });
+    broadcast({ type: 'answer_token', token: quickResponse, answerId });
+    broadcast({ type: 'answer_done', answerId });
     return;
   }
 
@@ -2251,16 +2218,16 @@ ${optimizedContext}`
     }
   ];
 
-  // Primary model and verified fallback models on Groq
-  const modelsToTry = ['qwen/qwen3.8-27b', 'allam-2-7b', 'openai/gpt-oss-20b'];
+  // Ultra-fast interview model on Groq: qwen/qwen3.8-27b (<250ms TTFT, ~750ms complete)
+  const modelToUse = 'qwen/qwen3.8-27b';
   let streamSuccess = false;
   let lastError = null;
 
-  for (const model of modelsToTry) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      console.log(`[Groq] Generating answer with model: ${model} [Interview Mode]`);
+      console.log(`[Groq] Generating answer with model: ${modelToUse} (attempt ${attempt}) [Interview Mode]`);
       const stream = await activeGroq.chat.completions.create({
-        model: model,
+        model: modelToUse,
         messages: messages,
         stream: true,
         temperature: 0.25,
@@ -2273,12 +2240,12 @@ ${optimizedContext}`
         if (token) {
           tokensReceived++;
           if (room) room.currentAnswer += token;
-          broadcast({ type: 'answer_token', token });
+          broadcast({ type: 'answer_token', token, answerId });
         }
       }
 
       if (tokensReceived === 0) {
-        throw new Error(`Model ${model} produced 0 content tokens`);
+        throw new Error(`Model ${modelToUse} produced 0 content tokens`);
       }
 
       if (room) {
@@ -2308,14 +2275,15 @@ ${optimizedContext}`
         });
       }
 
-      broadcast({ type: 'answer_done' });
+      broadcast({ type: 'answer_done', answerId });
       streamSuccess = true;
       break; // Successfully completed!
     } catch (err) {
-      console.warn(`[Groq] Model ${model} failed:`, err.message);
+      console.warn(`[Groq] Attempt ${attempt} failed:`, err.message);
       lastError = err;
-      console.log(`[Groq] Attempting fallback model...`);
-      continue;
+      if (attempt < 2) {
+        await new Promise(r => setTimeout(r, 120));
+      }
     }
   }
 
@@ -2324,7 +2292,7 @@ ${optimizedContext}`
     if (cleanMessage.includes('Rate limit') || cleanMessage.includes('429')) {
       cleanMessage = 'Groq rate limit cooldown active. Ready again in ~20 seconds.';
     }
-    broadcast({ type: 'answer_error', message: cleanMessage });
+    broadcast({ type: 'answer_error', message: cleanMessage, answerId });
   }
 }
 
