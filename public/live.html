@@ -187,6 +187,11 @@
         <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Audio</span>
       </button>
 
+      <!-- 📄 Context / Resume Profile Button -->
+      <button id="liveContextBtn" onclick="openLiveContextModal()" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer" title="Manage Candidate Resume / Job Context">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></svg>
+      </button>
+
       <!-- Always on Top Floating Pin -->
       <button id="pipFloatBtn" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer" title="Float Window Always-on-Top">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
@@ -411,6 +416,39 @@
         </div>
         <div id="qaHistoryList" class="flex-1 overflow-y-auto space-y-2.5 text-xs">
           <!-- Dynamically populated -->
+        </div>
+      </div>
+    </div>
+
+    <!-- RESUME / CONTEXT MODAL DRAWER (Gap 2) -->
+    <div id="liveContextModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+      <div class="bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-800 p-5 space-y-3.5 flex flex-col text-white">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg bg-indigo-950 border border-indigo-700/60 flex items-center justify-center text-indigo-400">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></svg>
+            </div>
+            <div>
+              <h3 class="font-bold text-white text-sm">Resume &amp; Career Context</h3>
+              <p class="text-[11px] text-slate-400">Planck references this to speak naturally about your real past companies &amp; projects</p>
+            </div>
+          </div>
+          <button onclick="closeLiveContextModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+        
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Paste Resume / Key Projects / Tech Stack</label>
+          <textarea id="liveContextInput" rows="7" placeholder="Paste your resume summary, target company, tech stack, and key metrics here..." class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition leading-relaxed"></textarea>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <span id="liveContextStatus" class="text-xs text-emerald-400 font-medium"></span>
+          <div class="flex items-center gap-2">
+            <button onclick="closeLiveContextModal()" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition">Cancel</button>
+            <button onclick="saveLiveContext()" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/30 transition">Save to AI</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1081,6 +1119,55 @@
           guidance: guidance,
           question: currentQuestion
         }));
+      }
+    }
+
+    // Gap 2: Live Resume & Career Context Manager
+    async function openLiveContextModal() {
+      const modal = document.getElementById('liveContextModal');
+      const textarea = document.getElementById('liveContextInput');
+      const status = document.getElementById('liveContextStatus');
+      if (status) status.textContent = '';
+      if (modal) modal.classList.remove('hidden');
+
+      try {
+        const res = await fetch('/api/context');
+        const data = await res.json();
+        if (textarea && data.context) {
+          textarea.value = data.context;
+        }
+      } catch (e) {}
+    }
+
+    function closeLiveContextModal() {
+      const modal = document.getElementById('liveContextModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    async function saveLiveContext() {
+      const textarea = document.getElementById('liveContextInput');
+      const status = document.getElementById('liveContextStatus');
+      if (!textarea) return;
+
+      const context = textarea.value.trim();
+      if (status) status.textContent = 'Saving...';
+
+      try {
+        const res = await fetch('/api/context', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ context })
+        });
+        if (res.ok) {
+          if (status) status.textContent = '✓ Active in AI context!';
+          setTimeout(() => {
+            closeLiveContextModal();
+          }, 1000);
+        } else {
+          if (status) status.textContent = 'Error saving context.';
+        }
+      } catch (err) {
+        if (status) status.textContent = 'Network error.';
       }
     }
 

@@ -1987,14 +1987,23 @@ wss.on('connection', (ws, req) => {
 
 // Compact and prioritize candidate context so it never exceeds ~400 tokens (Gap 2: Deep Resume Ingestion)
 function getOptimizedCandidateContext(rawContext) {
-  if (!rawContext) return '';
+  if (!rawContext || !rawContext.trim()) return '';
   const clean = rawContext.trim();
   const words = clean.split(/\s+/).filter(Boolean);
+  
   // Cap at 320 words (~400 tokens) to guarantee prompt never exhausts Groq's 7,000 ITPM limit
-  if (words.length > 320) {
-    return clean.slice(0, 1800) + '\n... [Core Resume Profile Prioritized]';
-  }
-  return clean;
+  const contextSnippet = words.length > 320 
+    ? words.slice(0, 320).join(' ') + '\n... [Core Resume Profile Prioritized]'
+    : clean;
+
+  return `
+[CANDIDATE BACKGROUND & RESUME EXPERIENCE PROFILE]:
+${contextSnippet}
+
+CANDIDATE EXPERIENCE INJECTION RULES:
+- When answering behavioral, architectural, or situational questions ("Tell me about a time...", "Have you worked with...", "How do you handle..."), speak in first person and naturally anchor your answers in the candidate's real past companies, systems, tools, and technical achievements listed above.
+- Never invent fictitious company names if real companies are provided in the profile.
+- Sound like an authentic, battle-tested engineer speaking genuinely about their actual production experience.`;
 }
 
 // Ultra-fast streaming answer generator with automatic model fallback and live spectator mirroring
