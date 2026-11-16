@@ -187,6 +187,11 @@
         <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Audio</span>
       </button>
 
+      <!-- 👻 Anti-Cheat Ghost Mouse Pass-Through Shield -->
+      <button id="ghostShieldBtn" onclick="toggleGhostShield()" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-emerald-400 transition shrink-0 cursor-pointer" title="Toggle Anti-Cheat Ghost Shield (Pass mouse clicks & movements through to IDE/HackerRank below without recording mouse focus)">
+        <svg id="ghostShieldIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+      </button>
+
       <!-- 📷 Snap to Camera Notch Mode (Gap A) -->
       <button id="snapCameraBtn" onclick="snapWindowToWebcam()" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer" title="Snap directly under Webcam / Camera (Eye-Line Mode)">
         <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -1143,6 +1148,58 @@
         }));
       }
     }
+
+    // Anti-Cheat Ghost Mouse Pass-Through Shield
+    // Makes the floating overlay transparent to mouse events (pointer-events: none)
+    // All mouse movements, clicks, and scrolls pass straight through to HackerRank / IDE beneath,
+    // completely preventing 'window.onblur' and 'document.onmouseleave' from ever firing!
+    let isGhostShieldActive = false;
+    function toggleGhostShield(forceState) {
+      const btn = document.getElementById('ghostShieldBtn');
+      const icon = document.getElementById('ghostShieldIcon');
+      const qaContainer = document.getElementById('qaViewContainer');
+      const prompterContainer = document.getElementById('prompterViewContainer');
+      const header = document.querySelector('header');
+
+      isGhostShieldActive = forceState !== undefined ? forceState : !isGhostShieldActive;
+
+      if (isGhostShieldActive) {
+        // Activate Ghost Mode: The answer stage ignores mouse events completely
+        if (qaContainer) qaContainer.style.pointerEvents = 'none';
+        if (prompterContainer) prompterContainer.style.pointerEvents = 'none';
+
+        if (btn) {
+          btn.className = 'p-1 sm:p-1.5 rounded-lg bg-emerald-600 text-white border border-emerald-500 shadow-md shadow-emerald-600/30 transition shrink-0 cursor-pointer';
+          btn.title = 'Ghost Shield Active: Mouse moves & clicks pass directly through to test tab below (Press Alt+G to toggle)';
+        }
+        qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/90 border border-emerald-600 text-emerald-200 font-bold px-2.5 py-0.5 rounded-full';
+        qaAnswerStatusBadge.textContent = '🛡️ Ghost Shield Active (Alt+G)';
+        setTimeout(() => {
+          qaAnswerStatusBadge.textContent = 'Ready';
+        }, 2200);
+      } else {
+        // Deactivate Ghost Mode: Normal click & scroll restored
+        if (qaContainer) qaContainer.style.pointerEvents = 'auto';
+        if (prompterContainer) prompterContainer.style.pointerEvents = 'auto';
+
+        if (btn) {
+          btn.className = 'p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-emerald-400 transition shrink-0 cursor-pointer';
+          btn.title = 'Toggle Anti-Cheat Ghost Shield (Pass mouse clicks & movements through to IDE/HackerRank below)';
+        }
+        qaAnswerStatusBadge.textContent = 'Normal Mode';
+        setTimeout(() => {
+          qaAnswerStatusBadge.textContent = 'Ready';
+        }, 1200);
+      }
+    }
+
+    // Global Hotkey: Alt+G toggles Ghost Mouse Shield anytime
+    window.addEventListener('keydown', (e) => {
+      if (e.altKey && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        toggleGhostShield();
+      }
+    });
 
     // Gap A: Snap Window Directly Below Webcam (Top-Center Eye-Line Mode)
     let isWebcamSnapped = false;
