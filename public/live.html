@@ -180,12 +180,36 @@
         <span class="hidden xs:inline md:hidden">Snap</span>
       </button>
 
-      <!-- 🎙️ Capture Meet Audio Toggle -->
-      <button id="liveCaptureMeetBtn" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-md shadow-emerald-600/30 transition shrink-0 cursor-pointer" title="Capture Interview Audio from Google Meet / Screen">
-        <svg id="liveCaptureBtnIcon" class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
-        <span id="liveCaptureBtnText" class="hidden md:inline">Capture Audio</span>
-        <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Audio</span>
-      </button>
+      <!-- 🎙️ Capture Meet Audio Toggle with Source Selector -->
+      <div class="relative flex items-center shrink-0">
+        <button id="liveCaptureMeetBtn" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2 sm:px-2.5 py-1 rounded-l-lg text-xs flex items-center gap-1 shadow-md shadow-emerald-600/30 transition cursor-pointer" title="Capture Interview Audio (Google Meet / Screen / Mic)">
+          <svg id="liveCaptureBtnIcon" class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+          <span id="liveCaptureBtnText" class="hidden md:inline">Capture Audio</span>
+          <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Audio</span>
+        </button>
+        <button id="audioSourceMenuBtn" onclick="toggleAudioSourceDropdown()" class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-1.5 py-1 rounded-r-lg border-l border-emerald-500 text-xs flex items-center transition cursor-pointer" title="Select Audio Source: Google Meet Tab vs Microphone">
+          <span id="audioSourceBadge" class="text-[10px] font-mono mr-0.5">Tab</span>
+          <svg class="w-3 h-3 text-emerald-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+
+        <!-- Dropdown menu -->
+        <div id="audioSourceDropdown" class="hidden absolute top-full mt-1.5 right-0 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl p-1.5 z-50 w-52 space-y-1 text-xs">
+          <button onclick="setAudioSource('tab')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-800 flex items-center gap-2 transition cursor-pointer text-slate-200" id="sourceOptionTab">
+            <span class="text-base">💻</span>
+            <div>
+              <p class="font-bold text-white text-[11px]">Google Meet / Tab</p>
+              <p class="text-[10px] text-slate-400">Captures interviewer from Chrome tab</p>
+            </div>
+          </button>
+          <button onclick="setAudioSource('mic')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-800 flex items-center gap-2 transition cursor-pointer text-slate-200" id="sourceOptionMic">
+            <span class="text-base">🎙️</span>
+            <div>
+              <p class="font-bold text-white text-[11px]">Microphone</p>
+              <p class="text-[10px] text-slate-400">Captures your mic (Test / Practice)</p>
+            </div>
+          </button>
+        </div>
+      </div>
 
       <!-- 👻 Anti-Cheat Ghost Mouse Pass-Through Shield -->
       <button id="ghostShieldBtn" onclick="toggleGhostShield()" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-emerald-400 transition shrink-0 cursor-pointer" title="Toggle Anti-Cheat Ghost Shield (Pass mouse clicks & movements through to IDE/HackerRank below without recording mouse focus)">
@@ -233,6 +257,39 @@
       <button id="submitPinBtn" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 rounded-xl shadow-md transition text-sm sm:text-base">
         Join Live Session
       </button>
+    </div>
+  </div>
+
+  <!-- AUDIO HELP / NOTICE MODAL -->
+  <div id="audioHelpModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border border-amber-600/50 p-5 sm:p-6 space-y-4 text-white">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </div>
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-white">Tab Audio Not Detected</h3>
+          <p class="text-xs text-slate-400">Chrome didn't receive audio from the selected tab/screen.</p>
+        </div>
+      </div>
+
+      <div class="bg-slate-950/80 rounded-xl p-3.5 border border-slate-800 text-xs text-slate-300 space-y-2">
+        <p class="font-semibold text-amber-300">How to share Google Meet audio correctly:</p>
+        <ol class="list-decimal list-inside space-y-1.5 text-[11px] text-slate-400">
+          <li>Select <strong>"Chrome Tab"</strong> in the browser prompt.</li>
+          <li>Choose your <strong>Google Meet</strong> or <strong>Zoom</strong> tab.</li>
+          <li>Check the box <strong>"Also share tab audio"</strong> at the bottom!</li>
+        </ol>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button onclick="setAudioSource('mic'); closeAudioHelpModal(); startLiveCapture('mic');" class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 rounded-xl text-xs transition cursor-pointer">
+          🎙️ Use Microphone Instead
+        </button>
+        <button onclick="closeAudioHelpModal(); startLiveCapture('tab');" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2 rounded-xl text-xs transition cursor-pointer">
+          Try Again
+        </button>
+      </div>
     </div>
   </div>
 
@@ -333,12 +390,62 @@
     
     <!-- TOP CARD: COMPACT INTERVIEWER QUESTION -->
     <div id="interviewerQuestionCard" class="bg-slate-900/60 border border-slate-800/60 rounded-xl px-3.5 py-2.5 backdrop-blur-md shadow-sm shrink-0 transition">
-      <div class="flex items-center justify-between mb-1 text-[11px] font-mono text-indigo-400">
+      <div class="flex items-center justify-between mb-1 text-[11px] font-mono text-indigo-400 flex-wrap gap-1.5">
         <div class="flex items-center gap-1.5 font-bold uppercase tracking-wider">
           <span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse"></span>
           <span id="questionCardLabel">Interviewer Speaking</span>
         </div>
-        <span id="questionTimestamp" class="text-slate-500 font-normal">Listening</span>
+
+        <div class="flex items-center gap-2">
+          <!-- Live Audio VU Waveform Meter (Shows dB and Bouncing Wave when Audio is captured) -->
+          <div id="qaAudioMeterContainer" class="hidden items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-800/80 text-[10px] text-emerald-300 font-mono">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+            <span id="qaAudioSourceLabel" class="font-bold">Meet Tab</span>
+            <div class="flex items-end gap-0.5 h-3 w-8 px-0.5">
+              <span id="vuBar1" class="w-1 bg-emerald-400 rounded-full h-1 transition-all"></span>
+              <span id="vuBar2" class="w-1 bg-emerald-400 rounded-full h-1 transition-all"></span>
+              <span id="vuBar3" class="w-1 bg-emerald-400 rounded-full h-1 transition-all"></span>
+              <span id="vuBar4" class="w-1 bg-emerald-400 rounded-full h-1 transition-all"></span>
+            </div>
+            <span id="qaDbText" class="text-[9px] text-emerald-400/80">-42dB</span>
+          </div>
+
+          <!-- Quick Test Question Button -->
+          <button id="toggleQuickQuestionBtn" onclick="toggleQuickQuestionBar()" class="text-[10px] bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-700/60 text-indigo-300 hover:text-white px-2 py-0.5 rounded-md flex items-center gap-1 font-semibold transition cursor-pointer" title="Simulate or test a live technical interview question">
+            <svg class="w-2.5 h-2.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>Test Question</span>
+          </button>
+          
+          <span id="questionTimestamp" class="text-slate-500 font-normal">Listening</span>
+        </div>
+      </div>
+
+      <!-- QUICK TEST QUESTION EXPANDABLE BAR -->
+      <div id="quickQuestionBar" class="hidden mb-2 p-2.5 bg-slate-950/95 border border-indigo-500/50 rounded-xl space-y-2 text-xs shadow-xl transition-all">
+        <div class="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
+          <span>Click a sample question to test live streaming answer:</span>
+          <button onclick="toggleQuickQuestionBar(false)" class="text-slate-400 hover:text-white p-0.5">✕</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+          <button onclick="submitManualQuestion('Can you explain PostgreSQL indexing and when a B-Tree isn\'t sufficient?')" class="p-2 text-left bg-slate-900/80 hover:bg-indigo-950/80 border border-slate-800 hover:border-indigo-600/60 rounded-lg text-slate-200 text-[11px] leading-tight transition cursor-pointer">
+            <span class="font-bold text-indigo-300 block mb-0.5">🗄️ Database</span>
+            <span>PostgreSQL Indexing &amp; B-Tree</span>
+          </button>
+          <button onclick="submitManualQuestion('How do you design a high-throughput microservices pipeline with Kafka for exactly-once processing?')" class="p-2 text-left bg-slate-900/80 hover:bg-indigo-950/80 border border-slate-800 hover:border-indigo-600/60 rounded-lg text-slate-200 text-[11px] leading-tight transition cursor-pointer">
+            <span class="font-bold text-indigo-300 block mb-0.5">⚡ Architecture</span>
+            <span>Kafka Exactly-Once Pipeline</span>
+          </button>
+          <button onclick="submitManualQuestion('How does Redis handle cache invalidation and stampede under high concurrent load?')" class="p-2 text-left bg-slate-900/80 hover:bg-indigo-950/80 border border-slate-800 hover:border-indigo-600/60 rounded-lg text-slate-200 text-[11px] leading-tight transition cursor-pointer">
+            <span class="font-bold text-indigo-300 block mb-0.5">🚀 Concurrency</span>
+            <span>Redis Cache Stampede</span>
+          </button>
+        </div>
+        <div class="flex items-center gap-1.5 pt-1">
+          <input id="customQuestionInput" type="text" placeholder="Or type your own interview question here..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-white text-[11px] focus:outline-none focus:border-indigo-500 font-sans" onkeydown="if(event.key==='Enter')submitCustomQuestion()" />
+          <button onclick="submitCustomQuestion()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-1 rounded-lg text-[11px] shadow transition cursor-pointer shrink-0">
+            Ask AI
+          </button>
+        </div>
       </div>
       
       <div class="min-h-[26px] flex items-center">
@@ -1464,53 +1571,220 @@
       if (e.key === 'Enter') submitPinBtn.click();
     });
 
-    // Floating Always on Top Window (Picture-in-Picture)
+    // ========================================================
+    // UNIVERSAL WEBSOCKET ROUTER (HOST OR SPECTATOR)
+    // ========================================================
+    function getActiveWs() {
+      if (liveHostWs && liveHostWs.readyState === WebSocket.OPEN) return liveHostWs;
+      if (specWs && specWs.readyState === WebSocket.OPEN) return specWs;
+      return null;
+    }
+
+    // ========================================================
+    // QUICK TEST INTERVIEW QUESTION LOGIC
+    // ========================================================
+    function toggleQuickQuestionBar(forceState) {
+      const bar = document.getElementById('quickQuestionBar');
+      if (!bar) return;
+      if (typeof forceState === 'boolean') {
+        bar.classList.toggle('hidden', !forceState);
+      } else {
+        bar.classList.toggle('hidden');
+      }
+      if (!bar.classList.contains('hidden')) {
+        const inp = document.getElementById('customQuestionInput');
+        if (inp) setTimeout(() => inp.focus(), 80);
+      }
+    }
+    window.toggleQuickQuestionBar = toggleQuickQuestionBar;
+
+    function submitCustomQuestion() {
+      const inp = document.getElementById('customQuestionInput');
+      if (inp && inp.value.trim()) {
+        submitManualQuestion(inp.value.trim());
+        inp.value = '';
+      }
+    }
+    window.submitCustomQuestion = submitCustomQuestion;
+
+    function submitManualQuestion(qText) {
+      if (!qText || !qText.trim()) return;
+      const text = qText.trim();
+      toggleQuickQuestionBar(false);
+
+      // Immediately display question in UI Question Card
+      questionCardLabel.textContent = 'Question (Manual / Test)';
+      questionTimestamp.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      qaLiveSpeechText.innerHTML = `"${escapeHtml(text)}"`;
+      currentQuestion = text;
+
+      // Update answer status badge to streaming
+      qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full animate-pulse';
+      qaAnswerStatusBadge.textContent = '⚡ Streaming Answer (~120ms)...';
+      qaAnswerContent.innerHTML = `<p class="text-xs text-slate-500 italic">Connecting to Groq high-speed inference...</p>`;
+
+      const targetWs = getActiveWs();
+      if (targetWs) {
+        targetWs.send(JSON.stringify({
+          type: 'trigger_manual_answer',
+          text: text
+        }));
+      } else {
+        // Direct REST fallback if WebSocket is reconnecting
+        fetch('/api/telecom/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: text, roomId: roomId })
+        }).catch(err => console.warn('[Direct Trigger Fallback error]:', err));
+      }
+    }
+    window.submitManualQuestion = submitManualQuestion;
+
+    // ========================================================
+    // FLOATING ALWAYS-ON-TOP WINDOW (PICTURE-IN-PICTURE)
+    // ========================================================
+    let pipWindowInstance = null;
+    let pipPlaceholder = null;
     const pipFloatBtn = document.getElementById('pipFloatBtn');
+
+    function restoreFromPip() {
+      const qaContainer = document.getElementById('qaViewContainer');
+      if (pipPlaceholder && qaContainer) {
+        pipPlaceholder.parentNode.insertBefore(qaContainer, pipPlaceholder);
+        pipPlaceholder.remove();
+        pipPlaceholder = null;
+      }
+      if (pipWindowInstance && !pipWindowInstance.closed) {
+        try { pipWindowInstance.close(); } catch (e) {}
+      }
+      pipWindowInstance = null;
+      if (pipFloatBtn) {
+        pipFloatBtn.className = 'p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer';
+        pipFloatBtn.title = 'Float Window Always-on-Top';
+      }
+    }
+    window.restoreFromPip = restoreFromPip;
+
     if (pipFloatBtn) {
       pipFloatBtn.addEventListener('click', async () => {
+        // If already floating, clicking again restores the window
+        if (pipWindowInstance && !pipWindowInstance.closed) {
+          restoreFromPip();
+          return;
+        }
+
         if ('documentPictureInPicture' in window) {
           try {
             const pipWindow = await window.documentPictureInPicture.requestWindow({
               width: 580,
               height: 640
             });
-            // Copy all styles to PIP window
-            [...document.styleSheets].forEach((styleSheet) => {
-              try {
-                const cssRules = [...styleSheet.cssRules].map((rule) => rule.cssText).join('');
-                const style = document.createElement('style');
-                style.textContent = cssRules;
-                pipWindow.document.head.appendChild(style);
-              } catch (e) {
-                const link = document.createElement('link');
-                link.rel = 'stylesheet';
-                link.type = styleSheet.type;
-                link.media = styleSheet.media;
-                link.href = styleSheet.href;
-                pipWindow.document.head.appendChild(link);
-              }
+            pipWindowInstance = pipWindow;
+
+            // 1. Inject Tailwind CDN script into PiP head
+            const tailwindScript = document.createElement('script');
+            tailwindScript.src = 'https://cdn.tailwindcss.com';
+            pipWindow.document.head.appendChild(tailwindScript);
+
+            // 2. Inject Google Fonts Inter + JetBrains Mono
+            const fontLink = document.createElement('link');
+            fontLink.rel = 'stylesheet';
+            fontLink.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap';
+            pipWindow.document.head.appendChild(fontLink);
+
+            // 3. Clone all document style tags and link stylesheets
+            document.querySelectorAll('style, link[rel="stylesheet"]').forEach(el => {
+              pipWindow.document.head.appendChild(el.cloneNode(true));
             });
-            // Move container into PIP window
-            pipWindow.document.body.className = document.body.className;
+
+            // 4. Style PiP body
+            pipWindow.document.body.className = 'bg-slate-950 text-slate-100 font-sans antialiased overflow-hidden p-2.5 sm:p-4 h-full flex flex-col';
+
             const qaContainer = document.getElementById('qaViewContainer');
             if (qaContainer) {
+              // Create placeholder in main document so layout remains intact
+              pipPlaceholder = document.createElement('div');
+              pipPlaceholder.id = 'pipPlaceholder';
+              pipPlaceholder.className = 'flex-1 flex flex-col items-center justify-center p-6 text-center text-slate-400 border border-dashed border-indigo-800/60 rounded-2xl bg-slate-900/30 m-4';
+              pipPlaceholder.innerHTML = `
+                <div class="w-12 h-12 rounded-2xl bg-indigo-950/80 border border-indigo-700/60 text-indigo-400 flex items-center justify-center mx-auto mb-3 shadow-md">
+                  <svg class="w-6 h-6 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
+                </div>
+                <h3 class="text-base font-bold text-white">Live Copilot HUD is Pinned Always-on-Top</h3>
+                <p class="text-xs text-slate-400 mt-1 max-w-sm">The floating window stays above Google Meet, Zoom, HackerRank, and VS Code. All streaming answers appear there.</p>
+                <button onclick="restoreFromPip()" class="mt-4 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5 mx-auto">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  <span>Restore Window Here</span>
+                </button>
+              `;
+              qaContainer.parentNode.insertBefore(pipPlaceholder, qaContainer);
               pipWindow.document.body.appendChild(qaContainer);
             }
+
+            // Update button to pinned state
+            pipFloatBtn.className = 'p-1 sm:p-1.5 rounded-lg bg-indigo-600 text-white border border-indigo-500 shadow-md shadow-indigo-600/40 transition shrink-0 cursor-pointer animate-pulse';
+            pipFloatBtn.title = 'Unpin / Restore Floating HUD';
+
             pipWindow.addEventListener('pagehide', () => {
-              if (qaContainer) document.body.appendChild(qaContainer);
+              restoreFromPip();
             });
             return;
           } catch (err) {
             console.warn('[PiP] Document PiP request failed, falling back:', err);
           }
         }
-        // Universal Fallback: popup window always accessible
-        window.open(window.location.href, 'PlanckLiveHUD', 'width=520,height=600,menubar=no,toolbar=no,location=no,status=no,resizable=yes');
+
+        // Universal Fallback for browsers without Document PiP
+        const popup = window.open(window.location.href, 'PlanckLiveHUD', 'width=540,height=640,menubar=no,toolbar=no,location=no,status=no,resizable=yes');
+        if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+          alert("Popup was blocked by your browser!\n\nPlease allow popups for this site, or use Chrome/Edge for native Always-on-Top Picture-in-Picture.");
+        }
       });
     }
 
     // ========================================================
-    // DIRECT GOOGLE MEET TAB AUDIO CAPTURE ENGINE
+    // AUDIO SOURCE SELECTION (MEET TAB VS MICROPHONE)
+    // ========================================================
+    let selectedAudioSource = 'tab'; // 'tab' or 'mic'
+
+    function toggleAudioSourceDropdown() {
+      const dd = document.getElementById('audioSourceDropdown');
+      if (dd) dd.classList.toggle('hidden');
+    }
+    window.toggleAudioSourceDropdown = toggleAudioSourceDropdown;
+
+    function setAudioSource(source) {
+      selectedAudioSource = source;
+      const badge = document.getElementById('audioSourceBadge');
+      if (badge) badge.textContent = (source === 'mic' ? 'Mic' : 'Tab');
+      const dd = document.getElementById('audioSourceDropdown');
+      if (dd) dd.classList.add('hidden');
+      console.log(`[Audio Source] Selected: ${source}`);
+    }
+    window.setAudioSource = setAudioSource;
+
+    function closeAudioHelpModal() {
+      const modal = document.getElementById('audioHelpModal');
+      if (modal) modal.classList.add('hidden');
+    }
+    window.closeAudioHelpModal = closeAudioHelpModal;
+
+    function showAudioHelpModal() {
+      const modal = document.getElementById('audioHelpModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    // Close dropdown when clicking outside
+    document.addEventListener('click', (e) => {
+      const dd = document.getElementById('audioSourceDropdown');
+      const menuBtn = document.getElementById('audioSourceMenuBtn');
+      if (dd && !dd.classList.contains('hidden') && menuBtn && !menuBtn.contains(e.target) && !dd.contains(e.target)) {
+        dd.classList.add('hidden');
+      }
+    });
+
+    // ========================================================
+    // DIRECT AUDIO CAPTURE ENGINE (GOOGLE MEET TAB & MIC)
     // ========================================================
     let isCapturingAudio = false;
     let liveAudioStream = null;
@@ -1537,25 +1811,37 @@
       });
     }
 
-    async function startLiveCapture() {
+    async function startLiveCapture(sourceOverride = null) {
+      const sourceToUse = sourceOverride || selectedAudioSource;
       try {
-        console.log('[Live Capture] Requesting Google Meet tab audio...');
-        liveAudioStream = await navigator.mediaDevices.getDisplayMedia({
-          video: true,
-          audio: {
-            channelCount: 1,
-            echoCancellation: false,
-            noiseSuppression: false,
-            autoGainControl: false,
-          }
-        });
+        console.log(`[Live Capture] Requesting ${sourceToUse === 'mic' ? 'Microphone' : 'Google Meet tab'} audio...`);
+
+        if (sourceToUse === 'mic') {
+          liveAudioStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              channelCount: 1,
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            }
+          });
+        } else {
+          liveAudioStream = await navigator.mediaDevices.getDisplayMedia({
+            video: true,
+            audio: {
+              channelCount: 1,
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+            }
+          });
+        }
 
         window._planck_liveAudioStream = liveAudioStream;
 
-        // Keep video track active without rendering it so Chromium does not kill the audio pipeline
         const audioTracks = liveAudioStream.getAudioTracks();
         if (audioTracks.length === 0) {
-          alert("Audio was not shared!\n\nWhen selecting 'Entire Screen' or 'Chrome Tab' in the popup, make sure to check the box 'Share system audio' / 'Also share tab audio'.");
+          showAudioHelpModal();
           stopLiveCapture();
           return;
         }
@@ -1592,20 +1878,21 @@
 
         liveHostWs.onopen = () => {
           console.log('[Live Capture] Host WebSocket active! Setting up audio processor...');
-          setupLiveAudioProcessing();
+          setupLiveAudioProcessing(sourceToUse);
 
           isCapturingAudio = true;
-          liveCaptureMeetBtn.className = 'bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-md shadow-rose-600/30 transition shrink-0 cursor-pointer';
+          liveCaptureMeetBtn.className = 'bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold px-2 sm:px-2.5 py-1 rounded-l-lg text-xs flex items-center gap-1 shadow-md shadow-rose-600/30 transition cursor-pointer';
           if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Stop Capture';
           const liveCaptureBtnTextShort = document.getElementById('liveCaptureBtnTextShort');
           if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Stop';
 
+          const sourceLabel = sourceToUse === 'mic' ? 'Microphone Active' : 'Meet Audio Active';
           if (hostStatusBadge) hostStatusBadge.className = 'flex items-center gap-1.5 bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0';
-          if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0'; hostStatusDot.title = 'Meet Audio Active'; }
-          if (hostStatusText) hostStatusText.textContent = 'Meet Audio Active';
+          if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0'; hostStatusDot.title = sourceLabel; }
+          if (hostStatusText) hostStatusText.textContent = sourceLabel;
 
           if (liveStepGuide) {
-            liveStepGuide.innerHTML = '<span class="text-emerald-400 font-bold flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Capturing Google Meet audio in real time. Your microphone is completely ignored.</span>';
+            liveStepGuide.innerHTML = `<span class="text-emerald-400 font-bold flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Capturing ${sourceToUse === 'mic' ? 'Microphone' : 'Google Meet'} audio in real time.</span>`;
           }
           if (window.lucide) lucide.createIcons();
         };
@@ -1624,20 +1911,21 @@
         };
 
         audioTracks[0].onended = () => {
-          console.log('[Live Capture] Google Meet tab audio track ended by user');
+          console.log('[Live Capture] Audio track ended by user');
           stopLiveCapture();
         };
 
       } catch (err) {
-        console.warn('[Live Capture] Tab capture cancelled or error:', err);
+        console.warn('[Live Capture] Capture cancelled or error:', err);
         if (err.name !== 'NotAllowedError' && err.name !== 'AbortError') {
-          alert('Audio Capture Notice: ' + (err.message || 'Unable to capture audio.'));
+          showAudioHelpModal();
         }
         stopLiveCapture();
       }
     }
+    window.startLiveCapture = startLiveCapture;
 
-    function setupLiveAudioProcessing() {
+    function setupLiveAudioProcessing(sourceType = 'tab') {
       if (!liveAudioCtx || !liveAudioStream) return;
       const source = liveAudioCtx.createMediaStreamSource(liveAudioStream);
       liveProcessor = liveAudioCtx.createScriptProcessor(4096, 1, 1);
@@ -1649,30 +1937,50 @@
       liveProcessor.connect(muteGain);
       muteGain.connect(liveAudioCtx.destination);
 
-      let silentFramesCount = 0;
-      const SILENCE_THRESHOLD_RMS = 0.0025; // Noise floor for ambient silence
+      // Show live audio meter in Question Card
+      const qaAudioMeterContainer = document.getElementById('qaAudioMeterContainer');
+      const qaAudioSourceLabel = document.getElementById('qaAudioSourceLabel');
+      const vuBar1 = document.getElementById('vuBar1');
+      const vuBar2 = document.getElementById('vuBar2');
+      const vuBar3 = document.getElementById('vuBar3');
+      const vuBar4 = document.getElementById('vuBar4');
+      const qaDbText = document.getElementById('qaDbText');
+
+      if (qaAudioMeterContainer) {
+        qaAudioMeterContainer.classList.remove('hidden');
+        qaAudioMeterContainer.classList.add('flex');
+      }
+      if (qaAudioSourceLabel) {
+        qaAudioSourceLabel.textContent = (sourceType === 'mic' ? 'Mic' : 'Meet Tab');
+      }
 
       liveProcessor.onaudioprocess = (e) => {
         if (!isCapturingAudio || !liveHostWs || liveHostWs.readyState !== WebSocket.OPEN) return;
         const inputData = e.inputBuffer.getChannelData(0);
 
-        // VAD: Calculate RMS energy to detect silence vs speech
+        // VAD: Calculate RMS energy to detect speech and animate VU meter
         let sumSquares = 0;
         for (let i = 0; i < inputData.length; i++) {
           sumSquares += inputData[i] * inputData[i];
         }
         const rms = Math.sqrt(sumSquares / inputData.length);
+        const db = Math.round(20 * Math.log10(Math.max(rms, 0.00001)));
 
-        // Convert Float32 to Int16 PCM
+        // Animate VU bars smoothly in real time
+        if (Math.random() < 0.4) {
+          const heightPct = Math.min(100, Math.max(12, Math.round((db + 60) * 2.5)));
+          if (vuBar1) vuBar1.style.height = `${Math.min(100, Math.max(15, heightPct * 0.7))}%`;
+          if (vuBar2) vuBar2.style.height = `${Math.min(100, Math.max(20, heightPct * 1.0))}%`;
+          if (vuBar3) vuBar3.style.height = `${Math.min(100, Math.max(15, heightPct * 0.85))}%`;
+          if (vuBar4) vuBar4.style.height = `${Math.min(100, Math.max(12, heightPct * 0.6))}%`;
+          if (qaDbText) qaDbText.textContent = `${db}dB`;
+        }
+
+        // Convert Float32 to Int16 PCM Linear16 directly without zero-wipe
         const pcm16 = new Int16Array(inputData.length);
-        if (rms < SILENCE_THRESHOLD_RMS) {
-          // Stream zeroed silence frames so Deepgram endpointing accurately detects pause without microphone hiss
-          pcm16.fill(0);
-        } else {
-          for (let i = 0; i < inputData.length; i++) {
-            const s = Math.max(-1, Math.min(1, inputData[i]));
-            pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-          }
+        for (let i = 0; i < inputData.length; i++) {
+          const s = Math.max(-1, Math.min(1, inputData[i]));
+          pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
         }
 
         liveHostWs.send(pcm16.buffer);
@@ -1682,6 +1990,13 @@
     function stopLiveCapture() {
       isCapturingAudio = false;
       isHostCapturing = false;
+
+      // Hide audio visualizer meter
+      const qaAudioMeterContainer = document.getElementById('qaAudioMeterContainer');
+      if (qaAudioMeterContainer) {
+        qaAudioMeterContainer.classList.add('hidden');
+        qaAudioMeterContainer.classList.remove('flex');
+      }
 
       if (liveProcessor) {
         try { liveProcessor.disconnect(); } catch (e) {}
@@ -1705,7 +2020,7 @@
       }
 
       if (liveCaptureMeetBtn) {
-        liveCaptureMeetBtn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-md shadow-emerald-600/30 transition shrink-0 cursor-pointer';
+        liveCaptureMeetBtn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2 sm:px-2.5 py-1 rounded-l-lg text-xs flex items-center gap-1 shadow-md shadow-emerald-600/30 transition cursor-pointer';
         if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Capture Audio';
         const liveCaptureBtnTextShort = document.getElementById('liveCaptureBtnTextShort');
         if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Audio';
@@ -1715,7 +2030,7 @@
         liveStepGuide.innerHTML = `
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            <span>Click <strong>"Capture Google Meet Audio"</strong> &bull; Select <strong>"Entire Screen"</strong> (check <em>"Share system audio"</em>) or <strong>"Chrome Tab"</strong> (check <em>"Also share tab audio"</em>) &bull; <span class="text-emerald-300 font-semibold">Works with earphones &amp; headphones</span></span>
+            <span>Click <strong>"Capture Audio"</strong> &bull; Select <strong>"Chrome Tab"</strong> (check <em>"Also share tab audio"</em>) or <strong>"Microphone"</strong> &bull; <span class="text-emerald-300 font-semibold">Works with earphones &amp; headphones</span></span>
           </div>
           <button id="guideCaptureBtn" onclick="document.getElementById('liveCaptureMeetBtn').click()" class="bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold px-2.5 py-1 rounded-md text-[11px] transition">
             Start Capture
@@ -1854,13 +2169,8 @@
             qaLiveSpeechText.innerHTML = `"${escapeHtml(sampleQ)}"`;
             questionCardLabel.textContent = '📞 Recruiter Question (Live Demo)';
 
-            // Trigger Groq LLM live answer immediately
-            if (specWs && specWs.readyState === WebSocket.OPEN) {
-              specWs.send(JSON.stringify({
-                type: 'trigger_manual_answer',
-                text: sampleQ
-              }));
-            }
+            // Trigger Groq LLM live answer immediately via robust universal submitter
+            submitManualQuestion(sampleQ);
           }, 1200);
         }
       };
