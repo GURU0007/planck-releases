@@ -1827,7 +1827,11 @@
           });
         } else {
           liveAudioStream = await navigator.mediaDevices.getDisplayMedia({
-            video: true,
+            video: {
+              width: { max: 16 },
+              height: { max: 16 },
+              frameRate: { max: 1 }
+            },
             audio: {
               channelCount: 1,
               echoCancellation: false,

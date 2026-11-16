@@ -330,6 +330,32 @@ function hasQuestionOrDirectiveIntent(text) {
   return interrogativePatterns.some(pattern => pattern.test(lower));
 }
 
+// Detect logistical checks & audio/video small-talk to prevent generating 180-word essays for mic checks
+function isLogisticalOrSmallTalk(text) {
+  if (!text) return false;
+  const lower = text.toLowerCase().trim();
+  const patterns = [
+    /\b(can you hear me|hear me okay|hear me alright|am i audible|can you see my screen|see the shared screen|see my display)\b/i,
+    /\b(how are you doing today|how's your day going|how is your day|nice to meet you|glad to meet you|thanks for joining)\b/i,
+    /\b(are you able to see|let me know when you can see|shall we get started|ready to begin)\b/i
+  ];
+  return patterns.some(p => p.test(lower));
+}
+
+function getLogisticalQuickResponse(text) {
+  const lower = (text || '').toLowerCase();
+  if (lower.includes('hear')) {
+    return "I can hear you loud and clear. Ready to begin whenever you are!";
+  }
+  if (lower.includes('see') || lower.includes('screen')) {
+    return "Yes, I can see your screen clearly. Ready to dive into the questions.";
+  }
+  if (lower.includes('how are you') || lower.includes('how is your day') || lower.includes('meet you')) {
+    return "I'm doing well, thank you! Excited to speak with you today and dive into the technical discussion.";
+  }
+  return "Everything looks and sounds clear on my end. Ready to begin!";
+}
+
 // Check if a sentence is an incomplete thought (trailing open prepositions, conjunctions, or dangling setup)
 function isIncompleteThought(text) {
   if (!text) return true;
@@ -1856,6 +1882,15 @@ wss.on('connection', (ws, req) => {
 
       dgConnection.on(LiveTranscriptionEvents.Error, (err) => {
         console.error('[Deepgram] Error:', err.message || err);
+        // Auto-heal on Deepgram socket error: clean up and reconnect immediately!
+        isDgReady = false;
+        if (keepAliveTimer) clearInterval(keepAliveTimer);
+        if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
+        try { dgConnection.finish(); } catch(e) {}
+        if (ws.readyState === WebSocket.OPEN) {
+          console.log('[Deepgram Auto-Heal] Reconnecting session after error in 800ms...');
+          setTimeout(startDeepgramSession, 800);
+        }
       });
 
       dgConnection.on(LiveTranscriptionEvents.Close, () => {
@@ -2120,6 +2155,22 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     question: question,
     timestamp: new Date().toISOString(),
   });
+
+  // Fast-track logistical checks (e.g. "Can you hear me?", "Can you see my screen?") without dumping 180-word essays
+  if (isLogisticalOrSmallTalk(question)) {
+    const quickResponse = getLogisticalQuickResponse(question);
+    if (room) {
+      room.currentAnswer = quickResponse;
+      room.history.push({
+        question: question,
+        answer: quickResponse,
+        time: new Date().toLocaleTimeString()
+      });
+    }
+    broadcast({ type: 'answer_token', token: quickResponse });
+    broadcast({ type: 'answer_done' });
+    return;
+  }
 
   const optimizedContext = getOptimizedCandidateContext(candidateContext);
   const maxTokensToGenerate = 450;
