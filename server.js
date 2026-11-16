@@ -1961,6 +1961,11 @@ wss.on('connection', (ws, req) => {
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           generateInstantAnswer(parsed.text, ws, groq, roomId);
         }
+        if (parsed.type === 'steer_answer') {
+          console.log(`[Copilot Steering Trigger] User steered answer with directive: "${parsed.guidance}" for question: "${parsed.question}"`);
+          if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
+          generateInstantAnswer(parsed.question || (room ? room.currentQuestion : ''), ws, groq, roomId, parsed.guidance);
+        }
       } catch (e) {}
     }
   });
@@ -1980,19 +1985,20 @@ wss.on('connection', (ws, req) => {
   });
 });
 
-// Compact and prioritize candidate context so it never exceeds ~400 tokens
+// Compact and prioritize candidate context so it never exceeds ~400 tokens (Gap 2: Deep Resume Ingestion)
 function getOptimizedCandidateContext(rawContext) {
   if (!rawContext) return '';
-  const words = rawContext.trim().split(/\s+/).filter(Boolean);
+  const clean = rawContext.trim();
+  const words = clean.split(/\s+/).filter(Boolean);
   // Cap at 320 words (~400 tokens) to guarantee prompt never exhausts Groq's 7,000 ITPM limit
   if (words.length > 320) {
-    return words.slice(0, 320).join(' ') + '\n... [Core Resume Profile Prioritized]';
+    return clean.slice(0, 1800) + '\n... [Core Resume Profile Prioritized]';
   }
-  return rawContext.trim();
+  return clean;
 }
 
 // Ultra-fast streaming answer generator with automatic model fallback and live spectator mirroring
-async function generateInstantAnswer(rawQuestion, ws, groq, roomId) {
+async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuidance = null) {
   const activeGroq = groq || masterGroq;
   const room = roomId ? liveRooms.get(roomId) : null;
   const question = cleanQuestionForLLM(rawQuestion);
@@ -2057,16 +2063,26 @@ CADENCE & SPOKEN RULES:
 - STRICTLY ZERO bullet points (•, -, *), ZERO asterisks, and ZERO section titles (do NOT write "Direct Answer:", "Section 1:", etc.).
 - Output ONLY pure, clean conversational text ready to be spoken smoothly to the interviewer.`;
 
-  // Multi-Turn Stateful Narrative Continuity Ledger
+  // Multi-Turn Stateful Narrative Continuity Ledger (Rolling last 5 questions)
   let narrativeContext = '';
   if (room && room.narrativeLedger && room.narrativeLedger.length > 0) {
     narrativeContext = `
-INTERVIEW NARRATIVE ESTABLISHED SO FAR (PREVIOUS TURNS YOU ESTABLISHED):
-${room.narrativeLedger.map((item, idx) => `- Turn ${idx + 1}: Recruiter asked: "${item.q}". You established: "${item.a}"`).join('\n')}
+INTERVIEW NARRATIVE ESTABLISHED SO FAR (PREVIOUS 5 TURNS YOU ESTABLISHED):
+${room.narrativeLedger.map((item, idx) => `• Turn ${idx + 1}: Question: "${item.q}" -> 1-Line Established Anchor: "${item.a}"`).join('\n')}
 
 NARRATIVE CONTINUITY RULES:
-- If the interviewer refers back to earlier points (e.g. "as you mentioned earlier", "building on that", "you mentioned Kafka"), seamlessly tie your response to the architecture, scale, and tools you already established above.
-- NEVER contradict previous claims or established numbers.
+- If the interviewer asks a follow-up or refers back to earlier points, seamlessly anchor your response to the architecture, scale, and technical decisions you established in the previous turns above.
+- NEVER contradict previous technical claims or established numbers.
+`;
+  }
+
+  // Steering Override Injection (Gap 1)
+  let steeringPrompt = '';
+  if (steeringGuidance && steeringGuidance.trim()) {
+    steeringPrompt = `
+CRITICAL LIVE OVERRIDE INSTRUCTION FROM CANDIDATE:
+"${steeringGuidance.trim()}"
+Adhere strictly to this instruction while answering the question (e.g. language preference, brevity, specific library, or angle).
 `;
   }
 
@@ -2093,6 +2109,7 @@ SPOKEN CADENCE RULES:
 - STRICTLY ZERO bullet points, ZERO asterisks, and ZERO section titles.
 - Output ONLY pure, clean conversational text ready to be spoken smoothly to the interviewer.
 - If the interviewer's question contains a 1-3 minute monologue, absorb all context, ignore greetings/filler, and answer the core question directly.
+${steeringPrompt}
 ${narrativeContext}
 Candidate Profile:
 ${optimizedContext}`
@@ -2140,18 +2157,24 @@ ${optimizedContext}`
           time: new Date().toLocaleTimeString()
         });
 
-        // Update Narrative Ledger for stateful multi-turn interview continuity
+        // Update Narrative Ledger for stateful multi-turn interview continuity (Rolling last 5 key turns)
         if (!room.narrativeLedger) room.narrativeLedger = [];
         const firstPara = room.currentAnswer.split(/\n\s*\n/)[0] || room.currentAnswer;
-        const cleanSummary = firstPara.replace(/[*_`#]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+        const cleanSummary = firstPara.replace(/[*_`#]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 150);
         room.narrativeLedger.push({
-          q: room.currentQuestion.replace(/\s+/g, ' ').slice(0, 90),
+          q: room.currentQuestion.replace(/\s+/g, ' ').slice(0, 85),
           a: cleanSummary
         });
-        // Keep rolling last 4 key turns to maintain state without token bloat (~200 tokens total)
-        if (room.narrativeLedger.length > 4) {
+        // Keep rolling last 5 key questions from start to end (~125 tokens total)
+        if (room.narrativeLedger.length > 5) {
           room.narrativeLedger.shift();
         }
+
+        // Broadcast updated turn summary trail to frontend
+        broadcast({
+          type: 'turn_summary_update',
+          narrativeLedger: room.narrativeLedger
+        });
       }
 
       broadcast({ type: 'answer_done' });
