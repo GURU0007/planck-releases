@@ -151,7 +151,7 @@
       <div class="flex items-center gap-1.5">
         <img src="/icon.svg" alt="Planck.ai" class="w-4 h-4 rounded-md shrink-0 shadow-xs" />
         <span class="hidden sm:inline font-extrabold text-xs text-white tracking-tight">planck<span class="text-indigo-400">.ai</span></span>
-        <span id="hostStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0 ml-0.5" title="Connected"></span>
+        <span id="hostStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0 ml-0.5" title="Connected"></span>
       </div>
     </div>
 
@@ -375,7 +375,7 @@
         <div class="flex items-center gap-2">
           <!-- Live Audio VU Waveform Meter (Shows dB and Bouncing Wave when Audio is captured) -->
           <div id="qaAudioMeterContainer" class="hidden items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-800/80 text-[10px] text-emerald-300 font-mono">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
             <span id="qaAudioSourceLabel" class="font-bold">Meet Tab</span>
             <div class="flex items-end gap-0.5 h-3 w-8 px-0.5">
               <span id="vuBar1" class="w-1 bg-emerald-400 rounded-full h-1 transition-all"></span>
@@ -885,7 +885,7 @@
       specWs.onopen = () => {
         console.log('[Spectator] Connected to room:', roomId);
         if (hostStatusBadge) hostStatusBadge.className = 'flex items-center gap-1.5 bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0';
-        if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0'; hostStatusDot.title = 'Connected & Listening'; }
+        if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0'; hostStatusDot.title = 'Connected & Listening'; }
         if (hostStatusText) hostStatusText.textContent = 'Listening to Call';
         if (specHeartbeat) clearInterval(specHeartbeat);
         specHeartbeat = setInterval(() => {
@@ -929,7 +929,7 @@
         if (data.answerStyle) setAnswerStyle(data.answerStyle, false);
         if (data.hostActive) {
           if (hostStatusBadge) hostStatusBadge.className = 'flex items-center gap-1.5 bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0';
-          if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0'; hostStatusDot.title = 'Listening to Call'; }
+          if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0'; hostStatusDot.title = 'Listening to Call'; }
           if (hostStatusText) hostStatusText.textContent = 'Listening to Call';
         }
 
@@ -1947,11 +1947,11 @@
 
           const sourceLabel = isTabAudio ? 'Meet Audio Active' : 'Microphone Active';
           if (hostStatusBadge) hostStatusBadge.className = 'flex items-center gap-1.5 bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0';
-          if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0'; hostStatusDot.title = sourceLabel; }
+          if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0'; hostStatusDot.title = sourceLabel; }
           if (hostStatusText) hostStatusText.textContent = sourceLabel;
 
           if (liveStepGuide) {
-            liveStepGuide.innerHTML = `<span class="text-emerald-400 font-bold flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Capturing ${sourceLabel} in real time.</span>`;
+            liveStepGuide.innerHTML = `<span class="text-emerald-400 font-bold flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span> Capturing ${sourceLabel} in real time.</span>`;
           }
           if (window.lucide) lucide.createIcons();
         };
