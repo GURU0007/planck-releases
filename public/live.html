@@ -201,8 +201,8 @@
         <span class="hidden xs:inline md:hidden">Snap</span>
       </button>
 
-      <!-- 🎙️ Capture Interview Audio Button (Single clean button) -->
-      <button id="liveCaptureMeetBtn" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0" title="Listen to Live Audio (Direct Microphone / Headset - No Screen Share)">
+      <!-- 🎙️ Capture Inbound Laptop Audio Button (Google Meet / Zoom / Speaker output only) -->
+      <button id="liveCaptureMeetBtn" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0" title="Listen to Inbound Laptop / Meeting Audio Only (Google Meet, Zoom, Teams - Candidate Voice Isolated)">
         <svg id="liveCaptureBtnIcon" class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
         <span id="liveCaptureBtnText" class="hidden md:inline">Listen Live</span>
         <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Listen</span>
@@ -270,11 +270,11 @@
         </ol>
       </div>
 
-      <div class="grid grid-cols-2 gap-2 pt-1">
-        <button onclick="setAudioSource('mic'); closeAudioHelpModal(); startLiveCapture('mic');" class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 rounded-xl text-xs transition cursor-pointer">
-          🎙️ Use Microphone Instead
+      <div class="flex gap-2 pt-1">
+        <button onclick="closeAudioHelpModal();" class="flex-1 bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 rounded-xl text-xs transition cursor-pointer">
+          Cancel
         </button>
-        <button onclick="closeAudioHelpModal(); startLiveCapture('tab');" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2 rounded-xl text-xs transition cursor-pointer">
+        <button onclick="closeAudioHelpModal(); startLiveCapture();" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2 rounded-xl text-xs transition cursor-pointer">
           Try Again
         </button>
       </div>
@@ -461,8 +461,8 @@
             <span class="text-slate-700">|</span>
             <div class="flex items-center gap-1" title="Speaking Pace Multiplier (Adjust scroll speed)">
               <span class="text-[9px] text-slate-400 font-medium">Pace:</span>
-              <input id="qaScrollSpeedSlider" type="range" min="0.6" max="1.8" step="0.1" value="1.0" oninput="onScrollSpeedSliderChange(this.value)" class="w-12 sm:w-16 h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500" />
-              <span id="qaScrollSpeedLabel" class="font-mono text-[9px] text-indigo-300 w-5">1.0x</span>
+              <input id="qaScrollSpeedSlider" type="range" min="0.6" max="1.8" step="0.1" value="0.6" oninput="onScrollSpeedSliderChange(this.value)" class="w-12 sm:w-16 h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500" />
+              <span id="qaScrollSpeedLabel" class="font-mono text-[9px] text-indigo-300 w-5">0.6x</span>
             </div>
           </div>
         </div>
@@ -1409,8 +1409,8 @@
     let currentCalculatedVelocity = 22; // px per second
     let currentExactScroll = 0; // Float accumulator to prevent DOM subpixel truncation stalls
 
-    // Load saved pace multiplier from localStorage (default: 1.0x)
-    let scrollSpeedMultiplier = parseFloat(localStorage.getItem('planck_scroll_speed') || '1.0');
+    // Load saved pace multiplier from localStorage (default: 0.6x)
+    let scrollSpeedMultiplier = parseFloat(localStorage.getItem('planck_scroll_speed') || '0.6');
 
     function initAutoScrollUI() {
       const slider = document.getElementById('qaScrollSpeedSlider');
@@ -1421,7 +1421,7 @@
     }
 
     function onScrollSpeedSliderChange(val) {
-      scrollSpeedMultiplier = parseFloat(val) || 1.0;
+      scrollSpeedMultiplier = parseFloat(val) || 0.6;
       localStorage.setItem('planck_scroll_speed', scrollSpeedMultiplier.toString());
       const label = document.getElementById('qaScrollSpeedLabel');
       if (label) label.textContent = `${scrollSpeedMultiplier.toFixed(1)}x`;
@@ -1545,8 +1545,8 @@
           updatePlayPauseButtonUI('Auto');
           beginScrolling();
         } else {
-          // 4.0-second initial reading grace period before scrolling starts
-          let remainingSec = 4;
+          // 6.0-second initial reading grace period before scrolling starts
+          let remainingSec = 6;
           updatePlayPauseButtonUI(`Wait ${remainingSec}s`);
           if (countdownInterval) clearInterval(countdownInterval);
           countdownInterval = setInterval(() => {
@@ -1566,7 +1566,7 @@
             }
             updatePlayPauseButtonUI('Auto');
             beginScrolling();
-          }, 4000);
+          }, 6000);
         }
       });
     }
@@ -2360,6 +2360,12 @@
       guideCaptureBtn.addEventListener('click', () => liveCaptureMeetBtn.click());
     }
 
+    function closeAudioHelpModal() {
+      const modal = document.getElementById('audioHelpModal');
+      if (modal) modal.classList.add('hidden');
+    }
+    window.closeAudioHelpModal = closeAudioHelpModal;
+
     if (liveCaptureMeetBtn) {
       liveCaptureMeetBtn.addEventListener('click', async () => {
         if (isCapturingAudio) {
@@ -2370,54 +2376,41 @@
             // Keep button green, do NOT turn red!
             return;
           }
-          await startLiveCapture('mic');
+          await startLiveCapture();
         }
       });
     }
 
-    async function startLiveCapture(sourceOverride = 'mic') {
+    async function startLiveCapture() {
       try {
-        console.log('[Live Capture] Requesting direct audio stream (no screen share)...');
+        console.log('[Live Capture] Requesting inbound laptop/meeting audio stream (Zero microphone)...');
         let stream = null;
-        let isTabAudio = false;
 
-        if (sourceOverride === 'tab') {
-          // Explicit tab request (optional fallback)
-          try {
-            stream = await navigator.mediaDevices.getDisplayMedia({
-              video: true,
-              audio: {
-                channelCount: 1,
-                echoCancellation: false,
-                noiseSuppression: false,
-                autoGainControl: false,
-              }
-            });
-
-            if (stream.getAudioTracks().length > 0) {
-              isTabAudio = true;
-            } else {
-              console.warn('[Live Capture] Display media lacked audio. Falling back to microphone...');
-              stream.getTracks().forEach(t => t.stop());
-              stream = null;
-            }
-          } catch (displayErr) {
-            console.warn('[Live Capture] getDisplayMedia cancelled or unavailable. Falling back to mic:', displayErr.name);
-            stream = null;
-          }
-        }
-
-        // Direct audio capture from microphone / headset (instant, automatic, NO screen-share dialog!)
-        if (!stream) {
-          stream = await navigator.mediaDevices.getUserMedia({
+        // Inbound audio capture: captures Google Meet tab, Zoom tab, or system loopback output
+        // Physical microphone is EXCLUDED to guarantee candidate voice is never captured!
+        try {
+          stream = await navigator.mediaDevices.getDisplayMedia({
+            video: true,
             audio: {
               channelCount: 1,
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
             }
           });
-          isTabAudio = false;
+        } catch (displayErr) {
+          console.warn('[Live Capture] getDisplayMedia cancelled or unavailable:', displayErr.name);
+          stopLiveCapture();
+          return;
+        }
+
+        if (!stream || stream.getAudioTracks().length === 0) {
+          console.warn('[Live Capture] Selected display media lacked audio track.');
+          if (stream) stream.getTracks().forEach(t => t.stop());
+          const modal = document.getElementById('audioHelpModal');
+          if (modal) modal.classList.remove('hidden');
+          stopLiveCapture();
+          return;
         }
 
         liveAudioStream = stream;
@@ -2425,12 +2418,12 @@
 
         const audioTracks = liveAudioStream.getAudioTracks();
         if (audioTracks.length === 0) {
-          alert('No microphone or audio source detected on this device.');
+          alert('No inbound laptop audio detected. Please ensure "Also share tab audio" or "Share system audio" is checked.');
           stopLiveCapture();
           return;
         }
 
-        // If a video track was captured with tab audio, disable it to save CPU and battery
+        // If a video track was captured with tab audio, disable it immediately to save CPU and battery
         const videoTracks = liveAudioStream.getVideoTracks();
         videoTracks.forEach(vt => {
           vt.enabled = false;
@@ -2504,13 +2497,13 @@
             }
           }, 1000);
 
-          const sourceLabel = isTabAudio ? 'Meet Audio Active' : 'Microphone Active';
+          const sourceLabel = 'Laptop / Meeting Audio Active';
           if (hostStatusBadge) hostStatusBadge.className = 'flex items-center gap-1.5 bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0';
           if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0'; hostStatusDot.title = sourceLabel; }
           if (hostStatusText) hostStatusText.textContent = sourceLabel;
 
           if (liveStepGuide) {
-            liveStepGuide.innerHTML = `<span class="text-emerald-400 font-bold flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span> Capturing ${sourceLabel} in real time.</span>`;
+            liveStepGuide.innerHTML = `<span class="text-emerald-400 font-bold flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span> Capturing ${sourceLabel} (interviewer voice only) in real time.</span>`;
           }
           if (window.lucide) lucide.createIcons();
         };
@@ -2558,7 +2551,7 @@
         qaAudioMeterContainer.classList.add('flex');
       }
       if (qaAudioSourceLabel) {
-        qaAudioSourceLabel.textContent = (sourceType === 'mic' ? 'Mic' : 'Meet Tab');
+        qaAudioSourceLabel.textContent = 'Inbound Output';
       }
 
       function handlePcmChunk(inputData) {
@@ -2690,7 +2683,7 @@
         liveStepGuide.innerHTML = `
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            <span>Click <strong>"Listen Live"</strong> &bull; <span class="text-emerald-300 font-semibold">Automatically listens to your microphone &amp; headset (No screen share required)</span></span>
+            <span>Click <strong>"Listen Live"</strong> &bull; <span class="text-emerald-300 font-semibold">Captures inbound interviewer audio only (Google Meet, Zoom, or Laptop Audio)</span></span>
           </div>
           <button id="guideCaptureBtn" onclick="document.getElementById('liveCaptureMeetBtn').click()" class="bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold px-2.5 py-1 rounded-md text-[11px] transition cursor-pointer">
             Start Listening
