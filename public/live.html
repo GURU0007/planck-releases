@@ -1401,6 +1401,7 @@
     let isScrollManuallyPaused = false;
     let resumeScrollTimer = null;
     let initialReadTimer = null;
+    let countdownInterval = null;
     let currentCalculatedVelocity = 22; // px per second
     let currentExactScroll = 0; // Float accumulator to prevent DOM subpixel truncation stalls
 
@@ -1432,14 +1433,14 @@
       updatePlayPauseButtonUI();
       if (!isScrollManuallyPaused) {
         currentExactScroll = qaAnswerContent ? qaAnswerContent.scrollTop : 0;
-        startTeleprompterAutoScroll(true); // Immediate resume without 1.2s delay
+        startTeleprompterAutoScroll(true); // Immediate resume without 4s delay
       } else {
         stopTeleprompterAutoScroll();
       }
     }
     window.toggleScrollPlayPause = toggleScrollPlayPause;
 
-    function updatePlayPauseButtonUI() {
+    function updatePlayPauseButtonUI(customText = null) {
       const icon = document.getElementById('qaScrollPlayPauseIcon');
       const text = document.getElementById('qaScrollPlayPauseText');
       if (!icon) return;
@@ -1451,7 +1452,7 @@
       } else {
         icon.innerHTML = `<rect width="4" height="16" x="6" y="4" fill="currentColor"/><rect width="4" height="16" x="14" y="4" fill="currentColor"/>`;
         icon.className = 'w-3 h-3 text-emerald-400';
-        if (text) text.textContent = 'Auto';
+        if (text) text.textContent = customText || 'Auto';
       }
     }
 
@@ -1537,10 +1538,31 @@
         };
 
         if (immediate) {
+          updatePlayPauseButtonUI('Auto');
           beginScrolling();
         } else {
-          // 1.2-second initial reading grace period before scrolling starts
-          initialReadTimer = setTimeout(beginScrolling, 1200);
+          // 4.0-second initial reading grace period before scrolling starts
+          let remainingSec = 4;
+          updatePlayPauseButtonUI(`Wait ${remainingSec}s`);
+          if (countdownInterval) clearInterval(countdownInterval);
+          countdownInterval = setInterval(() => {
+            remainingSec--;
+            if (remainingSec > 0 && !isScrollManuallyPaused) {
+              updatePlayPauseButtonUI(`Wait ${remainingSec}s`);
+            } else {
+              clearInterval(countdownInterval);
+              countdownInterval = null;
+            }
+          }, 1000);
+
+          initialReadTimer = setTimeout(() => {
+            if (countdownInterval) {
+              clearInterval(countdownInterval);
+              countdownInterval = null;
+            }
+            updatePlayPauseButtonUI('Auto');
+            beginScrolling();
+          }, 4000);
         }
       });
     }
@@ -1553,6 +1575,10 @@
       if (initialReadTimer) {
         clearTimeout(initialReadTimer);
         initialReadTimer = null;
+      }
+      if (countdownInterval) {
+        clearInterval(countdownInterval);
+        countdownInterval = null;
       }
       if (resumeScrollTimer) {
         clearTimeout(resumeScrollTimer);
