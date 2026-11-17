@@ -563,6 +563,33 @@
       </div>
     </div>
 
+    <!-- AUTH REQUIRED MODAL OVERLAY (Gate live interview capture behind login) -->
+    <div id="liveAuthGateModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center space-y-4 shadow-2xl relative">
+        <div class="w-14 h-14 rounded-2xl bg-indigo-950/80 border border-indigo-700/60 text-indigo-400 flex items-center justify-center mx-auto shadow-lg shadow-indigo-600/30">
+          <svg class="w-7 h-7 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="m17 5-5-3-5 3"/><path d="m17 19-5 3-5-3"/><circle cx="12" cy="12" r="3"/></svg>
+        </div>
+        <div>
+          <h3 class="text-lg font-black text-white">Login Required</h3>
+          <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+            Sign in or create your free account to access live audio capture, real-time transcription, and AI answer streaming.
+          </p>
+        </div>
+        <div class="space-y-2 pt-2">
+          <button onclick="if(window.PlanckAuth)window.PlanckAuth.openAuthModal('signup')" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold rounded-xl text-xs shadow-md shadow-indigo-600/30 transition flex items-center justify-center gap-1.5 cursor-pointer">
+            <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+            <span>Create Free Account (30m)</span>
+          </button>
+          <button onclick="if(window.PlanckAuth)window.PlanckAuth.openAuthModal('signin')" class="w-full py-2 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-semibold rounded-xl text-xs transition cursor-pointer">
+            Sign In to Existing Account
+          </button>
+        </div>
+        <button onclick="document.getElementById('liveAuthGateModal').classList.add('hidden')" class="text-[11px] text-slate-500 hover:text-slate-400 transition underline pt-1 block mx-auto">
+          Dismiss
+        </button>
+      </div>
+    </div>
+
   </main>
 
   <!-- VIEW 2: CONTINUOUS TELEPROMPTER VIEW (OTTER SPECTATOR & TELEPROMPTER) -->
@@ -917,6 +944,13 @@
     }
 
     function handleSpectatorMessage(data) {
+      if (data.type === 'auth_required') {
+        const gate = document.getElementById('liveAuthGateModal');
+        if (gate) gate.classList.remove('hidden');
+        if (typeof stopLiveCapture === 'function') stopLiveCapture();
+        return;
+      }
+
       if (data.type === 'pin_required') {
         pinModal.classList.remove('hidden');
         pinError.classList.remove('hidden');
@@ -1669,6 +1703,7 @@
 
     function submitManualQuestion(qText) {
       if (!qText || !qText.trim()) return;
+      if (!checkAuthRequired()) return;
       const text = qText.trim();
       toggleQuickQuestionBar(false);
 
@@ -1823,11 +1858,24 @@
       guideCaptureBtn.addEventListener('click', () => liveCaptureMeetBtn.click());
     }
 
+    function checkAuthRequired() {
+      if (window.PlanckAuth && typeof window.PlanckAuth.getUser === 'function') {
+        const user = window.PlanckAuth.getUser();
+        if (!user) {
+          const gate = document.getElementById('liveAuthGateModal');
+          if (gate) gate.classList.remove('hidden');
+          return false;
+        }
+      }
+      return true;
+    }
+
     if (liveCaptureMeetBtn) {
       liveCaptureMeetBtn.addEventListener('click', async () => {
         if (isCapturingAudio) {
           stopLiveCapture();
         } else {
+          if (!checkAuthRequired()) return;
           await startLiveCapture();
         }
       });

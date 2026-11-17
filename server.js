@@ -1963,7 +1963,15 @@ wss.on('connection', (ws, req) => {
   // Receive binary PCM audio chunks or control messages directly
   ws.on('message', (message, isBinary) => {
     if (isBinary) {
-      // Real-time minute quota metering
+      // Real-time minute quota metering and mandatory authentication gate
+      if (!authUser && supabase) {
+        ws.send(JSON.stringify({
+          type: 'auth_required',
+          message: 'Please sign in or create an account to access live audio capture and interview AI features.'
+        }));
+        return;
+      }
+
       if (authUser && userSub) {
         const isFreeTrial = (userSub.plan_tier || 'free') === 'free';
         const catCol = currentCategory === 'recruiter' ? 'minutes_recruiter' : (currentCategory === 'practice' ? 'minutes_practice' : 'minutes_interview');
