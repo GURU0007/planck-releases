@@ -503,6 +503,28 @@ app.post('/api/code/solve', async (req, res) => {
     return res.status(400).json({ error: 'Problem text or screenshot text is required' });
   }
 
+  // Quota & Auth Check for Code Snapper
+  const cookies = parseCookies(req.headers.cookie);
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const token = cookies.auth_token || bearerToken;
+  if (supabase) {
+    if (!token) {
+      return res.status(401).json({ error: 'Authentication required. Please sign in or upgrade.', requiresAuth: true });
+    }
+    const authData = await getAuthenticatedUser(token);
+    if (!authData || !authData.user) {
+      return res.status(401).json({ error: 'Session expired. Please sign in again.', requiresAuth: true });
+    }
+    const balance = authData.subscription ? (authData.subscription.minutes_balance || 0) : 0;
+    if (balance <= 0) {
+      return res.status(403).json({
+        error: 'quota_depleted',
+        message: 'Your 30-minute free trial has ended. Please upgrade your subscription to solve coding problems.'
+      });
+    }
+  }
+
   const selectedLang = language || 'Python';
   const screenshotCount = Array.isArray(problemTexts) && problemTexts.length > 0 ? problemTexts.length : 1;
   console.log(`[Code Snapper] Solving problem in ${selectedLang} (${screenshotCount} screenshot section(s)): "${finalProblemText.substring(0, 60)}..."`);
@@ -987,12 +1009,44 @@ app.post('/api/telecom/generate', async (req, res) => {
   const { text, roomId, guidance } = req.body;
   if (!text || !text.trim()) return res.status(400).json({ error: 'Text is required' });
   const targetRoomId = (roomId || 'main_room').trim();
+
+  // Auth & Quota Enforcement: Block answer generation if 30m trial or monthly quota is expired
+  const cookies = parseCookies(req.headers.cookie);
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const token = cookies.auth_token || bearerToken;
+
+  if (supabase) {
+    if (!token) {
+      return res.status(401).json({ error: 'Authentication required. Please sign in.', requiresAuth: true });
+    }
+    const authData = await getAuthenticatedUser(token);
+    if (!authData || !authData.user) {
+      return res.status(401).json({ error: 'Session expired. Please sign in again.', requiresAuth: true });
+    }
+    const balance = authData.subscription ? (authData.subscription.minutes_balance || 0) : 0;
+    if (balance <= 0) {
+      return res.status(403).json({
+        error: 'quota_depleted',
+        message: 'Your 30-minute free trial has ended. Please upgrade your subscription to generate answers.'
+      });
+    }
+  }
+
+  const room = liveRooms.get(targetRoomId);
+  if (room && room.userSub && (room.userSub.minutes_balance || 0) <= 0) {
+    return res.status(403).json({
+      error: 'quota_depleted',
+      message: 'Your 30-minute free trial has ended. Please upgrade your subscription to generate answers.'
+    });
+  }
+
   console.log(`[REST Trigger Answer] Generating for: "${text.substring(0, 80)}..." in room "${targetRoomId}" with guidance: "${guidance || 'default'}"`);
 
   try {
     await generateInstantAnswer(text, null, masterGroq, targetRoomId, guidance);
-    const room = liveRooms.get(targetRoomId);
-    return res.json({ ok: true, answer: room ? room.currentAnswer : '' });
+    const updatedRoom = liveRooms.get(targetRoomId);
+    return res.json({ ok: true, answer: updatedRoom ? updatedRoom.currentAnswer : '' });
   } catch (err) {
     console.error('[REST Trigger Error]:', err.message);
     return res.status(500).json({ error: err.message });
@@ -1629,6 +1683,14 @@ wss.on('connection', (ws, req) => {
         }
         if (parsed.type === 'trigger_manual_answer') {
           console.log(`[Spectator Trigger Manual Answer] Generating for: "${parsed.text}" in room "${roomId}"`);
+          if (room && room.userSub && (room.userSub.minutes_balance || 0) <= 0) {
+            ws.send(JSON.stringify({
+              type: 'quota_depleted',
+              minutesBalance: 0,
+              message: 'Your 30 free trial minutes have expired. Please upgrade your subscription.'
+            }));
+            return;
+          }
           // Clear turn buffer for the next question
           if (room && room.telecomUtterances) {
             room.telecomUtterances.length = 0;
@@ -1637,6 +1699,14 @@ wss.on('connection', (ws, req) => {
         }
         if (parsed.type === 'steer_answer') {
           console.log(`[Spectator Trigger Steer Answer] Directive: "${parsed.guidance}" for question: "${parsed.question}" in room "${roomId}"`);
+          if (room && room.userSub && (room.userSub.minutes_balance || 0) <= 0) {
+            ws.send(JSON.stringify({
+              type: 'quota_depleted',
+              minutesBalance: 0,
+              message: 'Your 30 free trial minutes have expired. Please upgrade your subscription.'
+            }));
+            return;
+          }
           const q = parsed.question || (room ? room.currentQuestion : '');
           if (room) room.currentQuestion = q;
           const targetRoomId = (room && Array.from(liveRooms.entries()).find(([_, r]) => r === room)?.[0]) || roomId;
@@ -1700,6 +1770,18 @@ wss.on('connection', (ws, req) => {
             categoryBalance: catBal,
             minutesBalance: userSub.minutes_balance
           }));
+          if (userSub.minutes_balance <= 0) {
+            ws.send(JSON.stringify({
+              type: 'quota_depleted',
+              isFreeTrial: (userSub.plan_tier || 'free') === 'free',
+              minutesBalance: 0,
+              message: 'You have used your 30 free trial minutes across all services. Please upgrade to a monthly plan to continue!'
+            }));
+          }
+        }
+        if (room) {
+          room.authUser = authUser;
+          room.userSub = userSub;
         }
       }
       return authData;
@@ -1717,6 +1799,10 @@ wss.on('connection', (ws, req) => {
     room.hostWs = ws;
     if (providedPin) room.pin = providedPin;
     if (!room.answerStyle) room.answerStyle = 'bullets';
+  }
+  if (authUser && userSub) {
+    room.authUser = authUser;
+    room.userSub = userSub;
   }
 
   // Smart Adopt: If spectators are waiting in empty default rooms, adopt them into this active room!
@@ -2028,6 +2114,10 @@ wss.on('connection', (ws, req) => {
           if (authData) {
             authUser = authData.user;
             userSub = authData.subscription;
+            if (room) {
+              room.authUser = authUser;
+              room.userSub = userSub;
+            }
             console.log(`[WS Host Re-authenticated via token] User: ${authUser.email} (${userSub.minutes_balance}m left)`);
             ws.send(JSON.stringify({
               type: 'quota_update',
@@ -2035,6 +2125,14 @@ wss.on('connection', (ws, req) => {
               categoryBalance: userSub.minutes_balance,
               minutesBalance: userSub.minutes_balance
             }));
+            if (userSub.minutes_balance <= 0) {
+              ws.send(JSON.stringify({
+                type: 'quota_depleted',
+                isFreeTrial: (userSub.plan_tier || 'free') === 'free',
+                minutesBalance: 0,
+                message: 'You have used your 30 free trial minutes across all services. Please upgrade to a monthly plan to continue!'
+              }));
+            }
           }
         }
       } catch (e) {}
@@ -2177,11 +2275,27 @@ wss.on('connection', (ws, req) => {
         }
         if (parsed.type === 'trigger_manual_answer') {
           console.log(`[Copilot Instant Trigger] User pressed Generate button for: "${parsed.text}"`);
+          if (userSub && (userSub.minutes_balance || 0) <= 0) {
+            ws.send(JSON.stringify({
+              type: 'quota_depleted',
+              minutesBalance: 0,
+              message: 'Your 30 free trial minutes have expired. Please upgrade your subscription.'
+            }));
+            return;
+          }
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           generateInstantAnswer(parsed.text, ws, groq, roomId);
         }
         if (parsed.type === 'steer_answer') {
           console.log(`[Copilot Steering Trigger] User steered answer with directive: "${parsed.guidance}" for question: "${parsed.question}"`);
+          if (userSub && (userSub.minutes_balance || 0) <= 0) {
+            ws.send(JSON.stringify({
+              type: 'quota_depleted',
+              minutesBalance: 0,
+              message: 'Your 30 free trial minutes have expired. Please upgrade your subscription.'
+            }));
+            return;
+          }
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           generateInstantAnswer(parsed.question || (room ? room.currentQuestion : ''), ws, groq, roomId, parsed.guidance);
         }
@@ -2260,6 +2374,17 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     broadcast({
       type: 'answer_error',
       message: 'Groq API key is not configured in .env.'
+    });
+    return;
+  }
+
+  // Quota enforcement: prevent answer generation when user has 0 minutes left
+  if (room && room.userSub && (room.userSub.minutes_balance || 0) <= 0) {
+    broadcast({
+      type: 'quota_depleted',
+      isFreeTrial: (room.userSub.plan_tier || 'free') === 'free',
+      minutesBalance: 0,
+      message: 'Your 30-minute free trial has ended. Please upgrade your subscription to continue generating answers.'
     });
     return;
   }

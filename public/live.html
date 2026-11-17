@@ -981,10 +981,76 @@
       };
     }
 
+    function showQuotaDepletedNotice(customMsg) {
+      if (qaAnswerStatusBadge) {
+        qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-rose-950/80 border border-rose-700/60 text-rose-300 font-bold px-2.5 py-0.5 rounded-full';
+        qaAnswerStatusBadge.textContent = '❌ Quota Depleted (0 mins)';
+      }
+      if (qaAnswerContent) {
+        qaAnswerContent.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center text-center p-6 space-y-3">
+            <div class="w-12 h-12 rounded-2xl bg-rose-950/60 border border-rose-800/80 flex items-center justify-center text-rose-400 shadow-lg shadow-rose-950/50">
+              <svg class="w-6 h-6 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
+            <div class="space-y-1">
+              <h4 class="text-sm font-bold text-white uppercase tracking-wider">30-Minute Free Trial Expired</h4>
+              <p class="text-xs text-slate-400 max-w-xs leading-relaxed">
+                ${escapeHtml(customMsg || "You've used all 30 free trial minutes. Audio capture and automatic answer generation are locked. Upgrade to continue receiving real-time interview answers.")}
+              </p>
+            </div>
+            <button onclick="if(window.PlanckAuth && window.PlanckAuth.openPricingModal) window.PlanckAuth.openPricingModal();" class="mt-2 px-4 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-600/30 transition cursor-pointer">
+              Upgrade Subscription
+            </button>
+          </div>
+        `;
+      }
+      if (window.PlanckAuth && typeof window.PlanckAuth.openPricingModal === 'function') {
+        window.PlanckAuth.openPricingModal();
+      }
+    }
+    window.showQuotaDepletedNotice = showQuotaDepletedNotice;
+
+    async function checkAuthAndQuota() {
+      if (window.PlanckAuth) {
+        let user = typeof window.PlanckAuth.getUser === 'function' ? window.PlanckAuth.getUser() : null;
+        let sub = typeof window.PlanckAuth.getSubscription === 'function' ? window.PlanckAuth.getSubscription() : null;
+        if ((!user || !sub) && typeof window.PlanckAuth.checkSession === 'function') {
+          const session = await window.PlanckAuth.checkSession();
+          user = session?.user;
+          sub = session?.subscription;
+        }
+        if (!user) {
+          const gate = document.getElementById('liveAuthGateModal');
+          if (gate) gate.classList.remove('hidden');
+          return false;
+        }
+        const mins = sub ? (sub.minutesBalance ?? 0) : 0;
+        if (mins <= 0) {
+          showQuotaDepletedNotice();
+          return false;
+        }
+      }
+      return true;
+    }
+    window.checkAuthAndQuota = checkAuthAndQuota;
+    window.checkAuthRequired = checkAuthAndQuota;
+
     function handleSpectatorMessage(data) {
       // 1. Live minute balance counter update from backend
       if (data.type === 'quota_update' && window.PlanckAuth) {
         window.PlanckAuth.updateMinutesBalance(data);
+      }
+
+      if (data.type === 'quota_depleted') {
+        console.warn('[Live Copilot] Quota depleted signal received from server');
+        if (isCapturingAudio && typeof stopLiveCapture === 'function') {
+          stopLiveCapture();
+        }
+        if (window.PlanckAuth && typeof window.PlanckAuth.updateMinutesBalance === 'function') {
+          window.PlanckAuth.updateMinutesBalance(0);
+        }
+        showQuotaDepletedNotice(data.message);
+        return;
       }
 
       if (data.type === 'auth_required') {
@@ -1394,12 +1460,15 @@
       }
     }
 
-    function submitSteerGuidance() {
+    async function submitSteerGuidance() {
       const input = document.getElementById('qaSteerInput');
       if (!input || !input.value.trim()) return;
       const guidance = input.value.trim();
       input.value = '';
       toggleSteerBar(false);
+
+      const isAllowed = await checkAuthAndQuota();
+      if (!isAllowed) return;
 
       const q = currentQuestion || (pastTurns && pastTurns.length > 0 ? pastTurns[0].question : '');
       if (!q || !q.trim()) {
@@ -1438,14 +1507,23 @@
         } catch (e) {}
       }
 
-      // Parallel direct REST fallback
+      // Parallel direct REST fallback with token authentication
+      const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
       fetch('/api/telecom/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: headers,
+        credentials: 'same-origin',
         body: JSON.stringify({ text: currentQuestion, roomId: roomId, guidance: guidance })
       })
-      .then(res => res.json())
-      .then(data => {
+      .then(async res => {
+        const data = await res.json();
+        if (res.status === 403 && data.error === 'quota_depleted') {
+          showQuotaDepletedNotice(data.message);
+          return;
+        }
         if (data && data.answer && (!currentAiAnswer || currentAiAnswer.length < 20)) {
           currentAiAnswer = data.answer;
           renderFormattedQaAnswer(currentAiAnswer);
@@ -1525,7 +1603,10 @@
 
     // Gap D: Brevity Toggle (Concise vs Detailed Answer Re-Generation)
     let activeBrevity = 'detailed';
-    function toggleBrevity(mode) {
+    async function toggleBrevity(mode) {
+      const isAllowed = await checkAuthAndQuota();
+      if (!isAllowed) return;
+
       const q = currentQuestion || (pastTurns && pastTurns.length > 0 ? pastTurns[0].question : '');
       if (!q || !q.trim()) {
         qaAnswerContent.innerHTML = `
@@ -1579,13 +1660,22 @@
       }
 
       // Parallel direct REST fallback to guarantee instantaneous regeneration regardless of WS latency
+      const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
       fetch('/api/telecom/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: headers,
+        credentials: 'same-origin',
         body: JSON.stringify({ text: currentQuestion, roomId: roomId, guidance: guidance })
       })
-      .then(res => res.json())
-      .then(data => {
+      .then(async res => {
+        const data = await res.json();
+        if (res.status === 403 && data.error === 'quota_depleted') {
+          showQuotaDepletedNotice(data.message);
+          return;
+        }
         if (data && data.answer && (!currentAiAnswer || currentAiAnswer.length < 20)) {
           currentAiAnswer = data.answer;
           renderFormattedQaAnswer(currentAiAnswer);
@@ -1809,8 +1899,8 @@
 
     async function submitManualQuestion(qText) {
       if (!qText || !qText.trim()) return;
-      const isAuthed = await checkAuthRequired();
-      if (!isAuthed) return;
+      const isAllowed = await checkAuthAndQuota();
+      if (!isAllowed) return;
       const text = qText.trim();
       toggleQuickQuestionBar(false);
 
@@ -1834,11 +1924,28 @@
         }));
       } else {
         // Direct REST fallback if WebSocket is reconnecting
+        const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
         fetch('/api/telecom/generate', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: headers,
+          credentials: 'same-origin',
           body: JSON.stringify({ text: text, roomId: roomId })
-        }).catch(err => console.warn('[Direct Trigger Fallback error]:', err));
+        })
+        .then(async res => {
+          const data = await res.json();
+          if (res.status === 403 && data.error === 'quota_depleted') {
+            showQuotaDepletedNotice(data.message);
+            return;
+          }
+          if (data && data.answer && (!currentAiAnswer || currentAiAnswer.length < 20)) {
+            currentAiAnswer = data.answer;
+            renderFormattedQaAnswer(currentAiAnswer);
+          }
+        })
+        .catch(err => console.warn('[Direct Trigger Fallback error]:', err));
       }
     }
     window.submitManualQuestion = submitManualQuestion;
@@ -1864,30 +1971,16 @@
       guideCaptureBtn.addEventListener('click', () => liveCaptureMeetBtn.click());
     }
 
-    async function checkAuthRequired() {
-      if (window.PlanckAuth && typeof window.PlanckAuth.getUser === 'function') {
-        let user = window.PlanckAuth.getUser();
-        if (!user && typeof window.PlanckAuth.checkSession === 'function') {
-          // Re-verify session with server if local cache is still null
-          const session = await window.PlanckAuth.checkSession();
-          user = session?.user;
-        }
-        if (!user) {
-          const gate = document.getElementById('liveAuthGateModal');
-          if (gate) gate.classList.remove('hidden');
-          return false;
-        }
-      }
-      return true;
-    }
-
     if (liveCaptureMeetBtn) {
       liveCaptureMeetBtn.addEventListener('click', async () => {
         if (isCapturingAudio) {
           stopLiveCapture();
         } else {
-          const isAuthed = await checkAuthRequired();
-          if (!isAuthed) return;
+          const isAllowed = await checkAuthAndQuota();
+          if (!isAllowed) {
+            // Keep button green, do NOT turn red!
+            return;
+          }
           await startLiveCapture();
         }
       });

@@ -288,9 +288,16 @@
     showCodeLoading(`Groq synthesizing ${count} section(s) & generating optimal ${lang} algorithm in <1.2s...`);
 
     try {
+      const token = (window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function')
+        ? window.PlanckAuth.getToken()
+        : (localStorage.getItem('planck_auth_token') || '');
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
       const res = await fetch('/api/code/solve', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: headers,
+        credentials: 'same-origin',
         body: JSON.stringify({
           problemText,
           problemTexts: Array.isArray(problemTextsArray) && problemTextsArray.length > 0 ? problemTextsArray : undefined,
@@ -301,7 +308,10 @@
 
       const data = await res.json();
       if (!res.ok || data.error) {
-        throw new Error(data.error || 'Failed to solve coding problem');
+        if ((res.status === 403 || data.error === 'quota_depleted') && window.PlanckAuth && typeof window.PlanckAuth.openPricingModal === 'function') {
+          window.PlanckAuth.openPricingModal();
+        }
+        throw new Error(data.message || data.error || 'Failed to solve coding problem');
       }
 
       renderCodeSolution(data.solution, lang);
