@@ -84,10 +84,15 @@
     }
     await checkSession();
     closeAuthModal();
+
+    // Auto-dismiss the live auth gate modal if open
+    const gate = document.getElementById('liveAuthGateModal');
+    if (gate) gate.classList.add('hidden');
+
     return data;
   }
 
-  // 3. Sign Up (Auto-grants 30 Free Trial Minutes: 10m + 10m + 10m!)
+  // 3. Sign Up (Auto-grants 30 Free Trial Minutes across all services!)
   async function signup(email, password, fullName) {
     const res = await fetch('/api/auth/signup', {
       method: 'POST',
@@ -101,6 +106,11 @@
     }
     await checkSession();
     closeAuthModal();
+
+    // Auto-dismiss the live auth gate modal if open
+    const gate = document.getElementById('liveAuthGateModal');
+    if (gate) gate.classList.add('hidden');
+
     return data;
   }
 
@@ -126,14 +136,8 @@
       const isFree = tier === 'free';
       const totalMins = currentSubscription?.minutesBalance ?? (isFree ? 30 : 0);
 
-      const currentCat = getCurrentCategory();
-      let activeCatMins = 10;
-      if (currentCat === 'recruiter') activeCatMins = currentSubscription?.minutesRecruiter ?? 10;
-      else if (currentCat === 'practice') activeCatMins = currentSubscription?.minutesPractice ?? 10;
-      else activeCatMins = currentSubscription?.minutesInterview ?? 10;
-
-      const isLow = isFree ? (activeCatMins <= 3) : (totalMins <= 15);
-      const isDepleted = isFree ? (activeCatMins <= 0) : (totalMins <= 0);
+      const isLow = totalMins <= 5;
+      const isDepleted = totalMins <= 0;
 
       let pillColor = 'bg-indigo-950/80 border-indigo-500/40 text-indigo-300';
       if (isLow) pillColor = 'bg-amber-950/80 border-amber-500/40 text-amber-300 animate-pulse';
@@ -143,12 +147,11 @@
 
       let pillHtml = '';
       if (isFree) {
-        // Free trial shows category specific remaining + total remaining - clickable to upgrade!
+        // Free trial shows overall remaining 30 mins shared across all services
         pillHtml = `
           <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Free Trial: Click to Upgrade Plan (from $19.99/mo)">
             <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-            <span id="navMinutesDisplay">${activeCatMins}m free</span>
-            <span class="text-[10px] text-slate-400 font-normal">(${totalMins}m)</span>
+            <span id="navMinutesDisplay">${totalMins}m free</span>
             <span class="ml-0.5 text-[9px] bg-indigo-600 text-white font-black px-1.5 py-0.5 rounded-md uppercase tracking-tight">Upgrade</span>
           </button>
         `;

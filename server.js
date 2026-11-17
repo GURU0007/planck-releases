@@ -613,7 +613,7 @@ async function getAuthenticatedUser(token) {
       .eq('user_id', user.id)
       .maybeSingle();
 
-    // Auto-create subscription row if missing (30 Mins Free Trial: 10m Interview + 10m Recruiter + 10m Practice)
+    // Auto-create subscription row if missing (30 Mins Free Trial)
     if (!sub) {
       const defaultExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       const { data: newSub } = await supabase
@@ -622,15 +622,27 @@ async function getAuthenticatedUser(token) {
           user_id: user.id,
           plan_tier: 'free',
           minutes_balance: 30,
-          minutes_interview: 10,
-          minutes_recruiter: 10,
-          minutes_practice: 10,
+          minutes_interview: 30,
+          minutes_recruiter: 30,
+          minutes_practice: 30,
           total_minutes_granted: 30,
           expires_at: defaultExp
         })
         .select()
         .single();
       sub = newSub;
+    } else if (sub.plan_tier === 'free' && (sub.minutes_balance > 30 || sub.total_minutes_granted > 30)) {
+      // Migrate legacy 60m trial rows down to 30m total
+      const { data: updatedSub } = await supabase
+        .from('user_subscriptions')
+        .update({
+          minutes_balance: Math.min(30, sub.minutes_balance),
+          total_minutes_granted: 30
+        })
+        .eq('user_id', user.id)
+        .select()
+        .single();
+      if (updatedSub) sub = updatedSub;
     }
 
     return {
@@ -638,9 +650,9 @@ async function getAuthenticatedUser(token) {
       subscription: sub || {
         plan_tier: 'free',
         minutes_balance: 30,
-        minutes_interview: 10,
-        minutes_recruiter: 10,
-        minutes_practice: 10,
+        minutes_interview: 30,
+        minutes_recruiter: 30,
+        minutes_practice: 30,
         total_minutes_granted: 30,
         expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
         is_active: true
@@ -776,9 +788,9 @@ app.get('/api/auth/me', async (req, res) => {
     subscription: {
       planTier: authData.subscription.plan_tier || 'free',
       minutesBalance: authData.subscription.minutes_balance || 0,
-      minutesInterview: authData.subscription.minutes_interview ?? 10,
-      minutesRecruiter: authData.subscription.minutes_recruiter ?? 10,
-      minutesPractice: authData.subscription.minutes_practice ?? 10,
+      minutesInterview: authData.subscription.minutes_interview ?? authData.subscription.minutes_balance ?? 30,
+      minutesRecruiter: authData.subscription.minutes_recruiter ?? authData.subscription.minutes_balance ?? 30,
+      minutesPractice: authData.subscription.minutes_practice ?? authData.subscription.minutes_balance ?? 30,
       totalMinutesGranted: authData.subscription.total_minutes_granted || 30,
       expiresAt: authData.subscription.expires_at,
       isActive: authData.subscription.is_active ?? true
@@ -1655,7 +1667,7 @@ wss.on('connection', (ws, req) => {
         authUser = authData.user;
         userSub = authData.subscription;
         const catCol = currentCategory === 'recruiter' ? 'minutes_recruiter' : (currentCategory === 'practice' ? 'minutes_practice' : 'minutes_interview');
-        const catBal = userSub[catCol] ?? 20;
+        const catBal = userSub[catCol] ?? userSub.minutes_balance ?? 30;
 
         console.log(`[WS Host Authenticated] User: ${authUser.email} | Mode: ${currentCategory} (${catBal}m left) | Total: ${userSub.minutes_balance}m`);
         
@@ -1974,28 +1986,15 @@ wss.on('connection', (ws, req) => {
 
       if (authUser && userSub) {
         const isFreeTrial = (userSub.plan_tier || 'free') === 'free';
-        const catCol = currentCategory === 'recruiter' ? 'minutes_recruiter' : (currentCategory === 'practice' ? 'minutes_practice' : 'minutes_interview');
-        const catBal = userSub[catCol] ?? 10;
+        const totalBal = userSub.minutes_balance || 0;
 
-        // 1. Quota Pre-Check: Free trial enforces per-category 10m cap; Paid plans have NO category cap!
-        if (isFreeTrial && catBal <= 0) {
-          ws.send(JSON.stringify({
-            type: 'quota_depleted',
-            isFreeTrial: true,
-            category: currentCategory,
-            categoryBalance: 0,
-            minutesBalance: userSub.minutes_balance,
-            message: `You have used your 10 free trial minutes for ${currentCategory}. Try our other modes (10m each) or upgrade to an unlimited monthly plan!`
-          }));
-          return;
-        }
-
-        if (userSub.minutes_balance <= 0) {
+        // 1. Quota Pre-Check: Check remaining free trial balance across all services
+        if (totalBal <= 0) {
           ws.send(JSON.stringify({
             type: 'quota_depleted',
             isFreeTrial,
             minutesBalance: 0,
-            message: 'Your minute balance has reached 0. Please top up to continue.'
+            message: 'You have used your 30 free trial minutes. Please upgrade to a monthly plan to continue!'
           }));
           return;
         }
@@ -2019,12 +2018,8 @@ wss.on('connection', (ws, req) => {
             updated_at: new Date().toISOString()
           };
 
-          let newCatBal = null;
           if (isFreeTrial) {
-            newCatBal = Math.max(0, catBal - 1);
-            userSub[catCol] = newCatBal;
-            updatePayload[catCol] = newCatBal;
-            console.log(`[Minute Deduct - Free Trial] User ${authUser.email} | ${currentCategory}: -1m (${newCatBal}m left) | Total: ${newTotalBal}m`);
+            console.log(`[Minute Deduct - Free Trial] User ${authUser.email} | ${currentCategory}: -1m | Remaining Balance: ${newTotalBal}m`);
           } else {
             console.log(`[Minute Deduct - Paid Subscriber] User ${authUser.email} | -1m unrestricted | Remaining: ${newTotalBal}m`);
           }
@@ -2038,7 +2033,7 @@ wss.on('connection', (ws, req) => {
           supabase.from('credit_transactions').insert({
             user_id: authUser.id,
             amount_minutes: -1,
-            balance_after: isFreeTrial ? newCatBal : newTotalBal,
+            balance_after: newTotalBal,
             category: currentCategory,
             transaction_type: `usage_${currentCategory}`,
             description: `1 minute live audio in ${currentCategory} (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
@@ -2048,19 +2043,19 @@ wss.on('connection', (ws, req) => {
             type: 'quota_update',
             isFreeTrial,
             category: currentCategory,
-            categoryBalance: newCatBal,
+            categoryBalance: newTotalBal,
             minutesBalance: newTotalBal
           }));
 
-          if ((isFreeTrial && newCatBal <= 0) || newTotalBal <= 0) {
+          if (newTotalBal <= 0) {
             ws.send(JSON.stringify({
               type: 'quota_depleted',
               isFreeTrial,
               category: currentCategory,
-              categoryBalance: newCatBal,
-              minutesBalance: newTotalBal,
+              categoryBalance: 0,
+              minutesBalance: 0,
               message: isFreeTrial
-                ? `You have used your 10 free trial minutes for ${currentCategory}. Try our other modes (10m each) or upgrade to an unlimited monthly plan!`
+                ? `You have used your 30 free trial minutes across all services. Please upgrade to a monthly plan to continue!`
                 : `Your monthly minute balance has reached 0. Please top up to continue.`
             }));
           }
