@@ -131,6 +131,19 @@
       cursor: pointer;
       box-shadow: 0 0 8px rgba(99, 102, 241, 0.7);
     }
+    /* Anti-Cheat Ghost Mouse Pass-Through Shield (Active by Default) */
+    body.ghost-shield-active #qaViewContainer,
+    body.ghost-shield-active #prompterViewContainer {
+      pointer-events: none !important;
+    }
+    body.ghost-shield-active button,
+    body.ghost-shield-active input,
+    body.ghost-shield-active textarea,
+    body.ghost-shield-active a,
+    body.ghost-shield-active [role="button"],
+    body.ghost-shield-active .interactive-ctrl {
+      pointer-events: auto !important;
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans h-screen h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden selection:bg-indigo-500 selection:text-white">
@@ -187,24 +200,14 @@
         <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Audio</span>
       </button>
 
-      <!-- 👻 Anti-Cheat Ghost Mouse Pass-Through Shield -->
-      <button id="ghostShieldBtn" onclick="toggleGhostShield()" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-emerald-400 transition shrink-0 cursor-pointer" title="Toggle Anti-Cheat Ghost Shield (Pass mouse clicks & movements through to IDE/HackerRank below without recording mouse focus)">
-        <svg id="ghostShieldIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
-      </button>
-
-      <!-- 📷 Snap to Camera Notch Mode (Gap A) -->
-      <button id="snapCameraBtn" onclick="snapWindowToWebcam()" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer" title="Snap directly under Webcam / Camera (Eye-Line Mode)">
-        <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      <!-- 📌 Pin to Webcam Eye-Line Mode (Top-Center Eye-Line Pin) -->
+      <button id="snapCameraBtn" onclick="snapWindowToWebcam()" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer" title="Pin window under Webcam (Eye-Line Mode)">
+        <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
       </button>
 
       <!-- 📄 Context / Resume Profile Button -->
       <button id="liveContextBtn" onclick="openLiveContextModal()" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer" title="Manage Candidate Resume / Job Context">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></svg>
-      </button>
-
-      <!-- Always on Top Floating Pin -->
-      <button id="pipFloatBtn" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer" title="Float Window Always-on-Top">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
       </button>
 
       <!-- 🧹 Clear Screen -->
@@ -1425,49 +1428,32 @@
       }
     }
 
-    // Anti-Cheat Ghost Mouse Pass-Through Shield
+    // Anti-Cheat Ghost Mouse Pass-Through Shield (Active by default in stealth)
     // Makes the floating overlay transparent to mouse events (pointer-events: none)
     // All mouse movements, clicks, and scrolls pass straight through to HackerRank / IDE beneath,
     // completely preventing 'window.onblur' and 'document.onmouseleave' from ever firing!
     let isGhostShieldActive = false;
     function toggleGhostShield(forceState) {
-      const btn = document.getElementById('ghostShieldBtn');
-      const icon = document.getElementById('ghostShieldIcon');
-      const qaContainer = document.getElementById('qaViewContainer');
-      const prompterContainer = document.getElementById('prompterViewContainer');
-      const header = document.querySelector('header');
-
       isGhostShieldActive = forceState !== undefined ? forceState : !isGhostShieldActive;
 
       if (isGhostShieldActive) {
-        // Activate Ghost Mode: The answer stage ignores mouse events completely
-        if (qaContainer) qaContainer.style.pointerEvents = 'none';
-        if (prompterContainer) prompterContainer.style.pointerEvents = 'none';
-
-        if (btn) {
-          btn.className = 'p-1 sm:p-1.5 rounded-lg bg-emerald-600 text-white border border-emerald-500 shadow-md shadow-emerald-600/30 transition shrink-0 cursor-pointer';
-          btn.title = 'Ghost Shield Active: Mouse moves & clicks pass directly through to test tab below (Press Alt+G to toggle)';
-        }
+        document.body.classList.add('ghost-shield-active');
         qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/90 border border-emerald-600 text-emerald-200 font-bold px-2.5 py-0.5 rounded-full';
         qaAnswerStatusBadge.textContent = '🛡️ Ghost Shield Active (Alt+G)';
         setTimeout(() => {
           qaAnswerStatusBadge.textContent = 'Ready';
-        }, 2200);
+        }, 1800);
       } else {
-        // Deactivate Ghost Mode: Normal click & scroll restored
-        if (qaContainer) qaContainer.style.pointerEvents = 'auto';
-        if (prompterContainer) prompterContainer.style.pointerEvents = 'auto';
-
-        if (btn) {
-          btn.className = 'p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-emerald-400 transition shrink-0 cursor-pointer';
-          btn.title = 'Toggle Anti-Cheat Ghost Shield (Pass mouse clicks & movements through to IDE/HackerRank below)';
-        }
+        document.body.classList.remove('ghost-shield-active');
         qaAnswerStatusBadge.textContent = 'Normal Mode';
         setTimeout(() => {
           qaAnswerStatusBadge.textContent = 'Ready';
         }, 1200);
       }
     }
+
+    // Activate Ghost Mouse Shield by default on stealth copilot load!
+    toggleGhostShield(true);
 
     // Global Hotkey: Alt+G toggles Ghost Mouse Shield anytime
     window.addEventListener('keydown', (e) => {
@@ -1477,7 +1463,7 @@
       }
     });
 
-    // Gap A: Snap Window Directly Below Webcam (Top-Center Eye-Line Mode)
+    // Gap A: Pin Window Directly Below Webcam (Top-Center Eye-Line Pin Mode)
     let isWebcamSnapped = false;
     function snapWindowToWebcam() {
       const snapBtn = document.getElementById('snapCameraBtn');
@@ -1494,10 +1480,10 @@
         // Visual notification
         if (snapBtn) {
           snapBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-500');
-          snapBtn.title = 'Webcam Eye-Line Mode Active (Click to reset)';
+          snapBtn.title = 'Pinned Under Webcam (Click to reset window)';
         }
         qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full';
-        qaAnswerStatusBadge.textContent = '📷 Centered Under Camera';
+        qaAnswerStatusBadge.textContent = '📌 Pinned Under Webcam';
         setTimeout(() => {
           qaAnswerStatusBadge.textContent = 'Ready';
         }, 1800);
@@ -1508,7 +1494,7 @@
         } catch (e) {}
         if (snapBtn) {
           snapBtn.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-500');
-          snapBtn.title = 'Snap directly under Webcam / Camera (Eye-Line Mode)';
+          snapBtn.title = 'Pin window under Webcam (Eye-Line Mode)';
         }
         isWebcamSnapped = false;
       }
@@ -1814,141 +1800,6 @@
       }
     }
     window.submitManualQuestion = submitManualQuestion;
-
-    // ========================================================
-    // FLOATING ALWAYS-ON-TOP WINDOW (PICTURE-IN-PICTURE HUD MIRROR)
-    // ========================================================
-    const pipFloatBtn = document.getElementById('pipFloatBtn');
-
-    function restoreFromPip() {
-      if (pipWindowInstance && !pipWindowInstance.closed) {
-        try { pipWindowInstance.close(); } catch (e) {}
-      }
-      pipWindowInstance = null;
-      pipLiveSpeechElem = null;
-      pipAnswerElem = null;
-      pipBadgeElem = null;
-      pipQuestionTimeElem = null;
-      if (pipFloatBtn) {
-        pipFloatBtn.className = 'p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer';
-        pipFloatBtn.title = 'Float Always-on-Top HUD';
-      }
-    }
-    window.restoreFromPip = restoreFromPip;
-
-    if (pipFloatBtn) {
-      pipFloatBtn.addEventListener('click', async () => {
-        // If already floating, clicking again closes the floating HUD
-        if (pipWindowInstance && !pipWindowInstance.closed) {
-          restoreFromPip();
-          return;
-        }
-
-        if ('documentPictureInPicture' in window) {
-          try {
-            // Adapt initial dimensions dynamically to the user's current window size
-            const currentW = Math.min(Math.max(window.innerWidth || 560, 380), 900);
-            const currentH = Math.min(Math.max(window.innerHeight || 620, 420), 1000);
-
-            const pipWindow = await window.documentPictureInPicture.requestWindow({
-              width: currentW,
-              height: currentH
-            });
-            pipWindowInstance = pipWindow;
-
-            // 1. Inject Tailwind CDN script into PiP head
-            const tailwindScript = document.createElement('script');
-            tailwindScript.src = 'https://cdn.tailwindcss.com';
-            pipWindow.document.head.appendChild(tailwindScript);
-
-            // 2. Inject Google Fonts Inter + JetBrains Mono
-            const fontLink = document.createElement('link');
-            fontLink.rel = 'stylesheet';
-            fontLink.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap';
-            pipWindow.document.head.appendChild(fontLink);
-
-            // 3. Clone all document style tags and link stylesheets
-            document.querySelectorAll('style, link[rel="stylesheet"]').forEach(el => {
-              try { pipWindow.document.head.appendChild(el.cloneNode(true)); } catch (e) {}
-            });
-
-            // 4. Populate PiP body with mirrored HUD without removing main window elements!
-            pipWindow.document.body.className = 'bg-slate-950 text-slate-100 font-sans antialiased overflow-hidden p-2.5 sm:p-3.5 h-full flex flex-col m-0 select-text';
-            pipWindow.document.body.innerHTML = `
-              <div class="h-full w-full flex flex-col gap-2 overflow-hidden select-text">
-                <!-- PiP Top Header -->
-                <div class="flex items-center justify-between border-b border-slate-800/80 pb-2 shrink-0">
-                  <div class="flex items-center gap-2">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                    <span class="text-xs font-bold text-white tracking-wide">Planck Copilot HUD</span>
-                    <span id="pipStatusBadge" class="text-[10px] text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded-full font-medium border border-slate-700/40">Ready</span>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    <button id="pipCloseBtn" class="text-[11px] bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-400 hover:text-white px-2.5 py-0.5 rounded-md transition font-medium cursor-pointer" title="Close Floating Window">
-                      ✕ Unpin
-                    </button>
-                  </div>
-                </div>
-
-                <!-- PiP Question Card -->
-                <div class="bg-slate-900/80 border border-slate-800/80 rounded-xl px-3 py-2 shrink-0 shadow-sm">
-                  <div class="flex items-center justify-between mb-1 text-[10px] font-mono text-indigo-400">
-                    <span class="font-bold uppercase tracking-wider">Interviewer Question</span>
-                    <span id="pipQuestionTime" class="text-slate-500">Live</span>
-                  </div>
-                  <p id="pipLiveSpeechText" class="text-xs sm:text-sm font-semibold text-slate-200 leading-snug break-words max-h-24 overflow-y-auto"></p>
-                </div>
-
-                <!-- PiP Answer Card -->
-                <div class="flex-1 min-h-0 bg-slate-900/60 border border-slate-800/80 rounded-xl p-3 flex flex-col overflow-hidden shadow-sm">
-                  <div id="pipAnswerContent" class="flex-1 overflow-y-auto font-sans text-sm text-slate-100 leading-relaxed pr-1 space-y-2.5 select-text"></div>
-                </div>
-              </div>
-            `;
-
-            pipLiveSpeechElem = pipWindow.document.getElementById('pipLiveSpeechText');
-            pipAnswerElem = pipWindow.document.getElementById('pipAnswerContent');
-            pipBadgeElem = pipWindow.document.getElementById('pipStatusBadge');
-            pipQuestionTimeElem = pipWindow.document.getElementById('pipQuestionTime');
-
-            if (pipLiveSpeechElem && qaLiveSpeechText) {
-              pipLiveSpeechElem.innerHTML = qaLiveSpeechText.innerHTML || '<span class="text-slate-500 font-normal italic">Waiting for interviewer question...</span>';
-            }
-            if (pipAnswerElem && qaAnswerContent) {
-              pipAnswerElem.innerHTML = qaAnswerContent.innerHTML;
-            }
-            if (pipBadgeElem && qaAnswerStatusBadge) {
-              pipBadgeElem.textContent = qaAnswerStatusBadge.textContent;
-              pipBadgeElem.className = qaAnswerStatusBadge.className;
-            }
-            if (pipQuestionTimeElem && questionTimestamp) {
-              pipQuestionTimeElem.textContent = questionTimestamp.textContent;
-            }
-
-            const pipCloseBtn = pipWindow.document.getElementById('pipCloseBtn');
-            if (pipCloseBtn) {
-              pipCloseBtn.addEventListener('click', () => {
-                restoreFromPip();
-              });
-            }
-
-            // Update main window button to pinned state
-            pipFloatBtn.className = 'p-1 sm:p-1.5 rounded-lg bg-indigo-600 text-white border border-indigo-500 shadow-md shadow-indigo-600/40 transition shrink-0 cursor-pointer animate-pulse';
-            pipFloatBtn.title = 'Pinned Always-on-Top (Click to Unpin)';
-
-            pipWindow.addEventListener('pagehide', () => {
-              restoreFromPip();
-            });
-            return;
-          } catch (err) {
-            console.warn('[PiP] Document PiP request failed, falling back:', err);
-          }
-        }
-
-        // Inform user if browser does not support Document PiP
-        alert("Always-on-top Picture-in-Picture requires Chrome or Edge (v116+).\\n\\nTip: You can also click the 📷 (Camera) button to snap this window directly below your webcam for perfect eye contact.");
-      });
-    }
 
     // ========================================================
     // AUDIO SOURCE SELECTION (MEET TAB VS MICROPHONE)
