@@ -661,6 +661,34 @@
     const closeQaHistoryBtn = document.getElementById('closeQaHistoryBtn');
     const qaHistoryList = document.getElementById('qaHistoryList');
 
+    // PiP Floating HUD references
+    let pipWindowInstance = null;
+    let pipLiveSpeechElem = null;
+    let pipAnswerElem = null;
+    let pipBadgeElem = null;
+    let pipQuestionTimeElem = null;
+
+    function syncPiPView() {
+      if (!pipWindowInstance || pipWindowInstance.closed) return;
+      try {
+        if (pipLiveSpeechElem && qaLiveSpeechText) {
+          pipLiveSpeechElem.innerHTML = qaLiveSpeechText.innerHTML;
+        }
+        if (pipAnswerElem && qaAnswerContent) {
+          pipAnswerElem.innerHTML = qaAnswerContent.innerHTML;
+          pipAnswerElem.scrollTop = pipAnswerElem.scrollHeight;
+        }
+        if (pipBadgeElem && qaAnswerStatusBadge) {
+          pipBadgeElem.textContent = qaAnswerStatusBadge.textContent;
+          pipBadgeElem.className = qaAnswerStatusBadge.className;
+        }
+        if (pipQuestionTimeElem && questionTimestamp) {
+          pipQuestionTimeElem.textContent = questionTimestamp.textContent;
+        }
+      } catch (e) {}
+    }
+    window.syncPiPView = syncPiPView;
+
     // PIN Elements
     const pinModal = document.getElementById('pinModal');
     const pinInput = document.getElementById('pinInput');
@@ -897,6 +925,7 @@
       qaLiveSpeechText.innerHTML = `<span class="text-slate-500 font-normal italic">Waiting for interviewer's question...</span>`;
       qaAnswerStatusBadge.textContent = 'Ready';
       qaAnswerStatusBadge.className = 'text-[10px] text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded-full font-medium border border-slate-700/40';
+      syncPiPView();
       if (window.lucide) lucide.createIcons();
     }
 
@@ -1053,6 +1082,7 @@
         // Update Answer Card
         qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full animate-pulse';
         qaAnswerStatusBadge.textContent = '⚡ Streaming Answer (~120ms)...';
+        syncPiPView();
       }
 
       if (data.type === 'answer_token') {
@@ -1074,6 +1104,7 @@
 
         qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
         qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
+        syncPiPView();
 
         // Add or update past turns (with 7s amendment detection)
         const isAmendment = pastTurns.length > 0 &&
@@ -1112,6 +1143,7 @@
             </button>
           </div>
         `;
+        syncPiPView();
       }
     }
 
@@ -1152,8 +1184,14 @@
       // Update both streamers smoothly at 60 FPS
       qaStreamer.update(activeDisplay);
       prompterStreamer.update(activeDisplay);
+      if (pipLiveSpeechElem) {
+        pipLiveSpeechElem.textContent = activeDisplay;
+      }
       questionCardLabel.textContent = 'Interviewer Speaking (Live)';
       questionTimestamp.textContent = 'Speaking...';
+      if (pipQuestionTimeElem) {
+        pipQuestionTimeElem.textContent = 'Speaking...';
+      }
 
       // Roll up completed chunks in prompter view without wiping accumulatedPromptWords
       const isSentenceEnd = activeDisplay.endsWith('.') || activeDisplay.endsWith('?') || activeDisplay.endsWith('!');
@@ -1167,6 +1205,7 @@
     function renderFormattedQaAnswer(text) {
       if (!text || !text.trim()) {
         qaAnswerContent.innerHTML = `<p class="text-xs text-slate-500 italic">Streaming answer...</p>`;
+        syncPiPView();
         return;
       }
 
@@ -1187,6 +1226,7 @@
           return paras.map(p => `<p class="text-slate-100 font-medium leading-relaxed mb-3 last:mb-0 transition-all">${p.replace(/\n/g, ' ')}</p>`).join('');
         }).join('');
         qaAnswerContent.innerHTML = formattedParts;
+        syncPiPView();
         return;
       }
 
@@ -1217,6 +1257,7 @@
       }).join('');
 
       qaAnswerContent.innerHTML = formattedHtml;
+      syncPiPView();
     }
 
     // ========================================================
@@ -1240,6 +1281,12 @@
           if (!isUserPausingScroll && qaAnswerContent) {
             const dt = (now - lastTimestamp) / 1000;
             const maxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
+            if (pipAnswerElem) {
+              const maxPipScroll = pipAnswerElem.scrollHeight - pipAnswerElem.clientHeight;
+              if (maxPipScroll > 15 && pipAnswerElem.scrollTop < maxPipScroll) {
+                pipAnswerElem.scrollTop += HUMAN_SCROLL_PIXELS_PER_SEC * dt;
+              }
+            }
             if (maxScroll > 15 && qaAnswerContent.scrollTop < maxScroll) {
               qaAnswerContent.scrollTop += HUMAN_SCROLL_PIXELS_PER_SEC * dt;
             } else if (qaAnswerContent.scrollTop >= maxScroll) {
@@ -1749,6 +1796,7 @@
       qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full animate-pulse';
       qaAnswerStatusBadge.textContent = '⚡ Streaming Answer (~120ms)...';
       qaAnswerContent.innerHTML = `<p class="text-xs text-slate-500 italic">Connecting to Groq high-speed inference...</p>`;
+      syncPiPView();
 
       const targetWs = getActiveWs();
       if (targetWs) {
@@ -1768,33 +1816,29 @@
     window.submitManualQuestion = submitManualQuestion;
 
     // ========================================================
-    // FLOATING ALWAYS-ON-TOP WINDOW (PICTURE-IN-PICTURE)
+    // FLOATING ALWAYS-ON-TOP WINDOW (PICTURE-IN-PICTURE HUD MIRROR)
     // ========================================================
-    let pipWindowInstance = null;
-    let pipPlaceholder = null;
     const pipFloatBtn = document.getElementById('pipFloatBtn');
 
     function restoreFromPip() {
-      const qaContainer = document.getElementById('qaViewContainer');
-      if (pipPlaceholder && qaContainer) {
-        pipPlaceholder.parentNode.insertBefore(qaContainer, pipPlaceholder);
-        pipPlaceholder.remove();
-        pipPlaceholder = null;
-      }
       if (pipWindowInstance && !pipWindowInstance.closed) {
         try { pipWindowInstance.close(); } catch (e) {}
       }
       pipWindowInstance = null;
+      pipLiveSpeechElem = null;
+      pipAnswerElem = null;
+      pipBadgeElem = null;
+      pipQuestionTimeElem = null;
       if (pipFloatBtn) {
         pipFloatBtn.className = 'p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer';
-        pipFloatBtn.title = 'Float Window Always-on-Top';
+        pipFloatBtn.title = 'Float Always-on-Top HUD';
       }
     }
     window.restoreFromPip = restoreFromPip;
 
     if (pipFloatBtn) {
       pipFloatBtn.addEventListener('click', async () => {
-        // If already floating, clicking again restores the window
+        // If already floating, clicking again closes the floating HUD
         if (pipWindowInstance && !pipWindowInstance.closed) {
           restoreFromPip();
           return;
@@ -1802,9 +1846,13 @@
 
         if ('documentPictureInPicture' in window) {
           try {
+            // Adapt initial dimensions dynamically to the user's current window size
+            const currentW = Math.min(Math.max(window.innerWidth || 560, 380), 900);
+            const currentH = Math.min(Math.max(window.innerHeight || 620, 420), 1000);
+
             const pipWindow = await window.documentPictureInPicture.requestWindow({
-              width: 580,
-              height: 640
+              width: currentW,
+              height: currentH
             });
             pipWindowInstance = pipWindow;
 
@@ -1821,36 +1869,62 @@
 
             // 3. Clone all document style tags and link stylesheets
             document.querySelectorAll('style, link[rel="stylesheet"]').forEach(el => {
-              pipWindow.document.head.appendChild(el.cloneNode(true));
+              try { pipWindow.document.head.appendChild(el.cloneNode(true)); } catch (e) {}
             });
 
-            // 4. Style PiP body
-            pipWindow.document.body.className = 'bg-slate-950 text-slate-100 font-sans antialiased overflow-hidden p-2.5 sm:p-4 h-full flex flex-col';
-
-            const qaContainer = document.getElementById('qaViewContainer');
-            if (qaContainer) {
-              // Create placeholder in main document so layout remains intact
-              pipPlaceholder = document.createElement('div');
-              pipPlaceholder.id = 'pipPlaceholder';
-              pipPlaceholder.className = 'flex-1 flex flex-col items-center justify-center p-6 text-center text-slate-400 border border-dashed border-indigo-800/60 rounded-2xl bg-slate-900/30 m-4';
-              pipPlaceholder.innerHTML = `
-                <div class="w-12 h-12 rounded-2xl bg-indigo-950/80 border border-indigo-700/60 text-indigo-400 flex items-center justify-center mx-auto mb-3 shadow-md">
-                  <svg class="w-6 h-6 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
+            // 4. Populate PiP body with mirrored HUD without removing main window elements!
+            pipWindow.document.body.className = 'bg-slate-950 text-slate-100 font-sans antialiased overflow-hidden p-2.5 sm:p-3.5 h-full flex flex-col m-0 select-text';
+            pipWindow.document.body.innerHTML = `
+              <div class="h-full w-full flex flex-col gap-2 overflow-hidden select-text">
+                <!-- PiP Top Header -->
+                <div class="flex items-center justify-between border-b border-slate-800/80 pb-2 shrink-0">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span class="text-xs font-bold text-white tracking-wide">Planck Copilot HUD</span>
+                    <span id="pipStatusBadge" class="${qaAnswerStatusBadge ? qaAnswerStatusBadge.className : 'text-[10px] text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded-full font-medium border border-slate-700/40'}">${qaAnswerStatusBadge ? qaAnswerStatusBadge.textContent : 'Ready'}</span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button id="pipCloseBtn" class="text-[11px] bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-400 hover:text-white px-2.5 py-0.5 rounded-md transition font-medium cursor-pointer" title="Close Floating Window">
+                      ✕ Unpin
+                    </button>
+                  </div>
                 </div>
-                <h3 class="text-base font-bold text-white">Live Copilot HUD is Pinned Always-on-Top</h3>
-                <p class="text-xs text-slate-400 mt-1 max-w-sm">The floating window stays above Google Meet, Zoom, HackerRank, and VS Code. All streaming answers appear there.</p>
-                <button onclick="restoreFromPip()" class="mt-4 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5 mx-auto">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                  <span>Restore Window Here</span>
-                </button>
-              `;
-              qaContainer.parentNode.insertBefore(pipPlaceholder, qaContainer);
-              pipWindow.document.body.appendChild(qaContainer);
+
+                <!-- PiP Question Card -->
+                <div class="bg-slate-900/80 border border-slate-800/80 rounded-xl px-3 py-2 shrink-0 shadow-sm">
+                  <div class="flex items-center justify-between mb-1 text-[10px] font-mono text-indigo-400">
+                    <span class="font-bold uppercase tracking-wider">Interviewer Question</span>
+                    <span id="pipQuestionTime" class="text-slate-500">${questionTimestamp ? questionTimestamp.textContent : 'Live'}</span>
+                  </div>
+                  <p id="pipLiveSpeechText" class="text-xs sm:text-sm font-semibold text-slate-200 leading-snug break-words max-h-24 overflow-y-auto">
+                    ${qaLiveSpeechText ? qaLiveSpeechText.innerHTML : '<span class="text-slate-500 font-normal italic">Waiting for interviewer\\'s question...</span>'}
+                  </p>
+                </div>
+
+                <!-- PiP Answer Card -->
+                <div class="flex-1 min-h-0 bg-slate-900/60 border border-slate-800/80 rounded-xl p-3 flex flex-col overflow-hidden shadow-sm">
+                  <div id="pipAnswerContent" class="flex-1 overflow-y-auto font-sans text-sm text-slate-100 leading-relaxed pr-1 space-y-2.5 select-text">
+                    ${qaAnswerContent ? qaAnswerContent.innerHTML : '<div class="h-full flex flex-col items-center justify-center text-slate-500 space-y-1 py-4"><p class="text-xs text-center text-slate-400 leading-relaxed">Streaming answer will appear here in real-time.</p></div>'}
+                  </div>
+                </div>
+              </div>
+            `;
+
+            pipLiveSpeechElem = pipWindow.document.getElementById('pipLiveSpeechText');
+            pipAnswerElem = pipWindow.document.getElementById('pipAnswerContent');
+            pipBadgeElem = pipWindow.document.getElementById('pipStatusBadge');
+            pipQuestionTimeElem = pipWindow.document.getElementById('pipQuestionTime');
+
+            const pipCloseBtn = pipWindow.document.getElementById('pipCloseBtn');
+            if (pipCloseBtn) {
+              pipCloseBtn.addEventListener('click', () => {
+                restoreFromPip();
+              });
             }
 
-            // Update button to pinned state
+            // Update main window button to pinned state
             pipFloatBtn.className = 'p-1 sm:p-1.5 rounded-lg bg-indigo-600 text-white border border-indigo-500 shadow-md shadow-indigo-600/40 transition shrink-0 cursor-pointer animate-pulse';
-            pipFloatBtn.title = 'Unpin / Restore Floating HUD';
+            pipFloatBtn.title = 'Pinned Always-on-Top (Click to Unpin)';
 
             pipWindow.addEventListener('pagehide', () => {
               restoreFromPip();
@@ -1861,11 +1935,8 @@
           }
         }
 
-        // Universal Fallback for browsers without Document PiP
-        const popup = window.open(window.location.href, 'PlanckLiveHUD', 'width=540,height=640,menubar=no,toolbar=no,location=no,status=no,resizable=yes');
-        if (!popup || popup.closed || typeof popup.closed === 'undefined') {
-          alert("Popup was blocked by your browser!\n\nPlease allow popups for this site, or use Chrome/Edge for native Always-on-Top Picture-in-Picture.");
-        }
+        // Inform user if browser does not support Document PiP
+        alert("Always-on-top Picture-in-Picture requires Chrome or Edge (v116+).\\n\\nTip: You can also click the 📷 (Camera) button to snap this window directly below your webcam for perfect eye contact.");
       });
     }
 
