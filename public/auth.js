@@ -43,22 +43,40 @@
     });
   }
 
-  // 1. Check current authentication session via secure HttpOnly cookie
+  // 1. Check current authentication session via secure HttpOnly cookie + Bearer token
   async function checkSession() {
     try {
+      const storedToken = localStorage.getItem('planck_auth_token') || '';
+      const headers = { 'Accept': 'application/json' };
+      if (storedToken) {
+        headers['Authorization'] = `Bearer ${storedToken}`;
+      }
+
       const res = await fetch('/api/auth/me', {
         method: 'GET',
-        headers: { 'Accept': 'application/json' },
+        headers,
         credentials: 'same-origin'
       });
       const data = await res.json();
       if (data.authenticated) {
         currentUser = data.user;
         currentSubscription = data.subscription;
+        if (data.token) {
+          localStorage.setItem('planck_auth_token', data.token);
+        }
+        if (data.user) {
+          localStorage.setItem('planck_user', JSON.stringify(data.user));
+        }
         renderNavAuthUI(true);
+
+        // Auto-dismiss the live auth gate modal if user is logged in
+        const gate = document.getElementById('liveAuthGateModal');
+        if (gate) gate.classList.add('hidden');
       } else {
         currentUser = null;
         currentSubscription = null;
+        localStorage.removeItem('planck_auth_token');
+        localStorage.removeItem('planck_user');
         renderNavAuthUI(false);
       }
       notifyListeners();
@@ -82,6 +100,12 @@
     if (!res.ok || data.error) {
       throw new Error(data.error || 'Failed to sign in');
     }
+    if (data.token) {
+      localStorage.setItem('planck_auth_token', data.token);
+    }
+    if (data.user) {
+      localStorage.setItem('planck_user', JSON.stringify(data.user));
+    }
     await checkSession();
     closeAuthModal();
 
@@ -104,6 +128,12 @@
     if (!res.ok || data.error) {
       throw new Error(data.error || 'Failed to create account');
     }
+    if (data.token) {
+      localStorage.setItem('planck_auth_token', data.token);
+    }
+    if (data.user) {
+      localStorage.setItem('planck_user', JSON.stringify(data.user));
+    }
     await checkSession();
     closeAuthModal();
 
@@ -122,6 +152,8 @@
     });
     currentUser = null;
     currentSubscription = null;
+    localStorage.removeItem('planck_auth_token');
+    localStorage.removeItem('planck_user');
     renderNavAuthUI(false);
     notifyListeners();
   }
@@ -730,7 +762,9 @@
 
   // Update minute counter in real-time when WebSocket emits quota_update
   function updateMinutesBalance(payload) {
-    if (!currentSubscription) return;
+    if (!currentSubscription) {
+      currentSubscription = { minutesBalance: 30, planTier: 'free' };
+    }
 
     if (typeof payload === 'number') {
       currentSubscription.minutesBalance = payload;
@@ -743,13 +777,40 @@
       }
     }
 
-    renderNavAuthUI(Boolean(currentUser));
+    renderNavAuthUI(Boolean(currentUser || getUser()));
+
+    // Flash minute pill with emerald update effect so user visibly sees the counter decrement
+    const pill = document.getElementById('navMinutesDisplay');
+    if (pill) {
+      pill.classList.add('text-emerald-300', 'font-black');
+      setTimeout(() => pill.classList.remove('text-emerald-300', 'font-black'), 1500);
+    }
   }
 
-  // Auto initialize on DOMContentLoaded
+  function getUser() {
+    if (currentUser) return currentUser;
+    try {
+      const cached = localStorage.getItem('planck_user');
+      if (cached) return JSON.parse(cached);
+    } catch (e) {}
+    return null;
+  }
+
+  function getToken() {
+    return localStorage.getItem('planck_auth_token') || '';
+  }
+
+  // Auto initialize on DOMContentLoaded + sync every 60s
   document.addEventListener('DOMContentLoaded', () => {
     checkSession();
   });
+
+  // Background timer: sync remaining minutes from server every 60 seconds
+  setInterval(() => {
+    if (getUser()) {
+      checkSession();
+    }
+  }, 60000);
 
   // Expose global API
   window.PlanckAuth = {
@@ -764,7 +825,8 @@
     upgradePlan,
     onAuthStateChanged,
     updateMinutesBalance,
-    getUser: () => currentUser,
+    getUser,
+    getToken,
     getSubscription: () => currentSubscription
   };
 

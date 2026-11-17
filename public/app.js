@@ -827,9 +827,13 @@ async function startRecording() {
 
 function connectBackendWs(sampleRate) {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
   let wsUrl = `${protocol}//${window.location.host}/ws?sampleRate=${sampleRate}&roomId=${encodeURIComponent(hostRoomId)}`;
   if (hostRoomPin) {
     wsUrl += `&pin=${encodeURIComponent(hostRoomPin)}`;
+  }
+  if (token) {
+    wsUrl += `&authToken=${encodeURIComponent(token)}`;
   }
   
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {

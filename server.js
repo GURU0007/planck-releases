@@ -724,7 +724,7 @@ app.post('/api/auth/signup', async (req, res) => {
 
     if (data.session) {
       res.cookie('auth_token', data.session.access_token, getAuthCookieOptions());
-      return res.json({ ok: true, user: data.user, hasSession: true });
+      return res.json({ ok: true, user: data.user, hasSession: true, token: data.session.access_token });
     }
 
     return res.json({
@@ -755,7 +755,7 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     res.cookie('auth_token', data.session.access_token, getAuthCookieOptions());
-    return res.json({ ok: true, user: data.user });
+    return res.json({ ok: true, user: data.user, token: data.session.access_token });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -789,7 +789,9 @@ app.post('/api/auth/logout', (req, res) => {
 
 // GET /api/auth/me (Returns user profile and real-time remaining minutes)
 app.get('/api/auth/me', async (req, res) => {
-  const token = req.cookies?.auth_token;
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const token = req.cookies?.auth_token || bearerToken;
   if (!token) {
     return res.json({ authenticated: false });
   }
@@ -802,6 +804,7 @@ app.get('/api/auth/me', async (req, res) => {
 
   return res.json({
     authenticated: true,
+    token: token,
     user: {
       id: authData.user.id,
       email: authData.user.email,
@@ -1676,9 +1679,9 @@ wss.on('connection', (ws, req) => {
     currentCategory = 'practice';
   }
   
-  // Extract and verify secure HttpOnly cookie
+  // Extract and verify secure HttpOnly cookie OR query parameter authToken
   const cookies = parseCookies(req.headers.cookie);
-  const authToken = cookies.auth_token;
+  const authToken = cookies.auth_token || parsedUrl.query.authToken;
   let authUser = null;
   let userSub = null;
   let activeAudioSeconds = 0;
@@ -2002,10 +2005,44 @@ wss.on('connection', (ws, req) => {
 
   // Receive binary PCM audio chunks or control messages directly
   ws.on('message', async (message, isBinary) => {
+    if (!isBinary) {
+      try {
+        const parsed = JSON.parse(message.toString());
+        if (parsed.type === 'auth_token' && parsed.token && supabase) {
+          const authData = await getAuthenticatedUser(parsed.token);
+          if (authData) {
+            authUser = authData.user;
+            userSub = authData.subscription;
+            console.log(`[WS Host Re-authenticated via token] User: ${authUser.email} (${userSub.minutes_balance}m left)`);
+            ws.send(JSON.stringify({
+              type: 'quota_update',
+              category: currentCategory,
+              categoryBalance: userSub.minutes_balance,
+              minutesBalance: userSub.minutes_balance
+            }));
+          }
+        }
+      } catch (e) {}
+      return;
+    }
+
     if (isBinary) {
       // Ensure async auth check has settled before testing authUser
       if (!authUser && authPromise) {
         await authPromise;
+      }
+
+      // Retry token verification from query or cookie if still null
+      if (!authUser && supabase) {
+        const freshCookies = parseCookies(req.headers.cookie);
+        const retryToken = freshCookies.auth_token || parsedUrl.query.authToken;
+        if (retryToken) {
+          const retryAuth = await getAuthenticatedUser(retryToken);
+          if (retryAuth) {
+            authUser = retryAuth.user;
+            userSub = retryAuth.subscription;
+          }
+        }
       }
 
       // Real-time minute quota metering and mandatory authentication gate
@@ -2072,13 +2109,15 @@ wss.on('connection', (ws, req) => {
             description: `1 minute live audio in ${currentCategory} (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
           }).then(() => {}).catch(() => {});
 
-          ws.send(JSON.stringify({
+          const quotaPayload = {
             type: 'quota_update',
             isFreeTrial,
             category: currentCategory,
             categoryBalance: newTotalBal,
             minutesBalance: newTotalBal
-          }));
+          };
+          ws.send(JSON.stringify(quotaPayload));
+          broadcastToSpectators(quotaPayload);
 
           if (newTotalBal <= 0) {
             ws.send(JSON.stringify({

@@ -904,7 +904,10 @@
       if (isHostCapturing) return; // Do not connect spectator if this client is actively capturing audio as host
 
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws?spectator=true&roomId=${encodeURIComponent(roomId)}&pin=${encodeURIComponent(roomPin)}`;
+      const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+      let wsUrl = `${protocol}//${window.location.host}/ws?spectator=true&roomId=${encodeURIComponent(roomId)}`;
+      if (roomPin) wsUrl += `&pin=${encodeURIComponent(roomPin)}`;
+      if (token) wsUrl += `&authToken=${encodeURIComponent(token)}`;
 
       specWs = new WebSocket(wsUrl);
 
@@ -944,7 +947,25 @@
     }
 
     function handleSpectatorMessage(data) {
+      // 1. Live minute balance counter update from backend
+      if (data.type === 'quota_update' && window.PlanckAuth) {
+        window.PlanckAuth.updateMinutesBalance(data);
+      }
+
       if (data.type === 'auth_required') {
+        const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+        if (token) {
+          console.log('[Live] Re-authenticating WebSocket with stored token...');
+          if (liveHostWs && liveHostWs.readyState === WebSocket.OPEN) {
+            liveHostWs.send(JSON.stringify({ type: 'auth_token', token }));
+            return;
+          }
+          if (specWs && specWs.readyState === WebSocket.OPEN) {
+            specWs.send(JSON.stringify({ type: 'auth_token', token }));
+            return;
+          }
+        }
+
         const gate = document.getElementById('liveAuthGateModal');
         if (gate) gate.classList.remove('hidden');
         if (typeof stopLiveCapture === 'function') stopLiveCapture();
@@ -1984,21 +2005,47 @@
 
         // Connect as Host WS to stream audio directly
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
         let wsUrl = `${protocol}//${window.location.host}/ws?sampleRate=${sampleRate}&roomId=${encodeURIComponent(roomId)}`;
         if (roomPin) wsUrl += `&pin=${encodeURIComponent(roomPin)}`;
+        if (token) wsUrl += `&authToken=${encodeURIComponent(token)}`;
 
         liveHostWs = new WebSocket(wsUrl);
         liveHostWs.binaryType = 'arraybuffer';
+
+        let liveCaptureTimerInterval = null;
+        let liveCaptureStartTime = 0;
 
         liveHostWs.onopen = () => {
           console.log('[Live Capture] Host WebSocket active! Setting up audio processor...');
           setupLiveAudioProcessing(isTabAudio ? 'tab' : 'mic');
 
           isCapturingAudio = true;
+          liveCaptureStartTime = Date.now();
           liveCaptureMeetBtn.className = 'bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/30 transition cursor-pointer shrink-0';
-          if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Stop Capture';
+          if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Stop (0:00)';
           const liveCaptureBtnTextShort = document.getElementById('liveCaptureBtnTextShort');
-          if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Stop';
+          if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = '0:00';
+
+          // Real-time live session timer: updates every second & syncs minutes every 60s
+          if (liveCaptureTimerInterval) clearInterval(liveCaptureTimerInterval);
+          liveCaptureTimerInterval = setInterval(() => {
+            if (!isCapturingAudio) {
+              clearInterval(liveCaptureTimerInterval);
+              return;
+            }
+            const elapsedSec = Math.floor((Date.now() - liveCaptureStartTime) / 1000);
+            const m = Math.floor(elapsedSec / 60);
+            const s = elapsedSec % 60;
+            const timeStr = `${m}:${s < 10 ? '0' : ''}${s}`;
+            if (liveCaptureBtnText) liveCaptureBtnText.textContent = `Stop (${timeStr})`;
+            if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = timeStr;
+
+            // At every minute boundary (60s, 120s, 180s...), sync remaining quota with server
+            if (elapsedSec > 0 && elapsedSec % 60 === 0 && window.PlanckAuth) {
+              window.PlanckAuth.checkSession();
+            }
+          }, 1000);
 
           const sourceLabel = isTabAudio ? 'Meet Audio Active' : 'Microphone Active';
           if (hostStatusBadge) hostStatusBadge.className = 'flex items-center gap-1.5 bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0';
@@ -2135,6 +2182,11 @@
         if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Capture Audio';
         const liveCaptureBtnTextShort = document.getElementById('liveCaptureBtnTextShort');
         if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Audio';
+      }
+
+      // Sync remaining minutes balance when session ends
+      if (window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
+        window.PlanckAuth.checkSession();
       }
 
       if (liveStepGuide) {
@@ -2328,6 +2380,6 @@
     // Auto-connect
     connectSpectator();
   </script>
-  <script src="/auth.js?v=2.1"></script>
+  <script src="/auth.js?v=3.0"></script>
 </body>
 </html>
