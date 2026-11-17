@@ -1881,7 +1881,7 @@
                   <div class="flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                     <span class="text-xs font-bold text-white tracking-wide">Planck Copilot HUD</span>
-                    <span id="pipStatusBadge" class="${qaAnswerStatusBadge ? qaAnswerStatusBadge.className : 'text-[10px] text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded-full font-medium border border-slate-700/40'}">${qaAnswerStatusBadge ? qaAnswerStatusBadge.textContent : 'Ready'}</span>
+                    <span id="pipStatusBadge" class="text-[10px] text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded-full font-medium border border-slate-700/40">Ready</span>
                   </div>
                   <div class="flex items-center gap-1.5">
                     <button id="pipCloseBtn" class="text-[11px] bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-400 hover:text-white px-2.5 py-0.5 rounded-md transition font-medium cursor-pointer" title="Close Floating Window">
@@ -1894,18 +1894,14 @@
                 <div class="bg-slate-900/80 border border-slate-800/80 rounded-xl px-3 py-2 shrink-0 shadow-sm">
                   <div class="flex items-center justify-between mb-1 text-[10px] font-mono text-indigo-400">
                     <span class="font-bold uppercase tracking-wider">Interviewer Question</span>
-                    <span id="pipQuestionTime" class="text-slate-500">${questionTimestamp ? questionTimestamp.textContent : 'Live'}</span>
+                    <span id="pipQuestionTime" class="text-slate-500">Live</span>
                   </div>
-                  <p id="pipLiveSpeechText" class="text-xs sm:text-sm font-semibold text-slate-200 leading-snug break-words max-h-24 overflow-y-auto">
-                    ${qaLiveSpeechText ? qaLiveSpeechText.innerHTML : '<span class="text-slate-500 font-normal italic">Waiting for interviewer\\'s question...</span>'}
-                  </p>
+                  <p id="pipLiveSpeechText" class="text-xs sm:text-sm font-semibold text-slate-200 leading-snug break-words max-h-24 overflow-y-auto"></p>
                 </div>
 
                 <!-- PiP Answer Card -->
                 <div class="flex-1 min-h-0 bg-slate-900/60 border border-slate-800/80 rounded-xl p-3 flex flex-col overflow-hidden shadow-sm">
-                  <div id="pipAnswerContent" class="flex-1 overflow-y-auto font-sans text-sm text-slate-100 leading-relaxed pr-1 space-y-2.5 select-text">
-                    ${qaAnswerContent ? qaAnswerContent.innerHTML : '<div class="h-full flex flex-col items-center justify-center text-slate-500 space-y-1 py-4"><p class="text-xs text-center text-slate-400 leading-relaxed">Streaming answer will appear here in real-time.</p></div>'}
-                  </div>
+                  <div id="pipAnswerContent" class="flex-1 overflow-y-auto font-sans text-sm text-slate-100 leading-relaxed pr-1 space-y-2.5 select-text"></div>
                 </div>
               </div>
             `;
@@ -1914,6 +1910,20 @@
             pipAnswerElem = pipWindow.document.getElementById('pipAnswerContent');
             pipBadgeElem = pipWindow.document.getElementById('pipStatusBadge');
             pipQuestionTimeElem = pipWindow.document.getElementById('pipQuestionTime');
+
+            if (pipLiveSpeechElem && qaLiveSpeechText) {
+              pipLiveSpeechElem.innerHTML = qaLiveSpeechText.innerHTML || '<span class="text-slate-500 font-normal italic">Waiting for interviewer question...</span>';
+            }
+            if (pipAnswerElem && qaAnswerContent) {
+              pipAnswerElem.innerHTML = qaAnswerContent.innerHTML;
+            }
+            if (pipBadgeElem && qaAnswerStatusBadge) {
+              pipBadgeElem.textContent = qaAnswerStatusBadge.textContent;
+              pipBadgeElem.className = qaAnswerStatusBadge.className;
+            }
+            if (pipQuestionTimeElem && questionTimestamp) {
+              pipQuestionTimeElem.textContent = questionTimestamp.textContent;
+            }
 
             const pipCloseBtn = pipWindow.document.getElementById('pipCloseBtn');
             if (pipCloseBtn) {
