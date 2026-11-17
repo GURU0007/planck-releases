@@ -181,7 +181,7 @@ app.whenReady().then(() => {
       console.error('[Stealth Overlay] Display media handler error:', err);
       callback(null);
     }
-  }, { useSystemPicker: false });
+  });
 
   createStealthWindow();
   console.log('====================================================');
