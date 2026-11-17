@@ -451,15 +451,9 @@ function isIncompleteThought(text) {
   return false;
 }
 
-// Calculate adaptive silence debounce timeout based on speech length (Snappy, Natural, Never Laggy)
+// Calculate adaptive silence debounce timeout (Strictly hard-capped at max 999ms)
 function getAdaptiveSilenceTimeout(wordCount) {
-  if (wordCount < 15) {
-    return 950; // Punchy, short question (e.g. "What is ACID?") -> 950ms
-  } else if (wordCount <= 35) {
-    return 1200; // Medium question -> 1200ms
-  } else {
-    return 1500; // Complex multi-clause system design setup -> 1500ms (1.5s instead of 2.0s)
-  }
+  return 999;
 }
 
 // Candidate context
@@ -1795,6 +1789,8 @@ wss.on('connection', (ws, req) => {
   let isGenerating = false;
   let turnDebounceTimer = null;
   let lastAnswerGeneratedTime = 0;
+  let lastActiveQuestion = '';
+  const AMENDMENT_WINDOW_MS = 7000; // 7s window to append continuation clauses before clearing past question
   let clientGenerationMode = 'auto'; // Default to AUTO: instantly answers interview questions!
 
   function startDeepgramSession() {
@@ -1844,18 +1840,18 @@ wss.on('connection', (ws, req) => {
         const accumulatedText = currentTurnPhrases.join(' ').trim();
         if (!accumulatedText || accumulatedText.length < 8) return;
 
-        // If the thought ends in a dangling connector without a question mark, wait a maximum of 1400ms before forcing it
+        // If the thought ends in a dangling connector without a question mark, wait a maximum of 999ms before forcing it
         if (!isForced && isIncompleteThought(accumulatedText)) {
-          console.log(`[Turn Hold] Incomplete thought ("${accumulatedText}"). Scheduling 1400ms fallback...`);
+          console.log(`[Turn Hold] Incomplete thought ("${accumulatedText}"). Scheduling 999ms fallback...`);
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           turnDebounceTimer = setTimeout(() => {
-            triggerAutoAnswer('Silence Timeout Fallback (1400ms)', true);
-          }, 1400);
+            triggerAutoAnswer('Silence Timeout Fallback (999ms)', true);
+          }, 999);
           return;
         }
 
         const now = Date.now();
-        if (now - lastAnswerGeneratedTime < 1000) return;
+        if (now - lastAnswerGeneratedTime < 500) return;
 
         if (turnDebounceTimer) {
           clearTimeout(turnDebounceTimer);
@@ -1868,8 +1864,10 @@ wss.on('connection', (ws, req) => {
           questionToAnswer = accumulatedText;
         }
 
+        lastActiveQuestion = questionToAnswer;
+        lastAnswerGeneratedTime = Date.now();
         currentTurnPhrases = [];
-        console.log(`[Copilot Auto-Trigger] ${triggerSource} Confirmed: "${questionToAnswer}"`);
+        console.log(`[Copilot Auto-Trigger @ 999ms Max] ${triggerSource} Confirmed: "${questionToAnswer}"`);
 
         try {
           isGenerating = true;
@@ -1878,7 +1876,6 @@ wss.on('connection', (ws, req) => {
           console.error('[Copilot Auto-Trigger Error]:', err);
         } finally {
           isGenerating = false;
-          lastAnswerGeneratedTime = Date.now();
         }
       }
 
@@ -1893,20 +1890,41 @@ wss.on('connection', (ws, req) => {
         const isSpeechFinal = data.speech_final;
 
         if (isFinal) {
-          currentTurnPhrases.push(correctedText);
+          const now = Date.now();
+          const timeSinceLastAnswer = now - lastAnswerGeneratedTime;
+
+          // Check if speech arrives within the 7.0s amendment window:
+          if (lastActiveQuestion && timeSinceLastAnswer <= AMENDMENT_WINDOW_MS) {
+            // Is this logistical filler like "take your time", "go ahead", "yup"?
+            if (isLogisticalOrSmallTalk(correctedText)) {
+              console.log(`[Amendment Filter] Dropping logistical filler during 7s window: "${correctedText}"`);
+            } else {
+              // Append to existing active question!
+              console.log(`[Amendment Append] Adding continuation within ${timeSinceLastAnswer}ms: "${correctedText}"`);
+              currentTurnPhrases = [lastActiveQuestion, correctedText];
+            }
+          } else {
+            // Silence exceeded 7.0s or brand new turn: Start fresh Turn
+            if (currentTurnPhrases.length === 0 || timeSinceLastAnswer > AMENDMENT_WINDOW_MS) {
+              lastActiveQuestion = '';
+              currentTurnPhrases = [correctedText];
+            } else {
+              currentTurnPhrases.push(correctedText);
+            }
+          }
+
           const currentTurn = currentTurnPhrases.join(' ').trim();
-          const turnWordCount = currentTurn.split(/\s+/).filter(Boolean).length;
-          const adaptiveSilenceMs = getAdaptiveSilenceTimeout(turnWordCount);
+          const silenceMs = 999; // Hard-capped at max 999ms
 
-          console.log(`[Nova-3 Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, adaptiveTimeout: ${adaptiveSilenceMs}ms)`);
+          console.log(`[Nova-3 Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, timeout: ${silenceMs}ms)`);
 
-          // Start or reset the silence debounce timer (Adaptive: 950ms short, 1200ms medium, 1500ms long scenario)
+          // Start or reset the 999ms silence debounce timer
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           turnDebounceTimer = setTimeout(() => {
-            triggerAutoAnswer(`Adaptive Silence Timer (${adaptiveSilenceMs}ms)`);
-          }, adaptiveSilenceMs);
+            triggerAutoAnswer(`Silence Timer (${silenceMs}ms)`);
+          }, silenceMs);
 
-          // If Deepgram marked speech_final and the thought is complete with question intent, trigger promptly after a short 350ms confirmation pause
+          // If Deepgram marked speech_final and the thought is complete with question intent, trigger promptly in 350ms
           if (isSpeechFinal) {
             if (!isIncompleteThought(currentTurn)) {
               if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
@@ -1916,16 +1934,12 @@ wss.on('connection', (ws, req) => {
             }
           }
         } else if (rawText.trim().length > 3) {
-          // If speaker is actively uttering interim words, keep extending the silence timer
-          const currentTurn = currentTurnPhrases.join(' ').trim();
-          const turnWordCount = currentTurn.split(/\s+/).filter(Boolean).length;
-          const adaptiveSilenceMs = getAdaptiveSilenceTimeout(turnWordCount);
-
+          // If speaker is actively uttering interim words, keep extending the 999ms silence timer
           if (turnDebounceTimer) {
             clearTimeout(turnDebounceTimer);
             turnDebounceTimer = setTimeout(() => {
-              triggerAutoAnswer(`Interim Pause (${adaptiveSilenceMs}ms)`);
-            }, adaptiveSilenceMs);
+              triggerAutoAnswer('Interim Pause (999ms)');
+            }, 999);
           }
         }
 
@@ -2363,11 +2377,22 @@ ${optimizedContext}`
       }
 
       if (room) {
-        room.history.push({
-          question: room.currentQuestion,
-          answer: room.currentAnswer,
-          time: new Date().toLocaleTimeString()
-        });
+        const lastIdx = room.history.length - 1;
+        const isAmendment = lastIdx >= 0 &&
+          (room.currentQuestion.startsWith(room.history[lastIdx].question) ||
+           room.history[lastIdx].question.startsWith(room.currentQuestion.slice(0, 30)));
+
+        if (isAmendment) {
+          room.history[lastIdx].question = room.currentQuestion;
+          room.history[lastIdx].answer = room.currentAnswer;
+          room.history[lastIdx].time = new Date().toLocaleTimeString();
+        } else {
+          room.history.push({
+            question: room.currentQuestion,
+            answer: room.currentAnswer,
+            time: new Date().toLocaleTimeString()
+          });
+        }
 
         // Update Narrative Ledger for stateful multi-turn interview continuity (Rolling last 5 key turns)
         if (!room.narrativeLedger) room.narrativeLedger = [];

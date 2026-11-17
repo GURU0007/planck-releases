@@ -1075,8 +1075,18 @@
         qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
         qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
 
-        // Add to past turns
-        pastTurns.unshift({ question: currentQuestion, answer: currentAiAnswer, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+        // Add or update past turns (with 7s amendment detection)
+        const isAmendment = pastTurns.length > 0 &&
+          (currentQuestion.startsWith(pastTurns[0].question) ||
+           pastTurns[0].question.startsWith(currentQuestion.slice(0, 30)));
+
+        if (isAmendment) {
+          pastTurns[0].question = currentQuestion;
+          pastTurns[0].answer = currentAiAnswer;
+          pastTurns[0].time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        } else {
+          pastTurns.unshift({ question: currentQuestion, answer: currentAiAnswer, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+        }
         renderPastHistory();
 
         // Start smooth teleprompter auto-scroll at human speaking pace
