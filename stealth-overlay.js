@@ -161,27 +161,36 @@ function createStealthWindow() {
 }
 
 app.whenReady().then(() => {
-  // Grant all media, microphone, and screen-capture permissions automatically
-  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-    callback(true);
-  });
-  session.defaultSession.setPermissionCheckHandler(() => true);
-  session.defaultSession.setDevicePermissionHandler(() => true);
+  const stealthSession = session.fromPartition('persist:planck-stealth');
 
-  // Enable 1-click audio capture inside Electron (captures loopback audio from speakers/headphones)
-  session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
-    try {
-      const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
-      if (sources && sources.length > 0) {
-        callback({ video: sources[0], audio: 'loopback' });
-      } else {
+  // Purge any legacy service workers and stale offline cache traps that cause net::ERR_CACHE_MISS
+  stealthSession.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] }).catch(() => {});
+  stealthSession.clearCache().catch(() => {});
+
+  const setupSession = (sess) => {
+    sess.setPermissionRequestHandler((webContents, permission, callback) => callback(true));
+    sess.setPermissionCheckHandler(() => true);
+    sess.setDevicePermissionHandler(() => true);
+
+    // Enable 1-click audio capture inside Electron (captures loopback audio from speakers/headphones)
+    sess.setDisplayMediaRequestHandler(async (request, callback) => {
+      try {
+        const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
+        if (sources && sources.length > 0) {
+          callback({ video: sources[0], audio: 'loopback' });
+        } else {
+          callback(null);
+        }
+      } catch (err) {
+        console.error('[Stealth Overlay] Display media handler error:', err);
         callback(null);
       }
-    } catch (err) {
-      console.error('[Stealth Overlay] Display media handler error:', err);
-      callback(null);
-    }
-  });
+    });
+  };
+
+  // Configure permissions & loopback audio capture on both default and custom stealth partition
+  setupSession(session.defaultSession);
+  setupSession(stealthSession);
 
   createStealthWindow();
   console.log('====================================================');

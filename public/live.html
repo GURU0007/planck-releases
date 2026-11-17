@@ -682,6 +682,15 @@
   </main>
 
   <script>
+    // Immediately purge and unregister any legacy service workers to eliminate ERR_CACHE_MISS
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then((registrations) => {
+        for (const reg of registrations) {
+          reg.unregister();
+        }
+      }).catch(() => {});
+    }
+
     // Spectator Client Logic
     const urlParams = new URLSearchParams(window.location.search);
     const roomId = urlParams.get('room') || 'main_room';
