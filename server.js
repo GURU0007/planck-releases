@@ -60,6 +60,48 @@ app.get(['/healthz', '/health', '/ping'], (req, res) => {
   res.status(200).send('OK');
 });
 
+// Diagnostic probe endpoint
+app.get('/api/diagnostic', async (req, res) => {
+  const dgKey = process.env.DEEPGRAM_API_KEY || '';
+  const groqKey = process.env.GROQ_API_KEY || '';
+  let dgStatus = 'untested';
+  let dgError = null;
+  try {
+    const dg = createClient(dgKey);
+    const conn = dg.listen.live({ model: 'nova-3', language: 'en', sample_rate: 48000, encoding: 'linear16', channels: 1 });
+    await new Promise((resolve) => {
+      conn.on(LiveTranscriptionEvents.Open, () => {
+        dgStatus = 'connected';
+        try { conn.finish(); } catch(e) {}
+        resolve();
+      });
+      conn.on(LiveTranscriptionEvents.Error, (err) => {
+        dgStatus = 'error';
+        dgError = err.message || String(err);
+        resolve();
+      });
+      setTimeout(() => {
+        if (dgStatus === 'untested') {
+          dgStatus = 'timeout';
+          resolve();
+        }
+      }, 4000);
+    });
+  } catch (e) {
+    dgStatus = 'failed';
+    dgError = e.message || String(e);
+  }
+
+  res.json({
+    dgKeyLength: dgKey.length,
+    dgKeyPrefix: dgKey ? (dgKey.slice(0, 4) + '...') : 'missing',
+    groqKeyLength: groqKey.length,
+    dgStatus,
+    dgError,
+    activeRooms: liveRooms.size
+  });
+});
+
 
 
 // 1. First Landing Page (Product Overview & 4 Feature Fields)
@@ -1866,7 +1908,11 @@ wss.on('connection', (ws, req) => {
       });
 
       dgConnection.on(LiveTranscriptionEvents.Error, (err) => {
-        console.error('[Deepgram] Error:', err.message || err);
+        const errMsg = err?.message || JSON.stringify(err);
+        console.error('[Deepgram] Error:', errMsg);
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'status', status: 'error', message: errMsg }));
+        }
         // Auto-heal on Deepgram socket error: clean up and reconnect immediately!
         isDgReady = false;
         if (keepAliveTimer) clearInterval(keepAliveTimer);
@@ -1878,8 +1924,8 @@ wss.on('connection', (ws, req) => {
         }
       });
 
-      dgConnection.on(LiveTranscriptionEvents.Close, () => {
-        console.log('[Deepgram] Connection closed');
+      dgConnection.on(LiveTranscriptionEvents.Close, (e) => {
+        console.log('[Deepgram] Connection closed', e ? (e.code || e.reason || '') : '');
         isDgReady = false;
         if (keepAliveTimer) clearInterval(keepAliveTimer);
         if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
@@ -1892,6 +1938,9 @@ wss.on('connection', (ws, req) => {
       });
     } catch(err) {
       console.error('[Deepgram] Session start error:', err);
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'status', status: 'error', message: err.message }));
+      }
     }
   }
 
