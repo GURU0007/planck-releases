@@ -1017,8 +1017,8 @@
       if (data.type === 'answer_done') {
         if (data.answerId && activeAnswerId && data.answerId !== activeAnswerId) return;
 
-        qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1.5';
-        qaAnswerStatusBadge.innerHTML = '<span>✓ Ready to Speak</span><span class="text-[9px] text-emerald-400 font-normal opacity-75">(Auto-Scroll)</span>';
+        qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
+        qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
 
         // Add to past turns
         pastTurns.unshift({ question: currentQuestion, answer: currentAiAnswer, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
