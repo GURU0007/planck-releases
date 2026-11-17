@@ -1432,10 +1432,8 @@ telecomWss.on('connection', (ws, req) => {
     smart_format: true,
     punctuate: true,
     interim_results: true,
-    endpointing: 1200,
-    utterance_end_ms: 1800,
     vad_events: true,
-    keywords: TECH_ACOUSTIC_KEYWORDS,
+    endpointing: 300,
     encoding: 'mulaw',
     sample_rate: 8000,
     channels: 1,
@@ -1768,10 +1766,8 @@ wss.on('connection', (ws, req) => {
         smart_format: true,
         punctuate: true,
         interim_results: true,
-        endpointing: 1200, // 1200ms natural speech pause allows full monologues & complex questions without cutting off
-        utterance_end_ms: 1800, // 1800ms confirms true end of utterance
-        vad_events: true, // Native Deepgram Voice Activity Detection
-        keywords: TECH_ACOUSTIC_KEYWORDS, // Technical acoustic domain boosting for accents & mumbles
+        endpointing: 300,
+        vad_events: true,
         encoding: 'linear16',
         sample_rate: clientSampleRate,
         channels: 1,
