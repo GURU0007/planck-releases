@@ -24,9 +24,9 @@
     if (!code) return '';
     let clean = code;
 
-    // 1. Strip redundant ListNode / TreeNode redefinitions that trigger LeetCode compile errors
-    // E.g. class ListNode { ... } or struct ListNode { ... };
+    // 1. Strip redundant ListNode / TreeNode redefinitions or comment blocks defining them
     clean = clean.replace(/(?:class|struct)\s+(?:ListNode|TreeNode)\s*\{[\s\S]*?\}(?:\s*;)?/g, '');
+    clean = clean.replace(/\/\*\*[\s\S]*?Definition for (?:singly-linked list|a binary tree node)[\s\S]*?\*\//gi, '');
 
     // 2. Strip single line and multi-line comments
     clean = clean.replace(/\/\*[\s\S]*?\*\//g, ''); // block comments

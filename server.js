@@ -525,11 +525,12 @@ ${isMultiPart ? `NOTE: The problem text was captured from ${screenshotCount} seq
 
 CRITICAL CODE FORMATTING & INDENTATION RULES:
 1. Always put a NEWLINE immediately after the language fence: \`\`\`${selectedLang.toLowerCase()}\\n
-2. Write clean, properly indented code with standard 4-space indentation for every nested block, class, method, loop, and condition.
+2. Write clean, properly indented, bug-free production code with standard 4-space indentation for every nested block, class, method, loop, and condition.
 3. Every single statement, brace, and comment MUST be on its own line. NEVER put multiple statements or braces on the same line.
 4. Always close the code fence with a newline and \`\`\` on its own line.
 5. Provide the full, complete solution without truncation or leaving out helper methods.
-6. NEVER re-define LeetCode pre-defined data structures like 'class ListNode', 'struct ListNode', 'struct TreeNode', or 'class TreeNode'. LeetCode pre-compiles them, and re-defining them causes an immediate 'redefinition of ListNode' compile error. Only provide class Solution and helper methods.
+6. NEVER re-define LeetCode pre-defined data structures like 'class ListNode', 'struct ListNode', 'struct TreeNode', or 'class TreeNode'. Do NOT include comments with their definitions. Only provide class Solution and helper methods.
+7. ALGORITHMIC RIGOR: Carefully trace pointer manipulations, array indices, and loop boundaries. Ensure linked list reversals, graph traversals, and dynamic programming transitions are 100% mathematically correct and handle all edge cases (k=1, single-node, empty, non-multiples).
 
 STRICT OUTPUT FORMAT:
 ### APPROACH (SPOKEN SCRIPT)
