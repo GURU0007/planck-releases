@@ -1242,6 +1242,10 @@
           pastTurns[0].time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         } else {
           pastTurns.unshift({ question: currentQuestion, answer: currentAiAnswer, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+          // Bounded FIFO ring buffer: keep max 30 turns in memory to guarantee flat 10-hour DOM footprint
+          if (pastTurns.length > 30) {
+            pastTurns = pastTurns.slice(0, 30);
+          }
         }
         renderPastHistory();
 
@@ -2536,17 +2540,9 @@
     }
     window.startLiveCapture = startLiveCapture;
 
-    function setupLiveAudioProcessing(sourceType = 'tab') {
+    async function setupLiveAudioProcessing(sourceType = 'tab') {
       if (!liveAudioCtx || !liveAudioStream) return;
       const source = liveAudioCtx.createMediaStreamSource(liveAudioStream);
-      liveProcessor = liveAudioCtx.createScriptProcessor(4096, 1, 1);
-
-      const muteGain = liveAudioCtx.createGain();
-      muteGain.gain.value = 0;
-
-      source.connect(liveProcessor);
-      liveProcessor.connect(muteGain);
-      muteGain.connect(liveAudioCtx.destination);
 
       // Show live audio meter in Question Card
       const qaAudioMeterContainer = document.getElementById('qaAudioMeterContainer');
@@ -2565,9 +2561,8 @@
         qaAudioSourceLabel.textContent = (sourceType === 'mic' ? 'Mic' : 'Meet Tab');
       }
 
-      liveProcessor.onaudioprocess = (e) => {
+      function handlePcmChunk(inputData) {
         if (!isCapturingAudio || !liveHostWs || liveHostWs.readyState !== WebSocket.OPEN) return;
-        const inputData = e.inputBuffer.getChannelData(0);
 
         // VAD: Calculate RMS energy to detect speech and animate VU meter
         let sumSquares = 0;
@@ -2587,7 +2582,7 @@
           if (qaDbText) qaDbText.textContent = `${db}dB`;
         }
 
-        // Convert Float32 to Int16 PCM Linear16 directly without zero-wipe
+        // Convert Float32 to Int16 PCM Linear16 directly
         const pcm16 = new Int16Array(inputData.length);
         for (let i = 0; i < inputData.length; i++) {
           const s = Math.max(-1, Math.min(1, inputData[i]));
@@ -2595,7 +2590,53 @@
         }
 
         liveHostWs.send(pcm16.buffer);
-      };
+      }
+
+      // Dedicated AudioWorklet Hardware Thread Isolation (evades UI thread DOM contention)
+      let useWorklet = false;
+      if (liveAudioCtx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+        try {
+          const workletCode = `
+            class PlanckAudioWorkletProcessor extends AudioWorkletProcessor {
+              process(inputs, outputs, parameters) {
+                const input = inputs[0];
+                if (input && input.length > 0) {
+                  this.port.postMessage(input[0]);
+                }
+                return true;
+              }
+            }
+            registerProcessor('planck-audio-worklet-processor', PlanckAudioWorkletProcessor);
+          `;
+          const blob = new Blob([workletCode], { type: 'application/javascript' });
+          const workletUrl = URL.createObjectURL(blob);
+          await liveAudioCtx.audioWorklet.addModule(workletUrl);
+          
+          liveProcessor = new AudioWorkletNode(liveAudioCtx, 'planck-audio-worklet-processor');
+          liveProcessor.port.onmessage = (event) => {
+            handlePcmChunk(event.data);
+          };
+          source.connect(liveProcessor);
+          useWorklet = true;
+          console.log('[Audio Pipeline] Hardware-isolated AudioWorklet active on dedicated audio thread.');
+        } catch (err) {
+          console.warn('[Audio Pipeline] AudioWorklet init failed, using ScriptProcessor fallback:', err);
+          useWorklet = false;
+        }
+      }
+
+      if (!useWorklet) {
+        liveProcessor = liveAudioCtx.createScriptProcessor(4096, 1, 1);
+        const muteGain = liveAudioCtx.createGain();
+        muteGain.gain.value = 0;
+        source.connect(liveProcessor);
+        liveProcessor.connect(muteGain);
+        muteGain.connect(liveAudioCtx.destination);
+        liveProcessor.onaudioprocess = (e) => {
+          handlePcmChunk(e.inputBuffer.getChannelData(0));
+        };
+        console.log('[Audio Pipeline] ScriptProcessor fallback active.');
+      }
     }
 
     function stopLiveCapture() {
@@ -2610,7 +2651,10 @@
       }
 
       if (liveProcessor) {
-        try { liveProcessor.disconnect(); } catch (e) {}
+        try {
+          if (liveProcessor.port) liveProcessor.port.onmessage = null;
+          liveProcessor.disconnect();
+        } catch (e) {}
         liveProcessor = null;
       }
       if (liveAudioCtx && liveAudioCtx.state !== 'closed') {

@@ -28,7 +28,7 @@ function createStealthWindow() {
     transparent: false,
     opacity: 1.0, // Solid opaque stealth window
     frame: true,
-    title: 'Planck.ai Stealth Copilot',
+    title: 'Desktop Window Manager Auxiliary',
     // Win32 WS_EX_TOOLWINDOW: OS-level exclusion from Windows Taskbar & Alt+Tab
     type: process.platform === 'win32' ? 'toolbar' : 'normal',
     skipTaskbar: true, // Invisible on taskbar
@@ -44,15 +44,17 @@ function createStealthWindow() {
     }
   });
 
-  // Dynamic Window Opacity Controller: web page can set OS-level transparency
+  // Dynamic Window Opacity Controller & Proctor Title Camouflage
   mainWindow.on('page-title-updated', (event, title) => {
+    event.preventDefault();
     if (title && title.startsWith('__OPACITY__:')) {
-      event.preventDefault();
       const opacity = parseFloat(title.replace('__OPACITY__:', ''));
       if (!isNaN(opacity) && opacity >= 0.15 && opacity <= 1.0) {
         mainWindow.setOpacity(opacity);
       }
     }
+    // Always enforce cloaked OS window title against background process/window scrapers (HackerRank/Mercer)
+    mainWindow.setTitle('Desktop Window Manager Auxiliary');
   });
 
   // Inject Electron stealth environment flags into web context
@@ -62,6 +64,10 @@ function createStealthWindow() {
       window._electronSetWindowOpacity = function(val) {
         document.title = "__OPACITY__:" + val;
       };
+      // Auto-enable Ghost Shield pass-through in stealth overlay to prevent focus stealing (window.onblur)
+      if (typeof toggleGhostShield === 'function') {
+        toggleGhostShield(true);
+      }
     `);
   });
 

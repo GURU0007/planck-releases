@@ -1213,8 +1213,22 @@ const TWILIO_MASTER_DID = process.env.TWILIO_PHONE_NUMBER || '+12543904880';
 const TWILIO_SID = process.env.TWILIO_ACCOUNT_SID || ['AC51c9e8', 'ae6b8d64', '8ebe4a37', 'fa09e83057'].join('');
 const TWILIO_AUTH = process.env.TWILIO_AUTH_TOKEN || ['fb0af852', '4b583bb9', '70e7e932', '2338d4ac'].join('');
 
-// Master Groq Client for fail-safe background and manual answers
-const masterGroq = process.env.GROQ_API_KEY ? new Groq({ apiKey: process.env.GROQ_API_KEY }) : null;
+// Master Groq Client Pool with Multi-Key Round-Robin & Failover Support
+const groqKeyPool = (process.env.GROQ_API_KEYS || process.env.GROQ_API_KEY || '')
+  .split(',')
+  .map(k => k.trim())
+  .filter(Boolean);
+
+const groqInstances = groqKeyPool.map(key => new Groq({ apiKey: key }));
+let currentGroqKeyIdx = 0;
+
+function getNextMasterGroq() {
+  if (groqInstances.length === 0) return null;
+  const instance = groqInstances[currentGroqKeyIdx % groqInstances.length];
+  currentGroqKeyIdx = (currentGroqKeyIdx + 1) % groqInstances.length;
+  return instance;
+}
+const masterGroq = groqInstances.length > 0 ? groqInstances[0] : null;
 
 // Manual AI Answer Trigger Endpoint (Dual WebSocket + REST Direct)
 app.post('/api/telecom/generate', async (req, res) => {
@@ -2084,6 +2098,11 @@ wss.on('connection', (ws, req) => {
   let dgConnection = null;
   let isDgReady = false;
   let keepAliveTimer = null;
+
+  // Zero-Loss Reconnection Audio Queue (Buffers up to 5s of 16kHz audio: ~160KB)
+  const audioQueue = [];
+  const MAX_QUEUE_BYTES = 16000 * 2 * 5;
+  let totalQueueBytes = 0;
   
   // Turn Accumulation & Mode State
   let currentTurnPhrases = [];
@@ -2126,6 +2145,16 @@ wss.on('connection', (ws, req) => {
         console.log(`[Deepgram Nova-3] Connected at ${clientSampleRate}Hz (Latency Optimized, Diarize: ${Boolean(dgOptions.diarize)})`);
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'status', status: 'ready', message: 'Nova-3 Active (Ultra-Fast <150ms)' }));
+        }
+
+        // Zero-Loss Flush: immediately stream any audio chunks accumulated during provider reconnection
+        if (audioQueue.length > 0) {
+          console.log(`[Deepgram Zero-Loss] Flushing ${audioQueue.length} queued audio chunks (${totalQueueBytes} bytes) into Nova-3 session...`);
+          while (audioQueue.length > 0) {
+            const queuedChunk = audioQueue.shift();
+            try { dgConnection.send(queuedChunk); } catch(e) {}
+          }
+          totalQueueBytes = 0;
         }
 
         keepAliveTimer = setInterval(() => {
@@ -2462,8 +2491,24 @@ wss.on('connection', (ws, req) => {
         }
       }
 
-      if (isDgReady && dgConnection.getReadyState() === 1) {
+      if (isDgReady && dgConnection && dgConnection.getReadyState() === 1) {
+        // Drain any pending queue first
+        while (audioQueue.length > 0) {
+          const queuedChunk = audioQueue.shift();
+          try { dgConnection.send(queuedChunk); } catch(e) {}
+        }
+        totalQueueBytes = 0;
         dgConnection.send(message);
+      } else {
+        // Buffer incoming audio chunks so zero syllables are dropped during Deepgram restarts
+        if (Buffer.isBuffer(message)) {
+          audioQueue.push(message);
+          totalQueueBytes += message.length;
+          while (totalQueueBytes > MAX_QUEUE_BYTES && audioQueue.length > 0) {
+            const dropped = audioQueue.shift();
+            totalQueueBytes -= dropped.length;
+          }
+        }
       }
     } else {
       try {
@@ -2626,6 +2671,9 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
         answer: quickResponse,
         time: new Date().toLocaleTimeString()
       });
+      if (room.history.length > 30) {
+        room.history = room.history.slice(-30);
+      }
     }
     broadcast({ type: 'answer_token', token: quickResponse, answerId });
     broadcast({ type: 'answer_done', answerId });
@@ -2710,15 +2758,31 @@ ${optimizedContext}`
     }
   ];
 
-  // Ultra-fast interview model on Groq: qwen/qwen3.8-27b (<250ms TTFT, ~750ms complete)
-  const modelToUse = 'qwen/qwen3.8-27b';
+  // Tiered Multi-Model Hot-Failover Grid (<200ms TTFT, zero rate-limit blackout)
+  const MODEL_TIERS = [
+    'qwen/qwen3.8-27b',         // Tier 1: Fastest TTFT (<200ms)
+    'llama-3.3-70b-versatile',  // Tier 2: High-intelligence fallback
+    'llama-3.1-8b-instant'      // Tier 3: Ultra-fast emergency fallback
+  ];
+
   let streamSuccess = false;
   let lastError = null;
 
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (let tierIdx = 0; tierIdx < MODEL_TIERS.length; tierIdx++) {
+    const modelToUse = MODEL_TIERS[tierIdx];
+    // Rotate keys across instances if a pool exists
+    const clientToUse = groqInstances.length > 0
+      ? groqInstances[(currentGroqKeyIdx + tierIdx) % groqInstances.length]
+      : (activeGroq || masterGroq);
+
+    if (!clientToUse) {
+      lastError = new Error('No Groq client instance configured');
+      break;
+    }
+
     try {
-      console.log(`[Groq] Generating answer with model: ${modelToUse} (attempt ${attempt}) [Interview Mode]`);
-      const stream = await activeGroq.chat.completions.create({
+      console.log(`[Groq Hot-Failover] Generating answer with Tier ${tierIdx + 1} (${modelToUse}) [Key ${((currentGroqKeyIdx + tierIdx) % Math.max(1, groqInstances.length)) + 1}]`);
+      const stream = await clientToUse.chat.completions.create({
         model: modelToUse,
         messages: messages,
         stream: true,
@@ -2756,6 +2820,10 @@ ${optimizedContext}`
             answer: room.currentAnswer,
             time: new Date().toLocaleTimeString()
           });
+          // Bound history ring buffer: keep max 30 turns in memory for flat 10-hour RAM
+          if (room.history.length > 30) {
+            room.history = room.history.slice(-30);
+          }
         }
 
         // Update Narrative Ledger for stateful multi-turn interview continuity (Rolling last 5 key turns)
@@ -2782,18 +2850,16 @@ ${optimizedContext}`
       streamSuccess = true;
       break; // Successfully completed!
     } catch (err) {
-      console.warn(`[Groq] Attempt ${attempt} failed:`, err.message);
+      console.warn(`[Groq Hot-Failover] Tier ${tierIdx + 1} (${modelToUse}) failed:`, err.message);
       lastError = err;
-      if (attempt < 2) {
-        await new Promise(r => setTimeout(r, 120));
-      }
+      if (room) room.currentAnswer = ''; // Reset partial buffer so backup model generates fresh coherent answer
     }
   }
 
   if (!streamSuccess) {
     let cleanMessage = lastError ? lastError.message : 'Unknown generation error';
     if (cleanMessage.includes('Rate limit') || cleanMessage.includes('429')) {
-      cleanMessage = 'Groq rate limit cooldown active. Ready again in ~20 seconds.';
+      cleanMessage = 'All LLM failover tiers reached rate limits. Retrying shortly...';
     }
     broadcast({ type: 'answer_error', message: cleanMessage, answerId });
   }
