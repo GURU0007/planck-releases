@@ -238,6 +238,24 @@ const SOFTWARE_KEYWORDS = [
   'System Design:4', 'Architecture:4', 'Scalability:4', 'Load Balancer:4', 'Latency:4'
 ];
 
+// High-Priority Technical & Engineering Keywords for Acoustic Domain Boosting (+2.0 Weight)
+// Forces Deepgram Nova-3 to accurately transcribe technical jargon across accents and background noise
+const TECH_ACOUSTIC_KEYWORDS = [
+  'Kubernetes:2', 'Kafka:2', 'PostgreSQL:2', 'Redis:2', 'Docker:2', 'GraphQL:2',
+  'DynamoDB:2', 'Microservices:2', 'Goroutine:2', 'TypeScript:2', 'Python:2', 'Golang:2',
+  'Sharding:2', 'Replication:2', 'Idempotent:2', 'Idempotency:2', 'Partitioning:2',
+  'B-Tree:2', 'LSM-Tree:2', 'Raft:2', 'Paxos:2', 'Cassandra:2', 'MongoDB:2',
+  'Elasticsearch:2', 'RabbitMQ:2', 'gRPC:2', 'Protobuf:2', 'WebSockets:2', 'WebRTC:2',
+  'OAuth2:2', 'JWT:2', 'Deadlock:2', 'Mutex:2', 'Multithreading:2', 'Concurrency:2',
+  'Asynchronous:2', 'Latency:2', 'Throughput:2', 'Load Balancer:2', 'Reverse Proxy:2',
+  'Circuit Breaker:2', 'Rate Limiting:2', 'Token Bucket:2', 'Leaky Bucket:2',
+  'Two-Phase Commit:2', 'Event-Driven:2', 'CQRS:2', 'Event Sourcing:2', 'CAP Theorem:2',
+  'Consistent Hashing:2', 'Bloom Filter:2', 'LRU Cache:2', 'CDN:2', 'TLS:2',
+  'LeetCode:2', 'Binary Tree:2', 'Dynamic Programming:2', 'Sliding Window:2', 'Two Pointers:2'
+];
+
+
+
 // High-Accuracy Phonetic & Software Terminology Corrector
 function autocorrectTechTerms(text) {
   if (!text) return '';
@@ -2042,21 +2060,7 @@ wss.on('connection', (ws, req) => {
   });
 });
 
-// High-Priority Technical & Engineering Keywords for Acoustic Domain Boosting (+2.0 Weight)
-// Forces Deepgram Nova-3 to accurately transcribe technical jargon across accents and background noise
-const TECH_ACOUSTIC_KEYWORDS = [
-  'Kubernetes:2', 'Kafka:2', 'PostgreSQL:2', 'Redis:2', 'Docker:2', 'GraphQL:2',
-  'DynamoDB:2', 'Microservices:2', 'Goroutine:2', 'TypeScript:2', 'Python:2', 'Golang:2',
-  'Sharding:2', 'Replication:2', 'Idempotent:2', 'Idempotency:2', 'Partitioning:2',
-  'B-Tree:2', 'LSM-Tree:2', 'Raft:2', 'Paxos:2', 'Cassandra:2', 'MongoDB:2',
-  'Elasticsearch:2', 'RabbitMQ:2', 'gRPC:2', 'Protobuf:2', 'WebSockets:2', 'WebRTC:2',
-  'OAuth2:2', 'JWT:2', 'Deadlock:2', 'Mutex:2', 'Multithreading:2', 'Concurrency:2',
-  'Asynchronous:2', 'Latency:2', 'Throughput:2', 'Load Balancer:2', 'Reverse Proxy:2',
-  'Circuit Breaker:2', 'Rate Limiting:2', 'Token Bucket:2', 'Leaky Bucket:2',
-  'Two-Phase Commit:2', 'Event-Driven:2', 'CQRS:2', 'Event Sourcing:2', 'CAP Theorem:2',
-  'Consistent Hashing:2', 'Bloom Filter:2', 'LRU Cache:2', 'CDN:2', 'TLS:2',
-  'LeetCode:2', 'Binary Tree:2', 'Dynamic Programming:2', 'Sliding Window:2', 'Two Pointers:2'
-];
+
 
 // Compact and prioritize candidate context so it never exceeds ~400 tokens (Gap 2: Deep Resume Ingestion)
 function getOptimizedCandidateContext(rawContext) {
