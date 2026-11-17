@@ -16,6 +16,35 @@
   let lastExtractedTexts = [];   // Array of strings from OCR
   let lastCombinedText = '';
   let isProcessing = false;
+  let activeCodeMode = 'pure';   // 'pure' (only code) vs 'comments' (code with comments)
+  let currentCodeWithComments = '';
+  let currentPureCode = '';
+
+  function cleanCodeOnly(code, lang) {
+    if (!code) return '';
+    let clean = code;
+
+    // 1. Strip redundant ListNode / TreeNode redefinitions that trigger LeetCode compile errors
+    // E.g. class ListNode { ... } or struct ListNode { ... };
+    clean = clean.replace(/(?:class|struct)\s+(?:ListNode|TreeNode)\s*\{[\s\S]*?\}(?:\s*;)?/g, '');
+
+    // 2. Strip single line and multi-line comments
+    clean = clean.replace(/\/\*[\s\S]*?\*\//g, ''); // block comments
+    clean = clean.replace(/(^|[^:])\/\/[^\n]*/g, '$1'); // single-line comments
+
+    // 3. Remove excess empty lines left after stripping comments
+    clean = clean.split(/\r?\n/)
+      .filter((line, i, arr) => {
+        const trimmed = line.trim();
+        if (!trimmed) {
+          return i === 0 || arr[i - 1].trim().length > 0;
+        }
+        return true;
+      })
+      .join('\n');
+
+    return clean.trim();
+  }
 
   // 1. Tesseract.js Lazy Loader (CDN)
   let tesseractLoading = null;
@@ -742,19 +771,36 @@
 
     // Code Section
     if (codeBlock) {
+      currentCodeWithComments = codeBlock;
+      currentPureCode = cleanCodeOnly(codeBlock, lang);
+      const displayedCode = activeCodeMode === 'pure' ? currentPureCode : currentCodeWithComments;
+
       html += `
         <div class="rounded-2xl border border-slate-800 bg-slate-950 overflow-hidden shadow-xl">
-          <div class="flex items-center justify-between px-4 py-2.5 bg-slate-900 border-b border-slate-800 text-xs font-mono">
+          <div class="flex items-center justify-between px-3 sm:px-4 py-2.5 bg-slate-900 border-b border-slate-800 text-xs font-mono flex-wrap gap-2">
             <div class="flex items-center gap-2 text-indigo-300 font-bold">
               <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-              <span>Optimal Solution (${escapeHtml(lang)})</span>
+              <span>Solution (${escapeHtml(lang)})</span>
             </div>
-            <button onclick="window.PlanckCodeSnapper.copyCode()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition text-[11px] font-sans font-semibold flex items-center gap-1.5 cursor-pointer">
-              <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-              <span id="innerCopyBtnText">Copy Code</span>
-            </button>
+
+            <!-- Code Mode Toggle: Only Code vs With Comments -->
+            <div class="flex items-center gap-2">
+              <div class="inline-flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[11px] font-sans">
+                <button type="button" id="codeModePureBtn" onclick="window.PlanckCodeSnapper.toggleCommentMode('pure')" class="px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer ${activeCodeMode === 'pure' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}">
+                  Only Code
+                </button>
+                <button type="button" id="codeModeCommentsBtn" onclick="window.PlanckCodeSnapper.toggleCommentMode('comments')" class="px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer ${activeCodeMode === 'comments' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}">
+                  With Comments
+                </button>
+              </div>
+
+              <button onclick="window.PlanckCodeSnapper.copyCode()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition text-[11px] font-sans font-semibold flex items-center gap-1.5 cursor-pointer" title="Copy active code to clipboard">
+                <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                <span id="innerCopyBtnText">Copy</span>
+              </button>
+            </div>
           </div>
-          <pre class="p-4 font-mono text-[11px] sm:text-xs text-emerald-300 overflow-x-auto whitespace-pre leading-relaxed select-text font-normal"><code>${escapeHtml(codeBlock)}</code></pre>
+          <pre id="codeSnippetBox" class="p-4 font-mono text-[11px] sm:text-xs text-emerald-300 overflow-x-auto whitespace-pre leading-relaxed select-text font-normal"><code id="codeSnippetCode">${escapeHtml(displayedCode)}</code></pre>
         </div>
       `;
     }
@@ -811,19 +857,41 @@
     }
   }
 
+  function toggleCommentMode(mode) {
+    activeCodeMode = mode;
+    const pureBtn = document.getElementById('codeModePureBtn');
+    const commentsBtn = document.getElementById('codeModeCommentsBtn');
+    const codeEl = document.getElementById('codeSnippetCode');
+
+    if (pureBtn && commentsBtn) {
+      if (mode === 'pure') {
+        pureBtn.className = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer bg-indigo-600 text-white shadow';
+        commentsBtn.className = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer text-slate-400 hover:text-slate-200';
+      } else {
+        pureBtn.className = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer text-slate-400 hover:text-slate-200';
+        commentsBtn.className = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer bg-indigo-600 text-white shadow';
+      }
+    }
+
+    if (codeEl) {
+      const targetCode = mode === 'pure' ? currentPureCode : currentCodeWithComments;
+      codeEl.textContent = targetCode || '';
+    }
+  }
+
   function copyCode() {
     const modal = document.getElementById('planckCodeModal');
     if (!modal) return;
-    const codeBlock = modal.querySelector('pre code') || modal.querySelector('pre');
-    if (codeBlock) {
-      navigator.clipboard.writeText(codeBlock.innerText);
+    const targetText = activeCodeMode === 'pure' && currentPureCode ? currentPureCode : (currentCodeWithComments || modal.querySelector('pre code')?.innerText || '');
+    if (targetText) {
+      navigator.clipboard.writeText(targetText);
       const topBtnText = modal.querySelector('#copyBtnText');
       const innerBtnText = modal.querySelector('#innerCopyBtnText');
       if (topBtnText) topBtnText.textContent = 'Copied!';
       if (innerBtnText) innerBtnText.textContent = '✓ Copied!';
       setTimeout(() => {
         if (topBtnText) topBtnText.textContent = 'Copy';
-        if (innerBtnText) innerBtnText.textContent = 'Copy Code';
+        if (innerBtnText) innerBtnText.textContent = 'Copy';
       }, 1800);
     }
   }
@@ -931,7 +999,8 @@
     enlarge: enlargeScreenshot,
     open: openCodeModal,
     close: closeCodeModal,
-    copyCode
+    copyCode,
+    toggleCommentMode
   };
 
 })(window);
