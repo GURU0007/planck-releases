@@ -613,7 +613,7 @@ async function getAuthenticatedUser(token) {
       .eq('user_id', user.id)
       .maybeSingle();
 
-    // Auto-create subscription row if missing (60 Mins Free Trial: 20m Interview + 20m Recruiter + 20m Practice)
+    // Auto-create subscription row if missing (30 Mins Free Trial: 10m Interview + 10m Recruiter + 10m Practice)
     if (!sub) {
       const defaultExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       const { data: newSub } = await supabase
@@ -621,11 +621,11 @@ async function getAuthenticatedUser(token) {
         .insert({
           user_id: user.id,
           plan_tier: 'free',
-          minutes_balance: 60,
-          minutes_interview: 20,
-          minutes_recruiter: 20,
-          minutes_practice: 20,
-          total_minutes_granted: 60,
+          minutes_balance: 30,
+          minutes_interview: 10,
+          minutes_recruiter: 10,
+          minutes_practice: 10,
+          total_minutes_granted: 30,
           expires_at: defaultExp
         })
         .select()
@@ -637,11 +637,11 @@ async function getAuthenticatedUser(token) {
       user,
       subscription: sub || {
         plan_tier: 'free',
-        minutes_balance: 60,
-        minutes_interview: 20,
-        minutes_recruiter: 20,
-        minutes_practice: 20,
-        total_minutes_granted: 60,
+        minutes_balance: 30,
+        minutes_interview: 10,
+        minutes_recruiter: 10,
+        minutes_practice: 10,
+        total_minutes_granted: 30,
         expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
         is_active: true
       }
@@ -776,10 +776,10 @@ app.get('/api/auth/me', async (req, res) => {
     subscription: {
       planTier: authData.subscription.plan_tier || 'free',
       minutesBalance: authData.subscription.minutes_balance || 0,
-      minutesInterview: authData.subscription.minutes_interview ?? 20,
-      minutesRecruiter: authData.subscription.minutes_recruiter ?? 20,
-      minutesPractice: authData.subscription.minutes_practice ?? 20,
-      totalMinutesGranted: authData.subscription.total_minutes_granted || 60,
+      minutesInterview: authData.subscription.minutes_interview ?? 10,
+      minutesRecruiter: authData.subscription.minutes_recruiter ?? 10,
+      minutesPractice: authData.subscription.minutes_practice ?? 10,
+      totalMinutesGranted: authData.subscription.total_minutes_granted || 30,
       expiresAt: authData.subscription.expires_at,
       isActive: authData.subscription.is_active ?? true
     }
@@ -1967,9 +1967,9 @@ wss.on('connection', (ws, req) => {
       if (authUser && userSub) {
         const isFreeTrial = (userSub.plan_tier || 'free') === 'free';
         const catCol = currentCategory === 'recruiter' ? 'minutes_recruiter' : (currentCategory === 'practice' ? 'minutes_practice' : 'minutes_interview');
-        const catBal = userSub[catCol] ?? 20;
+        const catBal = userSub[catCol] ?? 10;
 
-        // 1. Quota Pre-Check: Free trial enforces per-category 20m cap; Paid plans have NO category cap!
+        // 1. Quota Pre-Check: Free trial enforces per-category 10m cap; Paid plans have NO category cap!
         if (isFreeTrial && catBal <= 0) {
           ws.send(JSON.stringify({
             type: 'quota_depleted',
@@ -1977,7 +1977,7 @@ wss.on('connection', (ws, req) => {
             category: currentCategory,
             categoryBalance: 0,
             minutesBalance: userSub.minutes_balance,
-            message: `You have used your 20 free trial minutes for ${currentCategory}. Try our other modes (20m each) or upgrade to an unlimited monthly plan!`
+            message: `You have used your 10 free trial minutes for ${currentCategory}. Try our other modes (10m each) or upgrade to an unlimited monthly plan!`
           }));
           return;
         }
@@ -2052,7 +2052,7 @@ wss.on('connection', (ws, req) => {
               categoryBalance: newCatBal,
               minutesBalance: newTotalBal,
               message: isFreeTrial
-                ? `You have used your 20 free trial minutes for ${currentCategory}. Try our other modes (20m each) or upgrade to an unlimited monthly plan!`
+                ? `You have used your 10 free trial minutes for ${currentCategory}. Try our other modes (10m each) or upgrade to an unlimited monthly plan!`
                 : `Your monthly minute balance has reached 0. Please top up to continue.`
             }));
           }

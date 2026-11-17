@@ -1,7 +1,7 @@
 // =========================================================================
 // PLANCK.AI: Client-Side Auth & Minute Ledger Manager
 // Pure HttpOnly Cookie-Based Security (100% Protected from XSS Script Injection)
-// Free Trial: 60 Free Minutes (20m Interview + 20m Recruiter + 20m Practice)
+// Free Trial: 30 Free Minutes (10m Interview + 10m Recruiter + 10m Practice)
 // Paid Subscribers: Unrestricted Usage Across All Categories!
 // =========================================================================
 
@@ -87,7 +87,7 @@
     return data;
   }
 
-  // 3. Sign Up (Auto-grants 60 Free Trial Minutes: 20m + 20m + 20m!)
+  // 3. Sign Up (Auto-grants 30 Free Trial Minutes: 10m + 10m + 10m!)
   async function signup(email, password, fullName) {
     const res = await fetch('/api/auth/signup', {
       method: 'POST',
@@ -124,13 +124,13 @@
     if (isAuthenticated && currentUser) {
       const tier = currentSubscription?.planTier || 'free';
       const isFree = tier === 'free';
-      const totalMins = currentSubscription?.minutesBalance ?? (isFree ? 60 : 0);
+      const totalMins = currentSubscription?.minutesBalance ?? (isFree ? 30 : 0);
 
       const currentCat = getCurrentCategory();
-      let activeCatMins = 20;
-      if (currentCat === 'recruiter') activeCatMins = currentSubscription?.minutesRecruiter ?? 20;
-      else if (currentCat === 'practice') activeCatMins = currentSubscription?.minutesPractice ?? 20;
-      else activeCatMins = currentSubscription?.minutesInterview ?? 20;
+      let activeCatMins = 10;
+      if (currentCat === 'recruiter') activeCatMins = currentSubscription?.minutesRecruiter ?? 10;
+      else if (currentCat === 'practice') activeCatMins = currentSubscription?.minutesPractice ?? 10;
+      else activeCatMins = currentSubscription?.minutesInterview ?? 10;
 
       const isLow = isFree ? (activeCatMins <= 3) : (totalMins <= 15);
       const isDepleted = isFree ? (activeCatMins <= 0) : (totalMins <= 0);
@@ -182,7 +182,7 @@
             <div class="absolute right-0 mt-1 w-56 bg-slate-900 border border-slate-800 rounded-xl shadow-xl py-1.5 hidden group-hover:block hover:block z-50 backdrop-blur-md">
               <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
                 ${currentUser.email}
-                <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">${isFree ? 'Free Trial (60m Total)' : `${tier} Plan (Unrestricted)`}</div>
+                <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">${isFree ? 'Free Trial (30m Total)' : `${tier} Plan (Unrestricted)`}</div>
               </div>
               <button onclick="window.PlanckAuth.openPricingModal()" class="w-full text-left px-3 py-2 text-xs text-indigo-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-2 transition font-bold border-b border-slate-800/60 cursor-pointer">
                 <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-400"></i>
@@ -208,7 +208,7 @@
           </button>
           <button onclick="window.PlanckAuth.openAuthModal('signup')" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0 cursor-pointer">
             <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-            <span>Free Trial (60m)</span>
+            <span>Free 30mins</span>
           </button>
         </div>
       `;
@@ -244,12 +244,12 @@
             <i data-lucide="zap" class="w-6 h-6 fill-white"></i>
           </div>
           <h2 class="text-xl font-black text-white tracking-tight">planck<span class="text-indigo-400">.ai</span></h2>
-          <p id="authModalSubtitle" class="text-xs text-slate-400 mt-1">60 free minutes (20m Interview + 20m Recruiter + 20m Practice) • No credit card</p>
+          <p id="authModalSubtitle" class="text-xs text-slate-400 mt-1">30 free minutes (10m Interview + 10m Recruiter + 10m Practice) • No credit card</p>
         </div>
 
         <!-- Tab Switcher -->
         <div class="flex bg-slate-950/80 p-1 rounded-xl border border-slate-800 mb-5 text-xs font-bold">
-          <button id="authTabSignUp" type="button" class="flex-1 py-2 rounded-lg bg-indigo-600 text-white shadow-sm transition">Create Account (60m)</button>
+          <button id="authTabSignUp" type="button" class="flex-1 py-2 rounded-lg bg-indigo-600 text-white shadow-sm transition">Create Account (30m)</button>
           <button id="authTabSignIn" type="button" class="flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition">Sign In</button>
         </div>
 
@@ -277,7 +277,7 @@
           </div>
 
           <button id="authSubmitBtn" type="button" class="w-full mt-2 py-3 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold rounded-xl text-xs shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2 cursor-pointer">
-            <span id="authSubmitText">Claim 60 Free Minutes</span>
+            <span id="authSubmitText">Claim 30 Free Minutes</span>
             <i data-lucide="arrow-right" class="w-4 h-4"></i>
           </button>
         </div>
@@ -311,8 +311,8 @@
       tabSignUp.className = 'flex-1 py-2 rounded-lg bg-indigo-600 text-white shadow-sm transition';
       tabSignIn.className = 'flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition';
       nameField.classList.remove('hidden');
-      submitText.textContent = 'Claim 60 Free Minutes';
-      subtitle.textContent = '60 free minutes (20m Interview + 20m Recruiter + 20m Practice) • No credit card';
+      submitText.textContent = 'Claim 30 Free Minutes';
+      subtitle.textContent = '30 free minutes (10m Interview + 10m Recruiter + 10m Practice) • No credit card';
       hideAuthError();
     };
 
