@@ -1194,6 +1194,8 @@
         // Clean and reset previous response buffer completely & reset scroll
         qaAnswerContent.innerHTML = '';
         qaAnswerContent.scrollTop = 0;
+        currentExactScroll = 0;
+        updateScrollProgressBar(0, 100);
         qaStreamer.clear();
         stopTeleprompterAutoScroll();
 
@@ -1337,6 +1339,14 @@
       cleaned = cleaned.replace(/\*(.*?)\*/g, '$1');
       cleaned = cleaned.replace(/\r\n/g, '\n').trim();
 
+      // Bottom teleprompter spacer: ensures comfortable eye-level reading and guarantees
+      // smooth scroll travel regardless of screen height or answer word-count
+      const bottomSpacer = `
+        <div class="h-48 sm:h-64 pointer-events-none select-none flex items-center justify-center text-[10px] text-slate-700 font-mono tracking-widest uppercase mt-4">
+          <span class="px-2 py-0.5 rounded border border-slate-800/60 bg-slate-950/40">• End of Answer •</span>
+        </div>
+      `;
+
       // Check if code block exists
       if (cleaned.includes('```')) {
         const parts = cleaned.split(/(```[a-z]*[\s\S]*?```)/i);
@@ -1348,7 +1358,7 @@
           const paras = part.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
           return paras.map(p => `<p class="text-slate-100 font-medium leading-relaxed mb-3 last:mb-0 transition-all">${p.replace(/\n/g, ' ')}</p>`).join('');
         }).join('');
-        qaAnswerContent.innerHTML = formattedParts;
+        qaAnswerContent.innerHTML = formattedParts + bottomSpacer;
         syncPiPView();
         return;
       }
@@ -1379,7 +1389,7 @@
         return `<p class="text-slate-100 font-medium leading-relaxed mb-3 last:mb-0 transition-all">${p.replace(/\n/g, ' ')}</p>`;
       }).join('');
 
-      qaAnswerContent.innerHTML = formattedHtml;
+      qaAnswerContent.innerHTML = formattedHtml + bottomSpacer;
       syncPiPView();
     }
 
@@ -1392,6 +1402,7 @@
     let resumeScrollTimer = null;
     let initialReadTimer = null;
     let currentCalculatedVelocity = 22; // px per second
+    let currentExactScroll = 0; // Float accumulator to prevent DOM subpixel truncation stalls
 
     // Load saved pace multiplier from localStorage (default: 1.0x)
     let scrollSpeedMultiplier = parseFloat(localStorage.getItem('planck_scroll_speed') || '1.0');
@@ -1410,14 +1421,20 @@
       const label = document.getElementById('qaScrollSpeedLabel');
       if (label) label.textContent = `${scrollSpeedMultiplier.toFixed(1)}x`;
       recalculateScrollVelocity();
+      if (!isScrollManuallyPaused && !teleprompterRaf && qaAnswerContent && (qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight > 10)) {
+        startTeleprompterAutoScroll(true);
+      }
     }
     window.onScrollSpeedSliderChange = onScrollSpeedSliderChange;
 
     function toggleScrollPlayPause() {
       isScrollManuallyPaused = !isScrollManuallyPaused;
       updatePlayPauseButtonUI();
-      if (!isScrollManuallyPaused && !teleprompterRaf) {
-        startTeleprompterAutoScroll();
+      if (!isScrollManuallyPaused) {
+        currentExactScroll = qaAnswerContent ? qaAnswerContent.scrollTop : 0;
+        startTeleprompterAutoScroll(true); // Immediate resume without 1.2s delay
+      } else {
+        stopTeleprompterAutoScroll();
       }
     }
     window.toggleScrollPlayPause = toggleScrollPlayPause;
@@ -1452,24 +1469,24 @@
     function recalculateScrollVelocity() {
       if (!qaAnswerContent) return;
       const text = qaAnswerContent.innerText || '';
-      const words = text.split(/\s+/).filter(Boolean).length;
-      const maxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
+      const words = Math.max(30, text.split(/\s+/).filter(Boolean).length);
+      const maxScroll = Math.max(0, qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight);
 
-      if (maxScroll <= 15) {
+      if (maxScroll <= 5) {
         currentCalculatedVelocity = 0;
         updateScrollProgressBar(maxScroll, maxScroll);
         return;
       }
 
       // Average technical speech pace = 135 words per minute (~2.25 words / sec)
-      const estimatedSpeakingSec = Math.max(8, (words / 135) * 60);
+      const estimatedSpeakingSec = (words / 135) * 60;
       const rawVelocity = maxScroll / estimatedSpeakingSec;
       
-      // Apply user pace multiplier and clamp within comfortable readable range (10px/s to 55px/s)
-      currentCalculatedVelocity = Math.max(10, Math.min(55, rawVelocity * scrollSpeedMultiplier));
+      // Ensure smooth, noticeable, and comfortable readable velocity (min 16px/s, max 55px/s)
+      currentCalculatedVelocity = Math.max(16, Math.min(55, rawVelocity * 1.15)) * scrollSpeedMultiplier;
     }
 
-    function startTeleprompterAutoScroll() {
+    function startTeleprompterAutoScroll(immediate = false) {
       stopTeleprompterAutoScroll();
       if (!qaAnswerContent) return;
 
@@ -1479,33 +1496,35 @@
       // Recalculate container dimensions after DOM render reflow completes
       requestAnimationFrame(() => {
         const maxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
-        updateScrollProgressBar(qaAnswerContent.scrollTop, maxScroll);
+        currentExactScroll = qaAnswerContent.scrollTop;
+        updateScrollProgressBar(currentExactScroll, maxScroll);
 
-        if (maxScroll <= 15) {
-          // Everything fits on screen without overflow, no scrolling needed!
+        if (maxScroll <= 5) {
           return;
         }
 
         recalculateScrollVelocity();
 
-        // 2.0-second initial reading grace period before scrolling begins
-        initialReadTimer = setTimeout(() => {
+        const beginScrolling = () => {
           let lastTimestamp = performance.now();
 
           function step(now) {
             if (!isUserPausingScroll && !isScrollManuallyPaused && qaAnswerContent) {
-              const dt = (now - lastTimestamp) / 1000;
+              const dt = Math.min(0.1, (now - lastTimestamp) / 1000);
               const currentMaxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
 
-              if (currentMaxScroll > 15 && qaAnswerContent.scrollTop < currentMaxScroll) {
-                const stepPx = currentCalculatedVelocity * dt;
-                qaAnswerContent.scrollTop += stepPx;
-                if (pipAnswerElem) {
-                  pipAnswerElem.scrollTop += stepPx;
+              if (currentMaxScroll > 5 && currentExactScroll < currentMaxScroll) {
+                // High precision floating-point accumulator: prevents subpixel truncation
+                currentExactScroll += currentCalculatedVelocity * dt;
+                if (currentExactScroll > currentMaxScroll) {
+                  currentExactScroll = currentMaxScroll;
                 }
-                updateScrollProgressBar(qaAnswerContent.scrollTop, currentMaxScroll);
-              } else if (qaAnswerContent.scrollTop >= currentMaxScroll) {
-                // Reached bottom smoothly
+                qaAnswerContent.scrollTop = currentExactScroll;
+                if (pipAnswerElem) {
+                  pipAnswerElem.scrollTop = currentExactScroll;
+                }
+                updateScrollProgressBar(currentExactScroll, currentMaxScroll);
+              } else if (currentExactScroll >= currentMaxScroll) {
                 updateScrollProgressBar(currentMaxScroll, currentMaxScroll);
                 stopTeleprompterAutoScroll();
                 return;
@@ -1515,7 +1534,14 @@
             teleprompterRaf = requestAnimationFrame(step);
           }
           teleprompterRaf = requestAnimationFrame(step);
-        }, 2000);
+        };
+
+        if (immediate) {
+          beginScrolling();
+        } else {
+          // 1.2-second initial reading grace period before scrolling starts
+          initialReadTimer = setTimeout(beginScrolling, 1200);
+        }
       });
     }
 
@@ -1535,14 +1561,16 @@
     }
 
     if (qaAnswerContent) {
-      // Pause auto-scroll when user manually wheels or touches
+      // Pause auto-scroll when user manually wheels or touches, and sync accumulator
       const onUserScroll = () => {
         isUserPausingScroll = true;
+        currentExactScroll = qaAnswerContent.scrollTop;
         updateScrollProgressBar(qaAnswerContent.scrollTop, qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight);
         if (resumeScrollTimer) clearTimeout(resumeScrollTimer);
         resumeScrollTimer = setTimeout(() => {
           isUserPausingScroll = false;
-        }, 3000);
+          if (qaAnswerContent) currentExactScroll = qaAnswerContent.scrollTop;
+        }, 2500);
       };
       qaAnswerContent.addEventListener('wheel', onUserScroll, { passive: true });
       qaAnswerContent.addEventListener('touchstart', onUserScroll, { passive: true });
@@ -2271,6 +2299,9 @@
           if (data && data.answer && (!currentAiAnswer || currentAiAnswer.length < 20)) {
             currentAiAnswer = data.answer;
             renderFormattedQaAnswer(currentAiAnswer);
+            qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
+            qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
+            startTeleprompterAutoScroll();
           }
         })
         .catch(err => console.warn('[Direct Trigger Fallback error]:', err));
