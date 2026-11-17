@@ -1661,8 +1661,9 @@ wss.on('connection', (ws, req) => {
   let activeAudioSeconds = 0;
   let lastAudioTickTime = 0;
 
+  let authPromise = Promise.resolve(null);
   if (authToken && supabase) {
-    getAuthenticatedUser(authToken).then(authData => {
+    authPromise = getAuthenticatedUser(authToken).then(authData => {
       if (authData) {
         authUser = authData.user;
         userSub = authData.subscription;
@@ -1680,7 +1681,11 @@ wss.on('connection', (ws, req) => {
           }));
         }
       }
-    }).catch(e => console.warn('[WS Auth Check Exception]:', e.message));
+      return authData;
+    }).catch(e => {
+      console.warn('[WS Auth Check Exception]:', e.message);
+      return null;
+    });
   }
 
   let room = liveRooms.get(roomId);
@@ -1973,8 +1978,13 @@ wss.on('connection', (ws, req) => {
   }, 15000);
 
   // Receive binary PCM audio chunks or control messages directly
-  ws.on('message', (message, isBinary) => {
+  ws.on('message', async (message, isBinary) => {
     if (isBinary) {
+      // Ensure async auth check has settled before testing authUser
+      if (!authUser && authPromise) {
+        await authPromise;
+      }
+
       // Real-time minute quota metering and mandatory authentication gate
       if (!authUser && supabase) {
         ws.send(JSON.stringify({

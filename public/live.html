@@ -1701,9 +1701,10 @@
     }
     window.submitCustomQuestion = submitCustomQuestion;
 
-    function submitManualQuestion(qText) {
+    async function submitManualQuestion(qText) {
       if (!qText || !qText.trim()) return;
-      if (!checkAuthRequired()) return;
+      const isAuthed = await checkAuthRequired();
+      if (!isAuthed) return;
       const text = qText.trim();
       toggleQuickQuestionBar(false);
 
@@ -1858,9 +1859,14 @@
       guideCaptureBtn.addEventListener('click', () => liveCaptureMeetBtn.click());
     }
 
-    function checkAuthRequired() {
+    async function checkAuthRequired() {
       if (window.PlanckAuth && typeof window.PlanckAuth.getUser === 'function') {
-        const user = window.PlanckAuth.getUser();
+        let user = window.PlanckAuth.getUser();
+        if (!user && typeof window.PlanckAuth.checkSession === 'function') {
+          // Re-verify session with server if local cache is still null
+          const session = await window.PlanckAuth.checkSession();
+          user = session?.user;
+        }
         if (!user) {
           const gate = document.getElementById('liveAuthGateModal');
           if (gate) gate.classList.remove('hidden');
@@ -1875,7 +1881,8 @@
         if (isCapturingAudio) {
           stopLiveCapture();
         } else {
-          if (!checkAuthRequired()) return;
+          const isAuthed = await checkAuthRequired();
+          if (!isAuthed) return;
           await startLiveCapture();
         }
       });
