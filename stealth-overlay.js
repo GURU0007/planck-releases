@@ -16,7 +16,8 @@ function createStealthWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
   const { width, height } = primaryDisplay.workAreaSize;
 
-  const winWidth = Math.min(580, Math.floor(width * 0.42));
+  // Initial stealth window: 30% wider horizontally (754px / 55% screen width)
+  const winWidth = Math.min(754, Math.floor(width * 0.55));
   const winHeight = Math.min(640, Math.floor(height * 0.72));
 
   mainWindow = new BrowserWindow({
@@ -44,13 +45,26 @@ function createStealthWindow() {
     }
   });
 
-  // Dynamic Window Opacity Controller: web page can set OS-level transparency
+  // Dynamic Window Opacity Controller & Snap Window Hook: web page can set OS-level transparency or bounds
   mainWindow.on('page-title-updated', (event, title) => {
     if (title && title.startsWith('__OPACITY__:')) {
       event.preventDefault();
       const opacity = parseFloat(title.replace('__OPACITY__:', ''));
       if (!isNaN(opacity) && opacity >= 0.15 && opacity <= 1.0) {
         mainWindow.setOpacity(opacity);
+      }
+    }
+    if (title && title.startsWith('__SNAP_WINDOW__')) {
+      event.preventDefault();
+      try {
+        const currentDisplay = screen.getDisplayMatching(mainWindow.getBounds());
+        const { width: dispWidth, height: dispHeight } = currentDisplay.workAreaSize;
+        const targetW = Math.min(754, Math.floor(dispWidth * 0.55));
+        const targetH = Math.min(dispHeight, 680);
+        const leftPos = Math.max(0, Math.floor((dispWidth - targetW) / 2)) + currentDisplay.workArea.x;
+        mainWindow.setBounds({ x: leftPos, y: currentDisplay.workArea.y, width: targetW, height: targetH });
+      } catch (err) {
+        console.warn('[Stealth] Error snapping window:', err);
       }
     }
   });

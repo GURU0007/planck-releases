@@ -1806,14 +1806,20 @@
     // Gap A: Pin Window Directly Below Webcam (Top-Center Eye-Line Pin Mode)
     function snapWindowToWebcam() {
       const snapBtn = document.getElementById('snapCameraBtn');
-      // Always enforce the exact compact eye-line dimensions (500px wide, centered under webcam)
+      // Enforce the 30% wider eye-line dimensions (754px / 55% screen width, centered under webcam)
+      const targetW = Math.min(754, Math.floor((window.screen.availWidth || 1920) * 0.55));
+      const targetH = Math.min(window.screen.availHeight || 720, 680);
+      const leftPos = Math.max(0, Math.round(((window.screen.availWidth || window.innerWidth) - targetW) / 2));
+
       try {
-        const targetW = 500;
-        const targetH = Math.min(window.screen.availHeight || 720, 680);
-        const leftPos = Math.max(0, Math.round(((window.screen.availWidth || window.innerWidth) - targetW) / 2));
         window.resizeTo(targetW, targetH);
         window.moveTo(leftPos, 0);
       } catch (e) {}
+
+      // Electron stealth hook: triggers OS-level native setBounds
+      if (window._isElectronStealthApp) {
+        document.title = "__SNAP_WINDOW__:" + Date.now();
+      }
 
       // Visual indicator remains pinned
       if (snapBtn) {
