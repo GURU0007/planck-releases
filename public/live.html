@@ -1284,7 +1284,19 @@
       toggleSteerBar(false);
 
       if (!currentQuestion) {
-        qaAnswerStatusBadge.textContent = '⚠ No active question to steer';
+        qaAnswerContent.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center text-slate-500 space-y-2 py-8">
+            <div class="w-9 h-9 rounded-xl bg-amber-950/40 border border-amber-800/40 flex items-center justify-center text-amber-400">
+              <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
+            <p class="text-xs text-center max-w-sm text-amber-300 font-semibold leading-relaxed">
+              ⚠ No active question to steer
+            </p>
+            <p class="text-[11px] text-center max-w-xs text-slate-400">
+              Wait for the interviewer to speak or click <strong>Test Question</strong> above.
+            </p>
+          </div>
+        `;
         return;
       }
 
@@ -1394,7 +1406,19 @@
     let activeBrevity = 'detailed';
     function toggleBrevity(mode) {
       if (!currentQuestion) {
-        qaAnswerStatusBadge.textContent = '⚠ No active question';
+        qaAnswerContent.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center text-slate-500 space-y-2 py-8">
+            <div class="w-9 h-9 rounded-xl bg-amber-950/40 border border-amber-800/40 flex items-center justify-center text-amber-400">
+              <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
+            <p class="text-xs text-center max-w-sm text-amber-300 font-semibold leading-relaxed">
+              ⚠ No active question
+            </p>
+            <p class="text-[11px] text-center max-w-xs text-slate-400">
+              Wait for the interviewer to speak or click <strong>Test Question</strong> above to generate an answer.
+            </p>
+          </div>
+        `;
         return;
       }
       activeBrevity = mode;
