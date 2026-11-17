@@ -537,12 +537,12 @@ async function distillResumeProfile(rawText, targetRole = '') {
     return clean;
   }
 
-  // Attempt ultra-fast LLM distillation via Groq (llama-3.1-8b-instant, ~180ms TTFT)
+  // Attempt ultra-fast LLM distillation via Groq (qwen/qwen3.8-27b, ~180ms TTFT)
   const clientToUse = groqInstances.length > 0 ? groqInstances[0] : masterGroq;
   if (clientToUse) {
     try {
       const response = await clientToUse.chat.completions.create({
-        model: 'llama-3.1-8b-instant',
+        model: 'qwen/qwen3.8-27b',
         messages: [
           {
             role: 'system',
@@ -787,8 +787,8 @@ List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
     if (!clientToUse) throw new Error('No Groq client instance configured');
 
     if (hasImages) {
-      // Multimodal Vision Routing: Use Llama 3.2 Vision models on Groq
-      const visionModels = ['llama-3.2-11b-vision-preview', 'llama-3.2-90b-vision-preview'];
+      // Multimodal Vision Routing: Use active Qwen 3.8 27B multimodal vision on Groq
+      const visionModels = ['qwen/qwen3.8-27b'];
       let visionSuccess = false;
       let lastVisionErr = null;
 
@@ -816,7 +816,7 @@ List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
         if (finalProblemText) {
           console.log('[Code Solver Vision] Falling back to text-only solver from OCR text...');
           completion = await clientToUse.chat.completions.create({
-            model: 'llama-3.3-70b-versatile',
+            model: 'qwen/qwen3.8-27b',
             messages: [
               { role: 'system', content: systemPrompt },
               { role: 'user', content: `Coding Problem Statement to solve in ${selectedLang}:\n${finalProblemText}` }
@@ -829,8 +829,8 @@ List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
         }
       }
     } else {
-      // Text Mode Routing: Use high-intelligence Llama 3.3 70B or Qwen 27B
-      const textModels = ['llama-3.3-70b-versatile', 'qwen/qwen3.8-27b'];
+      // Text Mode Routing: Use high-intelligence Qwen 27B or GPT-OSS 120B
+      const textModels = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
       let textSuccess = false;
       for (const tModel of textModels) {
         try {
@@ -2889,9 +2889,9 @@ ${optimizedContext}`
 
   // Tiered Multi-Model Hot-Failover Grid (<200ms TTFT, zero rate-limit blackout)
   const MODEL_TIERS = [
-    'qwen/qwen3.8-27b',         // Tier 1: Fastest TTFT (<200ms)
-    'llama-3.3-70b-versatile',  // Tier 2: High-intelligence fallback
-    'llama-3.1-8b-instant'      // Tier 3: Ultra-fast emergency fallback
+    'qwen/qwen3.8-27b',     // Tier 1: Ultra-fast multimodal (<200ms)
+    'openai/gpt-oss-120b',  // Tier 2: High-intelligence reasoning fallback
+    'openai/gpt-oss-20b'    // Tier 3: Instant lightweight emergency fallback
   ];
 
   let streamSuccess = false;

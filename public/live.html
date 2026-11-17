@@ -2387,14 +2387,24 @@
     async function toggleLiveCaptureClick() {
       if (isCapturingAudio) {
         stopLiveCapture();
-      } else {
-        const isAllowed = await checkAuthAndQuota();
-        if (!isAllowed) {
-          // Keep button green, do NOT turn red!
-          return;
-        }
-        await startLiveCapture();
+        return;
       }
+
+      // Immediate visual feedback so user knows the button was triggered
+      if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Connecting...';
+      if (liveCaptureMeetBtn) {
+        liveCaptureMeetBtn.className = 'bg-amber-600 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-amber-600/30 transition cursor-pointer shrink-0 animate-pulse';
+      }
+
+      const isAllowed = await checkAuthAndQuota();
+      if (!isAllowed) {
+        if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Listen Live';
+        if (liveCaptureMeetBtn) {
+          liveCaptureMeetBtn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0';
+        }
+        return;
+      }
+      await startLiveCapture();
     }
     window.toggleLiveCaptureClick = toggleLiveCaptureClick;
 
