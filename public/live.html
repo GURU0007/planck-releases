@@ -198,10 +198,10 @@
       </button>
 
       <!-- 🎙️ Capture Interview Audio Button (Single clean button) -->
-      <button id="liveCaptureMeetBtn" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0" title="Capture Interview Audio (Google Meet Tab or Microphone)">
+      <button id="liveCaptureMeetBtn" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0" title="Listen to Live Audio (Direct Microphone / Headset - No Screen Share)">
         <svg id="liveCaptureBtnIcon" class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
-        <span id="liveCaptureBtnText" class="hidden md:inline">Capture Audio</span>
-        <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Audio</span>
+        <span id="liveCaptureBtnText" class="hidden md:inline">Listen Live</span>
+        <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Listen</span>
       </button>
 
       <!-- 📌 Pin to Webcam Eye-Line Mode (Top-Center Eye-Line Pin) -->
@@ -1988,30 +1988,19 @@
             // Keep button green, do NOT turn red!
             return;
           }
-          await startLiveCapture();
+          await startLiveCapture('mic');
         }
       });
     }
 
-    async function startLiveCapture(sourceOverride = null) {
+    async function startLiveCapture(sourceOverride = 'mic') {
       try {
-        console.log('[Live Capture] Requesting audio stream...');
+        console.log('[Live Capture] Requesting direct audio stream (no screen share)...');
         let stream = null;
         let isTabAudio = false;
 
-        if (sourceOverride === 'mic') {
-          // Explicit mic request
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              channelCount: 1,
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
-            }
-          });
-          isTabAudio = false;
-        } else {
-          // Try Google Meet / Tab audio capture first with native video+audio
+        if (sourceOverride === 'tab') {
+          // Explicit tab request (optional fallback)
           try {
             stream = await navigator.mediaDevices.getDisplayMedia({
               video: true,
@@ -2034,19 +2023,19 @@
             console.warn('[Live Capture] getDisplayMedia cancelled or unavailable. Falling back to mic:', displayErr.name);
             stream = null;
           }
+        }
 
-          // If user cancelled getDisplayMedia or selected a tab without audio, seamlessly capture microphone!
-          if (!stream) {
-            stream = await navigator.mediaDevices.getUserMedia({
-              audio: {
-                channelCount: 1,
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: true,
-              }
-            });
-            isTabAudio = false;
-          }
+        // Direct audio capture from microphone / headset (instant, automatic, NO screen-share dialog!)
+        if (!stream) {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              channelCount: 1,
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            }
+          });
+          isTabAudio = false;
         }
 
         liveAudioStream = stream;
@@ -2279,10 +2268,10 @@
         liveStepGuide.innerHTML = `
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            <span>Click <strong>"Capture Audio"</strong> &bull; Share <strong>"Chrome Tab"</strong> (or Microphone for testing) &bull; <span class="text-emerald-300 font-semibold">Works with earphones &amp; headphones</span></span>
+            <span>Click <strong>"Listen Live"</strong> &bull; <span class="text-emerald-300 font-semibold">Automatically listens to your microphone &amp; headset (No screen share required)</span></span>
           </div>
           <button id="guideCaptureBtn" onclick="document.getElementById('liveCaptureMeetBtn').click()" class="bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold px-2.5 py-1 rounded-md text-[11px] transition cursor-pointer">
-            Start Capture
+            Start Listening
           </button>
         `;
       }
