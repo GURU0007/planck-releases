@@ -147,11 +147,11 @@
 
       let pillHtml = '';
       if (isFree) {
-        // Free trial shows overall remaining 30 mins shared across all services
+        // Free trial shows overall remaining minutes shared across all services (e.g. "30m free")
         pillHtml = `
           <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Free Trial: Click to Upgrade Plan (from $19.99/mo)">
             <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-            <span id="navMinutesDisplay">${totalMins}m free</span>
+            <span id="navMinutesDisplay">${totalMins} mins free</span>
             <span class="ml-0.5 text-[9px] bg-indigo-600 text-white font-black px-1.5 py-0.5 rounded-md uppercase tracking-tight">Upgrade</span>
           </button>
         `;
