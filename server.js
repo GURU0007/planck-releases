@@ -488,21 +488,40 @@ app.post('/api/context', (req, res) => {
 // LIVE LEETCODE & CODING PROBLEM SNAPPER SOLVER
 // ========================================================
 app.post('/api/code/solve', async (req, res) => {
-  const { problemText, language = 'Python', roomId } = req.body;
-  if (!problemText || !problemText.trim()) {
-    return res.status(400).json({ error: 'Problem text is required' });
+  const { problemText, problemTexts, language = 'Python', roomId } = req.body;
+
+  let combinedText = '';
+  if (Array.isArray(problemTexts) && problemTexts.length > 0) {
+    const validParts = problemTexts
+      .map(t => (typeof t === 'string' ? t.trim() : ''))
+      .filter(t => t.length > 0);
+
+    if (validParts.length > 0) {
+      combinedText = validParts.map((part, idx) => {
+        return `=== LEETCODE PROBLEM SECTION ${idx + 1} OF ${validParts.length} ===\n${part}`;
+      }).join('\n\n');
+    }
+  }
+
+  const finalProblemText = (combinedText || problemText || '').trim();
+
+  if (!finalProblemText) {
+    return res.status(400).json({ error: 'Problem text or screenshot text is required' });
   }
 
   const selectedLang = language || 'Python';
-  console.log(`[Code Snapper] Solving problem in ${selectedLang}: "${problemText.substring(0, 60)}..."`);
+  const screenshotCount = Array.isArray(problemTexts) && problemTexts.length > 0 ? problemTexts.length : 1;
+  console.log(`[Code Snapper] Solving problem in ${selectedLang} (${screenshotCount} screenshot section(s)): "${finalProblemText.substring(0, 60)}..."`);
 
   if (!masterGroq) {
     return res.status(500).json({ error: 'Groq LLM is not configured' });
   }
 
   try {
+    const isMultiPart = screenshotCount > 1;
     const systemPrompt = `You are a World-Class Competitive Programmer and Staff Software Engineer at Google/Meta.
 Solve the following coding interview problem in ${selectedLang}.
+${isMultiPart ? `NOTE: The problem text was captured from ${screenshotCount} sequential LeetCode screenshots. Carefully reconstruct the complete problem statement, including examples, constraints, and starter function signatures. Ignore any overlapping or repeated lines between adjacent screenshot sections.` : ''}
 
 CRITICAL CODE FORMATTING & INDENTATION RULES:
 1. Always put a NEWLINE immediately after the language fence: \`\`\`${selectedLang.toLowerCase()}\\n
@@ -527,7 +546,7 @@ STRICT OUTPUT FORMAT:
 ### KEY EDGE CASES
 List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
 
-    const userPrompt = `Coding Problem Statement to solve in ${selectedLang}:\n${problemText}`;
+    const userPrompt = `Coding Problem Statement to solve in ${selectedLang}:\n${finalProblemText}`;
 
     let completion;
     try {
@@ -560,11 +579,12 @@ List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
       broadcastToRoom(roomId, {
         type: 'code_solution_ready',
         language: selectedLang,
-        solution
+        solution,
+        screenshotCount
       });
     }
 
-    return res.json({ ok: true, language: selectedLang, solution });
+    return res.json({ ok: true, language: selectedLang, solution, screenshotCount });
   } catch (err) {
     console.error('[Code Solver Error]:', err.message);
     return res.status(500).json({ error: err.message });
