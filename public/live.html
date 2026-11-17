@@ -1464,40 +1464,34 @@
     });
 
     // Gap A: Pin Window Directly Below Webcam (Top-Center Eye-Line Pin Mode)
-    let isWebcamSnapped = false;
     function snapWindowToWebcam() {
       const snapBtn = document.getElementById('snapCameraBtn');
-      if (!isWebcamSnapped) {
-        // Attempt browser window resize/move if opened as popup or standalone app
-        try {
-          const targetW = 500;
-          const targetH = Math.min(window.screen.availHeight || 720, 680);
-          const leftPos = Math.max(0, Math.round(((window.screen.availWidth || window.innerWidth) - targetW) / 2));
-          window.resizeTo(targetW, targetH);
-          window.moveTo(leftPos, 0);
-        } catch (e) {}
+      // Always enforce the exact compact eye-line dimensions (500px wide, centered under webcam)
+      try {
+        const targetW = 500;
+        const targetH = Math.min(window.screen.availHeight || 720, 680);
+        const leftPos = Math.max(0, Math.round(((window.screen.availWidth || window.innerWidth) - targetW) / 2));
+        window.resizeTo(targetW, targetH);
+        window.moveTo(leftPos, 0);
+      } catch (e) {}
 
-        // Visual notification
-        if (snapBtn) {
-          snapBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-500');
-          snapBtn.title = 'Pinned Under Webcam (Click to reset window)';
-        }
-        qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full';
-        qaAnswerStatusBadge.textContent = '📌 Pinned Under Webcam';
-        setTimeout(() => {
-          qaAnswerStatusBadge.textContent = 'Ready';
-        }, 1800);
-        isWebcamSnapped = true;
-      } else {
-        try {
-          window.resizeTo(1024, 720);
-        } catch (e) {}
-        if (snapBtn) {
-          snapBtn.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-500');
-          snapBtn.title = 'Pin window under Webcam (Eye-Line Mode)';
-        }
-        isWebcamSnapped = false;
+      // Visual indicator remains pinned
+      if (snapBtn) {
+        snapBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-500');
+        snapBtn.title = 'Pinned Under Webcam (Eye-Line Mode)';
       }
+      qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full';
+      qaAnswerStatusBadge.textContent = '📌 Pinned Under Webcam';
+      setTimeout(() => {
+        qaAnswerStatusBadge.textContent = 'Ready';
+      }, 1800);
+    }
+
+    // Auto-highlight pin button on copilot load
+    const initSnapBtn = document.getElementById('snapCameraBtn');
+    if (initSnapBtn) {
+      initSnapBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-500');
+      initSnapBtn.title = 'Pinned Under Webcam (Eye-Line Mode)';
     }
 
     // Gap D: Brevity Toggle (Concise vs Detailed Answer Re-Generation)
