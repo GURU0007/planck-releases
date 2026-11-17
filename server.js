@@ -531,6 +531,7 @@ CRITICAL CODE FORMATTING & INDENTATION RULES:
 5. Provide the full, complete solution without truncation or leaving out helper methods.
 6. NEVER re-define LeetCode pre-defined data structures like 'class ListNode', 'struct ListNode', 'struct TreeNode', or 'class TreeNode'. Do NOT include comments with their definitions. Only provide class Solution and helper methods.
 7. ALGORITHMIC RIGOR: Carefully trace pointer manipulations, array indices, and loop boundaries. Ensure linked list reversals, graph traversals, and dynamic programming transitions are 100% mathematically correct and handle all edge cases (k=1, single-node, empty, non-multiples).
+8. NO STREAM-OF-CONSCIOUSNESS: Output ONLY the final, single, verified production code. Do NOT output internal monologue, self-corrections, duplicate helper drafts, or trial-and-error reasoning in comments.
 
 STRICT OUTPUT FORMAT:
 ### APPROACH (SPOKEN SCRIPT)
@@ -538,7 +539,7 @@ STRICT OUTPUT FORMAT:
 
 ### PRODUCTION CODE
 \`\`\`${selectedLang.toLowerCase()}
-// Fully indented production-ready code with clean formatting and comments
+// Clean, bug-free production code
 \`\`\`
 
 ### COMPLEXITY
@@ -558,8 +559,8 @@ List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt }
         ],
-        max_tokens: 1600,
-        temperature: 0.15,
+        max_tokens: 3500,
+        temperature: 0.0,
       });
     } catch (e1) {
       console.warn('[Code Solver Fallback to gpt-oss-20b]:', e1.message);
@@ -569,8 +570,8 @@ List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt }
         ],
-        max_tokens: 1600,
-        temperature: 0.15,
+        max_tokens: 3500,
+        temperature: 0.0,
       });
     }
 
