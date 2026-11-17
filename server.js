@@ -1795,15 +1795,19 @@ wss.on('connection', (ws, req) => {
         }, 3000);
       });
 
-      async function triggerAutoAnswer(triggerSource) {
+      async function triggerAutoAnswer(triggerSource, isForced = false) {
         if (clientGenerationMode !== 'auto') return;
         if (isGenerating) return;
         const accumulatedText = currentTurnPhrases.join(' ').trim();
         if (!accumulatedText || accumulatedText.length < 8) return;
 
-        // If the thought ends in a dangling connector without a question mark, wait for more speech
-        if (isIncompleteThought(accumulatedText)) {
-          console.log(`[Turn Hold] Incomplete thought ("${accumulatedText}"). Waiting...`);
+        // If the thought ends in a dangling connector without a question mark, wait a maximum of 1400ms before forcing it
+        if (!isForced && isIncompleteThought(accumulatedText)) {
+          console.log(`[Turn Hold] Incomplete thought ("${accumulatedText}"). Scheduling 1400ms fallback...`);
+          if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
+          turnDebounceTimer = setTimeout(() => {
+            triggerAutoAnswer('Silence Timeout Fallback (1400ms)', true);
+          }, 1400);
           return;
         }
 
@@ -1815,7 +1819,12 @@ wss.on('connection', (ws, req) => {
           turnDebounceTimer = null;
         }
 
-        const questionToAnswer = accumulatedText;
+        // Clean any trailing hanging connectors (e.g. "... and", "... or", "... like", "... so") before sending to LLM!
+        let questionToAnswer = accumulatedText.replace(/[\s,.:;—-]+(?:and|or|but|like|so|with|then|also)[\s,.:;—-]*$/i, '').trim();
+        if (!questionToAnswer || questionToAnswer.length < 6) {
+          questionToAnswer = accumulatedText;
+        }
+
         currentTurnPhrases = [];
         console.log(`[Copilot Auto-Trigger] ${triggerSource} Confirmed: "${questionToAnswer}"`);
 
@@ -2189,26 +2198,11 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
   }
 
   const optimizedContext = getOptimizedCandidateContext(candidateContext);
-  const maxTokensToGenerate = 450;
-  const styleInstructions = `
-CRITICAL INTERVIEW ANSWER FORMAT (MEANINGFUL LENGTH & HIGH-IMPACT STRUCTURE):
-You are preparing the candidate's exact spoken response for a Senior / Staff Software Engineer interview.
-Generate a comprehensive, articulate answer of meaningful length (~130 to 180 words, spoken smoothly in ~50 seconds).
-Format as 3 fluid, high-impact paragraphs separated by double linebreaks:
 
-1. DIRECT THESIS & CORE INTUITION (1-2 sentences):
-   - Deliver an immediate, authoritative answer addressing the core question and establishing your technical stance with confidence.
-
-2. TECHNICAL DEEP-DIVE & ARCHITECTURE MECHANICS (2-3 detailed sentences):
-   - Explain the concrete "how" and "why" using precise engineering mechanics, algorithms, protocols, data structures, or trade-offs (e.g. latency vs consistency, memory vs CPU, throughput bottlenecks).
-
-3. PRODUCTION LESSON & REAL-WORLD IMPACT (1-2 sentences):
-   - Anchor the answer in battle-tested production reality, citing real-world metrics, edge cases handled, or concrete operational wins (e.g. zero data loss, SLA preservation, idempotent retries).
-
-CADENCE & SPOKEN RULES:
-- First-person, natural senior engineering tone ("In my previous systems...", "I typically approach this by...", "The primary trade-off we evaluated was...").
-- STRICTLY ZERO bullet points (•, -, *), ZERO asterisks, and ZERO section titles (do NOT write "Direct Answer:", "Section 1:", etc.).
-- Output ONLY pure, clean conversational text ready to be spoken smoothly to the interviewer.`;
+  // Strict word count limits: Concise = max 70 words (~115 tokens), Detailed = max 200 words (~275 tokens)
+  const isConcise = Boolean(steeringGuidance && /70\s*words|concise|elevator|crisp|brief|short/i.test(steeringGuidance));
+  const maxWords = isConcise ? 70 : 200;
+  const maxTokensToGenerate = isConcise ? 115 : 275;
 
   // Multi-Turn Stateful Narrative Continuity Ledger (Rolling last 5 questions)
   let narrativeContext = '';
@@ -2238,18 +2232,14 @@ Adhere strictly to this instruction while answering the question (e.g. language 
       role: 'system',
       content: `You are an elite Staff Software Engineer providing instant talking points for a live technical interview. The candidate speaks these points aloud.
 
-CRITICAL ANSWER FORMAT:
-Generate a comprehensive, articulate answer of meaningful depth (~130 to 180 words, spoken smoothly in ~50 seconds).
-Format as exactly 3 fluid spoken paragraphs separated by blank lines:
-
-1. DIRECT THESIS & CORE INTUITION (1-2 sentences):
-   - Deliver an immediate, authoritative answer addressing the core question and establishing your technical stance with confidence.
-
-2. TECHNICAL DEEP-DIVE & ARCHITECTURE MECHANICS (2-3 detailed sentences):
-   - Explain the concrete "how" and "why" using precise engineering mechanics, algorithms, protocols, data structures, or trade-offs.
-
-3. PRODUCTION LESSON & REAL-WORLD IMPACT (1-2 sentences):
-   - Anchor the answer in battle-tested production reality, citing real-world metrics, edge cases handled, or concrete operational wins.
+CRITICAL LENGTH LIMIT:
+- STRICT CEILING: MAXIMUM ${maxWords} WORDS. Absolutely NEVER generate more than ${maxWords} words.
+${isConcise 
+  ? `- CONCISE ELEVATOR PITCH MODE: Deliver exactly 1 punchy, authoritative paragraph under 70 words. Jump straight to the bottom line with zero filler.`
+  : `- DETAILED ARCHITECTURE MODE: Deliver exactly 3 fluid spoken paragraphs under 200 words total separated by blank lines:
+     1. Direct Stance & Core Intuition (1-2 sentences)
+     2. Technical Architecture & Trade-Offs (2 sentences)
+     3. Production Battle-Tested Reality (1-2 sentences)`}
 
 SPOKEN CADENCE RULES:
 - First-person natural senior engineering tone ("In my previous systems...", "The primary trade-off we evaluated was...").

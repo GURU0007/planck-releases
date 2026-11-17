@@ -984,9 +984,11 @@
         currentQuestion = data.question;
         accumulatedPromptWords = [];
 
-        // Clean and reset previous response buffer completely
+        // Clean and reset previous response buffer completely & reset scroll
         qaAnswerContent.innerHTML = '';
+        qaAnswerContent.scrollTop = 0;
         qaStreamer.clear();
+        stopTeleprompterAutoScroll();
 
         // Update Question Card
         questionCardLabel.textContent = 'Detected Interviewer Question';
@@ -1004,7 +1006,7 @@
 
         currentAiAnswer += data.token;
         renderFormattedQaAnswer(currentAiAnswer);
-        qaAnswerContent.scrollTop = qaAnswerContent.scrollHeight;
+        // Do NOT violently snap scrollbar on every token! Smooth teleprompter auto-scroll handles it.
       }
 
       if (data.type === 'turn_summary_update' && data.narrativeLedger) {
@@ -1015,12 +1017,15 @@
       if (data.type === 'answer_done') {
         if (data.answerId && activeAnswerId && data.answerId !== activeAnswerId) return;
 
-        qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
-        qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
+        qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1.5';
+        qaAnswerStatusBadge.innerHTML = '<span>✓ Ready to Speak</span><span class="text-[9px] text-emerald-400 font-normal opacity-75">(Auto-Scroll)</span>';
 
         // Add to past turns
         pastTurns.unshift({ question: currentQuestion, answer: currentAiAnswer, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
         renderPastHistory();
+
+        // Start smooth teleprompter auto-scroll at human speaking pace
+        startTeleprompterAutoScroll();
       }
 
       if (data.type === 'answer_error') {
@@ -1147,6 +1152,70 @@
       }).join('');
 
       qaAnswerContent.innerHTML = formattedHtml;
+    }
+
+    // ========================================================
+    // TELEPROMPTER HUMAN-PACE AUTO-SCROLL ENGINE
+    // ========================================================
+    let teleprompterRaf = null;
+    let isUserPausingScroll = false;
+    let resumeScrollTimer = null;
+    let initialReadTimer = null;
+    const HUMAN_SCROLL_PIXELS_PER_SEC = 22; // Natural speaking pace: ~140 words per minute
+
+    function startTeleprompterAutoScroll() {
+      stopTeleprompterAutoScroll();
+      if (!qaAnswerContent) return;
+
+      // Allow candidate 2.5 seconds to read the first 1-2 lines before auto-scrolling begins
+      initialReadTimer = setTimeout(() => {
+        let lastTimestamp = performance.now();
+
+        function step(now) {
+          if (!isUserPausingScroll && qaAnswerContent) {
+            const dt = (now - lastTimestamp) / 1000;
+            const maxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
+            if (maxScroll > 15 && qaAnswerContent.scrollTop < maxScroll) {
+              qaAnswerContent.scrollTop += HUMAN_SCROLL_PIXELS_PER_SEC * dt;
+            } else if (qaAnswerContent.scrollTop >= maxScroll) {
+              // Reached bottom smoothly
+              stopTeleprompterAutoScroll();
+              return;
+            }
+          }
+          lastTimestamp = now;
+          teleprompterRaf = requestAnimationFrame(step);
+        }
+        teleprompterRaf = requestAnimationFrame(step);
+      }, 2500);
+    }
+
+    function stopTeleprompterAutoScroll() {
+      if (teleprompterRaf) {
+        cancelAnimationFrame(teleprompterRaf);
+        teleprompterRaf = null;
+      }
+      if (initialReadTimer) {
+        clearTimeout(initialReadTimer);
+        initialReadTimer = null;
+      }
+      if (resumeScrollTimer) {
+        clearTimeout(resumeScrollTimer);
+        resumeScrollTimer = null;
+      }
+    }
+
+    if (qaAnswerContent) {
+      // Pause auto-scroll when user manually wheels or touches
+      const onUserScroll = () => {
+        isUserPausingScroll = true;
+        if (resumeScrollTimer) clearTimeout(resumeScrollTimer);
+        resumeScrollTimer = setTimeout(() => {
+          isUserPausingScroll = false;
+        }, 2500);
+      };
+      qaAnswerContent.addEventListener('wheel', onUserScroll, { passive: true });
+      qaAnswerContent.addEventListener('touchstart', onUserScroll, { passive: true });
     }
 
     function renderPastHistory() {
@@ -1341,11 +1410,11 @@
       }
 
       qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full animate-pulse';
-      qaAnswerStatusBadge.textContent = isConcise ? '⚡ Generating Concise 30s Pitch...' : '🏛️ Generating Full 3-Paragraph Architecture Deep Dive...';
+      qaAnswerStatusBadge.textContent = isConcise ? '⚡ Generating Concise Answer (Max 70w)...' : '🏛️ Generating Detailed Breakdown (Max 200w)...';
 
       const guidance = isConcise
-        ? 'Give a crisp, 1-paragraph elevator pitch under 45 words (~20 seconds spoken). Highlight the direct technical bottom line.'
-        : 'Provide the full, articulate 3-paragraph architecture deep dive with trade-offs and production lessons.';
+        ? 'Give a crisp, 1-paragraph technical answer of AT MOST 70 words. Highlight the direct bottom line immediately. Strict max 70 words.'
+        : 'Provide an articulate senior architecture deep dive of AT MOST 200 words across 3 fluid spoken paragraphs. Strict max 200 words.';
 
       const targetWs = (liveHostWs && liveHostWs.readyState === WebSocket.OPEN) ? liveHostWs : specWs;
       if (targetWs && targetWs.readyState === WebSocket.OPEN) {
