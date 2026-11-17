@@ -459,7 +459,7 @@ function getAdaptiveSilenceTimeout(wordCount) {
   return 999;
 }
 
-// Candidate context
+// Candidate Context & Resume Grounding Ledger
 let candidateContext = process.env.CANDIDATE_CONTEXT || `
 Candidate Profile:
 - Name: Candidate
@@ -468,17 +468,129 @@ Candidate Profile:
 - Experience: 5+ years building scalable, high-performance distributed systems.
 `;
 
-app.get('/api/context', (req, res) => {
-  res.json({ context: candidateContext });
+// Per-User In-Memory Cache: userId -> { context: string, targetRole: string, updatedAt: number }
+const userContextMap = new Map();
+
+app.get('/api/context', async (req, res) => {
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const token = req.cookies?.auth_token || bearerToken;
+  const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'] || req.query.refreshToken;
+  const roomId = req.query.roomId;
+
+  if ((token || refreshToken) && supabase) {
+    try {
+      const authData = await getAuthenticatedUser(token, refreshToken);
+      if (authData && authData.user) {
+        const uId = authData.user.id;
+        const cached = userContextMap.get(uId);
+        if (cached && (cached.context || cached.targetRole)) {
+          return res.json({
+            context: cached.context,
+            targetRole: cached.targetRole || '',
+            source: 'user_cache',
+            isUserSpecific: true
+          });
+        }
+        const meta = authData.user.user_metadata;
+        if (meta && (meta.candidate_context || meta.target_role)) {
+          const uContext = meta.candidate_context || candidateContext;
+          const uRole = meta.target_role || '';
+          userContextMap.set(uId, { context: uContext, targetRole: uRole, updatedAt: Date.now() });
+          return res.json({
+            context: uContext,
+            targetRole: uRole,
+            source: 'user_profile',
+            isUserSpecific: true
+          });
+        }
+      }
+    } catch (e) {
+      console.warn('[Get Context Auth Error]:', e.message);
+    }
+  }
+
+  // Room context fallback
+  if (roomId && liveRooms.has(roomId)) {
+    const room = liveRooms.get(roomId);
+    if (room.candidateContext || room.targetRole) {
+      return res.json({
+        context: room.candidateContext || candidateContext,
+        targetRole: room.targetRole || '',
+        source: 'room',
+        isUserSpecific: false
+      });
+    }
+  }
+
+  return res.json({ context: candidateContext, targetRole: '', source: 'default', isUserSpecific: false });
 });
 
-app.post('/api/context', (req, res) => {
-  if (req.body && req.body.context) {
-    candidateContext = req.body.context;
-    res.json({ ok: true, message: 'Context updated successfully' });
-  } else {
-    res.status(400).json({ error: 'Context is required' });
+app.post('/api/context', async (req, res) => {
+  const { context, targetRole, roomId } = req.body;
+  if (context === undefined && targetRole === undefined) {
+    return res.status(400).json({ error: 'Context or targetRole is required' });
   }
+
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const token = req.cookies?.auth_token || bearerToken;
+  const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'] || req.query.refreshToken;
+
+  const cleanContext = typeof context === 'string' ? context.trim() : '';
+  const cleanRole = typeof targetRole === 'string' ? targetRole.trim() : '';
+
+  let userSaved = false;
+
+  if ((token || refreshToken) && supabase) {
+    try {
+      const authData = await getAuthenticatedUser(token, refreshToken);
+      if (authData && authData.user) {
+        const uId = authData.user.id;
+        userContextMap.set(uId, {
+          context: cleanContext || candidateContext,
+          targetRole: cleanRole,
+          updatedAt: Date.now()
+        });
+
+        // Persist to Supabase auth user_metadata
+        try {
+          await supabase.auth.admin.updateUserById(uId, {
+            user_metadata: {
+              ...authData.user.user_metadata,
+              candidate_context: cleanContext,
+              target_role: cleanRole
+            }
+          });
+        } catch (metaErr) {
+          console.warn('[Supabase Metadata Update Warning]:', metaErr.message);
+        }
+
+        userSaved = true;
+        console.log(`[Resume Context Updated] User: ${authData.user.email} | Target: ${cleanRole || 'N/A'}`);
+      }
+    } catch (e) {
+      console.warn('[Post Context Auth Error]:', e.message);
+    }
+  }
+
+  // If in a live room, also attach directly to the active room
+  if (roomId && liveRooms.has(roomId)) {
+    const room = liveRooms.get(roomId);
+    if (cleanContext) room.candidateContext = cleanContext;
+    if (cleanRole) room.targetRole = cleanRole;
+  }
+
+  if (!userSaved && cleanContext) {
+    candidateContext = cleanContext;
+  }
+
+  return res.json({
+    ok: true,
+    message: userSaved ? 'Personal career profile saved to your account!' : 'Context updated successfully',
+    isUserSpecific: userSaved,
+    targetRole: cleanRole
+  });
 });
 
 // ========================================================
@@ -2423,20 +2535,21 @@ wss.on('connection', (ws, req) => {
 
 
 
-// Compact and prioritize candidate context so it never exceeds ~400 tokens (Gap 2: Deep Resume Ingestion)
-function getOptimizedCandidateContext(rawContext) {
+// Compact and prioritize candidate context so it never exceeds ~500 tokens (Deep Resume Ingestion)
+function getOptimizedCandidateContext(rawContext, targetRole = '') {
   if (!rawContext || !rawContext.trim()) return '';
   const clean = rawContext.trim();
   const words = clean.split(/\s+/).filter(Boolean);
   
-  // Cap at 320 words (~400 tokens) to guarantee prompt never exhausts Groq's 7,000 ITPM limit
-  const contextSnippet = words.length > 320 
-    ? words.slice(0, 320).join(' ') + '\n... [Core Resume Profile Prioritized]'
+  // Cap at 380 words (~500 tokens) to guarantee prompt never exhausts Groq's limits
+  const contextSnippet = words.length > 380 
+    ? words.slice(0, 380).join(' ') + '\n... [Core Resume Profile Prioritized]'
     : clean;
 
   return `
 [CANDIDATE BACKGROUND & RESUME EXPERIENCE PROFILE]:
 ${contextSnippet}
+${targetRole ? `\n[TARGET ROLE / COMPANY TO ALIGN WITH]:\n${targetRole}` : ''}
 
 CANDIDATE EXPERIENCE INJECTION RULES:
 - When answering behavioral, architectural, or situational questions ("Tell me about a time...", "Have you worked with...", "How do you handle..."), speak in first person and naturally anchor your answers in the candidate's real past companies, systems, tools, and technical achievements listed above.
@@ -2519,7 +2632,25 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     return;
   }
 
-  const optimizedContext = getOptimizedCandidateContext(candidateContext);
+  // Resolve user-specific or room-specific resume profile
+  let activeContext = candidateContext;
+  let activeTargetRole = '';
+
+  if (room) {
+    if (room.authUser && userContextMap.has(room.authUser.id)) {
+      const uc = userContextMap.get(room.authUser.id);
+      activeContext = uc.context || activeContext;
+      activeTargetRole = uc.targetRole || '';
+    } else if (room.authUser?.user_metadata?.candidate_context) {
+      activeContext = room.authUser.user_metadata.candidate_context;
+      activeTargetRole = room.authUser.user_metadata.target_role || '';
+    } else if (room.candidateContext) {
+      activeContext = room.candidateContext;
+      activeTargetRole = room.targetRole || '';
+    }
+  }
+
+  const optimizedContext = getOptimizedCandidateContext(activeContext, activeTargetRole);
 
   // Strict word count limits: Concise = max 70 words (~115 tokens), Detailed = max 200 words (~275 tokens)
   const isConcise = Boolean(steeringGuidance && /70\s*words|concise|elevator|crisp|brief|short/i.test(steeringGuidance));

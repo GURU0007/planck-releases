@@ -24,6 +24,10 @@
       }
     };
   </script>
+  <!-- PDF & Document Parsers for Instant Resume Ingestion -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
   <!-- Code Snapper Engine -->
   <script src="/code_snapper.js?v=3.0"></script>
   <!-- Lucide Icons (Local High-Speed Bundle with CDN Fallback) -->
@@ -536,34 +540,58 @@
       </div>
     </div>
 
-    <!-- RESUME / CONTEXT MODAL DRAWER (Gap 2) -->
+    <!-- RESUME / CONTEXT MODAL DRAWER (Deep Candidate Grounding) -->
     <div id="liveContextModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-      <div class="bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-800 p-5 space-y-3.5 flex flex-col text-white">
+      <div class="bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-800 p-5 space-y-3.5 flex flex-col text-white max-h-[90vh] overflow-y-auto">
         <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
           <div class="flex items-center gap-2">
             <div class="w-7 h-7 rounded-lg bg-indigo-950 border border-indigo-700/60 flex items-center justify-center text-indigo-400">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></svg>
             </div>
             <div>
-              <h3 class="font-bold text-white text-sm">Resume &amp; Career Context</h3>
-              <p class="text-[11px] text-slate-400">Planck references this to speak naturally about your real past companies &amp; projects</p>
+              <h3 class="font-bold text-white text-sm">Resume &amp; Career Grounding Profile</h3>
+              <p class="text-[11px] text-slate-400">Planck injects your real employers, systems, and metrics into live AI answers</p>
             </div>
           </div>
           <button onclick="closeLiveContextModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
           </button>
         </div>
-        
+
+        <!-- Target Role & Company Input -->
         <div>
-          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Paste Resume / Key Projects / Tech Stack</label>
-          <textarea id="liveContextInput" rows="7" placeholder="Paste your resume summary, target company, tech stack, and key metrics here..." class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition leading-relaxed"></textarea>
+          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Target Role &amp; Company (Optional)</label>
+          <input id="liveTargetRoleInput" type="text" placeholder="e.g. Senior Backend Engineer @ Stripe (or leave empty)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition font-medium" />
+        </div>
+
+        <!-- 1-Click Dropzone for PDF / DOCX Resume Upload -->
+        <div>
+          <div id="liveResumeDropZone" onclick="document.getElementById('liveResumeFileInput').click()" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-xl p-3 text-center cursor-pointer transition bg-slate-950/60 hover:bg-slate-900/60 group">
+            <div class="flex items-center justify-center gap-2 text-indigo-400 group-hover:text-indigo-300">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span class="text-xs font-semibold text-slate-200">Upload Resume File (PDF, DOCX, TXT)</span>
+            </div>
+            <p id="liveResumeUploadPrompt" class="text-[10px] text-slate-500 mt-1">Drag &amp; drop or click to browse &bull; Automatically extracts your work history &amp; projects</p>
+            <input type="file" id="liveResumeFileInput" accept=".pdf,.docx,.doc,.txt,.md" class="hidden" onchange="handleLiveResumeUpload(this.files[0])" />
+          </div>
+        </div>
+
+        <!-- Paste / Review Extracted Text Area -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-[11px] font-semibold text-slate-300">Resume / Career Background Text</label>
+            <span id="liveContextWordCount" class="text-[10px] text-slate-500 font-mono"></span>
+          </div>
+          <textarea id="liveContextInput" rows="6" placeholder="Paste your resume summary, companies, tech stack, and key metrics here..." class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition leading-relaxed"></textarea>
         </div>
 
         <div class="flex items-center justify-between pt-1">
           <span id="liveContextStatus" class="text-xs text-emerald-400 font-medium"></span>
           <div class="flex items-center gap-2">
             <button onclick="closeLiveContextModal()" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition">Cancel</button>
-            <button onclick="saveLiveContext()" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/30 transition">Save to AI</button>
+            <button onclick="saveLiveContext()" id="saveLiveContextBtn" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/30 transition flex items-center gap-1.5 cursor-pointer">
+              <span>Save to Account</span>
+            </button>
           </div>
         </div>
       </div>
@@ -1729,19 +1757,36 @@
       URL.revokeObjectURL(url);
     }
 
-    // Gap 2: Live Resume & Career Context Manager
+    // Live Resume & Career Context Manager (Deep Candidate Grounding)
     async function openLiveContextModal() {
       const modal = document.getElementById('liveContextModal');
       const textarea = document.getElementById('liveContextInput');
+      const roleInput = document.getElementById('liveTargetRoleInput');
       const status = document.getElementById('liveContextStatus');
       if (status) status.textContent = '';
       if (modal) modal.classList.remove('hidden');
 
+      // Populate from localStorage cache first for instant display
+      const cachedContext = localStorage.getItem('planck_candidate_context') || '';
+      const cachedRole = localStorage.getItem('planck_target_role') || '';
+      if (textarea && !textarea.value && cachedContext) textarea.value = cachedContext;
+      if (roleInput && !roleInput.value && cachedRole) roleInput.value = cachedRole;
+      updateContextWordCount();
+
+      // Fetch latest profile from server
+      const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+      const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
+      const headers = { 'Accept': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (refreshToken) headers['x-refresh-token'] = refreshToken;
+
       try {
-        const res = await fetch('/api/context');
+        const res = await fetch(`/api/context?roomId=${encodeURIComponent(roomId || '')}`, { headers });
         const data = await res.json();
-        if (textarea && data.context) {
-          textarea.value = data.context;
+        if (data && data.context) {
+          if (textarea) textarea.value = data.context;
+          if (roleInput && data.targetRole) roleInput.value = data.targetRole;
+          updateContextWordCount();
         }
       } catch (e) {}
     }
@@ -1751,30 +1796,160 @@
       if (modal) modal.classList.add('hidden');
     }
 
-    async function saveLiveContext() {
+    function updateContextWordCount() {
+      const textarea = document.getElementById('liveContextInput');
+      const counter = document.getElementById('liveContextWordCount');
+      if (!textarea || !counter) return;
+      const count = textarea.value.trim().split(/\s+/).filter(Boolean).length;
+      counter.textContent = count > 0 ? `${count} words` : '';
+    }
+
+    const liveContextTextarea = document.getElementById('liveContextInput');
+    if (liveContextTextarea) {
+      liveContextTextarea.addEventListener('input', updateContextWordCount);
+    }
+
+    // Drag-and-drop & parsing handler for resume files (PDF, DOCX, TXT)
+    async function handleLiveResumeUpload(file) {
+      if (!file) return;
+      const promptElem = document.getElementById('liveResumeUploadPrompt');
       const textarea = document.getElementById('liveContextInput');
       const status = document.getElementById('liveContextStatus');
+
+      const fileName = file.name;
+      const lower = fileName.toLowerCase();
+      const isPdf = lower.endsWith('.pdf') || file.type === 'application/pdf';
+      const isDocx = lower.endsWith('.docx') || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      const isDoc = lower.endsWith('.doc') || file.type === 'application/msword';
+
+      if (promptElem) {
+        promptElem.innerHTML = `<span class="text-indigo-400 font-semibold animate-pulse">⏳ Parsing ${escapeHtml(fileName)}...</span>`;
+      }
+
+      try {
+        let extractedText = '';
+
+        if (isPdf) {
+          if (!window.pdfjsLib) {
+            throw new Error('PDF parser is still loading. Please check your connection and retry.');
+          }
+          const arrayBuffer = await file.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+          const pageTexts = [];
+          for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const textContent = await page.getTextContent();
+            const str = textContent.items.map(item => item.str).join(' ');
+            pageTexts.push(str);
+          }
+          extractedText = pageTexts.join('\n\n');
+        } else if (isDocx) {
+          if (!window.mammoth) {
+            throw new Error('DOCX parser is still loading. Please check your connection and retry.');
+          }
+          const arrayBuffer = await file.arrayBuffer();
+          const result = await mammoth.extractRawText({ arrayBuffer });
+          extractedText = result.value || '';
+        } else if (isDoc) {
+          throw new Error('Legacy .doc format detected. Please export as .pdf or .docx.');
+        } else {
+          extractedText = await file.text();
+        }
+
+        if (!extractedText || !extractedText.trim()) {
+          throw new Error('No readable text found in document.');
+        }
+
+        // Clean formatting and replace in textarea
+        extractedText = extractedText.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+        if (textarea) {
+          textarea.value = extractedText;
+          updateContextWordCount();
+        }
+
+        const words = extractedText.split(/\s+/).filter(Boolean).length;
+        if (promptElem) {
+          promptElem.innerHTML = `<span class="text-emerald-400 font-semibold">✓ ${escapeHtml(fileName)} (${words} words extracted)</span>`;
+        }
+        if (status) {
+          status.textContent = '✓ Extracted! Click "Save to Account" to apply.';
+        }
+      } catch (err) {
+        console.error('[Resume Parse Error]:', err);
+        if (promptElem) {
+          promptElem.innerHTML = `<span class="text-rose-400 font-semibold">⚠ ${escapeHtml(err.message)}</span>`;
+        }
+      }
+    }
+    window.handleLiveResumeUpload = handleLiveResumeUpload;
+
+    // Drag-and-drop listener on liveResumeDropZone
+    const liveResumeDropZone = document.getElementById('liveResumeDropZone');
+    if (liveResumeDropZone) {
+      liveResumeDropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        liveResumeDropZone.classList.add('border-indigo-500', 'bg-indigo-950/40');
+      });
+      ['dragleave', 'dragend'].forEach(evt => {
+        liveResumeDropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          liveResumeDropZone.classList.remove('border-indigo-500', 'bg-indigo-950/40');
+        });
+      });
+      liveResumeDropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        liveResumeDropZone.classList.remove('border-indigo-500', 'bg-indigo-950/40');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          handleLiveResumeUpload(e.dataTransfer.files[0]);
+        }
+      });
+    }
+
+    async function saveLiveContext() {
+      const textarea = document.getElementById('liveContextInput');
+      const roleInput = document.getElementById('liveTargetRoleInput');
+      const status = document.getElementById('liveContextStatus');
+      const saveBtn = document.getElementById('saveLiveContextBtn');
       if (!textarea) return;
 
       const context = textarea.value.trim();
-      if (status) status.textContent = 'Saving...';
+      const targetRole = roleInput ? roleInput.value.trim() : '';
+
+      if (status) status.textContent = 'Saving to profile...';
+      if (saveBtn) saveBtn.disabled = true;
+
+      // Cache locally
+      localStorage.setItem('planck_candidate_context', context);
+      localStorage.setItem('planck_target_role', targetRole);
+
+      const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+      const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
+
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (refreshToken) headers['x-refresh-token'] = refreshToken;
 
       try {
         const res = await fetch('/api/context', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ context })
+          headers: headers,
+          credentials: 'same-origin',
+          body: JSON.stringify({ context, targetRole, roomId })
         });
+        const data = await res.json();
         if (res.ok) {
-          if (status) status.textContent = '✓ Active in AI context!';
+          if (status) status.textContent = data.isUserSpecific ? '✓ Saved to your profile!' : '✓ Active in AI context!';
           setTimeout(() => {
             closeLiveContextModal();
+            if (saveBtn) saveBtn.disabled = false;
           }, 1000);
         } else {
-          if (status) status.textContent = 'Error saving context.';
+          if (status) status.textContent = data.error || 'Error saving context.';
+          if (saveBtn) saveBtn.disabled = false;
         }
       } catch (err) {
         if (status) status.textContent = 'Network error.';
+        if (saveBtn) saveBtn.disabled = false;
       }
     }
 
