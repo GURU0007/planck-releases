@@ -136,6 +136,10 @@
     body.ghost-shield-active #prompterViewContainer {
       pointer-events: none !important;
     }
+    body.ghost-shield-active #qaAnswerContent,
+    body.ghost-shield-active #interviewerQuestionCard,
+    body.ghost-shield-active #historyScrollContainer,
+    body.ghost-shield-active #continuousTextFlow,
     body.ghost-shield-active button,
     body.ghost-shield-active input,
     body.ghost-shield-active textarea,
@@ -1397,7 +1401,8 @@
       input.value = '';
       toggleSteerBar(false);
 
-      if (!currentQuestion) {
+      const q = currentQuestion || (pastTurns && pastTurns.length > 0 ? pastTurns[0].question : '');
+      if (!q || !q.trim()) {
         qaAnswerContent.innerHTML = `
           <div class="h-full flex flex-col items-center justify-center text-slate-500 space-y-2 py-8">
             <div class="w-9 h-9 rounded-xl bg-amber-950/40 border border-amber-800/40 flex items-center justify-center text-amber-400">
@@ -1413,18 +1418,43 @@
         `;
         return;
       }
+      currentQuestion = q.trim();
 
       qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full animate-pulse';
       qaAnswerStatusBadge.textContent = `⚡ Re-generating with: "${guidance.slice(0, 20)}..."`;
 
-      const targetWs = (liveHostWs && liveHostWs.readyState === WebSocket.OPEN) ? liveHostWs : specWs;
+      currentAiAnswer = '';
+      qaAnswerContent.innerHTML = `<p class="text-xs text-indigo-400 italic animate-pulse">⚡ Re-generating answer with directive: "${escapeHtml(guidance)}"...</p>`;
+      stopTeleprompterAutoScroll();
+
+      const targetWs = getActiveWs();
       if (targetWs && targetWs.readyState === WebSocket.OPEN) {
-        targetWs.send(JSON.stringify({
-          type: 'steer_answer',
-          guidance: guidance,
-          question: currentQuestion
-        }));
+        try {
+          targetWs.send(JSON.stringify({
+            type: 'steer_answer',
+            guidance: guidance,
+            question: currentQuestion
+          }));
+        } catch (e) {}
       }
+
+      // Parallel direct REST fallback
+      fetch('/api/telecom/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: currentQuestion, roomId: roomId, guidance: guidance })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.answer && (!currentAiAnswer || currentAiAnswer.length < 20)) {
+          currentAiAnswer = data.answer;
+          renderFormattedQaAnswer(currentAiAnswer);
+          qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
+          qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
+          startTeleprompterAutoScroll();
+        }
+      })
+      .catch(err => console.warn('[Steer REST error]:', err));
     }
 
     // Anti-Cheat Ghost Mouse Pass-Through Shield (Active by default in stealth)
@@ -1496,7 +1526,8 @@
     // Gap D: Brevity Toggle (Concise vs Detailed Answer Re-Generation)
     let activeBrevity = 'detailed';
     function toggleBrevity(mode) {
-      if (!currentQuestion) {
+      const q = currentQuestion || (pastTurns && pastTurns.length > 0 ? pastTurns[0].question : '');
+      if (!q || !q.trim()) {
         qaAnswerContent.innerHTML = `
           <div class="h-full flex flex-col items-center justify-center text-slate-500 space-y-2 py-8">
             <div class="w-9 h-9 rounded-xl bg-amber-950/40 border border-amber-800/40 flex items-center justify-center text-amber-400">
@@ -1512,6 +1543,7 @@
         `;
         return;
       }
+      currentQuestion = q.trim();
       activeBrevity = mode;
       const conciseBtn = document.getElementById('brevityConciseBtn');
       const detailedBtn = document.getElementById('brevityDetailedBtn');
@@ -1527,25 +1559,42 @@
       qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full animate-pulse';
       qaAnswerStatusBadge.textContent = isConcise ? '⚡ Generating Concise Answer (Max 70w)...' : '🏛️ Generating Detailed Breakdown (Max 200w)...';
 
+      currentAiAnswer = '';
+      qaAnswerContent.innerHTML = `<p class="text-xs text-indigo-400 italic animate-pulse">⚡ Generating ${isConcise ? 'concise answer (max 70 words)' : 'detailed architecture breakdown (max 200 words)'}...</p>`;
+      stopTeleprompterAutoScroll();
+
       const guidance = isConcise
         ? 'Give a crisp, 1-paragraph technical answer of AT MOST 70 words. Highlight the direct bottom line immediately. Strict max 70 words.'
         : 'Provide an articulate senior architecture deep dive of AT MOST 200 words across 3 fluid spoken paragraphs. Strict max 200 words.';
 
-      const targetWs = (liveHostWs && liveHostWs.readyState === WebSocket.OPEN) ? liveHostWs : specWs;
+      const targetWs = getActiveWs();
       if (targetWs && targetWs.readyState === WebSocket.OPEN) {
-        targetWs.send(JSON.stringify({
-          type: 'steer_answer',
-          guidance: guidance,
-          question: currentQuestion
-        }));
-      } else {
-        // Immediate REST fallback if WebSocket is reconnecting
-        fetch('/api/telecom/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: currentQuestion, roomId: roomId, guidance: guidance })
-        }).catch(err => console.warn('[Brevity REST Fallback error]:', err));
+        try {
+          targetWs.send(JSON.stringify({
+            type: 'steer_answer',
+            guidance: guidance,
+            question: currentQuestion
+          }));
+        } catch (e) {}
       }
+
+      // Parallel direct REST fallback to guarantee instantaneous regeneration regardless of WS latency
+      fetch('/api/telecom/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: currentQuestion, roomId: roomId, guidance: guidance })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.answer && (!currentAiAnswer || currentAiAnswer.length < 20)) {
+          currentAiAnswer = data.answer;
+          renderFormattedQaAnswer(currentAiAnswer);
+          qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
+          qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
+          startTeleprompterAutoScroll();
+        }
+      })
+      .catch(err => console.warn('[Brevity REST Fallback error]:', err));
     }
 
     // Gap E: Client-Side Interview Playbook Downloader (Zero-Database Overhead)

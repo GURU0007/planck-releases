@@ -1639,7 +1639,8 @@ wss.on('connection', (ws, req) => {
           console.log(`[Spectator Trigger Steer Answer] Directive: "${parsed.guidance}" for question: "${parsed.question}" in room "${roomId}"`);
           const q = parsed.question || (room ? room.currentQuestion : '');
           if (room) room.currentQuestion = q;
-          await generateInstantAnswer(q, ws, masterGroq, roomId, parsed.guidance);
+          const targetRoomId = (room && Array.from(liveRooms.entries()).find(([_, r]) => r === room)?.[0]) || roomId;
+          await generateInstantAnswer(q, ws, masterGroq, targetRoomId, parsed.guidance);
         }
         if (parsed.type === 'clear_speech') {
           if (room && room.telecomUtterances) {
@@ -2242,6 +2243,10 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
       sentSockets.add(ws);
     }
     if (room) {
+      if (room.hostWs && !sentSockets.has(room.hostWs) && room.hostWs.readyState === WebSocket.OPEN) {
+        room.hostWs.send(s);
+        sentSockets.add(room.hostWs);
+      }
       room.spectators.forEach(spec => {
         if (!sentSockets.has(spec) && spec.readyState === WebSocket.OPEN) {
           spec.send(s);
