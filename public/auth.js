@@ -43,13 +43,17 @@
     });
   }
 
-  // 1. Check current authentication session via secure HttpOnly cookie + Bearer token
+  // 1. Check current authentication session via secure HttpOnly cookie + Bearer token with silent auto-refresh
   async function checkSession() {
     try {
       const storedToken = localStorage.getItem('planck_auth_token') || '';
+      const storedRefreshToken = localStorage.getItem('planck_refresh_token') || '';
       const headers = { 'Accept': 'application/json' };
       if (storedToken) {
         headers['Authorization'] = `Bearer ${storedToken}`;
+      }
+      if (storedRefreshToken) {
+        headers['x-refresh-token'] = storedRefreshToken;
       }
 
       const res = await fetch('/api/auth/me', {
@@ -57,12 +61,22 @@
         headers,
         credentials: 'same-origin'
       });
+
+      // If server returned non-200 (502, 503, 504 reverse proxy timeout, etc.), retain existing session!
+      if (!res.ok) {
+        console.warn('[Auth Check] Server responded with status', res.status, '- retaining session');
+        return { user: currentUser || getUser(), subscription: currentSubscription };
+      }
+
       const data = await res.json();
       if (data.authenticated) {
         currentUser = data.user;
         currentSubscription = data.subscription;
         if (data.token) {
           localStorage.setItem('planck_auth_token', data.token);
+        }
+        if (data.refreshToken) {
+          localStorage.setItem('planck_refresh_token', data.refreshToken);
         }
         if (data.user) {
           localStorage.setItem('planck_user', JSON.stringify(data.user));
@@ -76,15 +90,16 @@
         currentUser = null;
         currentSubscription = null;
         localStorage.removeItem('planck_auth_token');
+        localStorage.removeItem('planck_refresh_token');
         localStorage.removeItem('planck_user');
         renderNavAuthUI(false);
       }
       notifyListeners();
       return { user: currentUser, subscription: currentSubscription };
     } catch (err) {
-      console.warn('[Auth Check Error]:', err.message);
-      renderNavAuthUI(false);
-      return { user: null, subscription: null };
+      console.warn('[Auth Check Network Error]:', err.message, '- retaining existing session');
+      // On network errors or fetch failure, DO NOT destroy user state or log them out!
+      return { user: currentUser || getUser(), subscription: currentSubscription };
     }
   }
 
@@ -102,6 +117,9 @@
     }
     if (data.token) {
       localStorage.setItem('planck_auth_token', data.token);
+    }
+    if (data.refreshToken) {
+      localStorage.setItem('planck_refresh_token', data.refreshToken);
     }
     if (data.user) {
       localStorage.setItem('planck_user', JSON.stringify(data.user));
@@ -131,6 +149,9 @@
     if (data.token) {
       localStorage.setItem('planck_auth_token', data.token);
     }
+    if (data.refreshToken) {
+      localStorage.setItem('planck_refresh_token', data.refreshToken);
+    }
     if (data.user) {
       localStorage.setItem('planck_user', JSON.stringify(data.user));
     }
@@ -153,6 +174,7 @@
     currentUser = null;
     currentSubscription = null;
     localStorage.removeItem('planck_auth_token');
+    localStorage.removeItem('planck_refresh_token');
     localStorage.removeItem('planck_user');
     renderNavAuthUI(false);
     notifyListeners();
@@ -800,6 +822,10 @@
     return localStorage.getItem('planck_auth_token') || '';
   }
 
+  function getRefreshToken() {
+    return localStorage.getItem('planck_refresh_token') || '';
+  }
+
   // Auto initialize on DOMContentLoaded + sync every 60s
   document.addEventListener('DOMContentLoaded', () => {
     checkSession();
@@ -827,6 +853,7 @@
     updateMinutesBalance,
     getUser,
     getToken,
+    getRefreshToken,
     getSubscription: () => currentSubscription
   };
 

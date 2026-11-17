@@ -43,6 +43,9 @@ server.on('upgrade', (request, socket, head) => {
   }
 });
 
+// Trust reverse proxy (Render / Cloudflare) so secure cookies & HTTPS protocols work properly
+app.set('trust proxy', 1);
+
 // Disable caching so clients and Render CDN always get the freshest 60 FPS assets immediately
 app.use((req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -489,11 +492,12 @@ app.post('/api/code/solve', async (req, res) => {
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
   const token = cookies.auth_token || bearerToken;
+  const refreshToken = cookies.refresh_token || req.headers['x-refresh-token'];
   if (supabase) {
-    if (!token) {
+    if (!token && !refreshToken) {
       return res.status(401).json({ error: 'Authentication required. Please sign in or upgrade.', requiresAuth: true });
     }
-    const authData = await getAuthenticatedUser(token);
+    const authData = await getAuthenticatedUser(token, refreshToken);
     if (!authData || !authData.user) {
       return res.status(401).json({ error: 'Session expired. Please sign in again.', requiresAuth: true });
     }
@@ -664,12 +668,39 @@ function parseCookies(cookieHeader) {
   return list;
 }
 
-// Fetch authenticated user profile & remaining minute balance
-async function getAuthenticatedUser(token) {
-  if (!token || !supabase) return null;
+// Fetch authenticated user profile & remaining minute balance (with silent auto-refresh for expired JWTs)
+async function getAuthenticatedUser(token, refreshToken = null) {
+  if (!supabase) return null;
+  if (!token && !refreshToken) return null;
+
   try {
-    const { data: { user }, error } = await supabase.auth.getUser(token);
-    if (error || !user) return null;
+    let user = null;
+    let freshToken = token;
+    let freshRefreshToken = refreshToken;
+
+    if (token) {
+      const { data, error } = await supabase.auth.getUser(token);
+      if (!error && data?.user) {
+        user = data.user;
+      }
+    }
+
+    // If access token is expired or missing, auto-refresh via refresh_token so user is never logged out
+    if (!user && refreshToken) {
+      try {
+        const { data: refreshData, error: refreshErr } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
+        if (!refreshErr && refreshData?.session && refreshData?.user) {
+          user = refreshData.user;
+          freshToken = refreshData.session.access_token;
+          freshRefreshToken = refreshData.session.refresh_token;
+          console.log(`[Auth Silent Refresh] Successfully refreshed expired session for: ${user.email}`);
+        }
+      } catch (refEx) {
+        console.warn('[Auth Silent Refresh Exception]:', refEx.message);
+      }
+    }
+
+    if (!user) return null;
 
     let { data: sub } = await supabase
       .from('user_subscriptions')
@@ -711,6 +742,8 @@ async function getAuthenticatedUser(token) {
 
     return {
       user,
+      token: freshToken,
+      refreshToken: freshRefreshToken,
       subscription: sub || {
         plan_tier: 'free',
         minutes_balance: 30,
@@ -765,7 +798,16 @@ app.post('/api/auth/signup', async (req, res) => {
 
     if (data.session) {
       res.cookie('auth_token', data.session.access_token, getAuthCookieOptions());
-      return res.json({ ok: true, user: data.user, hasSession: true, token: data.session.access_token });
+      if (data.session.refresh_token) {
+        res.cookie('refresh_token', data.session.refresh_token, getAuthCookieOptions());
+      }
+      return res.json({
+        ok: true,
+        user: data.user,
+        hasSession: true,
+        token: data.session.access_token,
+        refreshToken: data.session.refresh_token
+      });
     }
 
     return res.json({
@@ -796,7 +838,15 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     res.cookie('auth_token', data.session.access_token, getAuthCookieOptions());
-    return res.json({ ok: true, user: data.user, token: data.session.access_token });
+    if (data.session.refresh_token) {
+      res.cookie('refresh_token', data.session.refresh_token, getAuthCookieOptions());
+    }
+    return res.json({
+      ok: true,
+      user: data.user,
+      token: data.session.access_token,
+      refreshToken: data.session.refresh_token
+    });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -804,19 +854,28 @@ app.post('/api/auth/login', async (req, res) => {
 
 // POST /api/auth/session (Converts OAuth callback token to HttpOnly cookie)
 app.post('/api/auth/session', async (req, res) => {
-  const { accessToken } = req.body;
-  if (!accessToken) {
-    return res.status(400).json({ error: 'Access token is required' });
+  const { accessToken, refreshToken } = req.body;
+  if (!accessToken && !refreshToken) {
+    return res.status(400).json({ error: 'Access token or refresh token is required' });
   }
 
   try {
-    const authData = await getAuthenticatedUser(accessToken);
+    const authData = await getAuthenticatedUser(accessToken, refreshToken);
     if (!authData) {
-      return res.status(401).json({ error: 'Invalid access token' });
+      return res.status(401).json({ error: 'Invalid session tokens' });
     }
 
-    res.cookie('auth_token', accessToken, getAuthCookieOptions());
-    return res.json({ ok: true, user: authData.user, subscription: authData.subscription });
+    res.cookie('auth_token', authData.token || accessToken, getAuthCookieOptions());
+    if (authData.refreshToken || refreshToken) {
+      res.cookie('refresh_token', authData.refreshToken || refreshToken, getAuthCookieOptions());
+    }
+    return res.json({
+      ok: true,
+      user: authData.user,
+      subscription: authData.subscription,
+      token: authData.token,
+      refreshToken: authData.refreshToken
+    });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -825,27 +884,40 @@ app.post('/api/auth/session', async (req, res) => {
 // POST /api/auth/logout
 app.post('/api/auth/logout', (req, res) => {
   res.clearCookie('auth_token', getAuthCookieOptions());
+  res.clearCookie('refresh_token', getAuthCookieOptions());
   return res.json({ ok: true, message: 'Logged out successfully' });
 });
 
-// GET /api/auth/me (Returns user profile and real-time remaining minutes)
+// GET /api/auth/me (Returns user profile and real-time remaining minutes with auto session refresh)
 app.get('/api/auth/me', async (req, res) => {
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
   const token = req.cookies?.auth_token || bearerToken;
-  if (!token) {
+  const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'] || req.query.refreshToken;
+
+  if (!token && !refreshToken) {
     return res.json({ authenticated: false });
   }
 
-  const authData = await getAuthenticatedUser(token);
-  if (!authData) {
+  const authData = await getAuthenticatedUser(token, refreshToken);
+  if (!authData || !authData.user) {
     res.clearCookie('auth_token', getAuthCookieOptions());
+    res.clearCookie('refresh_token', getAuthCookieOptions());
     return res.json({ authenticated: false });
+  }
+
+  // If token was silently refreshed, update cookies on response
+  if (authData.token && authData.token !== token) {
+    res.cookie('auth_token', authData.token, getAuthCookieOptions());
+  }
+  if (authData.refreshToken && authData.refreshToken !== refreshToken) {
+    res.cookie('refresh_token', authData.refreshToken, getAuthCookieOptions());
   }
 
   return res.json({
     authenticated: true,
-    token: token,
+    token: authData.token || token,
+    refreshToken: authData.refreshToken || refreshToken,
     user: {
       id: authData.user.id,
       email: authData.user.email,
@@ -942,12 +1014,15 @@ app.post('/api/subscription/upgrade', async (req, res) => {
     return res.status(400).json({ error: 'Invalid plan selected' });
   }
 
-  const token = req.cookies?.auth_token;
-  if (!token) {
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const token = req.cookies?.auth_token || bearerToken;
+  const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'];
+  if (!token && !refreshToken) {
     return res.status(401).json({ error: 'Please sign in or create an account to activate your subscription', requiresAuth: true });
   }
 
-  const authData = await getAuthenticatedUser(token);
+  const authData = await getAuthenticatedUser(token, refreshToken);
   if (!authData || !authData.user) {
     return res.status(401).json({ error: 'User session expired. Please sign in again.', requiresAuth: true });
   }
@@ -1040,12 +1115,13 @@ app.post('/api/telecom/generate', async (req, res) => {
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
   const token = cookies.auth_token || bearerToken;
+  const refreshToken = cookies.refresh_token || req.headers['x-refresh-token'];
 
   if (supabase) {
-    if (!token) {
+    if (!token && !refreshToken) {
       return res.status(401).json({ error: 'Authentication required. Please sign in.', requiresAuth: true });
     }
-    const authData = await getAuthenticatedUser(token);
+    const authData = await getAuthenticatedUser(token, refreshToken);
     if (!authData || !authData.user) {
       return res.status(401).json({ error: 'Session expired. Please sign in again.', requiresAuth: true });
     }
@@ -1769,17 +1845,18 @@ wss.on('connection', (ws, req) => {
     currentCategory = 'practice';
   }
   
-  // Extract and verify secure HttpOnly cookie OR query parameter authToken
+  // Extract and verify secure HttpOnly cookie OR query parameter authToken & refreshToken
   const cookies = parseCookies(req.headers.cookie);
   const authToken = cookies.auth_token || parsedUrl.query.authToken;
+  const refreshToken = cookies.refresh_token || parsedUrl.query.refreshToken;
   let authUser = null;
   let userSub = null;
   let activeAudioSeconds = 0;
   let lastAudioTickTime = 0;
 
   let authPromise = Promise.resolve(null);
-  if (authToken && supabase) {
-    authPromise = getAuthenticatedUser(authToken).then(authData => {
+  if ((authToken || refreshToken) && supabase) {
+    authPromise = getAuthenticatedUser(authToken, refreshToken).then(authData => {
       if (authData) {
         authUser = authData.user;
         userSub = authData.subscription;
@@ -2134,8 +2211,8 @@ wss.on('connection', (ws, req) => {
     if (!isBinary) {
       try {
         const parsed = JSON.parse(message.toString());
-        if (parsed.type === 'auth_token' && parsed.token && supabase) {
-          const authData = await getAuthenticatedUser(parsed.token);
+        if (parsed.type === 'auth_token' && (parsed.token || parsed.refreshToken) && supabase) {
+          const authData = await getAuthenticatedUser(parsed.token, parsed.refreshToken);
           if (authData) {
             authUser = authData.user;
             userSub = authData.subscription;
@@ -2174,8 +2251,9 @@ wss.on('connection', (ws, req) => {
       if (!authUser && supabase) {
         const freshCookies = parseCookies(req.headers.cookie);
         const retryToken = freshCookies.auth_token || parsedUrl.query.authToken;
-        if (retryToken) {
-          const retryAuth = await getAuthenticatedUser(retryToken);
+        const retryRefresh = freshCookies.refresh_token || parsedUrl.query.refreshToken;
+        if (retryToken || retryRefresh) {
+          const retryAuth = await getAuthenticatedUser(retryToken, retryRefresh);
           if (retryAuth) {
             authUser = retryAuth.user;
             userSub = retryAuth.subscription;

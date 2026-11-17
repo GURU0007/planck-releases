@@ -940,9 +940,11 @@
 
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+      const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
       let wsUrl = `${protocol}//${window.location.host}/ws?spectator=true&roomId=${encodeURIComponent(roomId)}`;
       if (roomPin) wsUrl += `&pin=${encodeURIComponent(roomPin)}`;
       if (token) wsUrl += `&authToken=${encodeURIComponent(token)}`;
+      if (refreshToken) wsUrl += `&refreshToken=${encodeURIComponent(refreshToken)}`;
 
       specWs = new WebSocket(wsUrl);
 
@@ -1055,14 +1057,15 @@
 
       if (data.type === 'auth_required') {
         const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
-        if (token) {
-          console.log('[Live] Re-authenticating WebSocket with stored token...');
+        const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
+        if (token || refreshToken) {
+          console.log('[Live] Re-authenticating WebSocket with stored token/refreshToken...');
           if (liveHostWs && liveHostWs.readyState === WebSocket.OPEN) {
-            liveHostWs.send(JSON.stringify({ type: 'auth_token', token }));
+            liveHostWs.send(JSON.stringify({ type: 'auth_token', token, refreshToken }));
             return;
           }
           if (specWs && specWs.readyState === WebSocket.OPEN) {
-            specWs.send(JSON.stringify({ type: 'auth_token', token }));
+            specWs.send(JSON.stringify({ type: 'auth_token', token, refreshToken }));
             return;
           }
         }
@@ -1509,8 +1512,10 @@
 
       // Parallel direct REST fallback with token authentication
       const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+      const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
       const headers = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (refreshToken) headers['x-refresh-token'] = refreshToken;
 
       fetch('/api/telecom/generate', {
         method: 'POST',
@@ -1925,8 +1930,10 @@
       } else {
         // Direct REST fallback if WebSocket is reconnecting
         const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+        const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
+        if (refreshToken) headers['x-refresh-token'] = refreshToken;
 
         fetch('/api/telecom/generate', {
           method: 'POST',
@@ -2083,9 +2090,11 @@
         // Connect as Host WS to stream audio directly
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+        const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
         let wsUrl = `${protocol}//${window.location.host}/ws?sampleRate=${sampleRate}&roomId=${encodeURIComponent(roomId)}`;
         if (roomPin) wsUrl += `&pin=${encodeURIComponent(roomPin)}`;
         if (token) wsUrl += `&authToken=${encodeURIComponent(token)}`;
+        if (refreshToken) wsUrl += `&refreshToken=${encodeURIComponent(refreshToken)}`;
 
         liveHostWs = new WebSocket(wsUrl);
         liveHostWs.binaryType = 'arraybuffer';

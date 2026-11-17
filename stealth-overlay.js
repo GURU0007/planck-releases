@@ -40,6 +40,7 @@ function createStealthWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      partition: 'persist:planck-stealth',
     }
   });
 
