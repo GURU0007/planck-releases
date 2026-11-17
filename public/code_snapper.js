@@ -49,30 +49,8 @@
     return clean.trim();
   }
 
-  // 1. Tesseract.js Lazy Loader (CDN)
-  let tesseractLoading = null;
-  function ensureTesseract() {
-    if (window.Tesseract) return Promise.resolve(window.Tesseract);
-    if (tesseractLoading) return tesseractLoading;
-
-    tesseractLoading = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-      script.onload = () => {
-        console.log('[Code Snapper] Tesseract.js OCR engine ready');
-        resolve(window.Tesseract);
-      };
-      script.onerror = () => reject(new Error('Failed to load OCR engine'));
-      document.head.appendChild(script);
-    });
-
-    return tesseractLoading;
-  }
-
-  // Pre-load Tesseract in background
-  setTimeout(() => {
-    ensureTesseract().catch(() => {});
-  }, 1500);
+  // 1. Multimodal Groq Vision Engine (Zero Client-Side CPU Overhead)
+  // Replaced heavy client Tesseract.js Wasm with Groq LPUs for <1.2s instant multi-shot vision solving.
 
   // 2. Capture Screen Frame from active video stream or prompt screen share
   async function captureScreenImage() {
@@ -135,8 +113,15 @@
 
   function snapCanvasFromVideo(videoEl) {
     const canvas = document.createElement('canvas');
-    canvas.width = videoEl.videoWidth || 1280;
-    canvas.height = videoEl.videoHeight || 720;
+    let w = videoEl.videoWidth || 1280;
+    let h = videoEl.videoHeight || 720;
+    if (w > 1600) {
+      const scale = 1600 / w;
+      w = Math.round(w * scale);
+      h = Math.round(h * scale);
+    }
+    canvas.width = w;
+    canvas.height = h;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/jpeg', 0.85);
@@ -224,7 +209,7 @@
     if (resultBox) resultBox.classList.add('hidden');
   }
 
-  // 4. Batch OCR & Groq Code Solver
+  // 4. Multimodal Groq Vision Code Solver (Zero-Client CPU, One-Pass Solution in <1.2s)
   async function solveAllScreenshots() {
     if (isProcessing) return;
 
@@ -239,53 +224,9 @@
     }
 
     isProcessing = true;
-    showCodeLoading(`Preparing to process ${capturedScreenshots.length} screenshot(s)...`);
-
-    try {
-      const Tesseract = await ensureTesseract();
-      const extractedTexts = [];
-
-      for (let i = 0; i < capturedScreenshots.length; i++) {
-        const shotNum = i + 1;
-        const total = capturedScreenshots.length;
-        showCodeLoading(`Extracting text from Screenshot ${shotNum} of ${total} via OCR...`);
-
-        const ocrResult = await Tesseract.recognize(capturedScreenshots[i].dataUrl, 'eng', {
-          logger: m => {
-            if (m.status === 'recognizing text') {
-              const pct = Math.round((m.progress || 0) * 100);
-              showCodeLoading(`Extracting text from Screenshot ${shotNum} of ${total} (${pct}%)...`);
-            }
-          }
-        });
-
-        const txt = (ocrResult.data?.text || '').trim();
-        if (txt) {
-          extractedTexts.push(txt);
-        }
-      }
-
-      const totalLength = extractedTexts.join(' ').length;
-      if (totalLength < 15) {
-        throw new Error('Could not clearly read text from the screenshots. Please ensure the problem is visible and try snapping again.');
-      }
-
-      lastExtractedTexts = extractedTexts;
-      lastCombinedText = extractedTexts.join('\n\n--- NEXT PROBLEM SECTION ---\n\n');
-
-      await solveProblemText(lastCombinedText, currentLanguage, extractedTexts);
-    } catch (err) {
-      showCodeError(err.message);
-    } finally {
-      isProcessing = false;
-    }
-  }
-
-  // 5. Send Problem Text to Groq Backend
-  async function solveProblemText(problemText, lang = currentLanguage, problemTextsArray = lastExtractedTexts) {
+    const count = capturedScreenshots.length;
     openCodeModal();
-    const count = Array.isArray(problemTextsArray) && problemTextsArray.length > 0 ? problemTextsArray.length : 1;
-    showCodeLoading(`Groq synthesizing ${count} section(s) & generating optimal ${lang} algorithm in <1.2s...`);
+    showCodeLoading(`⚡ Groq Vision inspecting ${count} screenshot(s) & generating optimal ${currentLanguage} code (<1.2s)...`);
 
     try {
       const token = (window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function')
@@ -294,16 +235,67 @@
       const headers = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
+      const images = capturedScreenshots.map(s => s.dataUrl);
+
       const res = await fetch('/api/code/solve', {
         method: 'POST',
         headers: headers,
         credentials: 'same-origin',
         body: JSON.stringify({
-          problemText,
-          problemTexts: Array.isArray(problemTextsArray) && problemTextsArray.length > 0 ? problemTextsArray : undefined,
-          language: lang,
+          images: images,
+          language: currentLanguage,
           roomId: localStorage.getItem('planck_room_id') || 'main_room'
         })
+      });
+
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        if ((res.status === 403 || data.error === 'quota_depleted') && window.PlanckAuth && typeof window.PlanckAuth.openPricingModal === 'function') {
+          window.PlanckAuth.openPricingModal();
+        }
+        throw new Error(data.message || data.error || 'Failed to solve coding problem');
+      }
+
+      renderCodeSolution(data.solution, currentLanguage);
+    } catch (err) {
+      showCodeError(err.message);
+    } finally {
+      isProcessing = false;
+    }
+  }
+
+  // 5. Send Problem Text or Re-run Solution with Selected Language
+  async function solveProblemText(problemText, lang = currentLanguage) {
+    openCodeModal();
+    const hasScreenshots = capturedScreenshots && capturedScreenshots.length > 0;
+    const desc = hasScreenshots
+      ? `⚡ Groq Vision re-solving ${capturedScreenshots.length} screenshot(s) in ${lang}...`
+      : `Groq generating optimal ${lang} algorithm in <1.2s...`;
+    showCodeLoading(desc);
+
+    try {
+      const token = (window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function')
+        ? window.PlanckAuth.getToken()
+        : (localStorage.getItem('planck_auth_token') || '');
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const bodyPayload = {
+        language: lang,
+        roomId: localStorage.getItem('planck_room_id') || 'main_room'
+      };
+
+      if (hasScreenshots) {
+        bodyPayload.images = capturedScreenshots.map(s => s.dataUrl);
+      } else {
+        bodyPayload.problemText = problemText;
+      }
+
+      const res = await fetch('/api/code/solve', {
+        method: 'POST',
+        headers: headers,
+        credentials: 'same-origin',
+        body: JSON.stringify(bodyPayload)
       });
 
       const data = await res.json();

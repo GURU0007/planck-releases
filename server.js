@@ -479,29 +479,10 @@ app.post('/api/context', (req, res) => {
 });
 
 // ========================================================
-// LIVE LEETCODE & CODING PROBLEM SNAPPER SOLVER
+// LIVE LEETCODE & CODING PROBLEM SNAPPER SOLVER (MULTIMODAL GROQ VISION)
 // ========================================================
 app.post('/api/code/solve', async (req, res) => {
-  const { problemText, problemTexts, language = 'Python', roomId } = req.body;
-
-  let combinedText = '';
-  if (Array.isArray(problemTexts) && problemTexts.length > 0) {
-    const validParts = problemTexts
-      .map(t => (typeof t === 'string' ? t.trim() : ''))
-      .filter(t => t.length > 0);
-
-    if (validParts.length > 0) {
-      combinedText = validParts.map((part, idx) => {
-        return `=== LEETCODE PROBLEM SECTION ${idx + 1} OF ${validParts.length} ===\n${part}`;
-      }).join('\n\n');
-    }
-  }
-
-  const finalProblemText = (combinedText || problemText || '').trim();
-
-  if (!finalProblemText) {
-    return res.status(400).json({ error: 'Problem text or screenshot text is required' });
-  }
+  const { images, problemText, problemTexts, language = 'Python', roomId } = req.body;
 
   // Quota & Auth Check for Code Snapper
   const cookies = parseCookies(req.headers.cookie);
@@ -526,18 +507,40 @@ app.post('/api/code/solve', async (req, res) => {
   }
 
   const selectedLang = language || 'Python';
-  const screenshotCount = Array.isArray(problemTexts) && problemTexts.length > 0 ? problemTexts.length : 1;
-  console.log(`[Code Snapper] Solving problem in ${selectedLang} (${screenshotCount} screenshot section(s)): "${finalProblemText.substring(0, 60)}..."`);
+  const hasImages = Array.isArray(images) && images.length > 0;
+
+  let combinedText = '';
+  if (Array.isArray(problemTexts) && problemTexts.length > 0) {
+    const validParts = problemTexts
+      .map(t => (typeof t === 'string' ? t.trim() : ''))
+      .filter(t => t.length > 0);
+
+    if (validParts.length > 0) {
+      combinedText = validParts.map((part, idx) => {
+        return `=== LEETCODE PROBLEM SECTION ${idx + 1} OF ${validParts.length} ===\n${part}`;
+      }).join('\n\n');
+    }
+  }
+
+  const finalProblemText = (combinedText || problemText || '').trim();
+
+  if (!hasImages && !finalProblemText) {
+    return res.status(400).json({ error: 'Problem screenshot image(s) or problem text is required.' });
+  }
 
   if (!masterGroq) {
     return res.status(500).json({ error: 'Groq LLM is not configured' });
   }
 
+  const screenshotCount = hasImages ? images.length : (Array.isArray(problemTexts) && problemTexts.length > 0 ? problemTexts.length : 1);
+  console.log(`[Code Snapper] Solving problem in ${selectedLang} via ${hasImages ? `Groq Vision (${screenshotCount} image(s))` : 'Text Mode'}`);
+
   try {
     const isMultiPart = screenshotCount > 1;
     const systemPrompt = `You are a World-Class Competitive Programmer and Staff Software Engineer at Google/Meta.
 Solve the following coding interview problem in ${selectedLang}.
-${isMultiPart ? `NOTE: The problem text was captured from ${screenshotCount} sequential LeetCode screenshots. Carefully reconstruct the complete problem statement, including examples, constraints, and starter function signatures. Ignore any overlapping or repeated lines between adjacent screenshot sections.` : ''}
+${hasImages ? `NOTE: The problem is provided as ${screenshotCount} screenshot(s) directly from the candidate's screen. Carefully read the full problem description, examples, constraints, tree/graph diagrams, and the starter function signature.` : ''}
+${isMultiPart && !hasImages ? `NOTE: The problem text was captured from ${screenshotCount} sequential LeetCode screenshots. Carefully reconstruct the complete problem statement, including examples, constraints, and starter function signatures. Ignore any overlapping or repeated lines between adjacent screenshot sections.` : ''}
 
 CRITICAL CODE FORMATTING & INDENTATION RULES:
 1. Always put a NEWLINE immediately after the language fence: \`\`\`${selectedLang.toLowerCase()}\\n
@@ -565,7 +568,25 @@ STRICT OUTPUT FORMAT:
 ### KEY EDGE CASES
 List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
 
-    const userPrompt = `Coding Problem Statement to solve in ${selectedLang}:\n${finalProblemText}`;
+    let userContent;
+    if (hasImages) {
+      userContent = [
+        {
+          type: 'text',
+          text: `Please solve this coding interview problem in ${selectedLang} from the ${images.length} attached screenshot(s). Carefully parse all constraints, input/output types, starter code, and any ASCII or graphical diagrams shown in the images.`
+        }
+      ];
+      images.forEach((img) => {
+        if (typeof img === 'string' && img.startsWith('data:image/')) {
+          userContent.push({
+            type: 'image_url',
+            image_url: { url: img }
+          });
+        }
+      });
+    } else {
+      userContent = `Coding Problem Statement to solve in ${selectedLang}:\n${finalProblemText}`;
+    }
 
     let completion;
     try {
@@ -573,22 +594,26 @@ List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
         model: 'qwen/qwen3.8-27b',
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt }
+          { role: 'user', content: userContent }
         ],
-        max_tokens: 3500,
+        max_tokens: 2048,
         temperature: 0.0,
       });
     } catch (e1) {
-      console.warn('[Code Solver Fallback to gpt-oss-20b]:', e1.message);
-      completion = await masterGroq.chat.completions.create({
-        model: 'openai/gpt-oss-20b',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt }
-        ],
-        max_tokens: 3500,
-        temperature: 0.0,
-      });
+      console.warn('[Code Solver Primary Vision/Qwen Error]:', e1.message);
+      if (finalProblemText) {
+        completion = await masterGroq.chat.completions.create({
+          model: 'openai/gpt-oss-120b',
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: `Coding Problem Statement to solve in ${selectedLang}:\n${finalProblemText}` }
+          ],
+          max_tokens: 2048,
+          temperature: 0.0,
+        });
+      } else {
+        throw e1;
+      }
     }
 
     const solution = completion.choices[0]?.message?.content || '';
