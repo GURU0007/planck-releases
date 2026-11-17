@@ -22,23 +22,26 @@
 
   function cleanCodeOnly(code, lang) {
     if (!code) return '';
-    let clean = code;
+    let clean = code.trim();
 
-    // 1. Strip redundant ListNode / TreeNode redefinitions or comment blocks defining them
-    clean = clean.replace(/(?:class|struct)\s+(?:ListNode|TreeNode)\s*\{[\s\S]*?\}(?:\s*;)?/g, '');
-    clean = clean.replace(/\/\*\*[\s\S]*?Definition for (?:singly-linked list|a binary tree node)[\s\S]*?\*\//gi, '');
+    // 1. If code contains class Solution / main function, strip any leading ListNode/TreeNode structs/classes before it
+    const solMatch = clean.match(/(?:class\s+Solution\b|function\s+[a-zA-Z0-9_]+\s*\(|def\s+[a-zA-Z0-9_]+\s*\()/);
+    if (solMatch && solMatch.index > 0) {
+      const prefix = clean.substring(0, solMatch.index);
+      if (/ListNode|TreeNode/i.test(prefix)) {
+        clean = clean.substring(solMatch.index);
+      }
+    }
 
-    // 2. Strip single line and multi-line comments
-    clean = clean.replace(/\/\*[\s\S]*?\*\//g, ''); // block comments
-    clean = clean.replace(/(^|[^:])\/\/[^\n]*/g, '$1'); // single-line comments
+    // 2. Strip block comments (/* ... */) and single line comments (// ...)
+    clean = clean.replace(/\/\*[\s\S]*?\*\//g, '');
+    clean = clean.replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
     // 3. Remove excess empty lines left after stripping comments
     clean = clean.split(/\r?\n/)
-      .filter((line, i, arr) => {
-        const trimmed = line.trim();
-        if (!trimmed) {
-          return i === 0 || arr[i - 1].trim().length > 0;
-        }
+      .map(l => l.replace(/\s+$/, ''))
+      .filter((l, i, arr) => {
+        if (!l.trim()) return i > 0 && arr[i - 1].trim().length > 0;
         return true;
       })
       .join('\n');
