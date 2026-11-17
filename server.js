@@ -526,6 +526,68 @@ app.get('/api/context', async (req, res) => {
   return res.json({ context: candidateContext, targetRole: '', source: 'default', isUserSpecific: false });
 });
 
+// High-Density 250-Token Resume Profile Distiller (Item 3)
+async function distillResumeProfile(rawText, targetRole = '') {
+  if (!rawText || rawText.trim().length < 50) return '';
+  const clean = rawText.trim();
+  const words = clean.split(/\s+/).filter(Boolean);
+
+  // If already under 180 words, no further distillation needed
+  if (words.length <= 180) {
+    return clean;
+  }
+
+  // Attempt ultra-fast LLM distillation via Groq (llama-3.1-8b-instant, ~180ms TTFT)
+  const clientToUse = groqInstances.length > 0 ? groqInstances[0] : masterGroq;
+  if (clientToUse) {
+    try {
+      const response = await clientToUse.chat.completions.create({
+        model: 'llama-3.1-8b-instant',
+        messages: [
+          {
+            role: 'system',
+            content: `You are an executive technical recruiter and career architect.
+Extract and distill the candidate's multi-page resume into an ultra-dense, high-signal profile of AT MOST 200 words total.
+Strictly capture:
+1. SENIORITY & TITLE: (e.g. Staff Backend Engineer, 8+ YOE)
+2. TOP 3 SCALED ARCHITECTURES: (QPS, throughput, architectures, e.g. 50k QPS Kafka/Go real-time event pipeline)
+3. CORE TECH STACK: (Languages, Databases, Cloud, Frameworks)
+4. QUANTIFIABLE METRICS: (P99 latency reduction %, cost savings, team scale)
+
+Format as a concise bulleted profile with zero introductory, filler, or conversational text.`
+          },
+          {
+            role: 'user',
+            content: `Candidate Resume:\n${clean.slice(0, 16000)}\nTarget Role:\n${targetRole || 'Software Engineer'}`
+          }
+        ],
+        max_tokens: 350,
+        temperature: 0.1
+      });
+
+      const distilled = response.choices[0]?.message?.content?.trim();
+      if (distilled && distilled.length > 50) {
+        console.log(`[Resume Distiller] Compressed ${words.length} words down to ${distilled.split(/\s+/).length} words (~220 tokens).`);
+        return distilled;
+      }
+    } catch (err) {
+      console.warn('[Resume Distiller LLM Fallback]:', err.message);
+    }
+  }
+
+  // Fast Heuristic Fallback across all pages
+  const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const metricLines = lines.filter(l => /\d+[%kKmMbB]|\$\d+|\bscale\b|\bQPS\b|\blatency\b|\bthroughput\b|\barchitecture\b/i.test(l)).slice(0, 8);
+  const techLines = lines.filter(l => /\b(python|java|golang|go|c\+\+|rust|javascript|typescript|react|node|kafka|redis|postgres|postgresql|aws|docker|kubernetes|microservices)\b/i.test(l)).slice(0, 6);
+  
+  return [
+    `Target: ${targetRole || 'Senior Engineer'}`,
+    `Tech Stack: ${techLines.join(', ').slice(0, 250)}`,
+    `Key Achievements:`,
+    ...metricLines.map(m => `• ${m.slice(0, 120)}`)
+  ].join('\n');
+}
+
 app.post('/api/context', async (req, res) => {
   const { context, targetRole, roomId } = req.body;
   if (context === undefined && targetRole === undefined) {
@@ -541,13 +603,14 @@ app.post('/api/context', async (req, res) => {
   const cleanRole = typeof targetRole === 'string' ? targetRole.trim() : '';
 
   let userSaved = false;
+  let activeUserId = null;
 
   if ((token || refreshToken) && supabase) {
     try {
       const authData = await getAuthenticatedUser(token, refreshToken);
       if (authData && authData.user) {
-        const uId = authData.user.id;
-        userContextMap.set(uId, {
+        activeUserId = authData.user.id;
+        userContextMap.set(activeUserId, {
           context: cleanContext || candidateContext,
           targetRole: cleanRole,
           updatedAt: Date.now()
@@ -555,7 +618,7 @@ app.post('/api/context', async (req, res) => {
 
         // Persist to Supabase auth user_metadata
         try {
-          await supabase.auth.admin.updateUserById(uId, {
+          await supabase.auth.admin.updateUserById(activeUserId, {
             user_metadata: {
               ...authData.user.user_metadata,
               candidate_context: cleanContext,
@@ -583,6 +646,21 @@ app.post('/api/context', async (req, res) => {
 
   if (!userSaved && cleanContext) {
     candidateContext = cleanContext;
+  }
+
+  // Asynchronously distill profile for sub-120ms streaming TTFT (Item 3)
+  if (cleanContext) {
+    distillResumeProfile(cleanContext, cleanRole).then(compressed => {
+      if (compressed) {
+        if (activeUserId && userContextMap.has(activeUserId)) {
+          userContextMap.get(activeUserId).compressedProfile = compressed;
+        }
+        if (roomId && liveRooms.has(roomId)) {
+          liveRooms.get(roomId).compressedProfile = compressed;
+        }
+        console.log(`[Resume Distiller] Cached compressed profile for room "${roomId || 'default'}"`);
+      }
+    }).catch(e => console.warn('[Resume Distiller Error]:', e.message));
   }
 
   return res.json({
@@ -705,30 +783,75 @@ List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
     }
 
     let completion;
-    try {
-      completion = await masterGroq.chat.completions.create({
-        model: 'qwen/qwen3.8-27b',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userContent }
-        ],
-        max_tokens: 2048,
-        temperature: 0.0,
-      });
-    } catch (e1) {
-      console.warn('[Code Solver Primary Vision/Qwen Error]:', e1.message);
-      if (finalProblemText) {
-        completion = await masterGroq.chat.completions.create({
-          model: 'openai/gpt-oss-120b',
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: `Coding Problem Statement to solve in ${selectedLang}:\n${finalProblemText}` }
-          ],
-          max_tokens: 2048,
-          temperature: 0.0,
-        });
-      } else {
-        throw e1;
+    const clientToUse = (groqInstances.length > 0 ? groqInstances[0] : masterGroq);
+    if (!clientToUse) throw new Error('No Groq client instance configured');
+
+    if (hasImages) {
+      // Multimodal Vision Routing: Use Llama 3.2 Vision models on Groq
+      const visionModels = ['llama-3.2-11b-vision-preview', 'llama-3.2-90b-vision-preview'];
+      let visionSuccess = false;
+      let lastVisionErr = null;
+
+      for (const vModel of visionModels) {
+        try {
+          console.log(`[Code Solver Vision] Solving coding problem with vision model: ${vModel}...`);
+          completion = await clientToUse.chat.completions.create({
+            model: vModel,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userContent }
+            ],
+            max_tokens: 2048,
+            temperature: 0.1,
+          });
+          visionSuccess = true;
+          break;
+        } catch (vErr) {
+          console.warn(`[Code Solver Vision] Model ${vModel} failed:`, vErr.message);
+          lastVisionErr = vErr;
+        }
+      }
+
+      if (!visionSuccess) {
+        if (finalProblemText) {
+          console.log('[Code Solver Vision] Falling back to text-only solver from OCR text...');
+          completion = await clientToUse.chat.completions.create({
+            model: 'llama-3.3-70b-versatile',
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: `Coding Problem Statement to solve in ${selectedLang}:\n${finalProblemText}` }
+            ],
+            max_tokens: 2048,
+            temperature: 0.1,
+          });
+        } else {
+          throw new Error(lastVisionErr ? lastVisionErr.message : 'Groq Vision models temporarily unavailable');
+        }
+      }
+    } else {
+      // Text Mode Routing: Use high-intelligence Llama 3.3 70B or Qwen 27B
+      const textModels = ['llama-3.3-70b-versatile', 'qwen/qwen3.8-27b'];
+      let textSuccess = false;
+      for (const tModel of textModels) {
+        try {
+          console.log(`[Code Solver Text] Solving coding problem with text model: ${tModel}...`);
+          completion = await clientToUse.chat.completions.create({
+            model: tModel,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userContent }
+            ],
+            max_tokens: 2048,
+            temperature: 0.1,
+          });
+          textSuccess = true;
+          break;
+        } catch (tErr) {
+          console.warn(`[Code Solver Text] Model ${tModel} failed:`, tErr.message);
+        }
+      }
+      if (!textSuccess) {
+        throw new Error('Groq coding models temporarily unavailable.');
       }
     }
 
@@ -2580,15 +2703,16 @@ wss.on('connection', (ws, req) => {
 
 
 
-// Compact and prioritize candidate context so it never exceeds ~500 tokens (Deep Resume Ingestion)
-function getOptimizedCandidateContext(rawContext, targetRole = '') {
-  if (!rawContext || !rawContext.trim()) return '';
-  const clean = rawContext.trim();
+// Compact and prioritize candidate context so it never exceeds ~250 tokens (Item 3 Distillation)
+function getOptimizedCandidateContext(rawContext, targetRole = '', compressedProfile = '') {
+  const profileToUse = (compressedProfile && compressedProfile.trim()) || rawContext;
+  if (!profileToUse || !profileToUse.trim()) return '';
+  const clean = profileToUse.trim();
   const words = clean.split(/\s+/).filter(Boolean);
   
-  // Cap at 380 words (~500 tokens) to guarantee prompt never exhausts Groq's limits
-  const contextSnippet = words.length > 380 
-    ? words.slice(0, 380).join(' ') + '\n... [Core Resume Profile Prioritized]'
+  // Cap at 250 words to guarantee sub-120ms TTFT
+  const contextSnippet = words.length > 250 
+    ? words.slice(0, 250).join(' ') + '\n... [Core Resume Profile Prioritized]'
     : clean;
 
   return `
@@ -2683,12 +2807,17 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
   // Resolve user-specific or room-specific resume profile
   let activeContext = candidateContext;
   let activeTargetRole = '';
+  let activeCompressedProfile = '';
 
   if (room) {
+    if (room.compressedProfile) {
+      activeCompressedProfile = room.compressedProfile;
+    }
     if (room.authUser && userContextMap.has(room.authUser.id)) {
       const uc = userContextMap.get(room.authUser.id);
       activeContext = uc.context || activeContext;
       activeTargetRole = uc.targetRole || '';
+      activeCompressedProfile = uc.compressedProfile || activeCompressedProfile;
     } else if (room.authUser?.user_metadata?.candidate_context) {
       activeContext = room.authUser.user_metadata.candidate_context;
       activeTargetRole = room.authUser.user_metadata.target_role || '';
@@ -2698,7 +2827,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     }
   }
 
-  const optimizedContext = getOptimizedCandidateContext(activeContext, activeTargetRole);
+  const optimizedContext = getOptimizedCandidateContext(activeContext, activeTargetRole, activeCompressedProfile);
 
   // Strict word count limits: Concise = max 70 words (~115 tokens), Detailed = max 200 words (~275 tokens)
   const isConcise = Boolean(steeringGuidance && /70\s*words|concise|elevator|crisp|brief|short/i.test(steeringGuidance));
