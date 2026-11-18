@@ -81,6 +81,9 @@
         if (data.user) {
           localStorage.setItem('planck_user', JSON.stringify(data.user));
         }
+        if (data.subscription) {
+          localStorage.setItem('planck_subscription', JSON.stringify(data.subscription));
+        }
         renderNavAuthUI(true);
 
         // Auto-dismiss the live auth gate modal if user is logged in
@@ -92,6 +95,7 @@
         localStorage.removeItem('planck_auth_token');
         localStorage.removeItem('planck_refresh_token');
         localStorage.removeItem('planck_user');
+        localStorage.removeItem('planck_subscription');
         renderNavAuthUI(false);
       }
       notifyListeners();
@@ -176,6 +180,7 @@
     localStorage.removeItem('planck_auth_token');
     localStorage.removeItem('planck_refresh_token');
     localStorage.removeItem('planck_user');
+    localStorage.removeItem('planck_subscription');
     renderNavAuthUI(false);
     notifyListeners();
   }
@@ -452,6 +457,7 @@
 
   function openAuthModal(mode = 'signup') {
     const modal = ensureAuthModal();
+    hideAuthError(); // Clean slate, never show error on opening
     modal.classList.remove('hidden');
     if (mode === 'signin' || mode === 'login') {
       modal.querySelector('#authTabSignIn')?.click();
@@ -826,17 +832,27 @@
     return localStorage.getItem('planck_refresh_token') || '';
   }
 
+  function getSubscription() {
+    if (currentSubscription) return currentSubscription;
+    try {
+      const cached = localStorage.getItem('planck_subscription');
+      if (cached) return JSON.parse(cached);
+    } catch (e) {}
+    return null;
+  }
+
   // Helper: check if current user is eligible (signed in + purchased subscriber + has minutes > 0)
   function isEligible() {
     const user = currentUser || getUser();
     if (!user) {
       return { eligible: false, reason: 'auth_required' };
     }
-    const tier = currentSubscription?.planTier || 'free';
+    const sub = currentSubscription || getSubscription();
+    const tier = sub?.planTier || 'free';
     if (tier === 'free') {
       return { eligible: false, reason: 'subscription_required' };
     }
-    const mins = currentSubscription?.minutesBalance ?? 0;
+    const mins = sub?.minutesBalance ?? 0;
     if (mins <= 0) {
       return { eligible: false, reason: 'quota_depleted' };
     }
@@ -892,7 +908,7 @@
     getUser,
     getToken,
     getRefreshToken,
-    getSubscription: () => currentSubscription
+    getSubscription
   };
 
 })(window);

@@ -1103,7 +1103,7 @@ function getAuthCookieOptions() {
   return {
     httpOnly: true,                               // 100% immune to XSS theft
     secure: isProd,                               // Encrypted over HTTPS
-    sameSite: isProd ? 'none' : 'lax',           // Cross-site compatible for production
+    sameSite: 'lax',                              // Standard Lax for first-party page navigations
     maxAge: 30 * 24 * 60 * 60 * 1000,            // 30 days
     path: '/'
   };

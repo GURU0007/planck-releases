@@ -725,19 +725,21 @@
         e.stopPropagation();
       }
 
+      // 1. Get cached credentials immediately
       let user = window.PlanckAuth ? window.PlanckAuth.getUser() : null;
       let sub = window.PlanckAuth ? window.PlanckAuth.getSubscription() : null;
-      if (!user && window.PlanckAuth) {
+
+      // 2. If either is missing, ensure session check finishes
+      if ((!user || !sub) && window.PlanckAuth) {
         const session = await window.PlanckAuth.checkSession();
-        user = session?.user;
-        sub = session?.subscription;
+        user = session?.user || user;
+        sub = session?.subscription || sub;
       }
 
       if (!user) {
         scrollToPricing('auth_required');
         if (window.PlanckAuth) {
           window.PlanckAuth.openAuthModal('signin');
-          window.PlanckAuth.showAuthError('Please sign in or create an account to access Planck Copilot.');
         }
         return false;
       }
@@ -756,24 +758,77 @@
         return false;
       }
 
-      // User is authenticated, purchased, and has remaining minutes!
+      // User is verified, purchased, and has active minutes!
+      const token = window.PlanckAuth?.getToken() || '';
+      const refreshToken = window.PlanckAuth?.getRefreshToken() || '';
+
+      // Sync cookies for first-party navigation
+      if (token) {
+        document.cookie = `auth_token=${encodeURIComponent(token)}; path=/; max-age=2592000; SameSite=Lax`;
+      }
+      if (refreshToken) {
+        document.cookie = `refresh_token=${encodeURIComponent(refreshToken)}; path=/; max-age=2592000; SameSite=Lax`;
+      }
+
+      // Build target URL with token parameters as foolproof fallback
+      const separator = targetUrl.includes('?') ? '&' : '?';
+      const authUrl = token
+        ? `${targetUrl}${separator}authToken=${encodeURIComponent(token)}&refreshToken=${encodeURIComponent(refreshToken)}`
+        : targetUrl;
+
       if (targetUrl.includes('download')) {
-        window.location.href = targetUrl;
+        window.location.href = authUrl;
       } else if (targetUrl.includes('live')) {
-        window.open(targetUrl, '_blank');
+        window.open(authUrl, '_blank');
       } else {
-        window.location.href = targetUrl;
+        window.location.href = authUrl;
       }
       return true;
     }
 
-    // Check URL parameters for redirect hints
-    document.addEventListener('DOMContentLoaded', () => {
+    // Check URL parameters for redirect hints and verify with real auth state
+    async function checkUrlParamsAndEligibility() {
       const params = new URLSearchParams(window.location.search);
       const reason = params.get('reason');
-      if (reason) {
-        setTimeout(() => scrollToPricing(reason), 300);
+      if (!reason) return;
+
+      // Verify actual current session first!
+      if (window.PlanckAuth) {
+        const session = await window.PlanckAuth.checkSession();
+        const user = session?.user || window.PlanckAuth.getUser();
+        const sub = session?.subscription || window.PlanckAuth.getSubscription();
+        const tier = sub?.planTier || 'free';
+        const mins = sub?.minutesBalance ?? 0;
+
+        // If user is already logged in with active paid subscription and positive minutes:
+        if (user && tier !== 'free' && mins > 0) {
+          // Clean the URL, remove reason parameter, hide banner
+          const cleanUrl = window.location.pathname + (window.location.hash || '');
+          window.history.replaceState({}, document.title, cleanUrl);
+          const banner = document.getElementById('pricingNoticeBanner');
+          if (banner) banner.classList.add('hidden');
+          return;
+        }
+
+        // If logged in but on free tier:
+        if (user && tier === 'free') {
+          scrollToPricing('subscription_required');
+          return;
+        }
+
+        // If logged in but out of minutes:
+        if (user && mins <= 0) {
+          scrollToPricing('quota_depleted');
+          return;
+        }
       }
+
+      // If truly unauthenticated:
+      scrollToPricing(reason);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      setTimeout(checkUrlParamsAndEligibility, 250);
     });
   </script>
   <script src="/auth.js"></script>
