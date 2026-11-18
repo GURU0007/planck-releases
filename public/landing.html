@@ -105,63 +105,32 @@
   <!-- MAIN HERO SECTION -->
   <main class="relative z-10 flex-1 w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-12 py-8 sm:py-12 flex flex-col justify-center">
 
-    <!-- BIG HERO SPOTLIGHT BANNER: 30-MINUTE FREE TRIAL -->
-    <div class="w-full max-w-5xl mx-auto mb-8 sm:mb-12 text-left">
-      <div class="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-emerald-950/90 via-slate-900/95 to-indigo-950/90 border-2 border-emerald-500/60 p-6 sm:p-8 shadow-2xl shadow-emerald-500/20 backdrop-blur-xl transition hover:border-emerald-400">
+    <!-- COMPACT HERO BANNER: 30-MINUTE FREE TRIAL (MATCHES ENGINE PERFORMANCE BANNER SIZE) -->
+    <div class="w-full max-w-5xl mx-auto mb-8 sm:mb-12">
+      <div class="w-full bg-gradient-to-r from-slate-900 via-indigo-950/60 to-slate-900 border border-emerald-500/50 rounded-2xl p-6 sm:p-7 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl shadow-emerald-500/5">
         
-        <!-- Ambient Glowing Blooms -->
-        <div class="absolute -right-20 -top-20 w-64 h-64 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none"></div>
-        <div class="absolute -left-20 -bottom-20 w-64 h-64 bg-indigo-500/25 rounded-full blur-3xl pointer-events-none"></div>
-
-        <div class="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-6">
-          
-          <div class="flex items-start gap-4 sm:gap-5 w-full">
-            <!-- Animated Glowing Gift Icon -->
-            <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-indigo-600 flex items-center justify-center text-white shadow-xl shadow-emerald-500/35 shrink-0 ring-4 ring-emerald-500/20">
-              <i data-lucide="gift" class="w-7 h-7 sm:w-8 sm:h-8 stroke-[2.5]"></i>
-            </div>
-
-            <div class="flex-1">
-              <div class="flex flex-wrap items-center gap-2 mb-2">
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-black uppercase tracking-wider shadow-xs">
-                  <span class="flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                  Exclusive Launch Offer
-                </span>
-                <span class="text-xs text-slate-400 font-semibold flex items-center gap-1">
-                  <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i> No Credit Card Required
-                </span>
-              </div>
-
-              <h2 class="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight leading-snug">
-                Get <span class="bg-gradient-to-r from-emerald-400 via-teal-300 to-indigo-300 bg-clip-text text-transparent">30 Minutes Free Trial</span> — Instant Activation
-              </h2>
-              
-              <p class="text-sm sm:text-base text-slate-300 mt-2 max-w-2xl leading-relaxed">
-                Experience real-time AI spoken answers, 100% invisible stealth HUD, and 1-click LeetCode problem solving with zero commitment.
-              </p>
-            </div>
+        <div class="space-y-1.5 text-center md:text-left max-w-xl">
+          <div class="flex items-center justify-center md:justify-start gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            <span class="text-xs font-bold text-emerald-400 uppercase tracking-wider">Free Trial</span>
+            <span class="text-slate-600">•</span>
+            <span class="text-xs text-slate-400 font-medium">No Credit Card Required</span>
           </div>
-
-          <!-- Prominent Action CTA -->
-          <div class="shrink-0 w-full lg:w-auto">
-            <button onclick="handleHeroTrialClick()" class="w-full lg:w-auto px-7 py-4 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-500 hover:from-emerald-400 hover:to-teal-300 active:scale-95 text-slate-950 font-black text-sm sm:text-base transition-all shadow-xl shadow-emerald-500/30 flex items-center justify-center gap-2.5 cursor-pointer group hover:shadow-emerald-500/50">
-              <span id="heroBannerBtnText">Claim 30 Free Minutes</span>
-              <i data-lucide="arrow-right" class="w-5 h-5 group-hover:translate-x-1.5 transition-transform stroke-[2.5]"></i>
-            </button>
-          </div>
-
+          <h3 class="text-lg sm:text-xl font-bold text-white">Get 30 Minutes Free Trial — Instant Activation</h3>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Experience real-time AI spoken answers, 100% invisible stealth HUD, and 1-click LeetCode solving.
+          </p>
         </div>
 
-        <!-- Trust proof row -->
-        <div class="relative z-10 mt-6 pt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
-          <div class="flex items-center gap-4 sm:gap-6 flex-wrap font-medium">
-            <span class="flex items-center gap-1.5 text-slate-300"><i data-lucide="check" class="w-4 h-4 text-emerald-400 stroke-[3]"></i> Live Desktop &amp; Phone Copilot</span>
-            <span class="flex items-center gap-1.5 text-slate-300"><i data-lucide="check" class="w-4 h-4 text-emerald-400 stroke-[3]"></i> 100% Invisible to Zoom &amp; Meet</span>
-            <span class="flex items-center gap-1.5 text-slate-300"><i data-lucide="check" class="w-4 h-4 text-emerald-400 stroke-[3]"></i> Sub-150ms Answer Streaming</span>
+        <div class="flex items-center gap-3 shrink-0 flex-wrap justify-center">
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl px-3.5 py-2 text-center min-w-[80px]">
+            <div class="text-base sm:text-lg font-black text-emerald-400 font-mono">30m</div>
+            <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Included</div>
           </div>
-          <span class="text-emerald-400 font-bold flex items-center gap-1">
-            <i data-lucide="zap" class="w-3.5 h-3.5 fill-emerald-400"></i> Ready in 10 seconds
-          </span>
+          <button onclick="handleHeroTrialClick()" class="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black text-xs sm:text-sm transition shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 cursor-pointer group">
+            <span id="heroBannerBtnText">Claim 30 Free Minutes</span>
+            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition-transform"></i>
+          </button>
         </div>
 
       </div>
