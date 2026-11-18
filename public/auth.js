@@ -251,11 +251,20 @@
     const authContainer = document.getElementById('navbarAuthContainer');
     if (!authContainer) return;
 
-    if (isAuthenticated && currentUser) {
-      const tier = currentSubscription?.planTier || 'free';
-      const isFree = tier === 'free';
-      const rawBalance = currentSubscription?.minutesBalance ?? (isFree ? 30 : 0);
-      const totalMins = isFree ? Math.min(30, rawBalance) : rawBalance;
+    const tier = currentSubscription?.planTier || 'free';
+    const isFree = tier === 'free';
+    const rawBalance = currentSubscription?.minutesBalance ?? (isFree ? 30 : 0);
+    const totalMins = isFree ? Math.min(30, rawBalance) : rawBalance;
+
+    const authSig = (isAuthenticated && currentUser)
+      ? `${currentUser.id || currentUser.email}_${tier}_${totalMins}`
+      : 'unauthenticated';
+
+    // Prevent screen flicker: if already rendered identically, do NOT destroy & recreate DOM
+    if (authContainer.dataset.renderedSig === authSig) {
+      return;
+    }
+    authContainer.dataset.renderedSig = authSig;
       const interviewMins = isFree ? Math.min(15, currentSubscription?.minutesInterview ?? 15) : totalMins;
       const recruiterMins = isFree ? Math.min(15, currentSubscription?.minutesRecruiter ?? 15) : totalMins;
 
