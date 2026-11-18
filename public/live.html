@@ -37,6 +37,8 @@
       document.write('<script src="https://unpkg.com/lucide@latest"><\/script>');
     }
   </script>
+  <!-- Planck Auth & Subscription Manager -->
+  <script src="/auth.js?v=3.0"></script>
   <style>
     * {
       -webkit-font-smoothing: antialiased;
@@ -954,11 +956,6 @@
     window.showQuotaDepletedNotice = showQuotaDepletedNotice;
 
     async function checkAuthAndQuota() {
-      // In main_room or desktop stealth mode, allow direct audio capture without login gate
-      if (roomId === 'main_room' || window._isElectronStealthApp) {
-        return true;
-      }
-
       if (window.PlanckAuth) {
         let user = typeof window.PlanckAuth.getUser === 'function' ? window.PlanckAuth.getUser() : null;
         let sub = typeof window.PlanckAuth.getSubscription === 'function' ? window.PlanckAuth.getSubscription() : null;
@@ -968,13 +965,17 @@
           sub = session?.subscription;
         }
         if (!user) {
-          const gate = document.getElementById('liveAuthGateModal');
-          if (gate) gate.classList.remove('hidden');
+          window.location.replace('/#pricing?reason=auth_required');
+          return false;
+        }
+        const tier = sub?.planTier || 'free';
+        if (tier === 'free') {
+          window.location.replace('/#pricing?reason=subscription_required');
           return false;
         }
         const mins = sub ? (sub.minutesBalance ?? 0) : 0;
         if (mins <= 0) {
-          showQuotaDepletedNotice();
+          window.location.replace('/#pricing?reason=quota_depleted');
           return false;
         }
       }
@@ -989,6 +990,12 @@
         window.PlanckAuth.updateMinutesBalance(data);
       }
 
+      if (data.type === 'subscription_required') {
+        console.warn('[Live Copilot] Subscription required signal from server');
+        window.location.replace(data.redirect || '/#pricing?reason=subscription_required');
+        return;
+      }
+
       if (data.type === 'quota_depleted') {
         console.warn('[Live Copilot] Quota depleted signal received from server');
         if (isCapturingAudio && typeof stopLiveCapture === 'function') {
@@ -997,7 +1004,7 @@
         if (window.PlanckAuth && typeof window.PlanckAuth.updateMinutesBalance === 'function') {
           window.PlanckAuth.updateMinutesBalance(0);
         }
-        showQuotaDepletedNotice(data.message);
+        window.location.replace(data.redirect || '/#pricing?reason=quota_depleted');
         return;
       }
 
@@ -1016,8 +1023,9 @@
           }
         }
 
-        const gate = document.getElementById('liveAuthGateModal');
-        if (gate) gate.classList.remove('hidden');
+        window.location.replace(data.redirect || '/#pricing?reason=auth_required');
+        return;
+      }
         if (typeof stopLiveCapture === 'function') stopLiveCapture();
         return;
       }
@@ -2483,9 +2491,14 @@
     window.addEventListener('load', renderAllIcons);
     [80, 250, 600, 1500, 3000].forEach(delay => setTimeout(renderAllIcons, delay));
 
-    // Auto-connect
-    connectSpectator();
+    // Auto-connect with strict eligibility guard
+    (async () => {
+      if (window.PlanckAuth && typeof window.PlanckAuth.requireEligibility === 'function') {
+        const ok = await window.PlanckAuth.requireEligibility();
+        if (!ok) return;
+      }
+      connectSpectator();
+    })();
   </script>
-  <script src="/auth.js?v=3.0"></script>
 </body>
 </html>

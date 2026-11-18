@@ -107,7 +107,96 @@ app.get('/api/diagnostic', async (req, res) => {
 
 
 
-// 1. First Landing Page (Product Overview & 4 Feature Fields)
+// ========================================================
+// STRICT AUTHENTICATION & PAID SUBSCRIPTION ELIGIBILITY GATE
+// 1. User must be signed in (valid auth_token or refresh_token)
+// 2. User must be a purchased subscriber (plan_tier !== 'free')
+// 3. User must have positive remaining minutes (minutes_balance > 0)
+// If any condition fails, redirect HTML requests to /#pricing with reason param, or return 401/403 for API.
+// ========================================================
+async function verifySubscriberEligibility(req) {
+  const authHeader = req.headers?.authorization;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const cookies = req.cookies || parseCookies(req.headers?.cookie);
+  const token = cookies?.auth_token || bearerToken || req.query?.authToken;
+  const refreshToken = cookies?.refresh_token || req.headers?.['x-refresh-token'] || req.query?.refreshToken;
+
+  if (!token && !refreshToken) {
+    return { ok: false, reason: 'auth_required', redirect: '/#pricing?reason=auth_required' };
+  }
+
+  const authData = await getAuthenticatedUser(token, refreshToken);
+  if (!authData || !authData.user) {
+    return { ok: false, reason: 'auth_required', redirect: '/#pricing?reason=auth_required' };
+  }
+
+  const sub = authData.subscription;
+  const tier = sub?.plan_tier || 'free';
+  const balance = sub?.minutes_balance || 0;
+
+  if (tier === 'free') {
+    return {
+      ok: false,
+      reason: 'subscription_required',
+      redirect: '/#pricing?reason=subscription_required',
+      user: authData.user,
+      subscription: sub,
+      token: authData.token,
+      refreshToken: authData.refreshToken
+    };
+  }
+
+  if (balance <= 0) {
+    return {
+      ok: false,
+      reason: 'quota_depleted',
+      redirect: '/#pricing?reason=quota_depleted',
+      user: authData.user,
+      subscription: sub,
+      token: authData.token,
+      refreshToken: authData.refreshToken
+    };
+  }
+
+  return {
+    ok: true,
+    user: authData.user,
+    subscription: sub,
+    token: authData.token,
+    refreshToken: authData.refreshToken
+  };
+}
+
+async function requirePaidSubscriber(req, res, next) {
+  const check = await verifySubscriberEligibility(req);
+  if (!check.ok) {
+    if (req.accepts('html')) {
+      return res.redirect(check.redirect);
+    }
+    return res.status(check.reason === 'auth_required' ? 401 : 403).json({
+      error: check.reason,
+      redirect: check.redirect,
+      message: check.reason === 'auth_required'
+        ? 'Please sign in to access this feature.'
+        : check.reason === 'subscription_required'
+        ? 'A paid subscription is required to access this feature. Please choose a plan at /#pricing'
+        : 'Your minutes balance is 0. Please recharge your minutes at /#pricing'
+    });
+  }
+
+  if (check.token && check.token !== req.cookies?.auth_token) {
+    res.cookie('auth_token', check.token, getAuthCookieOptions());
+  }
+  if (check.refreshToken && check.refreshToken !== req.cookies?.refresh_token) {
+    res.cookie('refresh_token', check.refreshToken, getAuthCookieOptions());
+  }
+
+  req.user = check.user;
+  req.subscription = check.subscription;
+  next();
+}
+
+// 1. First Landing Page (Product Overview & Features)
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'landing.html'));
 });
@@ -117,13 +206,18 @@ app.get('/landing', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'landing.html'));
 });
 
-// Dedicated Recruiter Phone Call Copilot (No stealth install required, 100% web prompter for phone calls)
-app.get('/recruiter', (req, res) => {
+// Direct route to Pricing
+app.get('/pricing', (req, res) => {
+  res.redirect('/#pricing');
+});
+
+// Dedicated Recruiter Phone Call Copilot (Paid subscribers with minutes only)
+app.get(['/recruiter', '/recruiter.html'], requirePaidSubscriber, (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'recruiter.html'));
 });
 
-// 2. Main Copilot Workspace Application
-app.get('/app', (req, res) => {
+// 2. Main Copilot Workspace Application (Paid subscribers with minutes only)
+app.get(['/app', '/index.html'], requirePaidSubscriber, (req, res) => {
   // If user requests recruiter mode directly, route to dedicated recruiter space
   if (req.query.mode === 'recruiter') {
     return res.sendFile(path.join(__dirname, 'public', 'recruiter.html'));
@@ -131,41 +225,13 @@ app.get('/app', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-app.use(express.static(path.join(__dirname, 'public'), {
-  etag: false,
-  maxAge: 0
-}));
-
-// Real-Time Live Session Rooms Network
-// Map: roomId -> { hostWs, spectators: Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null }
-const liveRooms = new Map();
-
-// Periodic Memory Scavenger: Cleans up abandoned rooms & stale calls to keep RAM usage low (<40%)
-setInterval(() => {
-  for (const [rId, room] of liveRooms.entries()) {
-    if (rId === 'main_room' || rId === 'session_default') continue;
-    const isHostActive = room.hostWs && room.hostWs.readyState === WebSocket.OPEN;
-    const hasSpectators = room.spectators && room.spectators.size > 0;
-    if (!isHostActive && !hasSpectators) {
-      liveRooms.delete(rId);
-    }
-  }
-  const now = Date.now();
-  for (const [callId, callData] of activeTelecomCalls.entries()) {
-    if (callData.startTime && (now - callData.startTime > 30 * 60 * 1000)) {
-      activeTelecomCalls.delete(callId);
-    }
-  }
-}, 10 * 60 * 1000);
-
-
-// Spectator Teleprompter Route
-app.get('/live', (req, res) => {
+// Spectator Teleprompter / Interview Copilot HUD Route (Paid subscribers with minutes only)
+app.get(['/live', '/live.html'], requirePaidSubscriber, (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'live.html'));
 });
 
-// Download Standalone Native Stealth ZIP for Windows (Portable, extract & double-click Planck-Stealth.exe)
-app.get(['/download/stealth-zip', '/download/stealth-exe'], (req, res) => {
+// Download Standalone Native Stealth ZIP for Windows (Paid subscribers with minutes only)
+app.get(['/download/stealth-zip', '/download/stealth-exe'], requirePaidSubscriber, (req, res) => {
   const fs = require('fs');
   const zipPath = path.join(__dirname, 'dist', 'Planck-Stealth-Windows.zip');
   if (fs.existsSync(zipPath)) {
@@ -174,8 +240,8 @@ app.get(['/download/stealth-zip', '/download/stealth-exe'], (req, res) => {
   res.redirect('https://github.com/GURU0007/Planck.ai/releases/latest/download/Planck-Stealth-Windows.zip');
 });
 
-// Download Standalone Stealth Launcher (.bat for Windows, .command for Mac) configured for user's room
-app.get(['/download/stealth', '/download/stealth-win', '/download/stealth-mac'], (req, res) => {
+// Download Standalone Stealth Launcher (Paid subscribers with minutes only)
+app.get(['/download/stealth', '/download/stealth-win', '/download/stealth-mac'], requirePaidSubscriber, (req, res) => {
   // Always ensure end-users connect to production URL (not local development host)
   let baseUrl = 'https://planck-ai.onrender.com';
   const reqHost = req.get('host') || '';
@@ -270,6 +336,34 @@ exit
   res.setHeader('Content-Type', 'application/x-bat');
   res.send(batContent);
 });
+
+// Serve static assets from public (HTML routes above have priority and are auth-gated)
+app.use(express.static(path.join(__dirname, 'public'), {
+  etag: false,
+  maxAge: 0
+}));
+
+// Real-Time Live Session Rooms Network
+// Map: roomId -> { hostWs, spectators: Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null }
+const liveRooms = new Map();
+
+// Periodic Memory Scavenger: Cleans up abandoned rooms & stale calls to keep RAM usage low (<40%)
+setInterval(() => {
+  for (const [rId, room] of liveRooms.entries()) {
+    if (rId === 'main_room' || rId === 'session_default') continue;
+    const isHostActive = room.hostWs && room.hostWs.readyState === WebSocket.OPEN;
+    const hasSpectators = room.spectators && room.spectators.size > 0;
+    if (!isHostActive && !hasSpectators) {
+      liveRooms.delete(rId);
+    }
+  }
+  const now = Date.now();
+  for (const [callId, callData] of activeTelecomCalls.entries()) {
+    if (callData.startTime && (now - callData.startTime > 30 * 60 * 1000)) {
+      activeTelecomCalls.delete(callId);
+    }
+  }
+}, 10 * 60 * 1000);
 
 // High-Priority Software & Tech Keywords
 const SOFTWARE_KEYWORDS = [
@@ -677,27 +771,19 @@ app.post('/api/context', async (req, res) => {
 app.post('/api/code/solve', async (req, res) => {
   const { images, problemText, problemTexts, language = 'Python', roomId } = req.body;
 
-  // Quota & Auth Check for Code Snapper
-  const cookies = parseCookies(req.headers.cookie);
-  const authHeader = req.headers.authorization;
-  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
-  const token = cookies.auth_token || bearerToken;
-  const refreshToken = cookies.refresh_token || req.headers['x-refresh-token'];
-  if (supabase) {
-    if (!token && !refreshToken) {
-      return res.status(401).json({ error: 'Authentication required. Please sign in or upgrade.', requiresAuth: true });
-    }
-    const authData = await getAuthenticatedUser(token, refreshToken);
-    if (!authData || !authData.user) {
-      return res.status(401).json({ error: 'Session expired. Please sign in again.', requiresAuth: true });
-    }
-    const balance = authData.subscription ? (authData.subscription.minutes_balance || 0) : 0;
-    if (balance <= 0) {
-      return res.status(403).json({
-        error: 'quota_depleted',
-        message: 'Your 30-minute free trial has ended. Please upgrade your subscription to solve coding problems.'
-      });
-    }
+  // Strict Quota & Paid Subscription Check for Code Snapper
+  const check = await verifySubscriberEligibility(req);
+  if (!check.ok) {
+    return res.status(check.reason === 'auth_required' ? 401 : 403).json({
+      error: check.reason,
+      requiresAuth: check.reason === 'auth_required',
+      redirect: check.redirect,
+      message: check.reason === 'auth_required'
+        ? 'Please sign in to solve coding problems.'
+        : check.reason === 'subscription_required'
+        ? 'A paid subscription is required to use Code Snapper. Please choose a plan at /#pricing'
+        : 'Your minutes balance is depleted. Please upgrade your subscription at /#pricing to solve coding problems.'
+    });
   }
 
   const selectedLang = language || 'Python';
@@ -1374,35 +1460,18 @@ app.post('/api/telecom/generate', async (req, res) => {
   if (!text || !text.trim()) return res.status(400).json({ error: 'Text is required' });
   const targetRoomId = (roomId || 'main_room').trim();
 
-  // Auth & Quota Enforcement: Block answer generation if 30m trial or monthly quota is expired
-  const cookies = parseCookies(req.headers.cookie);
-  const authHeader = req.headers.authorization;
-  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
-  const token = cookies.auth_token || bearerToken;
-  const refreshToken = cookies.refresh_token || req.headers['x-refresh-token'];
-
-  if (supabase) {
-    if (!token && !refreshToken) {
-      return res.status(401).json({ error: 'Authentication required. Please sign in.', requiresAuth: true });
-    }
-    const authData = await getAuthenticatedUser(token, refreshToken);
-    if (!authData || !authData.user) {
-      return res.status(401).json({ error: 'Session expired. Please sign in again.', requiresAuth: true });
-    }
-    const balance = authData.subscription ? (authData.subscription.minutes_balance || 0) : 0;
-    if (balance <= 0) {
-      return res.status(403).json({
-        error: 'quota_depleted',
-        message: 'Your 30-minute free trial has ended. Please upgrade your subscription to generate answers.'
-      });
-    }
-  }
-
-  const room = liveRooms.get(targetRoomId);
-  if (room && room.userSub && (room.userSub.minutes_balance || 0) <= 0) {
-    return res.status(403).json({
-      error: 'quota_depleted',
-      message: 'Your 30-minute free trial has ended. Please upgrade your subscription to generate answers.'
+  // Strict Auth & Paid Subscription Gate: Block answer generation if free trial or quota is expired
+  const check = await verifySubscriberEligibility(req);
+  if (!check.ok) {
+    return res.status(check.reason === 'auth_required' ? 401 : 403).json({
+      error: check.reason,
+      requiresAuth: check.reason === 'auth_required',
+      redirect: check.redirect,
+      message: check.reason === 'auth_required'
+        ? 'Please sign in to generate AI answers.'
+        : check.reason === 'subscription_required'
+        ? 'A paid subscription is required to generate AI answers. Please choose a plan at /#pricing'
+        : 'Your minutes balance is depleted. Please upgrade your subscription at /#pricing to generate answers.'
     });
   }
 
@@ -1752,8 +1821,8 @@ app.post(['/api/twilio/bridge-twiml', '/api/telecom/twilio/bridge-twiml'], (req,
   res.send(twiml);
 });
 
-// UI Action: Outbound Recruiter Call (2-Way Phone Bridge or Direct)
-app.post('/api/telecom/outbound', async (req, res) => {
+// UI Action: Outbound Recruiter Call (2-Way Phone Bridge or Direct - Paid Subscribers Only)
+app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
   const { to, candidatePhone, roomId } = req.body;
   if (!to) return res.status(400).json({ error: 'Recruiter phone number is required' });
 
@@ -1988,12 +2057,31 @@ telecomWss.on('connection', (ws, req) => {
 // Persistent ledger tracking leftover unbilled audio seconds across sessions per user
 const userUnbilledSeconds = new Map();
 
-wss.on('connection', (ws, req) => {
+wss.on('connection', async (ws, req) => {
   const parsedUrl = url.parse(req.url, true);
   const clientSampleRate = parseInt(parsedUrl.query.sampleRate, 10) || 48000;
   const isSpectator = parsedUrl.query.spectator === 'true';
   const roomId = (parsedUrl.query.roomId || 'session_default').trim();
   const providedPin = (parsedUrl.query.pin || '').trim();
+
+  // Strict Authentication & Paid Subscription Verification
+  const check = await verifySubscriberEligibility(req);
+  if (!check.ok) {
+    console.log(`[WS Connection Rejected] Reason: ${check.reason} | Room: "${roomId}"`);
+    try {
+      ws.send(JSON.stringify({
+        type: check.reason,
+        redirect: check.redirect,
+        message: check.reason === 'auth_required'
+          ? 'Please sign in to access Planck Copilot.'
+          : check.reason === 'subscription_required'
+          ? 'An active subscription is required to use Planck Copilot. Choose a plan at /#pricing'
+          : 'Your minutes balance is depleted. Please upgrade at /#pricing to continue.'
+      }));
+    } catch(e) {}
+    setTimeout(() => { try { ws.close(); } catch(e){} }, 200);
+    return;
+  }
 
   // 1. HANDLE READ-ONLY SPECTATOR CONNECTIONS (Zero Deepgram/Groq cost)
   if (isSpectator) {
@@ -2552,6 +2640,7 @@ wss.on('connection', (ws, req) => {
       if (!authUser && supabase) {
         ws.send(JSON.stringify({
           type: 'auth_required',
+          redirect: '/#pricing?reason=auth_required',
           message: 'Please sign in or create an account to access live audio capture and interview AI features.'
         }));
         return;
@@ -2561,13 +2650,22 @@ wss.on('connection', (ws, req) => {
         const isFreeTrial = (userSub.plan_tier || 'free') === 'free';
         const totalBal = userSub.minutes_balance || 0;
 
-        // 1. Quota Pre-Check: Check remaining free trial balance across all services
+        // 1. Quota Pre-Check: Only paid subscribers with positive minutes are eligible
+        if (isFreeTrial) {
+          ws.send(JSON.stringify({
+            type: 'subscription_required',
+            redirect: '/#pricing?reason=subscription_required',
+            message: 'Interview Copilot requires an active purchased subscription. Please choose a plan at /#pricing'
+          }));
+          return;
+        }
+
         if (totalBal <= 0) {
           ws.send(JSON.stringify({
             type: 'quota_depleted',
-            isFreeTrial,
+            redirect: '/#pricing?reason=quota_depleted',
             minutesBalance: 0,
-            message: 'You have used your 30 free trial minutes. Please upgrade to a monthly plan to continue!'
+            message: 'Your minutes balance is depleted. Please upgrade your subscription at /#pricing to continue!'
           }));
           return;
         }

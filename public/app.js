@@ -86,6 +86,10 @@ if (window.pdfjsLib) {
 
 // 1. Initial Checks & Setup
 window.addEventListener('DOMContentLoaded', () => {
+  // Strict paid subscription eligibility check
+  if (window.PlanckAuth && typeof window.PlanckAuth.requireEligibility === 'function') {
+    window.PlanckAuth.requireEligibility();
+  }
   // Mobile check: force Mic mode, hide tab sharing (not supported on mobile OS)
   const urlParams = new URLSearchParams(window.location.search);
   const modeParam = urlParams.get('mode');
@@ -957,9 +961,22 @@ function handleWebSocketMessage(event) {
     window.PlanckAuth.updateMinutesBalance(data);
   }
 
-  if (data.type === 'quota_depleted') {
-    alert(data.message || 'Your minute quota has been depleted. Please top up your minutes to continue.');
+  if (data.type === 'subscription_required') {
     if (typeof stopRecording === 'function') stopRecording();
+    window.location.replace(data.redirect || '/#pricing?reason=subscription_required');
+    return;
+  }
+
+  if (data.type === 'auth_required') {
+    if (typeof stopRecording === 'function') stopRecording();
+    window.location.replace(data.redirect || '/#pricing?reason=auth_required');
+    return;
+  }
+
+  if (data.type === 'quota_depleted') {
+    if (typeof stopRecording === 'function') stopRecording();
+    window.location.replace(data.redirect || '/#pricing?reason=quota_depleted');
+    return;
   }
 
   if (data.type === 'spectator_count') {

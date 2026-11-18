@@ -201,16 +201,16 @@
 
       let pillHtml = '';
       if (isFree) {
-        // Free trial shows overall remaining minutes shared across all services (e.g. "30m free")
+        // Free user without active purchased subscription
         pillHtml = `
-          <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Free Trial: Click to Upgrade Plan (from $19.99/mo)">
-            <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-            <span id="navMinutesDisplay">${totalMins} mins free</span>
+          <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer bg-amber-950/80 border-amber-500/50 text-amber-300" title="Click to Choose a Plan">
+            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+            <span id="navMinutesDisplay">No Active Plan</span>
             <span class="ml-0.5 text-[9px] bg-indigo-600 text-white font-black px-1.5 py-0.5 rounded-md uppercase tracking-tight">Upgrade</span>
           </button>
         `;
       } else {
-        // Paid subscriber has NO category cap!
+        // Paid subscriber
         pillHtml = `
           <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Paid Plan: Click to Manage / Upgrade Plan">
             <i data-lucide="clock" class="w-3.5 h-3.5"></i>
@@ -239,11 +239,11 @@
             <div class="absolute right-0 mt-1 w-56 bg-slate-900 border border-slate-800 rounded-xl shadow-xl py-1.5 hidden group-hover:block hover:block z-50 backdrop-blur-md">
               <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
                 ${currentUser.email}
-                <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">${isFree ? 'Free Trial (30m Total)' : `${tier} Plan (Unrestricted)`}</div>
+                <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">${isFree ? 'No Active Plan' : `${tier} Plan (${totalMins}m remaining)`}</div>
               </div>
               <button onclick="window.PlanckAuth.openPricingModal()" class="w-full text-left px-3 py-2 text-xs text-indigo-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-2 transition font-bold border-b border-slate-800/60 cursor-pointer">
                 <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-400"></i>
-                <span>Upgrade Plan (from $19.99)</span>
+                <span>${isFree ? 'Choose a Plan (from $19.99)' : 'Upgrade Plan (from $19.99)'}</span>
               </button>
               <button onclick="window.PlanckAuth.logout()" class="w-full text-left px-3 py-2 text-xs text-rose-400 hover:bg-slate-800/80 flex items-center gap-2 transition cursor-pointer">
                 <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
@@ -265,7 +265,7 @@
           </button>
           <button onclick="window.PlanckAuth.openAuthModal('signup')" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0 cursor-pointer">
             <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-            <span>Free 30mins</span>
+            <span>Get Started</span>
           </button>
         </div>
       `;
@@ -301,12 +301,12 @@
             <i data-lucide="zap" class="w-6 h-6 fill-white"></i>
           </div>
           <h2 class="text-xl font-black text-white tracking-tight">planck<span class="text-indigo-400">.ai</span></h2>
-          <p id="authModalSubtitle" class="text-xs text-slate-400 mt-1">30 free minutes (10m Interview + 10m Recruiter + 10m Practice) • No credit card</p>
+          <p id="authModalSubtitle" class="text-xs text-slate-400 mt-1">Sign in or create an account to access Planck Copilot</p>
         </div>
 
         <!-- Tab Switcher -->
         <div class="flex bg-slate-950/80 p-1 rounded-xl border border-slate-800 mb-5 text-xs font-bold">
-          <button id="authTabSignUp" type="button" class="flex-1 py-2 rounded-lg bg-indigo-600 text-white shadow-sm transition">Create Account (30m)</button>
+          <button id="authTabSignUp" type="button" class="flex-1 py-2 rounded-lg bg-indigo-600 text-white shadow-sm transition">Create Account</button>
           <button id="authTabSignIn" type="button" class="flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition">Sign In</button>
         </div>
 
@@ -334,7 +334,7 @@
           </div>
 
           <button id="authSubmitBtn" type="button" class="w-full mt-2 py-3 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold rounded-xl text-xs shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2 cursor-pointer">
-            <span id="authSubmitText">Claim 30 Free Minutes</span>
+            <span id="authSubmitText">Create Account</span>
             <i data-lucide="arrow-right" class="w-4 h-4"></i>
           </button>
         </div>
@@ -368,8 +368,8 @@
       tabSignUp.className = 'flex-1 py-2 rounded-lg bg-indigo-600 text-white shadow-sm transition';
       tabSignIn.className = 'flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition';
       nameField.classList.remove('hidden');
-      submitText.textContent = 'Claim 30 Free Minutes';
-      subtitle.textContent = '30 free minutes (10m Interview + 10m Recruiter + 10m Practice) • No credit card';
+      submitText.textContent = 'Create Account';
+      subtitle.textContent = 'Sign in or create an account to access Planck Copilot';
       hideAuthError();
     };
 
@@ -826,6 +826,41 @@
     return localStorage.getItem('planck_refresh_token') || '';
   }
 
+  // Helper: check if current user is eligible (signed in + purchased subscriber + has minutes > 0)
+  function isEligible() {
+    const user = currentUser || getUser();
+    if (!user) {
+      return { eligible: false, reason: 'auth_required' };
+    }
+    const tier = currentSubscription?.planTier || 'free';
+    if (tier === 'free') {
+      return { eligible: false, reason: 'subscription_required' };
+    }
+    const mins = currentSubscription?.minutesBalance ?? 0;
+    if (mins <= 0) {
+      return { eligible: false, reason: 'quota_depleted' };
+    }
+    return { eligible: true, reason: null };
+  }
+
+  // Guard: enforce eligibility, redirecting to /#pricing if not satisfied
+  async function requireEligibility(options = {}) {
+    if (!currentUser) {
+      await checkSession();
+    }
+    const check = isEligible();
+    if (!check.eligible) {
+      const redirectUrl = `/#pricing?reason=${encodeURIComponent(check.reason)}`;
+      if (typeof options.onIneligible === 'function') {
+        options.onIneligible(check.reason, redirectUrl);
+      } else {
+        window.location.replace(redirectUrl);
+      }
+      return false;
+    }
+    return true;
+  }
+
   // Auto initialize on DOMContentLoaded + sync every 60s
   document.addEventListener('DOMContentLoaded', () => {
     checkSession();
@@ -846,11 +881,14 @@
     logout,
     openAuthModal,
     closeAuthModal,
+    showAuthError,
     openPricingModal,
     closePricingModal,
     upgradePlan,
     onAuthStateChanged,
     updateMinutesBalance,
+    isEligible,
+    requireEligibility,
     getUser,
     getToken,
     getRefreshToken,

@@ -37,6 +37,8 @@
       document.write('<script src="https://unpkg.com/lucide@latest"><\/script>');
     }
   </script>
+  <!-- Planck Auth & Subscription Manager -->
+  <script src="/auth.js?v=3.0"></script>
 
   <style>
     * {
@@ -692,8 +694,19 @@
         window.PlanckAuth.updateMinutesBalance(data);
       }
 
+      if (data.type === 'subscription_required') {
+        window.location.replace(data.redirect || '/#pricing?reason=subscription_required');
+        return;
+      }
+
+      if (data.type === 'auth_required') {
+        window.location.replace(data.redirect || '/#pricing?reason=auth_required');
+        return;
+      }
+
       if (data.type === 'quota_depleted') {
-        alert(data.message || 'Your minute quota has been depleted. Please top up your minutes to continue.');
+        window.location.replace(data.redirect || '/#pricing?reason=quota_depleted');
+        return;
       }
 
       // 0. Live Recruiter Audio Output to Laptop Speakers
@@ -1010,9 +1023,15 @@
       return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
-    connectSocket();
+    // Auto-connect with strict eligibility guard
+    (async () => {
+      if (window.PlanckAuth && typeof window.PlanckAuth.requireEligibility === 'function') {
+        const ok = await window.PlanckAuth.requireEligibility();
+        if (!ok) return;
+      }
+      connectSocket();
+    })();
     if (window.lucide) lucide.createIcons();
   </script>
-  <script src="/auth.js"></script>
 </body>
 </html>
