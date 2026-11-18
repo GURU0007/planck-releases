@@ -34,7 +34,7 @@
       document.write('<script src="https://unpkg.com/lucide@latest"><\/script>');
     }
   </script>
-  <script src="/auth.js"></script>
+  <script src="/auth.js?v=3.2"></script>
   <style>
     * {
       -webkit-font-smoothing: antialiased;
@@ -105,32 +105,54 @@
   <!-- MAIN HERO SECTION -->
   <main class="relative z-10 flex-1 w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-12 py-8 sm:py-12 flex flex-col justify-center">
 
-    <!-- COMPACT HERO BANNER: 30-MINUTE FREE TRIAL (MATCHES ENGINE PERFORMANCE BANNER SIZE) -->
+    <!-- COMPACT HERO BANNER: 30-MINUTE FREE TRIAL (EXACT VISUALS OF SCREENSHOT 2 WITH SLEEK COMPACT FIT) -->
     <div class="w-full max-w-5xl mx-auto mb-8 sm:mb-12">
-      <div class="w-full bg-gradient-to-r from-slate-900 via-indigo-950/60 to-slate-900 border border-emerald-500/50 rounded-2xl p-6 sm:p-7 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl shadow-emerald-500/5">
+      <div class="w-full bg-gradient-to-r from-slate-900 via-indigo-950/60 to-slate-900 border border-emerald-500/50 rounded-2xl p-5 sm:p-6 shadow-xl shadow-emerald-500/10">
         
-        <div class="space-y-1.5 text-center md:text-left max-w-xl">
-          <div class="flex items-center justify-center md:justify-start gap-2">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-            <span class="text-xs font-bold text-emerald-400 uppercase tracking-wider">Free Trial</span>
-            <span class="text-slate-600">•</span>
-            <span class="text-xs text-slate-400 font-medium">No Credit Card Required</span>
+        <!-- Top Row: Icon, Badges, Title, Description, and CTA Button -->
+        <div class="flex flex-col md:flex-row items-center justify-between gap-5">
+          <div class="flex items-center sm:items-start gap-4 sm:gap-5 w-full md:w-auto">
+            <!-- Glowing Gift Icon Box -->
+            <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-tr from-emerald-400 via-teal-400 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/30 shrink-0">
+              <i data-lucide="gift" class="w-6 h-6 sm:w-7 sm:h-7 stroke-[2.2]"></i>
+            </div>
+            <!-- Text Content -->
+            <div class="space-y-1 text-left">
+              <div class="flex items-center gap-2.5 mb-1 flex-wrap">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-extrabold text-emerald-300 uppercase tracking-wider">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                  Exclusive Launch Offer
+                </span>
+                <span class="inline-flex items-center gap-1 text-xs text-slate-400 font-medium">
+                  <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i> No Credit Card Required
+                </span>
+              </div>
+              <h3 class="text-lg sm:text-2xl font-black text-white tracking-tight">
+                Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">30 Minutes Free Trial</span> — Instant Activation
+              </h3>
+              <p class="text-xs text-slate-400 leading-relaxed max-w-xl">
+                Experience real-time AI spoken answers, 100% invisible stealth HUD, and 1-click LeetCode problem solving with zero commitment.
+              </p>
+            </div>
           </div>
-          <h3 class="text-lg sm:text-xl font-bold text-white">Get 30 Minutes Free Trial — Instant Activation</h3>
-          <p class="text-xs text-slate-400 leading-relaxed">
-            Experience real-time AI spoken answers, 100% invisible stealth HUD, and 1-click LeetCode solving.
-          </p>
+
+          <!-- CTA Button (standalone, no redundant extra boxes) -->
+          <button onclick="handleHeroTrialClick()" class="px-6 py-3.5 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-400 hover:from-emerald-300 hover:to-teal-300 active:scale-95 text-slate-950 font-black text-xs sm:text-sm transition-all shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 cursor-pointer group shrink-0 w-full md:w-auto">
+            <span id="heroBannerBtnText">Claim 30 Free Minutes</span>
+            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition-transform stroke-[2.5]"></i>
+          </button>
         </div>
 
-        <div class="flex items-center gap-3 shrink-0 flex-wrap justify-center">
-          <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl px-3.5 py-2 text-center min-w-[80px]">
-            <div class="text-base sm:text-lg font-black text-emerald-400 font-mono">30m</div>
-            <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Included</div>
+        <!-- Bottom Row: Sleek Feature Badges & Activation Time -->
+        <div class="mt-4 pt-3.5 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+          <div class="flex flex-wrap items-center justify-center sm:justify-start gap-4 sm:gap-6">
+            <span class="inline-flex items-center gap-1.5"><i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400 stroke-[3]"></i> Live Desktop &amp; Phone Copilot</span>
+            <span class="inline-flex items-center gap-1.5"><i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400 stroke-[3]"></i> 100% Invisible to Zoom &amp; Meet</span>
+            <span class="inline-flex items-center gap-1.5"><i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400 stroke-[3]"></i> Sub-150ms Answer Streaming</span>
           </div>
-          <button onclick="handleHeroTrialClick()" class="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black text-xs sm:text-sm transition shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 cursor-pointer group">
-            <span id="heroBannerBtnText">Claim 30 Free Minutes</span>
-            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition-transform"></i>
-          </button>
+          <div class="inline-flex items-center gap-1.5 text-emerald-400 font-bold shrink-0">
+            <i data-lucide="zap" class="w-3.5 h-3.5 fill-emerald-400"></i> Ready in 10 seconds
+          </div>
         </div>
 
       </div>
@@ -888,6 +910,5 @@
       setTimeout(checkUrlParamsAndEligibility, 250);
     });
   </script>
-  <script src="/auth.js"></script>
 </body>
 </html>
