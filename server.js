@@ -840,10 +840,18 @@ app.post('/api/user/phone', async (req, res) => {
   }
 
   const uId = check.user.id;
-  const normalized = registerUserPhone(uId, phone, check.user.email);
+  const normalized = normalizePhoneNumber(phone);
   if (!normalized) {
     return res.status(400).json({ error: 'Invalid phone number format' });
   }
+
+  // Prevent Phone Hijacking: Check if claimed by another active user
+  const existingClaim = phoneToAccountMap.get(normalized);
+  if (existingClaim && existingClaim.userId !== uId) {
+    return res.status(409).json({ error: 'This phone number is already registered to another Planck account.' });
+  }
+
+  registerUserPhone(uId, normalized, check.user.email);
 
   if (supabase) {
     try {
@@ -886,6 +894,15 @@ app.post('/api/code/solve', async (req, res) => {
         ? 'A paid subscription is required to use Code Snapper. Please choose a plan at /#pricing'
         : 'Your minutes balance is depleted. Please upgrade your subscription at /#pricing to solve coding problems.'
     });
+  }
+
+  // Prevent Room Hijacking: Verify caller owns target room
+  if (roomId && (roomId.startsWith('user_') || roomId.startsWith('recruiter_')) && check.user) {
+    const myUserRoom = getAccountRoomId(check.user.id, 'user');
+    const myRecruiterRoom = getAccountRoomId(check.user.id, 'recruiter');
+    if (roomId !== myUserRoom && roomId !== myRecruiterRoom) {
+      return res.status(403).json({ error: 'Access Denied: You do not own this private room' });
+    }
   }
 
   const selectedLang = language || 'Python';
@@ -1589,6 +1606,15 @@ app.post('/api/telecom/generate', async (req, res) => {
     });
   }
 
+  // Prevent Room Hijacking: Verify caller owns target room
+  if ((targetRoomId.startsWith('user_') || targetRoomId.startsWith('recruiter_')) && check.user) {
+    const myUserRoom = getAccountRoomId(check.user.id, 'user');
+    const myRecruiterRoom = getAccountRoomId(check.user.id, 'recruiter');
+    if (targetRoomId !== myUserRoom && targetRoomId !== myRecruiterRoom) {
+      return res.status(403).json({ error: 'Access Denied: You do not own this private room' });
+    }
+  }
+
   console.log(`[REST Trigger Answer] Generating for: "${text.substring(0, 80)}..." in room "${targetRoomId}" with guidance: "${guidance || 'default'}"`);
 
   try {
@@ -2255,6 +2281,25 @@ wss.on('connection', async (ws, req) => {
     } catch(e) {}
     setTimeout(() => { try { ws.close(); } catch(e){} }, 200);
     return;
+  }
+
+  // Strict Account Room Ownership Validation (Prevents IDOR & Eavesdropping)
+  // If the room is an account-specific channel ('user_*' or 'recruiter_*'), ONLY the verified account owner may connect!
+  if ((roomId.startsWith('user_') || roomId.startsWith('recruiter_')) && check.user) {
+    const myUserRoom = getAccountRoomId(check.user.id, 'user');
+    const myRecruiterRoom = getAccountRoomId(check.user.id, 'recruiter');
+    if (roomId !== myUserRoom && roomId !== myRecruiterRoom) {
+      console.warn(`[Security Alert: Unauthorized Room Attempt] User ${check.user.email} (${check.user.id}) attempted to connect to foreign room "${roomId}"`);
+      try {
+        ws.send(JSON.stringify({
+          type: 'unauthorized_room',
+          redirect: '/#pricing',
+          message: 'Access Denied: You do not own this private account room. Each Planck account is strictly isolated.'
+        }));
+      } catch(e) {}
+      setTimeout(() => { try { ws.close(); } catch(e){} }, 200);
+      return;
+    }
   }
 
   // 1. HANDLE READ-ONLY SPECTATOR CONNECTIONS (Zero Deepgram/Groq cost)
