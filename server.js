@@ -733,18 +733,24 @@ app.post('/api/code/solve', async (req, res) => {
     const isMultiPart = screenshotCount > 1;
     const systemPrompt = `You are a World-Class Competitive Programmer and Staff Software Engineer at Google/Meta.
 Solve the following coding interview problem in ${selectedLang}.
-${hasImages ? `NOTE: The problem is provided as ${screenshotCount} screenshot(s) directly from the candidate's screen. Carefully read the full problem description, examples, constraints, tree/graph diagrams, and the starter function signature.` : ''}
+${hasImages ? `NOTE: The problem is provided as ${screenshotCount} screenshot(s) directly from the candidate's screen. Carefully read the full problem description, examples, constraints, tree/graph diagrams, and especially the code editor showing the starter function/method signature.` : ''}
 ${isMultiPart && !hasImages ? `NOTE: The problem text was captured from ${screenshotCount} sequential LeetCode screenshots. Carefully reconstruct the complete problem statement, including examples, constraints, and starter function signatures. Ignore any overlapping or repeated lines between adjacent screenshot sections.` : ''}
 
+CRITICAL SIGNATURE & JUDGE COMPATIBILITY RULES:
+1. EXACT METHOD / FUNCTION SIGNATURE PRESERVATION:
+   - You MUST extract and preserve the EXACT method name, class name (e.g. 'class Solution'), parameter names/types, and return type provided in the problem's starter code or screenshot.
+   - NEVER RENAME THE METHOD OR FUNCTION. For example, if the starter code has 'public long countConsistent(int[] nums)', you MUST write 'public long countConsistent(int[] nums)'. NEVER change it to 'countConsistentSubarrays', 'solve', or any other name. LeetCode, HackerRank, and CodeSignal automated judges will immediately fail with a compilation error if the method name is altered.
+   - The solution must be a 100% direct drop-in replacement that compiles immediately against the automated judge.
+
 CRITICAL CODE FORMATTING & INDENTATION RULES:
-1. Always put a NEWLINE immediately after the language fence: \`\`\`${selectedLang.toLowerCase()}\\n
-2. Write clean, properly indented, bug-free production code with standard 4-space indentation for every nested block, class, method, loop, and condition.
-3. Every single statement, brace, and comment MUST be on its own line. NEVER put multiple statements or braces on the same line.
-4. Always close the code fence with a newline and \`\`\` on its own line.
-5. Provide the full, complete solution without truncation or leaving out helper methods.
-6. NEVER re-define LeetCode pre-defined data structures like 'class ListNode', 'struct ListNode', 'struct TreeNode', or 'class TreeNode'. Do NOT include comments with their definitions. Only provide class Solution and helper methods.
-7. ALGORITHMIC RIGOR: Carefully trace pointer manipulations, array indices, and loop boundaries. Ensure linked list reversals, graph traversals, and dynamic programming transitions are 100% mathematically correct and handle all edge cases (k=1, single-node, empty, non-multiples).
-8. NO STREAM-OF-CONSCIOUSNESS: Output ONLY the final, single, verified production code. Do NOT output internal monologue, self-corrections, duplicate helper drafts, or trial-and-error reasoning in comments.
+2. Always put a NEWLINE immediately after the language fence: \`\`\`${selectedLang.toLowerCase()}\\n
+3. Write clean, properly indented, bug-free production code with standard 4-space indentation for every nested block, class, method, loop, and condition.
+4. Every single statement, brace, and comment MUST be on its own line. NEVER put multiple statements or braces on the same line.
+5. Always close the code fence with a newline and \`\`\` on its own line.
+6. Provide the full, complete solution without truncation or leaving out helper methods.
+7. NEVER re-define LeetCode pre-defined data structures like 'class ListNode', 'struct ListNode', 'struct TreeNode', or 'class TreeNode'. Do NOT include comments with their definitions. Only provide class Solution and helper methods.
+8. ALGORITHMIC RIGOR: Carefully trace pointer manipulations, array indices, and loop boundaries. Ensure linked list reversals, graph traversals, and dynamic programming transitions are 100% mathematically correct and handle all edge cases (k=1, single-node, empty, non-multiples).
+9. NO STREAM-OF-CONSCIOUSNESS: Output ONLY the final, single, verified production code. Do NOT output internal monologue, self-corrections, duplicate helper drafts, or trial-and-error reasoning in comments.
 
 STRICT OUTPUT FORMAT:
 ### APPROACH (SPOKEN SCRIPT)
@@ -752,7 +758,7 @@ STRICT OUTPUT FORMAT:
 
 ### PRODUCTION CODE
 \`\`\`${selectedLang.toLowerCase()}
-// Clean, bug-free production code
+// Clean, bug-free production code with exact starter signature preserved
 \`\`\`
 
 ### COMPLEXITY
@@ -767,7 +773,8 @@ List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
       userContent = [
         {
           type: 'text',
-          text: `Please solve this coding interview problem in ${selectedLang} from the ${images.length} attached screenshot(s). Carefully parse all constraints, input/output types, starter code, and any ASCII or graphical diagrams shown in the images.`
+          text: `Please solve this coding interview problem in ${selectedLang} from the ${images.length} attached screenshot(s).
+CRITICAL: Identify the exact starter function/method signature in the code editor or problem template (e.g. in class Solution). You MUST preserve the exact method name, parameter types, and return type. DO NOT invent or alter the method name.`
         }
       ];
       images.forEach((img) => {
