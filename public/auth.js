@@ -25,11 +25,14 @@
         changed = true;
       }
       if (urlRefreshToken) {
-        localStorage.setItem('planck_refresh_token', urlRefreshToken);
-        document.cookie = `refresh_token=${encodeURIComponent(urlRefreshToken)}; path=/; max-age=2592000; SameSite=Lax`;
+        // Never store refresh token in localStorage or non-HttpOnly cookie
         currentUrl.searchParams.delete('refreshToken');
         changed = true;
       }
+
+      // Purge any legacy client-accessible refresh token from localStorage and cookie
+      localStorage.removeItem('planck_refresh_token');
+      document.cookie = 'refresh_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
 
       if (changed) {
         const cleanSearch = currentUrl.searchParams.toString() ? `?${currentUrl.searchParams.toString()}` : '';
@@ -79,14 +82,13 @@
   // 1. Check current authentication session via secure HttpOnly cookie + Bearer token with silent auto-refresh
   async function checkSession() {
     try {
+      // Purge any residual refresh token from localStorage
+      localStorage.removeItem('planck_refresh_token');
+
       const storedToken = localStorage.getItem('planck_auth_token') || '';
-      const storedRefreshToken = localStorage.getItem('planck_refresh_token') || '';
       const headers = { 'Accept': 'application/json' };
       if (storedToken) {
         headers['Authorization'] = `Bearer ${storedToken}`;
-      }
-      if (storedRefreshToken) {
-        headers['x-refresh-token'] = storedRefreshToken;
       }
 
       const res = await fetch('/api/auth/me', {
@@ -107,9 +109,6 @@
         currentSubscription = data.subscription;
         if (data.token) {
           localStorage.setItem('planck_auth_token', data.token);
-        }
-        if (data.refreshToken) {
-          localStorage.setItem('planck_refresh_token', data.refreshToken);
         }
         if (data.user) {
           localStorage.setItem('planck_user', JSON.stringify(data.user));
@@ -161,9 +160,7 @@
     if (data.token) {
       localStorage.setItem('planck_auth_token', data.token);
     }
-    if (data.refreshToken) {
-      localStorage.setItem('planck_refresh_token', data.refreshToken);
-    }
+    localStorage.removeItem('planck_refresh_token');
     if (data.user) {
       localStorage.setItem('planck_user', JSON.stringify(data.user));
     }
@@ -192,9 +189,7 @@
     if (data.token) {
       localStorage.setItem('planck_auth_token', data.token);
     }
-    if (data.refreshToken) {
-      localStorage.setItem('planck_refresh_token', data.refreshToken);
-    }
+    localStorage.removeItem('planck_refresh_token');
     if (data.user) {
       localStorage.setItem('planck_user', JSON.stringify(data.user));
     }
@@ -682,7 +677,7 @@
         }
 
         if (data.token) localStorage.setItem('planck_auth_token', data.token);
-        if (data.refreshToken) localStorage.setItem('planck_refresh_token', data.refreshToken);
+        localStorage.removeItem('planck_refresh_token');
         if (data.user) localStorage.setItem('planck_user', JSON.stringify(data.user));
 
         resetOtpState();
@@ -1195,7 +1190,7 @@
   }
 
   function getRefreshToken() {
-    return localStorage.getItem('planck_refresh_token') || '';
+    return ''; // Strictly secured in HttpOnly cookie; never exposed to JavaScript
   }
 
   function getSubscription() {

@@ -34,7 +34,7 @@
       document.write('<script src="https://unpkg.com/lucide@latest"><\/script>');
     }
   </script>
-  <script src="/auth.js?v=4.3"></script>
+  <script src="/auth.js?v=4.4"></script>
   <style>
     * {
       -webkit-font-smoothing: antialiased;
@@ -843,14 +843,10 @@
 
       // User is verified, purchased, and has active minutes!
       const token = window.PlanckAuth?.getToken() || '';
-      const refreshToken = window.PlanckAuth?.getRefreshToken() || '';
 
-      // Sync cookies for first-party navigation
+      // Sync access token cookie if available (refresh token is strictly kept in HttpOnly cookie)
       if (token) {
         document.cookie = `auth_token=${encodeURIComponent(token)}; path=/; max-age=2592000; SameSite=Lax`;
-      }
-      if (refreshToken) {
-        document.cookie = `refresh_token=${encodeURIComponent(refreshToken)}; path=/; max-age=2592000; SameSite=Lax`;
       }
 
       // Account-Specific Room Isolation

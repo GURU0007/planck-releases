@@ -379,10 +379,10 @@ async function requirePaidSubscriber(req, res, next) {
   }
 
   if (check.token && check.token !== req.cookies?.auth_token) {
-    res.cookie('auth_token', check.token, getAuthCookieOptions());
+    res.cookie('auth_token', check.token, getAuthCookieOptions(req));
   }
   if (check.refreshToken && check.refreshToken !== req.cookies?.refresh_token) {
-    res.cookie('refresh_token', check.refreshToken, getAuthCookieOptions());
+    res.cookie('refresh_token', check.refreshToken, getAuthCookieOptions(req));
   }
 
   req.user = check.user;
@@ -1392,12 +1392,14 @@ async function getAuthenticatedUser(token, refreshToken = null) {
   }
 }
 
-// Cookie options for secure HttpOnly cookie
-function getAuthCookieOptions() {
-  const isProd = process.env.NODE_ENV === 'production';
+// Cookie options for secure HttpOnly cookie (100% immune to XSS theft)
+function getAuthCookieOptions(req) {
+  const isHttps = req
+    ? (req.secure || req.headers?.['x-forwarded-proto'] === 'https')
+    : (process.env.NODE_ENV === 'production' || process.env.RENDER === 'true');
   return {
-    httpOnly: true,                               // 100% immune to XSS theft
-    secure: isProd,                               // Encrypted over HTTPS
+    httpOnly: true,                               // 100% immune to XSS script theft
+    secure: Boolean(isHttps),                     // Encrypted over HTTPS
     sameSite: 'lax',                              // Standard Lax for first-party page navigations
     maxAge: 30 * 24 * 60 * 60 * 1000,            // 30 days
     path: '/'
@@ -1559,16 +1561,15 @@ app.post('/api/auth/signup', async (req, res) => {
     pendingSignupOtps.delete(normalizedPhone);
 
     if (data.session) {
-      res.cookie('auth_token', data.session.access_token, getAuthCookieOptions());
+      res.cookie('auth_token', data.session.access_token, getAuthCookieOptions(req));
       if (data.session.refresh_token) {
-        res.cookie('refresh_token', data.session.refresh_token, getAuthCookieOptions());
+        res.cookie('refresh_token', data.session.refresh_token, getAuthCookieOptions(req));
       }
       return res.json({
         ok: true,
         user: data.user,
         hasSession: true,
-        token: data.session.access_token,
-        refreshToken: data.session.refresh_token
+        token: data.session.access_token
       });
     }
 
@@ -1599,15 +1600,14 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(401).json({ error: error.message });
     }
 
-    res.cookie('auth_token', data.session.access_token, getAuthCookieOptions());
+    res.cookie('auth_token', data.session.access_token, getAuthCookieOptions(req));
     if (data.session.refresh_token) {
-      res.cookie('refresh_token', data.session.refresh_token, getAuthCookieOptions());
+      res.cookie('refresh_token', data.session.refresh_token, getAuthCookieOptions(req));
     }
     return res.json({
       ok: true,
       user: data.user,
-      token: data.session.access_token,
-      refreshToken: data.session.refresh_token
+      token: data.session.access_token
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -1627,16 +1627,15 @@ app.post('/api/auth/session', async (req, res) => {
       return res.status(401).json({ error: 'Invalid session tokens' });
     }
 
-    res.cookie('auth_token', authData.token || accessToken, getAuthCookieOptions());
+    res.cookie('auth_token', authData.token || accessToken, getAuthCookieOptions(req));
     if (authData.refreshToken || refreshToken) {
-      res.cookie('refresh_token', authData.refreshToken || refreshToken, getAuthCookieOptions());
+      res.cookie('refresh_token', authData.refreshToken || refreshToken, getAuthCookieOptions(req));
     }
     return res.json({
       ok: true,
       user: authData.user,
       subscription: authData.subscription,
-      token: authData.token,
-      refreshToken: authData.refreshToken
+      token: authData.token
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -1645,9 +1644,41 @@ app.post('/api/auth/session', async (req, res) => {
 
 // POST /api/auth/logout
 app.post('/api/auth/logout', (req, res) => {
-  res.clearCookie('auth_token', getAuthCookieOptions());
-  res.clearCookie('refresh_token', getAuthCookieOptions());
+  res.clearCookie('auth_token', getAuthCookieOptions(req));
+  res.clearCookie('refresh_token', getAuthCookieOptions(req));
   return res.json({ ok: true, message: 'Logged out successfully' });
+});
+
+// POST /api/auth/refresh (Secure server-side token rotation via HttpOnly refresh_token cookie)
+app.post('/api/auth/refresh', async (req, res) => {
+  const refreshToken = req.cookies?.refresh_token;
+  if (!refreshToken) {
+    return res.status(401).json({ error: 'No refresh token available' });
+  }
+  if (!supabase) {
+    return res.status(500).json({ error: 'Supabase authentication not configured' });
+  }
+
+  try {
+    const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
+    if (error || !data?.session) {
+      res.clearCookie('auth_token', getAuthCookieOptions(req));
+      res.clearCookie('refresh_token', getAuthCookieOptions(req));
+      return res.status(401).json({ error: 'Session expired. Please sign in again.' });
+    }
+
+    res.cookie('auth_token', data.session.access_token, getAuthCookieOptions(req));
+    if (data.session.refresh_token) {
+      res.cookie('refresh_token', data.session.refresh_token, getAuthCookieOptions(req));
+    }
+
+    return res.json({
+      ok: true,
+      token: data.session.access_token
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
 });
 
 // GET /api/auth/me (Returns user profile and real-time remaining minutes with auto session refresh)
@@ -1663,15 +1694,15 @@ app.get('/api/auth/me', async (req, res) => {
 
   const authData = await getAuthenticatedUser(token, refreshToken);
   if (!authData || !authData.user) {
-    res.clearCookie('auth_token', getAuthCookieOptions());
-    res.clearCookie('refresh_token', getAuthCookieOptions());
+    res.clearCookie('auth_token', getAuthCookieOptions(req));
+    res.clearCookie('refresh_token', getAuthCookieOptions(req));
     return res.json({ authenticated: false });
   }
 
   // Always ensure HttpOnly cookies are synced on client for seamless top-level page navigations
-  res.cookie('auth_token', authData.token || token, getAuthCookieOptions());
+  res.cookie('auth_token', authData.token || token, getAuthCookieOptions(req));
   if (authData.refreshToken || refreshToken) {
-    res.cookie('refresh_token', authData.refreshToken || refreshToken, getAuthCookieOptions());
+    res.cookie('refresh_token', authData.refreshToken || refreshToken, getAuthCookieOptions(req));
   }
 
   const uId = authData.user.id;
@@ -1685,7 +1716,6 @@ app.get('/api/auth/me', async (req, res) => {
   return res.json({
     authenticated: true,
     token: authData.token || token,
-    refreshToken: authData.refreshToken || refreshToken,
     accountRoomId,
     recruiterRoomId,
     candidatePhone,
