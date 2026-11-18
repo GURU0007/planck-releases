@@ -772,6 +772,11 @@
         stopCallTimer();
       }
 
+      // 3.5 Clear Live Speech Buffer (Sync with server & manual answer generation)
+      if (data.type === 'clear_speech') {
+        clearSpeechBox(false);
+      }
+
       // 4. Live Speech / Transcript
       if (data.type === 'transcript') {
         const speechBox = document.getElementById('recruiterSpeechBox');
@@ -806,13 +811,15 @@
         answerEmptyState.classList.add('hidden');
         recruiterAnswerContent.classList.remove('hidden');
         recruiterAnswerContent.innerHTML = '';
+        const answerContainer = document.getElementById('recruiterAnswerContainer');
+        if (answerContainer) answerContainer.scrollTop = 0;
+        clearSpeechBox(false);
       }
 
-      // 6. Answer Streaming Token
+      // 6. Answer Streaming Token (Lock view to top so 1st paragraph is immediately readable)
       if (data.type === 'answer_token') {
         activeAnswerTokens += data.token;
         renderAnswer(activeAnswerTokens);
-        document.getElementById('recruiterAnswerContainer').scrollTop = document.getElementById('recruiterAnswerContainer').scrollHeight;
       }
 
       // 7. Answer Done
@@ -823,6 +830,8 @@
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         });
         renderHistory();
+        const answerContainer = document.getElementById('recruiterAnswerContainer');
+        if (answerContainer) answerContainer.scrollTop = 0;
       }
 
       // 8. Answer Error
@@ -838,7 +847,7 @@
     }
 
     // Clean Live Speech & Instant Manual Answer Generator
-    function clearSpeechBox() {
+    function clearSpeechBox(sendWs = true) {
       const speechBox = document.getElementById('recruiterSpeechBox');
       if (speechBox) speechBox.value = '';
       const badge = document.getElementById('speechWordCountBadge');
@@ -846,7 +855,7 @@
         badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold border border-slate-700/50';
         badge.textContent = '0 words';
       }
-      if (socket && socket.readyState === WebSocket.OPEN) {
+      if (sendWs && socket && socket.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'clear_speech', roomId }));
       }
     }
@@ -864,6 +873,10 @@
 
       currentQuestionText = text;
       activeAnswerTokens = '';
+
+      // Immediately clear speech input box so next incoming recruiter question starts fresh
+      clearSpeechBox(false);
+
       answerEmptyState.classList.add('hidden');
       recruiterAnswerContent.classList.remove('hidden');
       recruiterAnswerContent.innerHTML = `
@@ -873,6 +886,10 @@
         </div>
       `;
       lucide.createIcons();
+
+      // Ensure answer container starts at the TOP (1st paragraph visible)
+      const answerContainer = document.getElementById('recruiterAnswerContainer');
+      if (answerContainer) answerContainer.scrollTop = 0;
 
       // Pure Ultra-Fast WebSocket Stream Delivery (Zero REST overhead)
       if (socket && socket.readyState === WebSocket.OPEN) {

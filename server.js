@@ -2423,6 +2423,18 @@ app.post('/api/telecom/simulate', async (req, res) => {
   res.json({ ok: true, callControlId: demoCallId });
 });
 
+// Helper: Clear speech turn utterances buffer for a room
+function clearRoomSpeechBuffer(targetRoomId) {
+  if (!targetRoomId) return;
+  const target = liveRooms.get(targetRoomId);
+  if (target) {
+    if (target.telecomUtterances && Array.isArray(target.telecomUtterances)) {
+      target.telecomUtterances.length = 0;
+    }
+    target.currentQuestion = '';
+  }
+}
+
 // Dedicated Telecom WebSocket Stream Server (Twilio Inbound Audio Media Stream)
 telecomWss.on('connection', (ws, req) => {
   const parsedUrl = url.parse(req.url, true);
@@ -2461,10 +2473,12 @@ telecomWss.on('connection', (ws, req) => {
   let isGenerating = false;
   let lastAnsweredQuestion = '';
 
-  const activeRoom = liveRooms.get(roomId);
-  if (activeRoom) {
-    activeRoom.telecomUtterances = recruiterTurnUtterances;
+  let activeRoom = liveRooms.get(roomId);
+  if (!activeRoom) {
+    activeRoom = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: 'deep' };
+    liveRooms.set(roomId, activeRoom);
   }
+  activeRoom.telecomUtterances = recruiterTurnUtterances;
 
   dgConnection.on(LiveTranscriptionEvents.Open, () => {
     console.log(`[Telecom STT] Deepgram Nova-3 active for phone call ${callControlId} (8000Hz mulaw)`);
@@ -2476,13 +2490,14 @@ telecomWss.on('connection', (ws, req) => {
 
     const corrected = autocorrectTechTerms(rawText);
     const isFinal = data.is_final;
+    const activeUtterances = (liveRooms.get(roomId)?.telecomUtterances) || recruiterTurnUtterances;
 
     if (isFinal) {
-      const lastPhrase = recruiterTurnUtterances[recruiterTurnUtterances.length - 1];
+      const lastPhrase = activeUtterances[activeUtterances.length - 1];
       if (!lastPhrase || lastPhrase.trim().toLowerCase() !== corrected.trim().toLowerCase()) {
-        recruiterTurnUtterances.push(corrected);
+        activeUtterances.push(corrected);
       }
-      const rawAccumulated = recruiterTurnUtterances.join(' ').trim();
+      const rawAccumulated = activeUtterances.join(' ').trim();
       const accumulatedSpeech = deduplicatePhrases(rawAccumulated);
       console.log(`[Phone Recruiter STT] "${corrected}" (Full turn so far: ${accumulatedSpeech.length} chars)`);
 
@@ -2499,7 +2514,7 @@ telecomWss.on('connection', (ws, req) => {
       broadcastToRoom(roomId, {
         type: 'transcript',
         text: corrected,
-        cumulativeText: (recruiterTurnUtterances.join(' ') + ' ' + corrected).trim(),
+        cumulativeText: (activeUtterances.join(' ') + ' ' + corrected).trim(),
         isFinal: false,
         isPhoneCall: true
       });
@@ -2514,9 +2529,15 @@ telecomWss.on('connection', (ws, req) => {
         if (data.start) {
           if (data.start.callSid) callControlId = data.start.callSid;
           if (data.start.customParameters?.callSid) callControlId = data.start.customParameters.callSid;
-          if (data.start.customParameters?.roomId) roomId = data.start.customParameters.roomId;
+          if (data.start.customParameters?.roomId) roomId = data.start.customParameters.roomId.trim();
         }
         console.log(`[Twilio Stream Started] Call: ${callControlId} -> Room: ${roomId}`);
+        let targetRoom = liveRooms.get(roomId);
+        if (!targetRoom) {
+          targetRoom = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: 'deep' };
+          liveRooms.set(roomId, targetRoom);
+        }
+        targetRoom.telecomUtterances = recruiterTurnUtterances;
       } else if (data.event === 'media' && data.media && data.media.payload) {
         // Base64 mulaw payload from Twilio media stream
         const audioBuffer = Buffer.from(data.media.payload, 'base64');
@@ -2665,10 +2686,16 @@ wss.on('connection', async (ws, req) => {
             }));
             return;
           }
-          // Clear turn buffer for the next question
-          if (room && room.telecomUtterances) {
-            room.telecomUtterances.length = 0;
+          // Clear turn buffer for the next question immediately
+          clearRoomSpeechBuffer(roomId);
+          if (room) {
+            clearRoomSpeechBuffer(Array.from(liveRooms.entries()).find(([_, r]) => r === room)?.[0] || roomId);
           }
+          broadcastToRoom(roomId, {
+            type: 'clear_speech',
+            text: '',
+            cumulativeText: ''
+          });
           await generateInstantAnswer(parsed.text, ws, masterGroq, roomId);
         }
         if (parsed.type === 'steer_answer') {
@@ -2687,9 +2714,16 @@ wss.on('connection', async (ws, req) => {
           await generateInstantAnswer(q, ws, masterGroq, targetRoomId, parsed.guidance);
         }
         if (parsed.type === 'clear_speech') {
-          if (room && room.telecomUtterances) {
-            room.telecomUtterances.length = 0;
+          console.log(`[Spectator Clear Speech] Clearing speech buffer for room "${roomId}"`);
+          clearRoomSpeechBuffer(roomId);
+          if (room) {
+            clearRoomSpeechBuffer(Array.from(liveRooms.entries()).find(([_, r]) => r === room)?.[0] || roomId);
           }
+          broadcastToRoom(roomId, {
+            type: 'clear_speech',
+            text: '',
+            cumulativeText: ''
+          });
         }
       } catch (e) {}
     });
@@ -3367,7 +3401,21 @@ wss.on('connection', async (ws, req) => {
             return;
           }
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
+          clearRoomSpeechBuffer(roomId);
+          broadcastToRoom(roomId, {
+            type: 'clear_speech',
+            text: '',
+            cumulativeText: ''
+          });
           generateInstantAnswer(parsed.text, ws, groq, roomId);
+        }
+        if (parsed.type === 'clear_speech') {
+          clearRoomSpeechBuffer(roomId);
+          broadcastToRoom(roomId, {
+            type: 'clear_speech',
+            text: '',
+            cumulativeText: ''
+          });
         }
         if (parsed.type === 'steer_answer') {
           console.log(`[Copilot Steering Trigger] User steered answer with directive: "${parsed.guidance}" for question: "${parsed.question}"`);
