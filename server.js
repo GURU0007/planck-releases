@@ -122,12 +122,12 @@ async function verifySubscriberEligibility(req) {
   const refreshToken = cookies?.refresh_token || req.headers?.['x-refresh-token'] || req.query?.refreshToken;
 
   if (!token && !refreshToken) {
-    return { ok: false, reason: 'auth_required', redirect: '/#pricing?reason=auth_required' };
+    return { ok: false, reason: 'auth_required', redirect: '/?reason=auth_required#pricing' };
   }
 
   const authData = await getAuthenticatedUser(token, refreshToken);
   if (!authData || !authData.user) {
-    return { ok: false, reason: 'auth_required', redirect: '/#pricing?reason=auth_required' };
+    return { ok: false, reason: 'auth_required', redirect: '/?reason=auth_required#pricing' };
   }
 
   const sub = authData.subscription;
@@ -138,7 +138,7 @@ async function verifySubscriberEligibility(req) {
     return {
       ok: false,
       reason: 'subscription_required',
-      redirect: '/#pricing?reason=subscription_required',
+      redirect: '/?reason=subscription_required#pricing',
       user: authData.user,
       subscription: sub,
       token: authData.token,
@@ -150,7 +150,7 @@ async function verifySubscriberEligibility(req) {
     return {
       ok: false,
       reason: 'quota_depleted',
-      redirect: '/#pricing?reason=quota_depleted',
+      redirect: '/?reason=quota_depleted#pricing',
       user: authData.user,
       subscription: sub,
       token: authData.token,
@@ -1242,12 +1242,10 @@ app.get('/api/auth/me', async (req, res) => {
     return res.json({ authenticated: false });
   }
 
-  // If token was silently refreshed, update cookies on response
-  if (authData.token && authData.token !== token) {
-    res.cookie('auth_token', authData.token, getAuthCookieOptions());
-  }
-  if (authData.refreshToken && authData.refreshToken !== refreshToken) {
-    res.cookie('refresh_token', authData.refreshToken, getAuthCookieOptions());
+  // Always ensure HttpOnly cookies are synced on client for seamless top-level page navigations
+  res.cookie('auth_token', authData.token || token, getAuthCookieOptions());
+  if (authData.refreshToken || refreshToken) {
+    res.cookie('refresh_token', authData.refreshToken || refreshToken, getAuthCookieOptions());
   }
 
   return res.json({

@@ -198,6 +198,16 @@
       const isLow = totalMins <= 5;
       const isDepleted = totalMins <= 0;
 
+      // Auto-hide any stale "Sign In Required" banner when user is logged in with active subscription
+      if (!isFree && !isDepleted) {
+        const noticeBanner = document.getElementById('pricingNoticeBanner');
+        if (noticeBanner) noticeBanner.classList.add('hidden');
+        if (window.location.search.includes('reason=') || window.location.hash.includes('reason=')) {
+          const cleanUrl = window.location.pathname + (window.location.hash ? window.location.hash.split('?')[0] : '');
+          window.history.replaceState({}, document.title, cleanUrl);
+        }
+      }
+
       let pillColor = 'bg-indigo-950/80 border-indigo-500/40 text-indigo-300';
       if (isLow) pillColor = 'bg-amber-950/80 border-amber-500/40 text-amber-300 animate-pulse';
       if (isDepleted) pillColor = 'bg-rose-950/80 border-rose-500/50 text-rose-300';
