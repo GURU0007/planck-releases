@@ -703,6 +703,7 @@
 
     let activeAnswerTokens = '';
     let currentQuestionText = '';
+    let questionAnsweredPendingNextTurn = false;
 
     function cleanSpeech(raw) {
       if (!raw) return '';
@@ -781,6 +782,12 @@
       if (data.type === 'transcript') {
         const speechBox = document.getElementById('recruiterSpeechBox');
         if (speechBox) {
+          // If previous question was answered, clear it as soon as the recruiter begins speaking the next question
+          if (questionAnsweredPendingNextTurn) {
+            questionAnsweredPendingNextTurn = false;
+            speechBox.value = '';
+          }
+
           const rawText = data.cumulativeText || data.text || '';
           const cleanedText = cleanSpeech(rawText);
           speechBox.value = cleanedText;
@@ -813,7 +820,7 @@
         recruiterAnswerContent.innerHTML = '';
         const answerContainer = document.getElementById('recruiterAnswerContainer');
         if (answerContainer) answerContainer.scrollTop = 0;
-        clearSpeechBox(false);
+        // Keep current question visible in textarea so user can reference it while reading
       }
 
       // 6. Answer Streaming Token (Lock view to top so 1st paragraph is immediately readable)
@@ -848,6 +855,7 @@
 
     // Clean Live Speech & Instant Manual Answer Generator
     function clearSpeechBox(sendWs = true) {
+      questionAnsweredPendingNextTurn = false;
       const speechBox = document.getElementById('recruiterSpeechBox');
       if (speechBox) speechBox.value = '';
       const badge = document.getElementById('speechWordCountBadge');
@@ -873,9 +881,14 @@
 
       currentQuestionText = text;
       activeAnswerTokens = '';
+      questionAnsweredPendingNextTurn = true;
 
-      // Immediately clear speech input box so next incoming recruiter question starts fresh
-      clearSpeechBox(false);
+      // Keep question visible in the box while reading answer; update badge to indicate answered status
+      const badge = document.getElementById('speechWordCountBadge');
+      if (badge) {
+        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 font-semibold border border-emerald-700/60';
+        badge.textContent = 'Question Answered • Ready for next';
+      }
 
       answerEmptyState.classList.add('hidden');
       recruiterAnswerContent.classList.remove('hidden');

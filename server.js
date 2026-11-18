@@ -2691,11 +2691,6 @@ wss.on('connection', async (ws, req) => {
           if (room) {
             clearRoomSpeechBuffer(Array.from(liveRooms.entries()).find(([_, r]) => r === room)?.[0] || roomId);
           }
-          broadcastToRoom(roomId, {
-            type: 'clear_speech',
-            text: '',
-            cumulativeText: ''
-          });
           await generateInstantAnswer(parsed.text, ws, masterGroq, roomId);
         }
         if (parsed.type === 'steer_answer') {
@@ -3402,11 +3397,6 @@ wss.on('connection', async (ws, req) => {
           }
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           clearRoomSpeechBuffer(roomId);
-          broadcastToRoom(roomId, {
-            type: 'clear_speech',
-            text: '',
-            cumulativeText: ''
-          });
           generateInstantAnswer(parsed.text, ws, groq, roomId);
         }
         if (parsed.type === 'clear_speech') {
