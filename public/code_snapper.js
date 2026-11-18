@@ -52,62 +52,34 @@
   // 1. Multimodal Groq Vision Engine (Zero Client-Side CPU Overhead)
   // Replaced heavy client Tesseract.js Wasm with Groq LPUs for <1.2s instant multi-shot vision solving.
 
-  // 2. Capture Screen Frame from active video stream or prompt screen share
-  async function captureScreenImage() {
-    // A. Check window._planck_liveAudioStream (from live.html Google Meet screen capture)
-    if (window._planck_liveAudioStream) {
-      const vTracks = window._planck_liveAudioStream.getVideoTracks();
-      if (vTracks && vTracks.length > 0 && vTracks[0].readyState === 'live') {
-        try {
-          return await snapFromMediaStream(window._planck_liveAudioStream);
-        } catch (e) {
-          console.warn('[Screen Snapper] Error snapping liveAudioStream:', e);
-        }
-      }
-    }
-
-    // B. Check window._planck_audio (from index.html / app.js)
-    if (window._planck_audio && window._planck_audio.audioStream) {
-      const videoTracks = window._planck_audio.audioStream.getVideoTracks();
-      if (videoTracks && videoTracks.length > 0 && videoTracks[0].readyState === 'live') {
-        try {
-          return await snapFromMediaStream(window._planck_audio.audioStream);
-        } catch (e) {
-          console.warn('[Screen Snapper] Error snapping audioStream:', e);
-        }
-      }
-    }
-
-    // C. Check active <video> elements on page
-    const existingVideo = document.querySelector('video');
-    if (existingVideo && existingVideo.srcObject && existingVideo.videoWidth > 100) {
-      return snapCanvasFromVideo(existingVideo);
-    }
-
-    // D. Prompt user for screen / window capture with safe fallbacks
+  // Helper to verify that canvas frame is not a blank/black initialization buffer
+  function isBlackCanvas(canvas) {
     try {
-      let stream;
-      try {
-        stream = await navigator.mediaDevices.getDisplayMedia({
-          video: { cursor: 'never' },
-          audio: false
-        });
-      } catch (e1) {
-        // Fallback for browsers that reject cursor constraint
-        stream = await navigator.mediaDevices.getDisplayMedia({
-          video: true,
-          audio: false
-        });
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      if (!w || !h) return true;
+      const samplePoints = [
+        [Math.floor(w * 0.15), Math.floor(h * 0.15)],
+        [Math.floor(w * 0.50), Math.floor(h * 0.15)],
+        [Math.floor(w * 0.85), Math.floor(h * 0.15)],
+        [Math.floor(w * 0.20), Math.floor(h * 0.50)],
+        [Math.floor(w * 0.50), Math.floor(h * 0.50)],
+        [Math.floor(w * 0.80), Math.floor(h * 0.50)],
+        [Math.floor(w * 0.20), Math.floor(h * 0.85)],
+        [Math.floor(w * 0.50), Math.floor(h * 0.85)],
+        [Math.floor(w * 0.80), Math.floor(h * 0.85)],
+      ];
+      let nonBlackPixels = 0;
+      for (const [x, y] of samplePoints) {
+        const pixel = ctx.getImageData(x, y, 1, 1).data;
+        if (pixel[0] > 18 || pixel[1] > 18 || pixel[2] > 18) {
+          nonBlackPixels++;
+        }
       }
-
-      const dataUrl = await snapFromMediaStream(stream);
-      stream.getTracks().forEach(t => {
-        try { t.stop(); } catch (e) {}
-      });
-      return dataUrl;
-    } catch (err) {
-      console.warn('[Screen Capture Cancelled or Denied]:', err.message);
-      return null;
+      return nonBlackPixels === 0;
+    } catch (e) {
+      return false;
     }
   }
 
@@ -115,8 +87,8 @@
     const canvas = document.createElement('canvas');
     let w = videoEl.videoWidth || 1280;
     let h = videoEl.videoHeight || 720;
-    if (w > 1600) {
-      const scale = 1600 / w;
+    if (w > 1920) {
+      const scale = 1920 / w;
       w = Math.round(w * scale);
       h = Math.round(h * scale);
     }
@@ -124,7 +96,11 @@
     canvas.height = h;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.85);
+    const black = isBlackCanvas(canvas);
+    return {
+      dataUrl: canvas.toDataURL('image/jpeg', 0.88),
+      isBlack: black
+    };
   }
 
   function snapFromMediaStream(stream) {
@@ -135,27 +111,111 @@
       video.playsInline = true;
       video.srcObject = stream;
 
+      let resolved = false;
+      let lastDataUrl = null;
+
+      const cleanup = () => {
+        try {
+          video.pause();
+          video.srcObject = null;
+        } catch (e) {}
+      };
+
       const timeoutId = setTimeout(() => {
-        try { video.pause(); video.srcObject = null; } catch (e) {}
-        reject(new Error('Screen frame capture timed out'));
-      }, 4000);
+        if (!resolved) {
+          resolved = true;
+          cleanup();
+          if (lastDataUrl) {
+            resolve(lastDataUrl);
+          } else {
+            reject(new Error('Screen frame capture timed out'));
+          }
+        }
+      }, 4500);
+
+      const tryCapture = (retriesLeft = 4) => {
+        if (resolved) return;
+        try {
+          const { dataUrl, isBlack } = snapCanvasFromVideo(video);
+          lastDataUrl = dataUrl;
+
+          // If frame is non-black or we've exhausted retries, accept it
+          if (!isBlack || retriesLeft <= 0) {
+            resolved = true;
+            clearTimeout(timeoutId);
+            cleanup();
+            resolve(dataUrl);
+            return;
+          }
+
+          // If the frame is currently pure black, wait for the compositor to deliver decoded content
+          if ('requestVideoFrameCallback' in video) {
+            video.requestVideoFrameCallback(() => {
+              setTimeout(() => tryCapture(retriesLeft - 1), 100);
+            });
+          } else {
+            setTimeout(() => tryCapture(retriesLeft - 1), 150);
+          }
+        } catch (err) {
+          if (!resolved) {
+            resolved = true;
+            clearTimeout(timeoutId);
+            cleanup();
+            reject(err);
+          }
+        }
+      };
 
       video.onloadedmetadata = () => {
         video.play().then(() => {
-          setTimeout(() => {
+          if ('requestVideoFrameCallback' in video) {
+            video.requestVideoFrameCallback(() => {
+              setTimeout(() => tryCapture(4), 80);
+            });
+          } else {
+            setTimeout(() => tryCapture(4), 180);
+          }
+        }).catch(err => {
+          if (!resolved) {
+            resolved = true;
             clearTimeout(timeoutId);
-            try {
-              const dataUrl = snapCanvasFromVideo(video);
-              video.pause();
-              video.srcObject = null;
-              resolve(dataUrl);
-            } catch (err) {
-              reject(err);
-            }
-          }, 120);
-        }).catch(reject);
+            cleanup();
+            reject(err);
+          }
+        });
       };
     });
+  }
+
+  // 2. Capture Screen Frame: Always grab a fresh, full-screen stream (Never reuse disabled audio streams!)
+  async function captureScreenImage() {
+    try {
+      let stream = null;
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: {
+            cursor: 'never'
+          },
+          audio: false
+        });
+      } catch (e1) {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: false
+        });
+      }
+
+      if (!stream) return null;
+
+      const dataUrl = await snapFromMediaStream(stream);
+      stream.getTracks().forEach(t => {
+        try { t.stop(); } catch (e) {}
+      });
+      return dataUrl;
+    } catch (err) {
+      console.warn('[Screen Capture Cancelled or Denied]:', err.message);
+      return null;
+    }
   }
 
   // Helper to capture with modal hidden so Planck modal doesn't block the screen

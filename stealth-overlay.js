@@ -177,7 +177,8 @@ app.whenReady().then(() => {
       try {
         const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
         if (sources && sources.length > 0) {
-          callback({ video: sources[0], audio: 'loopback' });
+          const screenSource = sources.find(s => s.id.startsWith('screen:')) || sources[0];
+          callback({ video: screenSource, audio: 'loopback' });
         } else {
           callback(null);
         }
