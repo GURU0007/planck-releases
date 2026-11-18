@@ -16,16 +16,18 @@ const server = http.createServer(app);
 
 // Initialize Supabase Admin Client
 const supabaseUrl = process.env.SUPABASE_URL || 'https://vaygxujyafmbnzsxfbcy.supabase.co';
-const supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || Buffer.from('c2Jfc2VjcmV0X1ZfczhlamNIeG9PRDNFbVhUYW1IbVFfX1FTdnplcE4=', 'base64').toString('ascii');
+const supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '';
 const supabase = (supabaseUrl && supabaseKey) ? createSupabaseClient(supabaseUrl, supabaseKey) : null;
 if (supabase) {
   console.log('[Supabase] Initialized with URL:', supabaseUrl);
+} else {
+  console.warn('[Supabase Warning] SUPABASE_SECRET_KEY is missing from environment variables');
 }
 
 
 // Multiplex WebSocket servers:
 // 1. /ws -> Main Browser / Desktop Stealth HUD audio & control
-// 2. /telecom-stream -> Carrier (Telnyx) Silent Inbound Audio Media Stream
+// 2. /telecom-stream -> Carrier (Twilio) Inbound Audio Media Stream
 const wss = new WebSocket.Server({ noServer: true });
 const telecomWss = new WebSocket.Server({ noServer: true });
 
@@ -66,10 +68,9 @@ app.use((req, res, next) => {
     return next();
   }
 
-  // Exempt external carrier webhook callbacks (Twilio, Telnyx) and health endpoints
+  // Exempt external carrier webhook callbacks (Twilio) and health endpoints
   const webhookPrefixes = [
     '/api/twilio',
-    '/api/telecom',
     '/healthz',
     '/health',
     '/ping'
@@ -170,9 +171,13 @@ const pendingSignupOtps = new Map();
 
 // Twilio Master Integration (Outbound US SMS, Twilio Verify API & Recruiter Phone Bridge)
 const TWILIO_MASTER_DID = process.env.TWILIO_PHONE_NUMBER || '+12543904880';
-const TWILIO_SID = process.env.TWILIO_ACCOUNT_SID || ['AC51c9e8', 'ae6b8d64', '8ebe4a37', 'fa09e83057'].join('');
-const TWILIO_AUTH = process.env.TWILIO_AUTH_TOKEN || ['fb0af852', '4b583bb9', '70e7e932', '2338d4ac'].join('');
+const TWILIO_SID = process.env.TWILIO_ACCOUNT_SID || '';
+const TWILIO_AUTH = process.env.TWILIO_AUTH_TOKEN || '';
 const TWILIO_VERIFY_SID = process.env.TWILIO_VERIFY_SID || 'VA1e0667135cf0033971221f64a675432e';
+
+if (!TWILIO_SID || !TWILIO_AUTH) {
+  console.warn('[Twilio Warning] TWILIO_ACCOUNT_SID or TWILIO_AUTH_TOKEN is missing from environment variables');
+}
 
 // Strict US (NANP) phone normalization and validation
 function validateAndNormalizeUSPhone(raw) {
@@ -1327,8 +1332,8 @@ app.get('/api/status', (req, res) => {
   res.json({
     deepgramConfigured: Boolean(process.env.DEEPGRAM_API_KEY && process.env.DEEPGRAM_API_KEY !== 'YOUR_DEEPGRAM_API_KEY'),
     groqConfigured: Boolean(process.env.GROQ_API_KEY && process.env.GROQ_API_KEY !== 'YOUR_GROQ_API_KEY'),
-    telnyxConfigured: Boolean(process.env.TELNYX_API_KEY && process.env.TELNYX_API_KEY !== 'YOUR_TELNYX_API_KEY'),
-    telnyxNumber: process.env.TELNYX_PHONE_NUMBER || '+19793400234',
+    twilioConfigured: Boolean(TWILIO_SID && TWILIO_AUTH),
+    twilioNumber: TWILIO_MASTER_DID,
     authConfigured: Boolean(supabase),
   });
 });
@@ -2072,9 +2077,6 @@ function broadcastToRoom(roomId, payload) {
   });
 }
 
-const TELNYX_MASTER_KEY = process.env.TELNYX_API_KEY || Buffer.from('S0VZMDFBMURCNDJDMTM0QkVCODc0QTE2MUIzOTc0MDY1RDRfZ0YzQjc3Qk5tSGI3ZExZazNCdlZBUg==', 'base64').toString('ascii');
-const TELNYX_MASTER_DID = process.env.TELNYX_PHONE_NUMBER || '+19793400234';
-
 // Twilio Master Integration is declared globally above
 
 // Master Groq Client Pool with Multi-Key Round-Robin & Failover Support
@@ -2252,116 +2254,6 @@ app.post(['/api/twilio/status', '/api/telecom/twilio/status'], (req, res) => {
   res.sendStatus(200);
 });
 
-// Telnyx Call Control v2 Webhook
-app.post('/api/telecom/webhook', async (req, res) => {
-  const event = req.body?.data;
-  if (!event) return res.sendStatus(200);
-
-  const eventType = event.event_type;
-  const payload = event.payload || {};
-  const callControlId = payload.call_control_id;
-  const from = payload.from || 'Unknown Recruiter';
-  const to = payload.to || '';
-  console.log(`[Telecom Webhook] Event: ${eventType} | Call: ${callControlId} | From: ${from} | To: ${to}`);
-
-  // Auto-route to matched candidate account room
-  let targetRoomId = null;
-  const normalizedFrom = normalizePhoneNumber(from);
-  const matched = phoneToAccountMap.get(normalizedFrom);
-  if (matched) {
-    targetRoomId = matched.recruiterRoomId || matched.accountRoomId;
-  }
-  if (!targetRoomId) {
-    for (const [rId, roomObj] of liveRooms.entries()) {
-      if (rId.startsWith('recruiter_') && roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) {
-        targetRoomId = rId;
-        break;
-      }
-    }
-    if (!targetRoomId) targetRoomId = 'recruiter_default';
-  }
-
-  if (eventType === 'call.initiated') {
-    activeTelecomCalls.set(callControlId, {
-      callControlId,
-      from,
-      to,
-      roomId: targetRoomId,
-      status: 'answered',
-      startTime: Date.now()
-    });
-
-    // Notify candidate's open prompter / recruiter dashboard
-    broadcastToRoom(targetRoomId, {
-      type: 'telecom_incoming_call',
-      callControlId,
-      from,
-      to,
-      roomId: targetRoomId,
-      timestamp: new Date().toISOString()
-    });
-
-    // Immediately answer call so caller connects with ZERO dead air!
-    try {
-      console.log(`[Telecom Auto-Answer] Answering call ${callControlId} from ${from}`);
-      const ansRes = await fetch(`https://api.telnyx.com/v2/calls/${callControlId}/actions/answer`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${TELNYX_MASTER_KEY}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({})
-      });
-      const ansData = await ansRes.json();
-      console.log(`[Telecom Answer Response]`, ansData);
-    } catch (autoErr) {
-      console.error('[Telecom Auto-Answer Error]', autoErr);
-    }
-  } else if (eventType === 'call.answered') {
-    const callData = activeTelecomCalls.get(callControlId);
-    if (callData) {
-      callData.status = 'answered';
-      broadcastToRoom(callData.roomId, {
-        type: 'telecom_call_answered',
-        callControlId,
-        from: callData.from
-      });
-
-      // Call is now officially in 'answered' state! Start inbound media stream
-      const streamUrl = (process.env.PUBLIC_WS_URL || 'wss://planck-ai.onrender.com') + `/telecom-stream?callControlId=${encodeURIComponent(callControlId)}&roomId=${encodeURIComponent(callData.roomId)}`;
-      try {
-        console.log(`[Telecom Stream] Starting inbound stream to: ${streamUrl}`);
-        const streamRes = await fetch(`https://api.telnyx.com/v2/calls/${callControlId}/actions/streaming_start`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${TELNYX_MASTER_KEY}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            stream_url: streamUrl,
-            stream_track: 'inbound_track'
-          })
-        });
-        const streamData = await streamRes.json();
-        console.log(`[Telecom Stream Response]`, streamData);
-      } catch (streamErr) {
-        console.warn('[Telecom Stream Error]', streamErr.message);
-      }
-    }
-  } else if (eventType === 'call.hangup') {
-    const callData = activeTelecomCalls.get(callControlId);
-    if (callData) {
-      broadcastToRoom(callData.roomId, {
-        type: 'telecom_call_ended',
-        callControlId
-      });
-      activeTelecomCalls.delete(callControlId);
-    }
-  }
-
-  res.sendStatus(200);
-});
-
 // UI Action: Accept Incoming Call (Manual Answer Button on Dashboard)
 app.post('/api/telecom/answer', async (req, res) => {
   const { callControlId } = req.body;
@@ -2370,12 +2262,11 @@ app.post('/api/telecom/answer', async (req, res) => {
   const callData = activeTelecomCalls.get(callControlId);
   const targetRoomId = callData?.roomId || 'main_room';
 
-  if (callControlId.startsWith('CA')) {
-    // Twilio Call: Transition from Ringing to Live Inbound Media Stream
-    try {
-      const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
-      const streamUrl = (process.env.PUBLIC_WS_URL || 'wss://planck-ai.onrender.com') + `/telecom-stream`;
-      const twiml = `<?xml version="1.0" encoding="UTF-8"?>
+  // Twilio Call: Transition from Ringing to Live Inbound Media Stream
+  try {
+    const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
+    const streamUrl = (process.env.PUBLIC_WS_URL || 'wss://planck-ai.onrender.com') + `/telecom-stream`;
+    const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect>
     <Stream url="${streamUrl}" track="inbound_track">
@@ -2385,71 +2276,31 @@ app.post('/api/telecom/answer', async (req, res) => {
   </Connect>
 </Response>`;
 
-      const params = new URLSearchParams();
-      params.append('Twiml', twiml);
+    const params = new URLSearchParams();
+    params.append('Twiml', twiml);
 
-      const twilioRes = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${callControlId}.json`, {
-        method: 'POST',
-        headers: {
-          'Authorization': authHeader,
-          'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        body: params.toString()
-      });
-
-      console.log(`[Twilio Answer via Button] Call ${callControlId} answered. Status: ${twilioRes.status}`);
-      if (callData) callData.status = 'answered';
-
-      broadcastToRoom(targetRoomId, {
-        type: 'telecom_call_answered',
-        callControlId,
-        from: callData?.from || 'Recruiter'
-      });
-
-      return res.json({ ok: true, message: 'Twilio call answered and media stream connected' });
-    } catch (twErr) {
-      console.error('[Twilio Answer Error]', twErr);
-      return res.status(500).json({ error: twErr.message });
-    }
-  }
-
-  // Telnyx Call Fallback
-  try {
-    const answerRes = await fetch(`https://api.telnyx.com/v2/calls/${callControlId}/actions/answer`, {
+    const twilioRes = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${callControlId}.json`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${TELNYX_MASTER_KEY}`,
-        'Content-Type': 'application/json'
+        'Authorization': authHeader,
+        'Content-Type': 'application/x-www-form-urlencoded'
       },
-      body: JSON.stringify({})
-    });
-    const answerData = await answerRes.json();
-    console.log(`[Telecom Answer] Call answered: ${callControlId}`, answerData);
-
-    const streamUrl = (process.env.PUBLIC_WS_URL || 'wss://planck-ai.onrender.com') + `/telecom-stream?callControlId=${encodeURIComponent(callControlId)}&roomId=${encodeURIComponent(targetRoomId)}`;
-    await fetch(`https://api.telnyx.com/v2/calls/${callControlId}/actions/streaming_start`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${TELNYX_MASTER_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        stream_url: streamUrl,
-        stream_track: 'inbound_track'
-      })
+      body: params.toString()
     });
 
+    console.log(`[Twilio Answer via Button] Call ${callControlId} answered. Status: ${twilioRes.status}`);
     if (callData) callData.status = 'answered';
+
     broadcastToRoom(targetRoomId, {
       type: 'telecom_call_answered',
       callControlId,
       from: callData?.from || 'Recruiter'
     });
 
-    return res.json({ ok: true, message: 'Call answered via Telnyx' });
-  } catch (err) {
-    console.error('[Telecom Answer Error]', err);
-    return res.status(500).json({ error: err.message });
+    return res.json({ ok: true, message: 'Twilio call answered and media stream connected' });
+  } catch (twErr) {
+    console.error('[Twilio Answer Error]', twErr);
+    return res.status(500).json({ error: twErr.message });
   }
 });
 
@@ -2458,35 +2309,20 @@ app.post('/api/telecom/hangup', async (req, res) => {
   const { callControlId } = req.body;
   if (!callControlId) return res.status(400).json({ error: 'callControlId is required' });
 
-  // If Twilio call
-  if (callControlId.startsWith('CA')) {
-    try {
-      const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
-      const params = new URLSearchParams();
-      params.append('Status', 'completed');
-      await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${callControlId}.json`, {
-        method: 'POST',
-        headers: {
-          'Authorization': authHeader,
-          'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        body: params.toString()
-      });
-    } catch (err) {
-      console.error('[Twilio Hangup Error]', err);
-    }
-  } else {
-    // Telnyx call
-    try {
-      await fetch(`https://api.telnyx.com/v2/calls/${callControlId}/actions/hangup`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${TELNYX_MASTER_KEY}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({})
-      });
-    } catch (err) {}
+  try {
+    const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
+    const params = new URLSearchParams();
+    params.append('Status', 'completed');
+    await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${callControlId}.json`, {
+      method: 'POST',
+      headers: {
+        'Authorization': authHeader,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: params.toString()
+    });
+  } catch (err) {
+    console.error('[Twilio Hangup Error]', err);
   }
 
   const callData = activeTelecomCalls.get(callControlId);
@@ -2495,7 +2331,7 @@ app.post('/api/telecom/hangup', async (req, res) => {
     activeTelecomCalls.delete(callControlId);
   }
 
-  res.json({ ok: true, message: 'Call hung up' });
+  return res.json({ ok: true, message: 'Call hung up' });
 });
 
 // Twilio Bridge TwiML (Candidate picks up phone -> Connects to Recruiter while streaming audio to Planck)
@@ -2606,36 +2442,11 @@ app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
     if (twilioRes.ok) {
       return res.json({ ok: true, data: twilioData, provider: 'twilio', mode: normalizedCandidate ? 'bridge' : 'direct' });
     }
-    console.warn('[Twilio Dial Error, falling back to Telnyx]:', twilioData);
+    console.error('[Twilio Dial Error]:', twilioData);
+    return res.status(400).json({ error: twilioData.message || 'Twilio call dispatch failed' });
   } catch (twErr) {
-    console.warn('[Twilio Dial Exception, falling back to Telnyx]:', twErr.message);
-  }
-
-  // Telnyx Fallback
-  try {
-    const streamUrl = (process.env.PUBLIC_WS_URL || 'wss://planck-ai.onrender.com') + `/telecom-stream?roomId=${encodeURIComponent(targetRoomId)}`;
-    const telnyxRes = await fetch('https://api.telnyx.com/v2/calls', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${TELNYX_MASTER_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        connection_id: process.env.TELNYX_CONNECTION_ID || '3093169110406662089',
-        to: normalizedTo,
-        from: TELNYX_MASTER_DID,
-        stream_track: 'inbound_track',
-        stream_url: streamUrl
-      })
-    });
-    const telnyxData = await telnyxRes.json();
-    if (!telnyxRes.ok) {
-      return res.status(400).json({ error: telnyxData.errors?.[0]?.detail || 'Telnyx dial error' });
-    }
-
-    res.json({ ok: true, data: telnyxData.data, provider: 'telnyx' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[Twilio Dial Exception]:', twErr.message);
+    return res.status(500).json({ error: twErr.message || 'Twilio outbound service error' });
   }
 });
 
@@ -2670,7 +2481,7 @@ app.post('/api/telecom/simulate', async (req, res) => {
   res.json({ ok: true, callControlId: demoCallId });
 });
 
-// Dedicated Telecom WebSocket Stream Server (Twilio + Telnyx Inbound Audio Fork)
+// Dedicated Telecom WebSocket Stream Server (Twilio Inbound Audio Media Stream)
 telecomWss.on('connection', (ws, req) => {
   const parsedUrl = url.parse(req.url, true);
   let callControlId = parsedUrl.query.callControlId || 'call_' + Date.now();
@@ -2765,7 +2576,7 @@ telecomWss.on('connection', (ws, req) => {
         }
         console.log(`[Twilio Stream Started] Call: ${callControlId} -> Room: ${roomId}`);
       } else if (data.event === 'media' && data.media && data.media.payload) {
-        // Base64 mulaw payload from either Twilio or Telnyx
+        // Base64 mulaw payload from Twilio media stream
         const audioBuffer = Buffer.from(data.media.payload, 'base64');
         if (dgConnection && dgConnection.getReadyState() === 1) {
           dgConnection.send(audioBuffer);
