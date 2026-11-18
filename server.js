@@ -1991,70 +1991,12 @@ app.get('/api/subscription/plans', (req, res) => {
   res.json({ ok: true, plans: Object.values(SUBSCRIPTION_PLANS) });
 });
 
+// POST /api/subscription/upgrade - Temporarily disabled until automated Stripe checkout webhook is integrated
 app.post('/api/subscription/upgrade', async (req, res) => {
-  const { planId } = req.body;
-  const plan = SUBSCRIPTION_PLANS[planId];
-  if (!plan) {
-    return res.status(400).json({ error: 'Invalid plan selected' });
-  }
-
-  const authHeader = req.headers.authorization;
-  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
-  const token = req.cookies?.auth_token || bearerToken;
-  const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'];
-  if (!token && !refreshToken) {
-    return res.status(401).json({ error: 'Please sign in or create an account to activate your subscription', requiresAuth: true });
-  }
-
-  const authData = await getAuthenticatedUser(token, refreshToken);
-  if (!authData || !authData.user) {
-    return res.status(401).json({ error: 'User session expired. Please sign in again.', requiresAuth: true });
-  }
-
-  try {
-    const newExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-    const currentBalance = authData.subscription.minutes_balance || 0;
-    const newBalance = currentBalance + plan.minutes;
-
-    if (supabase) {
-      await supabase
-        .from('user_subscriptions')
-        .update({
-          plan_tier: plan.id,
-          minutes_balance: newBalance,
-          minutes_interview: newBalance,
-          minutes_recruiter: newBalance,
-          minutes_practice: newBalance,
-          total_minutes_granted: (authData.subscription.total_minutes_granted || 60) + plan.minutes,
-          expires_at: newExp,
-          is_active: true
-        })
-        .eq('user_id', authData.user.id);
-    } else {
-      authData.subscription.plan_tier = plan.id;
-      authData.subscription.minutes_balance = newBalance;
-      authData.subscription.expires_at = newExp;
-      authData.subscription.is_active = true;
-    }
-
-    console.log(`[Subscription Upgrade] User ${authData.user.email} upgraded to ${plan.name} (+${plan.minutes} mins, total: ${newBalance}m)`);
-
-    return res.json({
-      ok: true,
-      message: `Successfully upgraded to ${plan.name}! ${plan.minutes} minutes added to your account.`,
-      plan: plan,
-      subscription: {
-        planTier: plan.id,
-        minutesBalance: newBalance,
-        totalMinutesGranted: (authData.subscription.total_minutes_granted || 60) + plan.minutes,
-        expiresAt: newExp,
-        isActive: true
-      }
-    });
-  } catch (err) {
-    console.error('[Subscription Upgrade Error]:', err);
-    return res.status(500).json({ error: 'Failed to process subscription upgrade: ' + err.message });
-  }
+  return res.status(503).json({
+    error: 'Online checkout is currently under scheduled maintenance. Automated Stripe payments will open shortly! Your free trial minutes remain active.',
+    maintenance: true
+  });
 });
 
 

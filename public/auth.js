@@ -1102,63 +1102,41 @@
     if (modal) modal.classList.add('hidden');
   }
 
-  async function upgradePlan(planId) {
-    if (!currentUser) {
-      closePricingModal();
-      openAuthModal('signup');
-      showAuthError('Please create an account or sign in to activate your discounted plan.');
-      return;
+  // Temporary maintenance dialogue displayed until Stripe automated checkout is integrated
+  function showMaintenanceModal() {
+    let modal = document.getElementById('planckMaintenanceModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'planckMaintenanceModal';
+      modal.className = 'fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md transition-opacity duration-200';
+      modal.innerHTML = `
+        <div class="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl text-center transform transition-all">
+          <button onclick="document.getElementById('planckMaintenanceModal').classList.add('hidden')" class="absolute top-4 right-4 text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800/80 transition cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+          <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+          </div>
+          <h3 class="text-lg sm:text-xl font-bold text-white mb-2">Checkout Under Construction</h3>
+          <p class="text-sm text-slate-400 leading-relaxed mb-6">
+            Online purchases are currently under scheduled maintenance as we finalize our automated payment processing integration. We will update shortly!
+          </p>
+          <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3.5 mb-6 text-xs text-indigo-300 flex items-center justify-center gap-2">
+            <span>🎁</span>
+            <span>Your <strong>30-Minute Free Trial</strong> is active and available to use right now.</span>
+          </div>
+          <button onclick="document.getElementById('planckMaintenanceModal').classList.add('hidden')" class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-sm transition shadow-lg shadow-indigo-600/30 cursor-pointer">
+            Got it, thanks!
+          </button>
+        </div>
+      `;
+      document.body.appendChild(modal);
     }
+    modal.classList.remove('hidden');
+  }
 
-    const btn = document.getElementById(`pricingBtn_${planId}`);
-    let originalHtml = '';
-    if (btn) {
-      originalHtml = btn.innerHTML;
-      btn.disabled = true;
-      btn.classList.add('opacity-70');
-      btn.innerHTML = `<span class="inline-block animate-spin mr-1.5">⏳</span> Activating Plan...`;
-    }
-
-    try {
-      hidePricingBanner();
-      const res = await fetch('/api/subscription/upgrade', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ planId })
-      });
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        throw new Error(data.error || 'Failed to activate plan');
-      }
-
-      // Update local subscription object
-      if (data.subscription) {
-        currentSubscription = {
-          ...currentSubscription,
-          ...data.subscription
-        };
-      }
-
-      renderNavAuthUI(true);
-      notifyListeners();
-      showPricingBanner(data.message || `Plan successfully upgraded to ${planId.toUpperCase()}!`, 'success');
-
-      // Also trigger browser celebration if available or close smoothly
-      setTimeout(() => {
-        closePricingModal();
-      }, 2000);
-
-    } catch (err) {
-      showPricingBanner(err.message || 'Upgrade failed. Please try again.', 'error');
-    } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.classList.remove('opacity-70');
-        btn.innerHTML = originalHtml;
-        if (window.lucide) window.lucide.createIcons();
-      }
-    }
+  function upgradePlan(planId) {
+    showMaintenanceModal();
   }
 
   // Update minute counter in real-time when WebSocket emits quota_update
