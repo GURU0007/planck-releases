@@ -293,8 +293,12 @@ async function verifySubscriberEligibility(req) {
   const authHeader = req.headers?.authorization;
   const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
   const cookies = req.cookies || parseCookies(req.headers?.cookie);
-  const token = cookies?.auth_token || bearerToken || req.query?.authToken;
-  const refreshToken = cookies?.refresh_token || req.headers?.['x-refresh-token'] || req.query?.refreshToken;
+  const parsedReqUrl = req.url ? url.parse(req.url, true) : null;
+  const queryToken = req.query?.authToken || parsedReqUrl?.query?.authToken;
+  const queryRefreshToken = req.query?.refreshToken || parsedReqUrl?.query?.refreshToken;
+
+  const token = cookies?.auth_token || bearerToken || queryToken;
+  const refreshToken = cookies?.refresh_token || req.headers?.['x-refresh-token'] || queryRefreshToken;
 
   if (!token && !refreshToken) {
     return { ok: false, reason: 'auth_required', redirect: '/?reason=auth_required#pricing' };
@@ -319,6 +323,33 @@ async function verifySubscriberEligibility(req) {
       token: authData.token,
       refreshToken: authData.refreshToken
     };
+  }
+
+  // 15m Category Hard Caps on Free Trial
+  if (tier === 'free') {
+    const reqPath = (req.path || parsedReqUrl?.pathname || '').toLowerCase();
+    if (reqPath.includes('recruiter') && (sub.minutes_recruiter ?? 15) <= 0) {
+      return {
+        ok: false,
+        reason: 'recruiter_trial_depleted',
+        redirect: '/?reason=recruiter_trial_depleted#pricing',
+        user: authData.user,
+        subscription: sub,
+        token: authData.token,
+        refreshToken: authData.refreshToken
+      };
+    }
+    if ((reqPath.includes('live') || reqPath.includes('stealth')) && (sub.minutes_interview ?? 15) <= 0) {
+      return {
+        ok: false,
+        reason: 'interview_trial_depleted',
+        redirect: '/?reason=interview_trial_depleted#pricing',
+        user: authData.user,
+        subscription: sub,
+        token: authData.token,
+        refreshToken: authData.refreshToken
+      };
+    }
   }
 
   return {

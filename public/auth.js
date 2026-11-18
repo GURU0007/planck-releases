@@ -1174,30 +1174,46 @@
     return null;
   }
 
-  // Helper: check if current user is eligible (signed in + purchased subscriber + has minutes > 0)
-  function isEligible() {
+  // Helper: check if current user is eligible (signed in + has active minutes > 0)
+  function isEligible(category = null) {
     const user = currentUser || getUser();
     if (!user) {
       return { eligible: false, reason: 'auth_required' };
     }
     const sub = currentSubscription || getSubscription();
     const tier = sub?.planTier || 'free';
+    const totalMins = sub?.minutesBalance ?? 0;
+
+    if (totalMins <= 0) {
+      return { eligible: false, reason: tier === 'free' ? 'trial_expired' : 'quota_depleted' };
+    }
+
+    // Free Trial per-category 15m caps
     if (tier === 'free') {
-      return { eligible: false, reason: 'subscription_required' };
+      const activeCat = category || (window.location.pathname.includes('recruiter') ? 'recruiter' : 'interview');
+      if (activeCat === 'recruiter') {
+        const recMins = sub?.minutesRecruiter ?? 15;
+        if (recMins <= 0) {
+          return { eligible: false, reason: 'recruiter_trial_depleted' };
+        }
+      } else if (activeCat === 'interview') {
+        const intMins = sub?.minutesInterview ?? 15;
+        if (intMins <= 0) {
+          return { eligible: false, reason: 'interview_trial_depleted' };
+        }
+      }
     }
-    const mins = sub?.minutesBalance ?? 0;
-    if (mins <= 0) {
-      return { eligible: false, reason: 'quota_depleted' };
-    }
+
     return { eligible: true, reason: null };
   }
 
-  // Guard: enforce eligibility, redirecting to /#pricing if not satisfied
+  // Guard: enforce eligibility, redirecting to /#pricing only if minutes are depleted
   async function requireEligibility(options = {}) {
     if (!currentUser) {
       await checkSession();
     }
-    const check = isEligible();
+    const category = options.category || (window.location.pathname.includes('recruiter') ? 'recruiter' : 'interview');
+    const check = isEligible(category);
     if (!check.eligible) {
       const redirectUrl = `/#pricing?reason=${encodeURIComponent(check.reason)}`;
       if (typeof options.onIneligible === 'function') {

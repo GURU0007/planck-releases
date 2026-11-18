@@ -34,7 +34,7 @@
       document.write('<script src="https://unpkg.com/lucide@latest"><\/script>');
     }
   </script>
-  <script src="/auth.js?v=4.1"></script>
+  <script src="/auth.js?v=4.2"></script>
   <style>
     * {
       -webkit-font-smoothing: antialiased;
@@ -744,9 +744,25 @@
             btn.onclick = () => window.PlanckAuth.openAuthModal('signin');
             btn.classList.remove('hidden');
           }
+        } else if (reason === 'recruiter_trial_depleted') {
+          banner.classList.add('bg-amber-950/80', 'border-amber-500/50');
+          text.innerHTML = '<strong>Recruiter Trial Limit Reached (15 Mins Max):</strong> You have completed your 15 free minutes for Recruiter Phone Copilot. Upgrade to Pro for unlimited recruiter phone minutes, or try Interview Copilot.';
+          if (btn) {
+            btn.textContent = 'Upgrade Plan';
+            btn.onclick = () => window.PlanckAuth.openPricingModal();
+            btn.classList.remove('hidden');
+          }
+        } else if (reason === 'interview_trial_depleted') {
+          banner.classList.add('bg-amber-950/80', 'border-amber-500/50');
+          text.innerHTML = '<strong>Interview Trial Limit Reached (15 Mins Max):</strong> You have completed your 15 free minutes for Interview Copilot. Upgrade to Pro for unlimited interview minutes, or try Recruiter Phone Copilot.';
+          if (btn) {
+            btn.textContent = 'Upgrade Plan';
+            btn.onclick = () => window.PlanckAuth.openPricingModal();
+            btn.classList.remove('hidden');
+          }
         } else if (reason === 'subscription_required') {
           banner.classList.add('bg-indigo-950/80', 'border-indigo-500/50');
-          text.innerHTML = '<strong>Subscription Required:</strong> Both Interview Copilot and Recruiter Copilot require an active purchased plan. Select a plan below to activate.';
+          text.innerHTML = '<strong>Subscription Required:</strong> Both Interview Copilot and Recruiter Copilot require an active plan or free trial minutes. Select a plan below to activate.';
           if (btn) {
             btn.textContent = 'Choose Plan';
             btn.onclick = () => window.PlanckAuth.openPricingModal();
@@ -809,6 +825,20 @@
         scrollToPricing(tier === 'free' ? 'trial_expired' : 'quota_depleted');
         if (window.PlanckAuth) window.PlanckAuth.openPricingModal();
         return false;
+      }
+
+      // Check 15-minute category cap for free trial
+      if (tier === 'free') {
+        if (targetUrl.includes('recruiter') && (sub?.minutesRecruiter ?? 15) <= 0) {
+          scrollToPricing('recruiter_trial_depleted');
+          if (window.PlanckAuth) window.PlanckAuth.openPricingModal();
+          return false;
+        }
+        if ((targetUrl.includes('live') || targetUrl.includes('download')) && (sub?.minutesInterview ?? 15) <= 0) {
+          scrollToPricing('interview_trial_depleted');
+          if (window.PlanckAuth) window.PlanckAuth.openPricingModal();
+          return false;
+        }
       }
 
       // User is verified, purchased, and has active minutes!
