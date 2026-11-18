@@ -38,7 +38,7 @@
     }
   </script>
   <!-- Planck Auth & Subscription Manager -->
-  <script src="/auth.js?v=4.4"></script>
+  <script src="/auth.js?v=4.5"></script>
 
   <style>
     * {
@@ -419,7 +419,7 @@
     function updateAccountRoomUI() {
       const roomBadge = document.getElementById('accountRoomBadge');
       if (roomBadge) {
-        roomBadge.innerHTML = `<i data-lucide="shield" class="w-3 h-3 text-emerald-400"></i><span>Room: ${roomId || 'Connecting...'}</span>`;
+        roomBadge.innerHTML = `<i data-lucide="shield" class="w-3 h-3 text-emerald-400"></i><span>Room: ${escapeHtml(roomId || 'Connecting...')}</span>`;
         if (window.lucide) lucide.createIcons();
       }
     }

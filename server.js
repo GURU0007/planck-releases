@@ -47,11 +47,62 @@ server.on('upgrade', (request, socket, head) => {
 // Trust reverse proxy (Render / Cloudflare) so secure cookies & HTTPS protocols work properly
 app.set('trust proxy', 1);
 
-// Disable caching so clients and Render CDN always get the freshest 60 FPS assets immediately
+// 1. Comprehensive HTTP Security Headers (OWASP Hardening)
 app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Expires', '0');
+  next();
+});
+
+// 2. Strict CSRF Defense Middleware for state-changing browser requests
+app.use((req, res, next) => {
+  // Allow safe read methods
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    return next();
+  }
+
+  // Exempt external carrier webhook callbacks (Twilio, Telnyx) and health endpoints
+  const webhookPrefixes = [
+    '/api/twilio',
+    '/api/telecom',
+    '/healthz',
+    '/health',
+    '/ping'
+  ];
+  if (webhookPrefixes.some(p => req.path.startsWith(p))) {
+    return next();
+  }
+
+  // Extract Origin or Referer header
+  const origin = req.headers.origin || (req.headers.referer ? new URL(req.headers.referer).origin : null);
+  if (!origin) {
+    // If no Origin/Referer, allow if client supplies valid Bearer token
+    const hasBearer = req.headers.authorization && req.headers.authorization.startsWith('Bearer ');
+    if (hasBearer) return next();
+  } else {
+    try {
+      const originHost = new URL(origin).hostname.toLowerCase();
+      const reqHost = (req.get('host') || '').split(':')[0].toLowerCase();
+
+      const isAllowed = originHost === reqHost ||
+        originHost === 'planck-ai.onrender.com' ||
+        originHost === 'localhost' ||
+        originHost === '127.0.0.1';
+
+      if (!isAllowed) {
+        console.warn(`[CSRF Blocked] Rejected cross-origin ${req.method} request from Origin: "${origin}" to: "${req.path}"`);
+        return res.status(403).json({ error: 'Forbidden: Cross-origin request rejected (CSRF Protection)' });
+      }
+    } catch (e) {
+      return res.status(403).json({ error: 'Forbidden: Malformed Origin header' });
+    }
+  }
+
   next();
 });
 
@@ -775,11 +826,13 @@ app.get('/api/context', async (req, res) => {
   const token = req.cookies?.auth_token || bearerToken;
   const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'] || req.query.refreshToken;
   const roomId = req.query.roomId;
+  let callerUser = null;
 
   if ((token || refreshToken) && supabase) {
     try {
       const authData = await getAuthenticatedUser(token, refreshToken);
       if (authData && authData.user) {
+        callerUser = authData.user;
         const uId = authData.user.id;
         const cached = userContextMap.get(uId);
         if (cached && (cached.context || cached.targetRole)) {
@@ -808,16 +861,20 @@ app.get('/api/context', async (req, res) => {
     }
   }
 
-  // Room context fallback
+  // Room context fallback (with IDOR protection: only verified owner may inspect private account room context)
   if (roomId && liveRooms.has(roomId)) {
-    const room = liveRooms.get(roomId);
-    if (room.candidateContext || room.targetRole) {
-      return res.json({
-        context: room.candidateContext || candidateContext,
-        targetRole: room.targetRole || '',
-        source: 'room',
-        isUserSpecific: false
-      });
+    const isPrivateAccountRoom = roomId.startsWith('user_') || roomId.startsWith('recruiter_');
+    const isOwner = callerUser && (roomId === getAccountRoomId(callerUser.id, 'user') || roomId === getAccountRoomId(callerUser.id, 'recruiter'));
+    if (!isPrivateAccountRoom || isOwner) {
+      const room = liveRooms.get(roomId);
+      if (room.candidateContext || room.targetRole) {
+        return res.json({
+          context: room.candidateContext || candidateContext,
+          targetRole: room.targetRole || '',
+          source: 'room',
+          isUserSpecific: false
+        });
+      }
     }
   }
 
@@ -935,11 +992,15 @@ app.post('/api/context', async (req, res) => {
     }
   }
 
-  // If in a live room, also attach directly to the active room
+  // If in a live room, also attach directly to the active room (with IDOR protection)
   if (roomId && liveRooms.has(roomId)) {
-    const room = liveRooms.get(roomId);
-    if (cleanContext) room.candidateContext = cleanContext;
-    if (cleanRole) room.targetRole = cleanRole;
+    const isPrivateAccountRoom = roomId.startsWith('user_') || roomId.startsWith('recruiter_');
+    const isOwner = activeUserId && (roomId === getAccountRoomId(activeUserId, 'user') || roomId === getAccountRoomId(activeUserId, 'recruiter'));
+    if (!isPrivateAccountRoom || isOwner) {
+      const room = liveRooms.get(roomId);
+      if (cleanContext) room.candidateContext = cleanContext;
+      if (cleanRole) room.targetRole = cleanRole;
+    }
   }
 
   if (!userSaved && cleanContext) {

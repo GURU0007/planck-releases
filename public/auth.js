@@ -44,6 +44,16 @@
     console.warn('[URL Sanitizer]', e);
   }
 
+  function escapeHtml(str) {
+    if (!str || typeof str !== 'string') return '';
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
   let currentUser = null;
   let currentSubscription = null;
   let authListeners = [];
@@ -249,7 +259,9 @@
       if (isLow) pillColor = 'bg-amber-950/80 border-amber-500/40 text-amber-300 animate-pulse';
       if (isDepleted) pillColor = 'bg-rose-950/80 border-rose-500/50 text-rose-300';
 
-      const shortEmail = currentUser.email ? currentUser.email.split('@')[0] : 'User';
+      const rawEmail = currentUser.email || 'User';
+      const shortEmail = escapeHtml(rawEmail.split('@')[0]);
+      const safeEmail = escapeHtml(rawEmail);
 
       // Compute dynamic next upgrade tier label
       const rawTier = (tier || 'free').toLowerCase();
@@ -310,7 +322,7 @@
             <!-- Dropdown Menu -->
             <div class="absolute right-0 mt-1 w-64 bg-slate-900 border border-slate-800 rounded-xl shadow-xl py-1.5 hidden group-hover:block hover:block z-50 backdrop-blur-md">
               <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
-                ${currentUser.email}
+                ${safeEmail}
                 <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">
                   ${isFree ? (totalMins > 0 ? `Free Trial: ${interviewMins}m Interview / ${recruiterMins}m Recruiter` : 'Free Trial (0m remaining)') : `${tier.toUpperCase()} Plan (${totalMins}m remaining)`}
                 </div>
