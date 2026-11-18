@@ -326,11 +326,10 @@
 
           <!-- User Profile & Sign Out Dropdown -->
           <div class="relative group">
-            <button class="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition">
-              <div class="w-5 h-5 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-[10px] text-white font-bold uppercase">
+            <button class="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 p-1.5 sm:px-2 rounded-xl text-xs font-semibold transition cursor-pointer" title="${safeEmail}">
+              <div class="w-6 h-6 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-xs text-white font-bold uppercase shadow-sm">
                 ${shortEmail.charAt(0)}
               </div>
-              <span class="hidden md:inline max-w-[100px] truncate">${shortEmail}</span>
               <i data-lucide="chevron-down" class="w-3 h-3 text-slate-400"></i>
             </button>
 
