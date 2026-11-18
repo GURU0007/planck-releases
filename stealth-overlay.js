@@ -86,8 +86,8 @@ function createStealthWindow() {
   mainWindow.setContentProtection(true);
 
   // Auto-detect: Accept CLI arg URL, or check localhost:3000, otherwise use Render cloud
-  const localUrl = 'http://localhost:3000/live?room=main_room';
-  const renderUrl = 'https://planck-ai.onrender.com/live?room=main_room';
+  const localUrl = 'http://localhost:3000/live';
+  const renderUrl = 'https://planck-ai.onrender.com/live';
 
   const cliUrl = process.argv.slice(1).find(arg => arg && (arg.startsWith('http://') || arg.startsWith('https://')));
 

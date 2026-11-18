@@ -619,9 +619,16 @@
       }).catch(() => {});
     }
 
-    // Spectator Client Logic
+    // Spectator Client Logic (Account-Specific Channel)
     const urlParams = new URLSearchParams(window.location.search);
-    const roomId = urlParams.get('room') || 'main_room';
+    let roomId = urlParams.get('room');
+    if (!roomId || roomId === 'main_room') {
+      const u = window.PlanckAuth ? window.PlanckAuth.getUser() : null;
+      if (u) {
+        roomId = u.accountRoomId || (typeof window.PlanckAuth.getAccountRoomId === 'function' ? window.PlanckAuth.getAccountRoomId() : `user_${u.id.replace(/[^a-zA-Z0-9]/g, '').substring(0, 12)}`);
+      }
+    }
+    if (!roomId) roomId = localStorage.getItem('planck_room_id') || 'user_stealth';
     let roomPin = urlParams.get('pin') || '';
     const modeParam = urlParams.get('mode') || urlParams.get('view');
 

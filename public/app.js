@@ -70,8 +70,16 @@ const shareSpectatorCountText = document.getElementById('shareSpectatorCountText
 const spectatorBadgeCount = document.getElementById('spectatorBadgeCount');
 const openSpectatorNewTab = document.getElementById('openSpectatorNewTab');
 
-// Persistent Session Room ID (Defaults to main_room so stealth overlay connects automatically)
-let hostRoomId = localStorage.getItem('planck_room_id') || 'main_room';
+// Persistent Session Room ID (Account-Specific Channel)
+let hostRoomId = localStorage.getItem('planck_room_id');
+if (!hostRoomId || hostRoomId === 'main_room') {
+  const u = window.PlanckAuth ? window.PlanckAuth.getUser() : null;
+  if (u) {
+    hostRoomId = u.accountRoomId || (typeof window.PlanckAuth.getAccountRoomId === 'function' ? window.PlanckAuth.getAccountRoomId() : `user_${u.id.replace(/[^a-zA-Z0-9]/g, '').substring(0, 12)}`);
+  } else {
+    hostRoomId = 'user_host';
+  }
+}
 localStorage.setItem('planck_room_id', hostRoomId);
 let hostRoomPin = localStorage.getItem('planck_room_pin') || '';
 

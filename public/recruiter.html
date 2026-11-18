@@ -109,9 +109,13 @@
         <i data-lucide="phone-call" class="w-4 h-4 text-white"></i>
       </div>
       <div>
-        <h1 class="font-extrabold text-sm sm:text-base text-white tracking-tight flex items-center gap-1.5">
+        <h1 class="font-extrabold text-sm sm:text-base text-white tracking-tight flex items-center gap-1.5 flex-wrap">
           planck<span class="text-indigo-400">.ai</span>
           <span class="text-[10px] bg-indigo-950 border border-indigo-700/60 text-indigo-300 font-mono font-bold px-2 py-0.5 rounded-full uppercase">Recruiter Phone Screen</span>
+          <span id="accountRoomBadge" class="hidden sm:inline-flex items-center gap-1 text-[10px] bg-emerald-950/80 border border-emerald-700/60 text-emerald-300 font-mono font-bold px-2 py-0.5 rounded-full uppercase">
+            <i data-lucide="shield" class="w-3 h-3 text-emerald-400"></i>
+            <span>Account Channel</span>
+          </span>
         </h1>
       </div>
     </div>
@@ -299,8 +303,8 @@
 
           <div class="space-y-2">
             <div>
-              <label class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block mb-1">Your Cell Phone</label>
-              <input type="tel" id="candidatePhoneInput" value="+19722659162" placeholder="Your cell: +1 (972) 265-9162" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <label class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block mb-1">Your Cell Phone (Tied to Account)</label>
+              <input type="tel" id="candidatePhoneInput" placeholder="Your cell: +1 (555) 000-0000" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
             </div>
 
             <div>
@@ -402,14 +406,23 @@
 
   <!-- SCRIPT LOGIC -->
   <script>
-    // State
-    const roomId = 'main_room';
+    // State (Account-Specific Channel)
+    const urlParams = new URLSearchParams(window.location.search);
+    let roomId = urlParams.get('room') || null;
     let socket = null;
     let activeCallControlId = null;
     let currentStyle = 'deep';
     let pastTurns = [];
     let callTimerInterval = null;
     let callSeconds = 0;
+
+    function updateAccountRoomUI() {
+      const roomBadge = document.getElementById('accountRoomBadge');
+      if (roomBadge) {
+        roomBadge.innerHTML = `<i data-lucide="shield" class="w-3 h-3 text-emerald-400"></i><span>Room: ${roomId || 'Connecting...'}</span>`;
+        if (window.lucide) lucide.createIcons();
+      }
+    }
 
     // Elements
     const phoneStatusDot = document.getElementById('phoneStatusDot');
@@ -558,10 +571,25 @@
       }
     }
 
-    // Connect to WebSocket Server
+    // Connect to WebSocket Server (Account-Specific Channel)
     function connectSocket() {
+      if (!roomId) {
+        const u = window.PlanckAuth ? window.PlanckAuth.getUser() : null;
+        if (u) {
+          roomId = u.recruiterRoomId || (typeof window.PlanckAuth.getRecruiterRoomId === 'function' ? window.PlanckAuth.getRecruiterRoomId() : `recruiter_${u.id.replace(/[^a-zA-Z0-9]/g, '').substring(0, 12)}`);
+        } else {
+          roomId = 'recruiter_default';
+        }
+      }
+      updateAccountRoomUI();
+
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws?spectator=true&roomId=${encodeURIComponent(roomId)}`;
+      let wsUrl = `${protocol}//${window.location.host}/ws?spectator=true&mode=recruiter&roomId=${encodeURIComponent(roomId)}`;
+      const token = window.PlanckAuth ? window.PlanckAuth.getToken() : null;
+      const refreshToken = window.PlanckAuth ? window.PlanckAuth.getRefreshToken() : null;
+      if (token) wsUrl += `&authToken=${encodeURIComponent(token)}`;
+      if (refreshToken) wsUrl += `&refreshToken=${encodeURIComponent(refreshToken)}`;
+
       socket = new WebSocket(wsUrl);
 
       socket.onopen = () => {
@@ -1023,12 +1051,53 @@
       return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
-    // Auto-connect with strict eligibility guard
+    async function loadTelecomConfig() {
+      try {
+        const res = await fetch('/api/telecom/config', { credentials: 'same-origin' });
+        const data = await res.json();
+        if (data && data.configured) {
+          if (data.carrierForwardCode && carrierCodeDisplay) {
+            carrierCodeDisplay.textContent = data.carrierForwardCode;
+          }
+          if (data.recruiterRoomId && !urlParams.get('room')) {
+            roomId = data.recruiterRoomId;
+            updateAccountRoomUI();
+          }
+          const candInput = document.getElementById('candidatePhoneInput');
+          if (candInput && data.candidatePhone) {
+            candInput.value = data.candidatePhone;
+          }
+        }
+      } catch (e) {
+        console.warn('[Telecom Config Error]', e);
+      }
+    }
+
+    // Auto-save candidate phone to account profile
+    const candPhoneInput = document.getElementById('candidatePhoneInput');
+    if (candPhoneInput) {
+      const savePhone = async () => {
+        const val = candPhoneInput.value.trim();
+        if (val && window.PlanckAuth && typeof window.PlanckAuth.setCandidatePhone === 'function') {
+          await window.PlanckAuth.setCandidatePhone(val);
+        }
+      };
+      candPhoneInput.addEventListener('change', savePhone);
+      candPhoneInput.addEventListener('blur', savePhone);
+    }
+
+    // Auto-connect with strict eligibility guard and account room discovery
     (async () => {
       if (window.PlanckAuth && typeof window.PlanckAuth.requireEligibility === 'function') {
         const ok = await window.PlanckAuth.requireEligibility();
         if (!ok) return;
+        const u = window.PlanckAuth.getUser();
+        if (u && !urlParams.get('room')) {
+          roomId = u.recruiterRoomId || (typeof window.PlanckAuth.getRecruiterRoomId === 'function' ? window.PlanckAuth.getRecruiterRoomId() : roomId);
+        }
       }
+      updateAccountRoomUI();
+      await loadTelecomConfig();
       connectSocket();
     })();
     if (window.lucide) lucide.createIcons();

@@ -108,6 +108,45 @@ app.get('/api/diagnostic', async (req, res) => {
 
 
 // ========================================================
+// ACCOUNT-SPECIFIC ROOM ISOLATION & PHONE NUMBER ROUTING
+// ========================================================
+const phoneToAccountMap = new Map(); // normalized E.164 phone -> { userId, email, accountRoomId, recruiterRoomId }
+const userPhoneMap = new Map();      // userId -> normalized phone
+
+function normalizePhoneNumber(raw) {
+  if (!raw) return '';
+  const digits = String(raw).replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
+  return raw.startsWith('+') ? `+${digits}` : `+${digits}`;
+}
+
+function getAccountRoomId(userId, prefix = 'user') {
+  if (!userId) return `${prefix}_default`;
+  const clean = String(userId).replace(/[^a-zA-Z0-9]/g, '').substring(0, 12);
+  return `${prefix}_${clean}`;
+}
+
+function registerUserPhone(userId, rawPhone, email = '') {
+  if (!userId || !rawPhone) return '';
+  const normalized = normalizePhoneNumber(rawPhone);
+  if (!normalized) return '';
+  const accountRoomId = getAccountRoomId(userId, 'user');
+  const recruiterRoomId = getAccountRoomId(userId, 'recruiter');
+  phoneToAccountMap.set(normalized, {
+    userId,
+    email,
+    accountRoomId,
+    recruiterRoomId,
+    phone: normalized
+  });
+  userPhoneMap.set(userId, normalized);
+  console.log(`[Account Phone Registered] User ${userId} (${email || 'no-email'}) mapped to phone ${normalized} -> Recruiter Room: ${recruiterRoomId}`);
+  return normalized;
+}
+
+// ========================================================
 // STRICT AUTHENTICATION & PAID SUBSCRIPTION ELIGIBILITY GATE
 // 1. User must be signed in (valid auth_token or refresh_token)
 // 2. User must be a purchased subscriber (plan_tier !== 'free')
@@ -237,8 +276,18 @@ app.get(['/download/stealth', '/download/stealth-win', '/download/stealth-mac'],
     const protocol = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
     baseUrl = `${protocol}://${reqHost}`;
   }
-  const roomId = (req.query.room || 'main_room').trim();
-  const targetUrl = `${baseUrl}/live?room=${encodeURIComponent(roomId)}`;
+
+  // Account-Specific Room Isolation: Lock stealth app directly to candidate's private account room
+  let roomId = (req.query.room || '').trim();
+  if (!roomId || roomId === 'main_room') {
+    roomId = req.user ? getAccountRoomId(req.user.id, 'user') : 'user_stealth';
+  }
+
+  const token = req.cookies?.auth_token || req.query?.authToken || '';
+  const refreshToken = req.cookies?.refresh_token || req.query?.refreshToken || '';
+  let targetUrl = `${baseUrl}/live?room=${encodeURIComponent(roomId)}`;
+  if (token) targetUrl += `&authToken=${encodeURIComponent(token)}`;
+  if (refreshToken) targetUrl += `&refreshToken=${encodeURIComponent(refreshToken)}`;
   const isMac = req.query.os === 'mac' || req.path === '/download/stealth-mac';
 
   if (isMac) {
@@ -753,6 +802,71 @@ app.post('/api/context', async (req, res) => {
   });
 });
 
+// GET /api/user/phone - Retrieve user's tied phone number and account rooms
+app.get('/api/user/phone', async (req, res) => {
+  const check = await verifySubscriberEligibility(req);
+  if (!check.ok || !check.user) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  const uId = check.user.id;
+  const savedPhone = check.user.user_metadata?.candidate_phone || userPhoneMap.get(uId) || '';
+  const accountRoomId = getAccountRoomId(uId, 'user');
+  const recruiterRoomId = getAccountRoomId(uId, 'recruiter');
+
+  if (savedPhone) {
+    registerUserPhone(uId, savedPhone, check.user.email);
+  }
+
+  return res.json({
+    ok: true,
+    phone: savedPhone,
+    accountRoomId,
+    recruiterRoomId,
+    userId: uId
+  });
+});
+
+// POST /api/user/phone - Tie phone number to specific user account & recruiter room
+app.post('/api/user/phone', async (req, res) => {
+  const check = await verifySubscriberEligibility(req);
+  if (!check.ok || !check.user) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  const { phone } = req.body;
+  if (!phone || !phone.trim()) {
+    return res.status(400).json({ error: 'Phone number is required' });
+  }
+
+  const uId = check.user.id;
+  const normalized = registerUserPhone(uId, phone, check.user.email);
+  if (!normalized) {
+    return res.status(400).json({ error: 'Invalid phone number format' });
+  }
+
+  if (supabase) {
+    try {
+      await supabase.auth.admin.updateUserById(uId, {
+        user_metadata: {
+          ...(check.user.user_metadata || {}),
+          candidate_phone: normalized
+        }
+      });
+    } catch (e) {
+      console.warn('[Update User Metadata Phone Warn]:', e.message);
+    }
+  }
+
+  return res.json({
+    ok: true,
+    phone: normalized,
+    accountRoomId: getAccountRoomId(uId, 'user'),
+    recruiterRoomId: getAccountRoomId(uId, 'recruiter'),
+    message: 'Phone number successfully tied to your Planck account'
+  });
+});
+
 // ========================================================
 // LIVE LEETCODE & CODING PROBLEM SNAPPER SOLVER (MULTIMODAL GROQ VISION)
 // ========================================================
@@ -1236,15 +1350,29 @@ app.get('/api/auth/me', async (req, res) => {
     res.cookie('refresh_token', authData.refreshToken || refreshToken, getAuthCookieOptions());
   }
 
+  const uId = authData.user.id;
+  const accountRoomId = getAccountRoomId(uId, 'user');
+  const recruiterRoomId = getAccountRoomId(uId, 'recruiter');
+  const candidatePhone = authData.user.user_metadata?.candidate_phone || userPhoneMap.get(uId) || '';
+  if (candidatePhone) {
+    registerUserPhone(uId, candidatePhone, authData.user.email);
+  }
+
   return res.json({
     authenticated: true,
     token: authData.token || token,
     refreshToken: authData.refreshToken || refreshToken,
+    accountRoomId,
+    recruiterRoomId,
+    candidatePhone,
     user: {
-      id: authData.user.id,
+      id: uId,
       email: authData.user.email,
       fullName: authData.user.user_metadata?.full_name || authData.user.user_metadata?.name || '',
-      avatarUrl: authData.user.user_metadata?.avatar_url || ''
+      avatarUrl: authData.user.user_metadata?.avatar_url || '',
+      accountRoomId,
+      recruiterRoomId,
+      candidatePhone
     },
     subscription: {
       planTier: authData.subscription.plan_tier || 'free',
@@ -1474,13 +1602,37 @@ app.post('/api/telecom/generate', async (req, res) => {
 });
 
 // Telecom Configuration & Dial-code info (Twilio Primary Bridge)
-app.get('/api/telecom/config', (req, res) => {
+app.get('/api/telecom/config', async (req, res) => {
+  let candidatePhone = '';
+  let accountRoomId = 'user_default';
+  let recruiterRoomId = 'recruiter_default';
+
+  try {
+    const cookies = req.cookies || parseCookies(req.headers?.cookie);
+    const token = cookies?.auth_token || (req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null);
+    const refreshToken = cookies?.refresh_token || req.headers?.['x-refresh-token'];
+    if (token || refreshToken) {
+      const authData = await getAuthenticatedUser(token, refreshToken);
+      if (authData && authData.user) {
+        accountRoomId = getAccountRoomId(authData.user.id, 'user');
+        recruiterRoomId = getAccountRoomId(authData.user.id, 'recruiter');
+        candidatePhone = authData.user.user_metadata?.candidate_phone || userPhoneMap.get(authData.user.id) || '';
+        if (candidatePhone) {
+          registerUserPhone(authData.user.id, candidatePhone, authData.user.email);
+        }
+      }
+    }
+  } catch (e) {}
+
   res.json({
     configured: true,
     bridgeNumber: TWILIO_MASTER_DID,
+    candidatePhone,
+    accountRoomId,
+    recruiterRoomId,
     carrierForwardCode: `*67*${TWILIO_MASTER_DID.replace(/[^0-9+]/g, '')}#`,
     carrierDeactivateCode: '##67#',
-    instructions: 'Dial code on your phone to activate automatic stealth forward-on-decline.'
+    instructions: 'Dial *67*' + TWILIO_MASTER_DID + '# on your cell phone to stealth forward recruiter calls directly into your private recruiter room.'
   });
 });
 
@@ -1488,14 +1640,35 @@ app.get('/api/telecom/config', (req, res) => {
 app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], (req, res) => {
   const from = req.body?.From || 'Recruiter Call';
   const to = req.body?.To || TWILIO_MASTER_DID;
+  const forwardedFrom = req.body?.ForwardedFrom || req.body?.Called || '';
   const callSid = req.body?.CallSid || 'call_' + Date.now();
-  console.log(`[Twilio Voice Webhook] Incoming Call Ringing: ${callSid} | From: ${from} | To: ${to}`);
+  console.log(`[Twilio Voice Webhook] Incoming Call: ${callSid} | From: ${from} | To: ${to} | ForwardedFrom: ${forwardedFrom}`);
 
-  let targetRoomId = 'main_room';
-  for (const [rId, roomObj] of liveRooms.entries()) {
-    if (roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) {
-      targetRoomId = rId;
-      break;
+  // 1. Account-specific routing: check if caller or forwarded number is tied to a specific account
+  let targetRoomId = null;
+  const normalizedFrom = normalizePhoneNumber(from);
+  const normalizedForward = normalizePhoneNumber(forwardedFrom);
+
+  const matchedAccount = phoneToAccountMap.get(normalizedForward) || phoneToAccountMap.get(normalizedFrom);
+  if (matchedAccount) {
+    targetRoomId = matchedAccount.recruiterRoomId || matchedAccount.accountRoomId;
+    console.log(`[Twilio Voice Match] Matched incoming call to user account: ${matchedAccount.userId} -> Room: ${targetRoomId}`);
+  }
+
+  // 2. Query param fallback or active recruiter room search
+  if (!targetRoomId) {
+    if (req.query.roomId && req.query.roomId !== 'main_room') {
+      targetRoomId = req.query.roomId;
+    } else {
+      for (const [rId, roomObj] of liveRooms.entries()) {
+        if (rId.startsWith('recruiter_') && roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) {
+          targetRoomId = rId;
+          break;
+        }
+      }
+      if (!targetRoomId) {
+        targetRoomId = 'recruiter_default';
+      }
     }
   }
 
@@ -1508,7 +1681,7 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], (req, res) => {
     startTime: Date.now()
   });
 
-  // Notify recruiter dashboard with incoming ring alert modal!
+  // Notify recruiter dashboard with incoming ring alert modal exclusively to that account's room
   broadcastToRoom(targetRoomId, {
     type: 'telecom_incoming_call',
     callControlId: callSid,
@@ -1556,13 +1729,21 @@ app.post('/api/telecom/webhook', async (req, res) => {
   const to = payload.to || '';
   console.log(`[Telecom Webhook] Event: ${eventType} | Call: ${callControlId} | From: ${from} | To: ${to}`);
 
-  // Auto-route to active room or main_room
-  let targetRoomId = 'main_room';
-  for (const [rId, roomObj] of liveRooms.entries()) {
-    if (roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) {
-      targetRoomId = rId;
-      break;
+  // Auto-route to matched candidate account room
+  let targetRoomId = null;
+  const normalizedFrom = normalizePhoneNumber(from);
+  const matched = phoneToAccountMap.get(normalizedFrom);
+  if (matched) {
+    targetRoomId = matched.recruiterRoomId || matched.accountRoomId;
+  }
+  if (!targetRoomId) {
+    for (const [rId, roomObj] of liveRooms.entries()) {
+      if (rId.startsWith('recruiter_') && roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) {
+        targetRoomId = rId;
+        break;
+      }
     }
+    if (!targetRoomId) targetRoomId = 'recruiter_default';
   }
 
   if (eventType === 'call.initiated') {
@@ -1812,8 +1993,15 @@ app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
   const { to, candidatePhone, roomId } = req.body;
   if (!to) return res.status(400).json({ error: 'Recruiter phone number is required' });
 
-  const targetRoomId = (roomId || 'main_room').trim();
   const candidate = (candidatePhone || '').trim();
+  const uId = req.user?.id;
+  if (candidate && uId) {
+    registerUserPhone(uId, candidate, req.user.email);
+  }
+
+  // Account-Specific Room Isolation
+  const accountRecruiterRoom = uId ? getAccountRoomId(uId, 'recruiter') : 'recruiter_default';
+  const targetRoomId = (roomId && roomId !== 'main_room') ? roomId.trim() : accountRecruiterRoom;
 
   // Try Twilio first
   try {
@@ -2078,10 +2266,11 @@ wss.on('connection', async (ws, req) => {
       liveRooms.set(roomId, room);
     }
 
-    // SMART AUTO-ROUTING: Only for default spectator rooms, NEVER re-route 'main_room' (recruiter copilot)
-    if (roomId !== 'main_room' && (!room.hostWs || room.hostWs.readyState !== WebSocket.OPEN)) {
+    // SMART AUTO-ROUTING: Only for generic fallback rooms, NEVER re-route private account rooms ('user_*', 'recruiter_*', 'main_room')
+    const isPrivateAccountRoom = roomId.startsWith('user_') || roomId.startsWith('recruiter_') || roomId === 'main_room';
+    if (!isPrivateAccountRoom && (!room.hostWs || room.hostWs.readyState !== WebSocket.OPEN)) {
       for (const [activeId, activeRoom] of liveRooms.entries()) {
-        if (activeRoom.hostWs && activeRoom.hostWs.readyState === WebSocket.OPEN) {
+        if (activeRoom.hostWs && activeRoom.hostWs.readyState === WebSocket.OPEN && !activeId.startsWith('user_') && !activeId.startsWith('recruiter_')) {
           console.log(`[Spectator Smart Route] Auto-connecting spectator from "${roomId}" to active host room "${activeId}"`);
           room = activeRoom;
           break;
@@ -2180,7 +2369,7 @@ wss.on('connection', async (ws, req) => {
 
   // Detect feature category: 'recruiter', 'practice', or 'interview'
   let currentCategory = 'interview';
-  if (parsedUrl.query.mode === 'recruiter' || roomId === 'main_room') {
+  if (parsedUrl.query.mode === 'recruiter' || roomId === 'main_room' || roomId.startsWith('recruiter_')) {
     currentCategory = 'recruiter';
   } else if (parsedUrl.query.mode === 'practice') {
     currentCategory = 'practice';

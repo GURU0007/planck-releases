@@ -1,6 +1,6 @@
 @echo off
 title Planck.ai Stealth Copilot
-set "TARGET_URL=https://planck-ai.onrender.com/live?room=main_room"
+set "TARGET_URL=https://planck-ai.onrender.com/live"
 
 echo ========================================================
 echo  [Planck.ai] Launching Invisible Stealth Copilot...

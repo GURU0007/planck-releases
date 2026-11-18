@@ -80,6 +80,12 @@
         }
         if (data.user) {
           localStorage.setItem('planck_user', JSON.stringify(data.user));
+          if (data.user.accountRoomId) {
+            localStorage.setItem('planck_room_id', data.user.accountRoomId);
+          }
+          if (data.user.candidatePhone) {
+            localStorage.setItem('planck_candidate_phone', data.user.candidatePhone);
+          }
         }
         if (data.subscription) {
           localStorage.setItem('planck_subscription', JSON.stringify(data.subscription));
@@ -303,8 +309,12 @@
       `;
     }
 
-    // Refresh dynamic pricing cards on landing page or modal
+    // Refresh dynamic pricing cards and hero banner button on landing page or modal
     updatePricingCardsUI();
+    const heroBtn = document.getElementById('heroBannerBtnText');
+    if (heroBtn) {
+      heroBtn.textContent = (isAuthenticated && currentUser) ? 'Launch Copilot Now' : 'Claim 30 Free Minutes';
+    }
 
     if (window.lucide) {
       window.lucide.createIcons();
@@ -971,6 +981,44 @@
     }
   }, 60000);
 
+  function getAccountRoomId() {
+    const user = currentUser || getUser();
+    if (user && user.accountRoomId) return user.accountRoomId;
+    if (user && user.id) return `user_${user.id.replace(/[^a-zA-Z0-9]/g, '').substring(0, 12)}`;
+    return localStorage.getItem('planck_room_id') || 'user_guest';
+  }
+
+  function getRecruiterRoomId() {
+    const user = currentUser || getUser();
+    if (user && user.recruiterRoomId) return user.recruiterRoomId;
+    if (user && user.id) return `recruiter_${user.id.replace(/[^a-zA-Z0-9]/g, '').substring(0, 12)}`;
+    return 'recruiter_default';
+  }
+
+  function getCandidatePhone() {
+    const user = currentUser || getUser();
+    return user?.candidatePhone || localStorage.getItem('planck_candidate_phone') || '';
+  }
+
+  async function setCandidatePhone(phone) {
+    if (!phone) return;
+    localStorage.setItem('planck_candidate_phone', phone);
+    if (currentUser) currentUser.candidatePhone = phone;
+    try {
+      const storedToken = localStorage.getItem('planck_auth_token') || '';
+      const headers = { 'Content-Type': 'application/json' };
+      if (storedToken) headers['Authorization'] = `Bearer ${storedToken}`;
+      await fetch('/api/user/phone', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+        body: JSON.stringify({ phone })
+      });
+    } catch (e) {
+      console.warn('[Save Phone Error]', e);
+    }
+  }
+
   // Expose global API
   window.PlanckAuth = {
     checkSession,
@@ -990,7 +1038,11 @@
     getUser,
     getToken,
     getRefreshToken,
-    getSubscription
+    getSubscription,
+    getAccountRoomId,
+    getRecruiterRoomId,
+    getCandidatePhone,
+    setCandidatePhone
   };
 
 })(window);
