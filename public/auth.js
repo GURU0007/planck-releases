@@ -8,6 +8,39 @@
 (function(window) {
   'use strict';
 
+  // -------------------------------------------------------------------------
+  // Zero-Leakage URL Sanitizer: Scrub sensitive authToken & refreshToken from address bar
+  // -------------------------------------------------------------------------
+  try {
+    if (typeof window !== 'undefined' && window.location && window.history) {
+      const currentUrl = new URL(window.location.href);
+      let changed = false;
+      const urlAuthToken = currentUrl.searchParams.get('authToken');
+      const urlRefreshToken = currentUrl.searchParams.get('refreshToken');
+
+      if (urlAuthToken) {
+        localStorage.setItem('planck_auth_token', urlAuthToken);
+        document.cookie = `auth_token=${encodeURIComponent(urlAuthToken)}; path=/; max-age=2592000; SameSite=Lax`;
+        currentUrl.searchParams.delete('authToken');
+        changed = true;
+      }
+      if (urlRefreshToken) {
+        localStorage.setItem('planck_refresh_token', urlRefreshToken);
+        document.cookie = `refresh_token=${encodeURIComponent(urlRefreshToken)}; path=/; max-age=2592000; SameSite=Lax`;
+        currentUrl.searchParams.delete('refreshToken');
+        changed = true;
+      }
+
+      if (changed) {
+        const cleanSearch = currentUrl.searchParams.toString() ? `?${currentUrl.searchParams.toString()}` : '';
+        const cleanUrl = `${currentUrl.pathname}${cleanSearch}${currentUrl.hash}`;
+        window.history.replaceState({}, document.title, cleanUrl);
+      }
+    }
+  } catch (e) {
+    console.warn('[URL Sanitizer]', e);
+  }
+
   let currentUser = null;
   let currentSubscription = null;
   let authListeners = [];

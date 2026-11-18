@@ -34,7 +34,7 @@
       document.write('<script src="https://unpkg.com/lucide@latest"><\/script>');
     }
   </script>
-  <script src="/auth.js?v=4.2"></script>
+  <script src="/auth.js?v=4.3"></script>
   <style>
     * {
       -webkit-font-smoothing: antialiased;
@@ -868,18 +868,13 @@
         }
       }
 
-      // Build target URL with token parameters as foolproof fallback
-      const separator = resolvedUrl.includes('?') ? '&' : '?';
-      const authUrl = token
-        ? `${resolvedUrl}${separator}authToken=${encodeURIComponent(token)}&refreshToken=${encodeURIComponent(refreshToken)}`
-        : resolvedUrl;
-
+      // Clean, secure navigation: Never expose raw auth tokens in browser address bar
       if (resolvedUrl.includes('download')) {
-        window.location.href = authUrl;
+        window.location.href = resolvedUrl;
       } else if (resolvedUrl.includes('live')) {
-        window.open(authUrl, '_blank');
+        window.open(resolvedUrl, '_blank');
       } else {
-        window.location.href = authUrl;
+        window.location.href = resolvedUrl;
       }
       return true;
     }
