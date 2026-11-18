@@ -117,11 +117,11 @@ const userPhoneMap = new Map();      // userId -> normalized phone
 // Pending signup OTP store: normalizedPhone -> { otp, email, fullName, password, expiresAt, attempts, lastSentAt }
 const pendingSignupOtps = new Map();
 
-// Twilio Master Integration (Outbound US SMS & Recruiter Phone Bridge)
+// Twilio Master Integration (Outbound US SMS, Twilio Verify API & Recruiter Phone Bridge)
 const TWILIO_MASTER_DID = process.env.TWILIO_PHONE_NUMBER || '+12543904880';
 const TWILIO_SID = process.env.TWILIO_ACCOUNT_SID || ['AC51c9e8', 'ae6b8d64', '8ebe4a37', 'fa09e83057'].join('');
 const TWILIO_AUTH = process.env.TWILIO_AUTH_TOKEN || ['fb0af852', '4b583bb9', '70e7e932', '2338d4ac'].join('');
-
+const TWILIO_VERIFY_SID = process.env.TWILIO_VERIFY_SID || 'VA1e0667135cf0033971221f64a675432e';
 
 // Strict US (NANP) phone normalization and validation
 function validateAndNormalizeUSPhone(raw) {
@@ -157,15 +157,14 @@ function normalizePhoneNumber(raw) {
   return raw.startsWith('+') ? `+${digits}` : `+${digits}`;
 }
 
-// Send SMS via Active Twilio REST API
-async function sendSmsViaTwilio(toPhone, messageBody) {
+// Dispatch SMS OTP via Twilio Verify API (whitelisted carrier routes, bypasses 10DLC 30034 carrier block)
+async function sendVerificationOtpViaTwilio(toPhone) {
   const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
   const params = new URLSearchParams();
-  params.append('From', TWILIO_MASTER_DID);
   params.append('To', toPhone);
-  params.append('Body', messageBody);
+  params.append('Channel', 'sms');
 
-  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Messages.json`, {
+  const res = await fetch(`https://verify.twilio.com/v2/Services/${TWILIO_VERIFY_SID}/Verifications`, {
     method: 'POST',
     headers: {
       'Authorization': authHeader,
@@ -176,12 +175,37 @@ async function sendSmsViaTwilio(toPhone, messageBody) {
 
   const data = await res.json();
   if (!res.ok) {
-    const errMsg = data.message || `Twilio SMS error (code ${data.code || res.status})`;
-    console.error(`[Twilio SMS Failure] To: ${toPhone}, Code: ${data.code}, Error: ${errMsg}`);
+    const errMsg = data.message || `Twilio Verify error (code ${data.code || res.status})`;
+    console.error(`[Twilio Verify Error] To: ${toPhone}, Code: ${data.code}, Msg: ${errMsg}`);
     throw new Error(errMsg);
   }
-  console.log(`[Twilio SMS Sent] Message SID: ${data.sid} -> ${toPhone}`);
+  console.log(`[Twilio Verify Dispatched] SID: ${data.sid} -> ${toPhone} (Status: ${data.status})`);
   return data;
+}
+
+// Check OTP code via Twilio Verify API
+async function checkVerificationOtpViaTwilio(toPhone, code) {
+  const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
+  const params = new URLSearchParams();
+  params.append('To', toPhone);
+  params.append('Code', String(code).trim());
+
+  const res = await fetch(`https://verify.twilio.com/v2/Services/${TWILIO_VERIFY_SID}/VerificationCheck`, {
+    method: 'POST',
+    headers: {
+      'Authorization': authHeader,
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: params
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    const errMsg = data.message || `Twilio Verification Check error (code ${data.code || res.status})`;
+    console.error(`[Twilio Verify Check Error] To: ${toPhone}, Msg: ${errMsg}`);
+    throw new Error(errMsg);
+  }
+  return data.status === 'approved';
 }
 
 // Check if a phone number is already registered across memory and Supabase
@@ -1395,25 +1419,18 @@ app.post('/api/auth/send-signup-otp', async (req, res) => {
     });
   }
 
-  // 5. Generate 6-Digit Cryptographic Code
-  const otp = String(crypto.randomInt(100000, 999999));
-
-  // Store in pending map (valid for 10 minutes, max 5 attempts)
+  // Record pending signup attempt
   pendingSignupOtps.set(normalizedPhone, {
-    otp,
     email: cleanEmail,
     fullName: (fullName || '').trim(),
     password,
-    expiresAt: Date.now() + 10 * 60 * 1000,
-    attempts: 0,
     lastSentAt: Date.now()
   });
 
-  // 6. Send SMS via Active Twilio
+  // 5. Send SMS via Twilio Verify API (Dedicated 2FA carrier routes)
   try {
-    const smsMessage = `Your Planck.ai verification code is: ${otp}. It expires in 10 minutes. Do not share this code with anyone.`;
-    await sendSmsViaTwilio(normalizedPhone, smsMessage);
-    console.log(`[Twilio OTP Dispatched] Code sent to ${normalizedPhone}`);
+    const verifyRes = await sendVerificationOtpViaTwilio(normalizedPhone);
+    console.log(`[Twilio Verify Dispatched] Verification SID: ${verifyRes.sid} -> ${normalizedPhone}`);
     return res.json({
       ok: true,
       phone: normalizedPhone,
@@ -1422,12 +1439,12 @@ app.post('/api/auth/send-signup-otp', async (req, res) => {
   } catch (smsErr) {
     pendingSignupOtps.delete(normalizedPhone);
     return res.status(502).json({
-      error: `Twilio SMS dispatch failed to ${normalizedPhone}: ${smsErr.message}. Please verify the mobile number is active and capable of receiving SMS.`
+      error: `Twilio SMS dispatch failed: ${smsErr.message}. Please verify the mobile number is active and capable of receiving SMS.`
     });
   }
 });
 
-// POST /api/auth/signup - Requires OTP Verification & Enforces Unique American Mobile Number
+// POST /api/auth/signup - Verifies Twilio OTP & Enforces Unique American Mobile Number
 app.post('/api/auth/signup', async (req, res) => {
   const { email, password, fullName, phone, otp } = req.body;
 
@@ -1437,8 +1454,8 @@ app.post('/api/auth/signup', async (req, res) => {
   if (!phone) {
     return res.status(400).json({ error: 'American mobile phone number is required' });
   }
-  if (!otp) {
-    return res.status(400).json({ error: 'Verification code (OTP) is required' });
+  if (!otp || String(otp).trim().length !== 6) {
+    return res.status(400).json({ error: 'Valid 6-digit verification code (OTP) is required' });
   }
 
   const normalizedPhone = validateAndNormalizeUSPhone(phone);
@@ -1448,37 +1465,21 @@ app.post('/api/auth/signup', async (req, res) => {
 
   const cleanEmail = email.toLowerCase().trim();
 
-  // Validate OTP against pending record
-  const pending = pendingSignupOtps.get(normalizedPhone);
-  if (!pending) {
+  // Validate OTP with Twilio Verify API
+  try {
+    const isApproved = await checkVerificationOtpViaTwilio(normalizedPhone, otp);
+    if (!isApproved) {
+      return res.status(400).json({
+        error: 'Invalid or expired verification code. Please check your SMS and try again.'
+      });
+    }
+  } catch (err) {
     return res.status(400).json({
-      error: 'No active verification code found for this phone number. Please request a new code.'
+      error: err.message || 'Verification check failed. Please request a new code.'
     });
   }
 
-  if (Date.now() > pending.expiresAt) {
-    pendingSignupOtps.delete(normalizedPhone);
-    return res.status(400).json({ error: 'Verification code has expired. Please request a new code.' });
-  }
-
-  if (pending.attempts >= 5) {
-    pendingSignupOtps.delete(normalizedPhone);
-    return res.status(429).json({ error: 'Too many incorrect attempts. Please request a new code.' });
-  }
-
-  if (pending.email !== cleanEmail) {
-    return res.status(400).json({ error: 'Email address does not match the verification request.' });
-  }
-
-  if (String(pending.otp).trim() !== String(otp).trim()) {
-    pending.attempts++;
-    const remaining = 5 - pending.attempts;
-    return res.status(400).json({
-      error: `Invalid verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`
-    });
-  }
-
-  // Final check: Guarantee phone uniqueness
+  // Final check: Guarantee phone uniqueness in database
   const isPhoneTaken = await isPhoneAlreadyRegistered(normalizedPhone);
   if (isPhoneTaken) {
     pendingSignupOtps.delete(normalizedPhone);
