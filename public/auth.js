@@ -361,7 +361,7 @@
           <span id="authErrorText"></span>
         </div>
 
-        <!-- Auth Inputs Container (Zero Form Re-loads) -->
+        <!-- Auth Inputs Container (Step 1: Credentials & American Phone) -->
         <div id="planckAuthForm" class="space-y-3.5">
           <div id="authNameField">
             <label class="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
@@ -373,15 +373,70 @@
             <input id="authEmailInput" type="email" placeholder="you@example.com" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
           </div>
 
+          <!-- American Mobile Number for Twilio SMS OTP (Strict US +1 Nanp) -->
+          <div id="authPhoneField">
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-semibold text-slate-300">American Mobile Number</label>
+              <span class="text-[10px] text-emerald-400 font-extrabold uppercase tracking-wider bg-emerald-950/80 border border-emerald-500/40 px-1.5 py-0.5 rounded">US (+1) Only</span>
+            </div>
+            <div class="relative">
+              <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold">
+                🇺🇸 +1
+              </div>
+              <input id="authPhoneInput" type="tel" placeholder="(555) 000-0000" class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-16 pr-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
+            </div>
+            <p class="text-[10px] text-slate-400 mt-1">A 6-digit SMS verification code will be sent. 1 account per mobile number.</p>
+          </div>
+
           <div>
             <label class="block text-xs font-semibold text-slate-300 mb-1">Password</label>
             <input id="authPasswordInput" type="password" placeholder="••••••••" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
           </div>
 
+          <!-- Professional AI Teleprompter & Coaching Disclaimer -->
+          <div id="authDisclaimerField" class="pt-1">
+            <label class="flex items-start gap-2 cursor-pointer text-[11px] text-slate-400 leading-tight">
+              <input id="authTermsCheckbox" type="checkbox" checked class="mt-0.5 rounded border-slate-700 text-indigo-600 focus:ring-indigo-500 bg-slate-950">
+              <span>I agree to Planck's Terms. Planck is a real-time AI teleprompter &amp; interview preparation copilot.</span>
+            </label>
+          </div>
+
           <button id="authSubmitBtn" type="button" class="w-full mt-2 py-3 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold rounded-xl text-xs shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2 cursor-pointer">
-            <span id="authSubmitText">Create Account</span>
+            <span id="authSubmitText">Send SMS Verification Code</span>
             <i data-lucide="arrow-right" class="w-4 h-4"></i>
           </button>
+        </div>
+
+        <!-- Step 2: OTP Verification Container (Twilio SMS Active) -->
+        <div id="planckOtpContainer" class="hidden space-y-4">
+          <div class="p-3.5 bg-emerald-950/40 border border-emerald-500/30 rounded-2xl flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+              <i data-lucide="smartphone" class="w-5 h-5"></i>
+            </div>
+            <div class="text-xs">
+              <div class="font-bold text-white">SMS Verification Code Sent</div>
+              <div class="text-slate-400">Enter the 6-digit code sent to <span id="otpTargetPhoneDisplay" class="font-mono font-bold text-emerald-300"></span></div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1.5 text-center">Enter 6-Digit SMS Code</label>
+            <input id="authOtpCodeInput" type="text" maxlength="6" inputmode="numeric" placeholder="••••••" class="w-full text-center text-3xl font-mono tracking-[0.4em] font-black bg-slate-950 border border-indigo-500/50 rounded-2xl py-3.5 text-emerald-400 placeholder-slate-700 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 transition">
+          </div>
+
+          <button id="authVerifyOtpBtn" type="button" class="w-full py-3 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black rounded-xl text-xs shadow-lg shadow-emerald-500/25 transition flex items-center justify-center gap-2 cursor-pointer">
+            <span id="authVerifyOtpText">Verify &amp; Create Account</span>
+            <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
+          </button>
+
+          <div class="flex items-center justify-between text-xs pt-1 px-1">
+            <button id="authResendOtpBtn" type="button" class="text-indigo-400 hover:text-indigo-300 font-semibold transition cursor-pointer disabled:text-slate-600 disabled:cursor-not-allowed">
+              Resend Code (<span id="authResendTimer">60</span>s)
+            </button>
+            <button id="authBackToFormBtn" type="button" class="text-slate-400 hover:text-white transition cursor-pointer">
+              ← Change Details
+            </button>
+          </div>
         </div>
 
         <!-- Security Note -->
@@ -397,13 +452,53 @@
     const tabSignIn = modal.querySelector('#authTabSignIn');
     const tabSignUp = modal.querySelector('#authTabSignUp');
     const nameField = modal.querySelector('#authNameField');
+    const phoneField = modal.querySelector('#authPhoneField');
+    const disclaimerField = modal.querySelector('#authDisclaimerField');
+    const authForm = modal.querySelector('#planckAuthForm');
+    const otpContainer = modal.querySelector('#planckOtpContainer');
     const submitText = modal.querySelector('#authSubmitText');
     const subtitle = modal.querySelector('#authModalSubtitle');
+
+    let pendingSignupPayload = null;
+    let resendTimerInterval = null;
+
+    function resetOtpState() {
+      if (resendTimerInterval) clearInterval(resendTimerInterval);
+      resendTimerInterval = null;
+      otpContainer.classList.add('hidden');
+      authForm.classList.remove('hidden');
+      pendingSignupPayload = null;
+    }
+
+    function startResendCountdown() {
+      const resendBtn = modal.querySelector('#authResendOtpBtn');
+      const timerSpan = modal.querySelector('#authResendTimer');
+      if (!resendBtn || !timerSpan) return;
+
+      resendBtn.disabled = true;
+      let seconds = 60;
+      timerSpan.textContent = seconds;
+
+      if (resendTimerInterval) clearInterval(resendTimerInterval);
+      resendTimerInterval = setInterval(() => {
+        seconds--;
+        timerSpan.textContent = seconds;
+        if (seconds <= 0) {
+          clearInterval(resendTimerInterval);
+          resendTimerInterval = null;
+          resendBtn.disabled = false;
+          resendBtn.textContent = 'Resend Code Now';
+        }
+      }, 1000);
+    }
 
     tabSignIn.onclick = () => {
       tabSignIn.className = 'flex-1 py-2 rounded-lg bg-indigo-600 text-white shadow-sm transition';
       tabSignUp.className = 'flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition';
       nameField.classList.add('hidden');
+      phoneField.classList.add('hidden');
+      disclaimerField.classList.add('hidden');
+      resetOtpState();
       submitText.textContent = 'Sign In';
       subtitle.textContent = 'Welcome back! Enter your credentials to continue';
       hideAuthError();
@@ -413,12 +508,15 @@
       tabSignUp.className = 'flex-1 py-2 rounded-lg bg-indigo-600 text-white shadow-sm transition';
       tabSignIn.className = 'flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition';
       nameField.classList.remove('hidden');
-      submitText.textContent = 'Create Account';
-      subtitle.textContent = 'Sign in or create an account to access Planck Copilot';
+      phoneField.classList.remove('hidden');
+      disclaimerField.classList.remove('hidden');
+      resetOtpState();
+      submitText.textContent = 'Send SMS Verification Code';
+      subtitle.textContent = 'Create an account to activate your 30-minute free trial';
       hideAuthError();
     };
 
-    // Form submission logic (Pure client-side fetch, zero full-page browser reloads!)
+    // Step 1: Form submission (Sign In or Send SMS OTP)
     async function handleAuthSubmit(e) {
       if (e) {
         if (typeof e.preventDefault === 'function') e.preventDefault();
@@ -428,6 +526,7 @@
       const email = modal.querySelector('#authEmailInput').value.trim();
       const password = modal.querySelector('#authPasswordInput').value;
       const fullName = modal.querySelector('#authNameInput').value.trim();
+      const phone = modal.querySelector('#authPhoneInput').value.trim();
       const isSignUp = !nameField.classList.contains('hidden');
 
       if (!email) {
@@ -439,18 +538,54 @@
         return;
       }
 
+      if (isSignUp) {
+        if (!fullName) {
+          showAuthError('Please enter your full name.');
+          return;
+        }
+        if (!phone) {
+          showAuthError('Please enter a valid American mobile number for SMS verification.');
+          return;
+        }
+        const termsCheck = modal.querySelector('#authTermsCheckbox');
+        if (termsCheck && !termsCheck.checked) {
+          showAuthError('Please agree to the Terms of Service to create an account.');
+          return;
+        }
+      }
+
       const submitBtn = modal.querySelector('#authSubmitBtn');
       const submitTextEl = modal.querySelector('#authSubmitText');
       submitBtn.disabled = true;
       submitBtn.classList.add('opacity-70');
       const originalText = submitTextEl.textContent;
-      submitTextEl.textContent = isSignUp ? 'Creating account...' : 'Signing in...';
 
       try {
         hideAuthError();
         if (isSignUp) {
-          await signup(email, password, fullName);
+          submitTextEl.textContent = 'Sending SMS Code...';
+          const res = await fetch('/api/auth/send-signup-otp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ email, password, fullName, phone })
+          });
+          const data = await res.json();
+          if (!res.ok || data.error) {
+            throw new Error(data.error || 'Failed to dispatch verification code');
+          }
+
+          // Transition to Step 2: OTP Entry
+          pendingSignupPayload = { email, password, fullName, phone: data.phone };
+          modal.querySelector('#otpTargetPhoneDisplay').textContent = data.phone;
+          authForm.classList.add('hidden');
+          otpContainer.classList.remove('hidden');
+          modal.querySelector('#authOtpCodeInput').value = '';
+          modal.querySelector('#authOtpCodeInput').focus();
+          startResendCountdown();
+          if (window.lucide) window.lucide.createIcons();
         } else {
+          submitTextEl.textContent = 'Signing in...';
           await login(email, password);
         }
       } catch (err) {
@@ -462,16 +597,117 @@
       }
     }
 
+    // Step 2: Verify OTP and finalize signup
+    async function handleVerifyOtp(e) {
+      if (e) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+      }
+
+      const otp = modal.querySelector('#authOtpCodeInput').value.trim();
+      if (!otp || otp.length !== 6) {
+        showAuthError('Please enter the 6-digit verification code sent via SMS.');
+        return;
+      }
+
+      if (!pendingSignupPayload) {
+        showAuthError('Session expired. Please re-enter your details.');
+        resetOtpState();
+        return;
+      }
+
+      const verifyBtn = modal.querySelector('#authVerifyOtpBtn');
+      const verifyTextEl = modal.querySelector('#authVerifyOtpText');
+      verifyBtn.disabled = true;
+      verifyBtn.classList.add('opacity-70');
+      const originalText = verifyTextEl.textContent;
+      verifyTextEl.textContent = 'Verifying & Creating Account...';
+
+      try {
+        hideAuthError();
+        const res = await fetch('/api/auth/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            email: pendingSignupPayload.email,
+            password: pendingSignupPayload.password,
+            fullName: pendingSignupPayload.fullName,
+            phone: pendingSignupPayload.phone,
+            otp
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          throw new Error(data.error || 'Verification failed');
+        }
+
+        if (data.token) localStorage.setItem('planck_auth_token', data.token);
+        if (data.refreshToken) localStorage.setItem('planck_refresh_token', data.refreshToken);
+        if (data.user) localStorage.setItem('planck_user', JSON.stringify(data.user));
+
+        resetOtpState();
+        closeAuthModal();
+        await checkSession();
+      } catch (err) {
+        showAuthError(err.message || 'Invalid verification code. Please try again.');
+      } finally {
+        verifyBtn.disabled = false;
+        verifyBtn.classList.remove('opacity-70');
+        verifyTextEl.textContent = originalText;
+      }
+    }
+
     const submitBtn = modal.querySelector('#authSubmitBtn');
     submitBtn.onclick = handleAuthSubmit;
 
-    modal.querySelectorAll('#authEmailInput, #authPasswordInput, #authNameInput').forEach(input => {
+    const verifyOtpBtn = modal.querySelector('#authVerifyOtpBtn');
+    if (verifyOtpBtn) verifyOtpBtn.onclick = handleVerifyOtp;
+
+    const backToFormBtn = modal.querySelector('#authBackToFormBtn');
+    if (backToFormBtn) {
+      backToFormBtn.onclick = () => {
+        resetOtpState();
+        hideAuthError();
+      };
+    }
+
+    const resendOtpBtn = modal.querySelector('#authResendOtpBtn');
+    if (resendOtpBtn) {
+      resendOtpBtn.onclick = async () => {
+        if (!pendingSignupPayload) return;
+        try {
+          hideAuthError();
+          const res = await fetch('/api/auth/send-signup-otp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify(pendingSignupPayload)
+          });
+          const data = await res.json();
+          if (!res.ok || data.error) throw new Error(data.error || 'Failed to resend code');
+          startResendCountdown();
+        } catch (e) {
+          showAuthError(e.message);
+        }
+      };
+    }
+
+    modal.querySelectorAll('#authEmailInput, #authPasswordInput, #authNameInput, #authPhoneInput').forEach(input => {
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
           handleAuthSubmit(e);
         }
       });
+    });
+
+    modal.querySelector('#authOtpCodeInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleVerifyOtp(e);
+      }
     });
 
     if (window.lucide) {

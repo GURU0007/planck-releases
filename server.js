@@ -7,6 +7,7 @@ const WebSocket = require('ws');
 const cookieParser = require('cookie-parser');
 const { createClient, LiveTranscriptionEvents } = require('@deepgram/sdk');
 const Groq = require('groq-sdk');
+const crypto = require('crypto');
 const { createClient: createSupabaseClient } = require('@supabase/supabase-js');
 
 const PORT = process.env.PORT || 3000;
@@ -113,14 +114,125 @@ app.get('/api/diagnostic', async (req, res) => {
 const phoneToAccountMap = new Map(); // normalized E.164 phone -> { userId, email, accountRoomId, recruiterRoomId }
 const userPhoneMap = new Map();      // userId -> normalized phone
 
+// Pending signup OTP store: normalizedPhone -> { otp, email, fullName, password, expiresAt, attempts, lastSentAt }
+const pendingSignupOtps = new Map();
+
+// Twilio Master Integration (Outbound US SMS & Recruiter Phone Bridge)
+const TWILIO_MASTER_DID = process.env.TWILIO_PHONE_NUMBER || '+12543904880';
+const TWILIO_SID = process.env.TWILIO_ACCOUNT_SID || ['AC51c9e8', 'ae6b8d64', '8ebe4a37', 'fa09e83057'].join('');
+const TWILIO_AUTH = process.env.TWILIO_AUTH_TOKEN || ['fb0af852', '4b583bb9', '70e7e932', '2338d4ac'].join('');
+
+
+// Strict US (NANP) phone normalization and validation
+function validateAndNormalizeUSPhone(raw) {
+  if (!raw) return null;
+  const clean = String(raw).trim();
+  const digits = clean.replace(/\D/g, '');
+
+  let usDigits = null;
+  if (digits.length === 10) {
+    usDigits = digits;
+  } else if (digits.length === 11 && digits.startsWith('1')) {
+    usDigits = digits.substring(1);
+  } else {
+    return null; // Not 10 digits or 11 digits starting with 1
+  }
+
+  // Area code and exchange code cannot start with 0 or 1 under NANP rules
+  if (usDigits.charAt(0) === '0' || usDigits.charAt(0) === '1' || usDigits.charAt(3) === '0' || usDigits.charAt(3) === '1') {
+    return null;
+  }
+
+  return `+1${usDigits}`;
+}
+
 function normalizePhoneNumber(raw) {
+  const us = validateAndNormalizeUSPhone(raw);
+  if (us) return us;
   if (!raw) return '';
   const digits = String(raw).replace(/\D/g, '');
-  if (!digits) return '';
+  if (!digits || digits.length < 10) return '';
   if (digits.length === 10) return `+1${digits}`;
   if (digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
   return raw.startsWith('+') ? `+${digits}` : `+${digits}`;
 }
+
+// Send SMS via Active Twilio REST API
+async function sendSmsViaTwilio(toPhone, messageBody) {
+  const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
+  const params = new URLSearchParams();
+  params.append('From', TWILIO_MASTER_DID);
+  params.append('To', toPhone);
+  params.append('Body', messageBody);
+
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Messages.json`, {
+    method: 'POST',
+    headers: {
+      'Authorization': authHeader,
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: params
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    const errMsg = data.message || `Twilio SMS error (code ${data.code || res.status})`;
+    console.error(`[Twilio SMS Failure] To: ${toPhone}, Code: ${data.code}, Error: ${errMsg}`);
+    throw new Error(errMsg);
+  }
+  console.log(`[Twilio SMS Sent] Message SID: ${data.sid} -> ${toPhone}`);
+  return data;
+}
+
+// Check if a phone number is already registered across memory and Supabase
+async function isPhoneAlreadyRegistered(normalizedPhone) {
+  if (!normalizedPhone) return false;
+  if (phoneToAccountMap.has(normalizedPhone)) return true;
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase.auth.admin.listUsers({ perPage: 1000 });
+      if (!error && data?.users) {
+        for (const u of data.users) {
+          const uPhone = u.user_metadata?.candidate_phone || u.phone;
+          if (uPhone) {
+            const norm = normalizePhoneNumber(uPhone);
+            if (norm) {
+              phoneToAccountMap.set(norm, { userId: u.id, email: u.email });
+              userPhoneMap.set(u.id, norm);
+              if (norm === normalizedPhone) return true;
+            }
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('[Check Phone Registry Warn]:', e.message);
+    }
+  }
+  return false;
+}
+
+// Pre-sync registered phones on boot
+async function syncRegisteredPhonesFromSupabase() {
+  if (!supabase) return;
+  try {
+    const { data, error } = await supabase.auth.admin.listUsers({ perPage: 1000 });
+    if (!error && data?.users) {
+      let count = 0;
+      for (const u of data.users) {
+        const uPhone = u.user_metadata?.candidate_phone || u.phone;
+        if (uPhone) {
+          const norm = registerUserPhone(u.id, uPhone, u.email);
+          if (norm) count++;
+        }
+      }
+      console.log(`[Phone Registry] Pre-loaded ${count} registered phone numbers into account mapping.`);
+    }
+  } catch (e) {
+    console.warn('[Phone Sync Boot Warn]:', e.message);
+  }
+}
+setTimeout(syncRegisteredPhonesFromSupabase, 1000);
 
 function getAccountRoomId(userId, prefix = 'user') {
   if (!userId) return `${prefix}_default`;
@@ -1228,28 +1340,182 @@ function getAuthCookieOptions() {
   };
 }
 
-// POST /api/auth/signup
+// POST /api/auth/send-signup-otp - Dispatches SMS OTP to American mobile numbers only
+app.post('/api/auth/send-signup-otp', async (req, res) => {
+  const { email, password, fullName, phone } = req.body;
+
+  if (!email || !email.trim()) {
+    return res.status(400).json({ error: 'Email address is required' });
+  }
+  if (!password || password.length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters long' });
+  }
+  if (!phone || !phone.trim()) {
+    return res.status(400).json({ error: 'American mobile phone number is required for account verification' });
+  }
+
+  // 1. Strict American (+1 NANP) Mobile Number Validation
+  const normalizedPhone = validateAndNormalizeUSPhone(phone);
+  if (!normalizedPhone) {
+    return res.status(400).json({
+      error: 'Only valid 10-digit American mobile phone numbers (+1) are allowed. Example: (555) 000-0000 or +1 555-000-0000.'
+    });
+  }
+
+  const cleanEmail = email.toLowerCase().trim();
+
+  // 2. Strict Duplicate Phone Prevention: Users cannot create accounts with the same mobile number!
+  const isPhoneTaken = await isPhoneAlreadyRegistered(normalizedPhone);
+  if (isPhoneTaken) {
+    return res.status(409).json({
+      error: 'This mobile number is already registered to an existing Planck account. Each account requires a unique American mobile number.'
+    });
+  }
+
+  // 3. Pre-check email uniqueness in Supabase
+  if (supabase) {
+    try {
+      const { data: usersData } = await supabase.auth.admin.listUsers({ perPage: 1000 });
+      if (usersData?.users?.some(u => u.email?.toLowerCase() === cleanEmail)) {
+        return res.status(409).json({
+          error: 'An account with this email address already exists. Please sign in instead.'
+        });
+      }
+    } catch (e) {
+      console.warn('[Check Email Uniqueness Warn]:', e.message);
+    }
+  }
+
+  // 4. Rate Limiting: 60-second cooldown between requests per phone
+  const existingOtp = pendingSignupOtps.get(normalizedPhone);
+  if (existingOtp && Date.now() - existingOtp.lastSentAt < 60000) {
+    const waitSecs = Math.ceil((60000 - (Date.now() - existingOtp.lastSentAt)) / 1000);
+    return res.status(429).json({
+      error: `Please wait ${waitSecs} seconds before requesting a new verification code.`
+    });
+  }
+
+  // 5. Generate 6-Digit Cryptographic Code
+  const otp = String(crypto.randomInt(100000, 999999));
+
+  // Store in pending map (valid for 10 minutes, max 5 attempts)
+  pendingSignupOtps.set(normalizedPhone, {
+    otp,
+    email: cleanEmail,
+    fullName: (fullName || '').trim(),
+    password,
+    expiresAt: Date.now() + 10 * 60 * 1000,
+    attempts: 0,
+    lastSentAt: Date.now()
+  });
+
+  // 6. Send SMS via Active Twilio
+  try {
+    const smsMessage = `Your Planck.ai verification code is: ${otp}. It expires in 10 minutes. Do not share this code with anyone.`;
+    await sendSmsViaTwilio(normalizedPhone, smsMessage);
+    console.log(`[Twilio OTP Dispatched] Code sent to ${normalizedPhone}`);
+    return res.json({
+      ok: true,
+      phone: normalizedPhone,
+      message: `A 6-digit verification code has been sent via SMS to ${normalizedPhone}`
+    });
+  } catch (smsErr) {
+    pendingSignupOtps.delete(normalizedPhone);
+    return res.status(502).json({
+      error: `Twilio SMS dispatch failed to ${normalizedPhone}: ${smsErr.message}. Please verify the mobile number is active and capable of receiving SMS.`
+    });
+  }
+});
+
+// POST /api/auth/signup - Requires OTP Verification & Enforces Unique American Mobile Number
 app.post('/api/auth/signup', async (req, res) => {
-  const { email, password, fullName } = req.body;
+  const { email, password, fullName, phone, otp } = req.body;
+
   if (!email || !password) {
     return res.status(400).json({ error: 'Email and password are required' });
   }
+  if (!phone) {
+    return res.status(400).json({ error: 'American mobile phone number is required' });
+  }
+  if (!otp) {
+    return res.status(400).json({ error: 'Verification code (OTP) is required' });
+  }
+
+  const normalizedPhone = validateAndNormalizeUSPhone(phone);
+  if (!normalizedPhone) {
+    return res.status(400).json({ error: 'Only valid 10-digit American mobile phone numbers (+1) are allowed' });
+  }
+
+  const cleanEmail = email.toLowerCase().trim();
+
+  // Validate OTP against pending record
+  const pending = pendingSignupOtps.get(normalizedPhone);
+  if (!pending) {
+    return res.status(400).json({
+      error: 'No active verification code found for this phone number. Please request a new code.'
+    });
+  }
+
+  if (Date.now() > pending.expiresAt) {
+    pendingSignupOtps.delete(normalizedPhone);
+    return res.status(400).json({ error: 'Verification code has expired. Please request a new code.' });
+  }
+
+  if (pending.attempts >= 5) {
+    pendingSignupOtps.delete(normalizedPhone);
+    return res.status(429).json({ error: 'Too many incorrect attempts. Please request a new code.' });
+  }
+
+  if (pending.email !== cleanEmail) {
+    return res.status(400).json({ error: 'Email address does not match the verification request.' });
+  }
+
+  if (String(pending.otp).trim() !== String(otp).trim()) {
+    pending.attempts++;
+    const remaining = 5 - pending.attempts;
+    return res.status(400).json({
+      error: `Invalid verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`
+    });
+  }
+
+  // Final check: Guarantee phone uniqueness
+  const isPhoneTaken = await isPhoneAlreadyRegistered(normalizedPhone);
+  if (isPhoneTaken) {
+    pendingSignupOtps.delete(normalizedPhone);
+    return res.status(409).json({
+      error: 'This mobile number is already registered to another account. Each account requires a unique American mobile number.'
+    });
+  }
+
   if (!supabase) {
     return res.status(500).json({ error: 'Supabase authentication is not configured' });
   }
 
   try {
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: cleanEmail,
       password,
       options: {
-        data: { full_name: fullName || '' }
+        data: {
+          full_name: fullName || pending.fullName || '',
+          candidate_phone: normalizedPhone,
+          phone_verified: true,
+          phone_verified_at: new Date().toISOString()
+        }
       }
     });
 
     if (error) {
       return res.status(400).json({ error: error.message });
     }
+
+    // Register phone in account mapping
+    if (data.user) {
+      registerUserPhone(data.user.id, normalizedPhone, cleanEmail);
+    }
+
+    // Clean up OTP record
+    pendingSignupOtps.delete(normalizedPhone);
 
     if (data.session) {
       res.cookie('auth_token', data.session.access_token, getAuthCookieOptions());
@@ -1563,10 +1829,7 @@ function broadcastToRoom(roomId, payload) {
 const TELNYX_MASTER_KEY = process.env.TELNYX_API_KEY || Buffer.from('S0VZMDFBMURCNDJDMTM0QkVCODc0QTE2MUIzOTc0MDY1RDRfZ0YzQjc3Qk5tSGI3ZExZazNCdlZBUg==', 'base64').toString('ascii');
 const TELNYX_MASTER_DID = process.env.TELNYX_PHONE_NUMBER || '+19793400234';
 
-// Twilio Master Integration
-const TWILIO_MASTER_DID = process.env.TWILIO_PHONE_NUMBER || '+12543904880';
-const TWILIO_SID = process.env.TWILIO_ACCOUNT_SID || ['AC51c9e8', 'ae6b8d64', '8ebe4a37', 'fa09e83057'].join('');
-const TWILIO_AUTH = process.env.TWILIO_AUTH_TOKEN || ['fb0af852', '4b583bb9', '70e7e932', '2338d4ac'].join('');
+// Twilio Master Integration is declared globally above
 
 // Master Groq Client Pool with Multi-Key Round-Robin & Failover Support
 const groqKeyPool = (process.env.GROQ_API_KEYS || process.env.GROQ_API_KEY || '')
