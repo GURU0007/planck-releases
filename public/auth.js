@@ -304,13 +304,22 @@
         `;
       }
 
+      const isLandingPage = window.location.pathname === '/' || 
+                            window.location.pathname === '' || 
+                            window.location.pathname.endsWith('/landing.html') || 
+                            window.location.pathname.endsWith('/index.html');
+
+      const pricingBtnHtml = isLandingPage ? `
+        <!-- Standalone Pricing Link (Landing Page Only) -->
+        <button onclick="window.PlanckAuth.openPricingModal()" class="text-indigo-400 hover:text-indigo-300 font-bold px-2 py-1.5 rounded-xl text-xs flex items-center gap-1 transition cursor-pointer">
+          <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+          <span>Pricing</span>
+        </button>
+      ` : '';
+
       authContainer.innerHTML = `
         <div class="flex items-center gap-2">
-          <!-- Standalone Pricing Link -->
-          <button onclick="window.PlanckAuth.openPricingModal()" class="text-indigo-400 hover:text-indigo-300 font-bold px-2 py-1.5 rounded-xl text-xs flex items-center gap-1 transition cursor-pointer">
-            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-            <span>Pricing</span>
-          </button>
+          ${pricingBtnHtml}
 
           <!-- Minutes Balance Pill -->
           ${pillHtml}
@@ -348,10 +357,7 @@
     } else {
       authContainer.innerHTML = `
         <div class="flex items-center gap-1.5 sm:gap-2">
-          <button onclick="window.PlanckAuth.openPricingModal()" class="text-indigo-400 hover:text-indigo-300 font-bold px-2 py-1.5 rounded-xl text-xs flex items-center gap-1 transition cursor-pointer">
-            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-            <span>Pricing</span>
-          </button>
+          ${pricingBtnHtml}
           <button onclick="window.PlanckAuth.openAuthModal('signin')" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0 cursor-pointer">
             <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
             <span>Sign In</span>

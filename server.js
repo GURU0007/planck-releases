@@ -2677,7 +2677,10 @@ wss.on('connection', async (ws, req) => {
           room.answerStyle = parsed.style || 'bullets';
         }
         if (parsed.type === 'trigger_manual_answer') {
-          console.log(`[Spectator Trigger Manual Answer] Generating for: "${parsed.text}" in room "${roomId}"`);
+          console.log(`[Spectator Trigger Manual Answer] Generating for: "${parsed.text}" (style: ${parsed.style || room?.answerStyle || 'deep'}) in room "${roomId}"`);
+          if (parsed.style && room) {
+            room.answerStyle = parsed.style;
+          }
           if (room && room.userSub && (room.userSub.minutes_balance || 0) <= 0) {
             ws.send(JSON.stringify({
               type: 'quota_depleted',
@@ -2691,7 +2694,7 @@ wss.on('connection', async (ws, req) => {
           if (room) {
             clearRoomSpeechBuffer(Array.from(liveRooms.entries()).find(([_, r]) => r === room)?.[0] || roomId);
           }
-          await generateInstantAnswer(parsed.text, ws, masterGroq, roomId);
+          await generateInstantAnswer(parsed.text, ws, masterGroq, roomId, parsed.guidance, parsed.style);
         }
         if (parsed.type === 'steer_answer') {
           console.log(`[Spectator Trigger Steer Answer] Directive: "${parsed.guidance}" for question: "${parsed.question}" in room "${roomId}"`);
@@ -3386,7 +3389,10 @@ wss.on('connection', async (ws, req) => {
           }
         }
         if (parsed.type === 'trigger_manual_answer') {
-          console.log(`[Copilot Instant Trigger] User pressed Generate button for: "${parsed.text}"`);
+          console.log(`[Copilot Instant Trigger] User pressed Generate button for: "${parsed.text}" (style: ${parsed.style || room?.answerStyle || 'deep'})`);
+          if (parsed.style && room) {
+            room.answerStyle = parsed.style;
+          }
           if (userSub && (userSub.minutes_balance || 0) <= 0) {
             ws.send(JSON.stringify({
               type: 'quota_depleted',
@@ -3397,7 +3403,7 @@ wss.on('connection', async (ws, req) => {
           }
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           clearRoomSpeechBuffer(roomId);
-          generateInstantAnswer(parsed.text, ws, groq, roomId);
+          generateInstantAnswer(parsed.text, ws, groq, roomId, null, parsed.style);
         }
         if (parsed.type === 'clear_speech') {
           clearRoomSpeechBuffer(roomId);
@@ -3489,7 +3495,7 @@ CANDIDATE EXPERIENCE INJECTION RULES:
 }
 
 // Ultra-fast streaming answer generator with automatic model fallback and live spectator mirroring
-async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuidance = null) {
+async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuidance = null, explicitStyle = null) {
   const activeGroq = groq || masterGroq;
   const room = roomId ? liveRooms.get(roomId) : null;
   const question = cleanQuestionForLLM(rawQuestion);
@@ -3541,10 +3547,16 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     room.currentAnswer = '';
   }
 
+  const effectiveStyle = explicitStyle || (room ? room.answerStyle : null);
+  const isConcise = Boolean(steeringGuidance && /70\s*words|concise|elevator|crisp|brief|short/i.test(steeringGuidance)) || (effectiveStyle === 'short' || effectiveStyle === 'concise');
+  const maxWords = isConcise ? 70 : 200;
+  const maxTokensToGenerate = isConcise ? 115 : 275;
+
   broadcast({
     type: 'answer_start',
     question: question,
     timestamp: new Date().toISOString(),
+    answerStyle: isConcise ? 'short' : 'deep'
   });
 
   // Fast-track logistical checks (e.g. "Can you hear me?", "Can you see my screen?") without dumping 180-word essays
@@ -3590,11 +3602,6 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
   }
 
   const optimizedContext = getOptimizedCandidateContext(activeContext, activeTargetRole, activeCompressedProfile);
-
-  // Strict word count limits: Concise = max 70 words (~115 tokens), Detailed = max 200 words (~275 tokens)
-  const isConcise = Boolean(steeringGuidance && /70\s*words|concise|elevator|crisp|brief|short/i.test(steeringGuidance));
-  const maxWords = isConcise ? 70 : 200;
-  const maxTokensToGenerate = isConcise ? 115 : 275;
 
   // Multi-Turn Stateful Narrative Continuity Ledger (Rolling last 5 questions)
   let narrativeContext = '';

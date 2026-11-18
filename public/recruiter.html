@@ -112,10 +112,6 @@
         <h1 class="font-extrabold text-sm sm:text-base text-white tracking-tight flex items-center gap-1.5 flex-wrap">
           planck<span class="text-indigo-400">.ai</span>
           <span class="text-[10px] bg-indigo-950 border border-indigo-700/60 text-indigo-300 font-mono font-bold px-2 py-0.5 rounded-full uppercase">Recruiter Phone Screen</span>
-          <span id="accountRoomBadge" class="hidden sm:inline-flex items-center gap-1 text-[10px] bg-emerald-950/80 border border-emerald-700/60 text-emerald-300 font-mono font-bold px-2 py-0.5 rounded-full uppercase">
-            <i data-lucide="shield" class="w-3 h-3 text-emerald-400"></i>
-            <span>Account Channel</span>
-          </span>
         </h1>
       </div>
     </div>
@@ -130,14 +126,8 @@
 
       <!-- Upload Resume Button -->
       <button id="openResumeModalBtn" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 hover:text-white px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition">
-        <i data-lucide="file-text" class="w-3.5 h-3.5 text-indigo-400"></i>
+        <i data-lucide="upload" class="w-3.5 h-3.5 text-indigo-400"></i>
         <span class="hidden sm:inline">Resume Context</span>
-      </button>
-
-      <!-- Carrier Setup Toggle Button -->
-      <button id="toggleSetupGuideBtn" class="bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-700/60 text-indigo-300 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition">
-        <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
-        <span class="hidden sm:inline">Carrier Code (*67*)</span>
       </button>
 
       <!-- User Auth & Minutes Ledger -->
@@ -197,13 +187,19 @@
         <div class="flex items-center justify-between mb-2.5 pb-2 border-b border-slate-800/80 shrink-0 flex-wrap gap-2">
           <div class="flex items-center gap-2">
             <div class="w-3 h-3 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.6)]"></div>
-            <h2 class="text-sm sm:text-base font-bold text-white tracking-tight">Instant AI Talking Points (Recruiter Screen)</h2>
+            <h2 class="text-sm sm:text-base font-bold text-white tracking-tight">Lightning Fast Answers</h2>
           </div>
 
-          <!-- Deep STAR Badge -->
-          <div class="flex items-center bg-indigo-950/70 border border-indigo-700/60 rounded-xl px-3 py-1 text-xs font-bold text-indigo-300 gap-1.5 shadow-sm">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>📐 Deep STAR Method</span>
+          <!-- Answer Mode Tabs: Short & Deep -->
+          <div class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-bold">
+            <button id="answerStyleShortBtn" type="button" onclick="switchAnswerStyle('short')" class="px-3 py-1 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer" title="Concise 1-paragraph elevator answer (<70 words)">
+              <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i>
+              <span>Short</span>
+            </button>
+            <button id="answerStyleDeepBtn" type="button" onclick="switchAnswerStyle('deep')" class="px-3 py-1 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer" title="Detailed 3-paragraph STAR answer (<200 words)">
+              <i data-lucide="layers" class="w-3.5 h-3.5 text-indigo-300"></i>
+              <span>Deep</span>
+            </button>
           </div>
         </div>
 
@@ -214,7 +210,7 @@
               <i data-lucide="sparkles" class="w-6 h-6"></i>
             </div>
             <p class="text-sm text-center text-slate-400 max-w-md">
-              When the recruiter asks about your background, experience, or tech stack, instant fluid talking points will stream here in <strong>&lt;200ms</strong>.
+              When the recruiter asks about your background, experience, or tech stack, instant fluid talking points will stream here in <strong>&lt;150ms</strong>.
             </p>
           </div>
           <div id="recruiterAnswerContent" class="text-slate-100 hidden"></div>
@@ -223,15 +219,15 @@
         <!-- Footer Status -->
         <div class="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400 shrink-0">
           <span id="answerLatencyBadge" class="bg-slate-950 border border-slate-800 px-2.5 py-1 rounded-lg font-mono text-[11px] text-emerald-400 font-bold">
-            ⚡ Ultra-Fast Groq Active (<200ms)
+            ⚡ Ultra-Fast (<150ms)
           </span>
           <span class="text-slate-500 text-[11px]">Auto-scroll enabled</span>
         </div>
       </div>
     </section>
 
-    <!-- RIGHT PANE: CARRIER FORWARDING & DIALER (COMPACT 320px WIDTH ON DESKTOP) -->
-    <aside class="w-full lg:w-80 flex flex-col gap-2 sm:gap-3 shrink-0 overflow-hidden">
+    <!-- RIGHT PANE: CARRIER FORWARDING & DIALER (400px WIDTH ON DESKTOP, +25% INCREASE) -->
+    <aside class="w-full lg:w-[400px] flex flex-col gap-2 sm:gap-3 shrink-0 overflow-hidden">
 
       <!-- CARRIER FORWARDING & OUTBOUND DIALER CARD -->
       <div class="bg-slate-900/90 border border-slate-800/80 rounded-2xl p-3.5 sm:p-4 backdrop-blur-md shadow-lg shadow-black/20 shrink-0 space-y-3">
@@ -282,11 +278,6 @@
                 <span id="copyDeactBtnText">Copy</span>
               </button>
             </div>
-          </div>
-
-          <div class="flex items-center gap-1.5 text-[11px] text-emerald-400 bg-emerald-950/30 border border-emerald-800/40 rounded-lg px-2.5 py-1.5">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>Silent Inbound: Only recruiter audio is captured.</span>
           </div>
         </div>
 
@@ -412,6 +403,7 @@
     let socket = null;
     let activeCallControlId = null;
     let currentStyle = 'deep';
+    let cachedAnswersByQuestion = {};
     let pastTurns = [];
     let callTimerInterval = null;
     let callSeconds = 0;
@@ -563,13 +555,45 @@
       };
     }
 
-    // Answer Style Default: Deep STAR
-    function setRecruiterAnswerStyle(style) {
-      currentStyle = style || 'deep';
+    // Answer Style Switcher: Short (<70 words elevator) & Deep (3-paragraph STAR)
+    function switchAnswerStyle(style) {
+      if (style !== 'short' && style !== 'deep') return;
+      currentStyle = style;
+
+      const shortBtn = document.getElementById('answerStyleShortBtn');
+      const deepBtn = document.getElementById('answerStyleDeepBtn');
+      if (shortBtn && deepBtn) {
+        if (style === 'short') {
+          shortBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer';
+          deepBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer';
+        } else {
+          deepBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer';
+          shortBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer';
+        }
+      }
+
       if (socket && socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify({ type: 'set_answer_style', style: currentStyle }));
+        socket.send(JSON.stringify({ type: 'set_answer_style', style: currentStyle, roomId }));
+      }
+
+      const speechBox = document.getElementById('recruiterSpeechBox');
+      const q = currentQuestionText || (speechBox ? speechBox.value.trim() : '');
+      if (q) {
+        const cached = cachedAnswersByQuestion[q];
+        if (cached && cached[style]) {
+          // Instantly switch between short and deep with identical question intact
+          answerEmptyState.classList.add('hidden');
+          recruiterAnswerContent.classList.remove('hidden');
+          renderAnswer(cached[style]);
+          const answerContainer = document.getElementById('recruiterAnswerContainer');
+          if (answerContainer) answerContainer.scrollTop = 0;
+        } else if (questionAnsweredPendingNextTurn || (speechBox && speechBox.value.trim())) {
+          // Generate this style while question stays completely the same
+          generateAnswerNow(style);
+        }
       }
     }
+    window.switchAnswerStyle = switchAnswerStyle;
 
     // Connect to WebSocket Server (Account-Specific Channel)
     function connectSocket() {
@@ -596,8 +620,8 @@
         console.log('[Recruiter Dashboard] Connected to WebSocket');
         phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
         phoneStatusText.textContent = 'Carrier Bridge Ready';
-        // Ensure Deep STAR mode is always registered with server
-        socket.send(JSON.stringify({ type: 'set_answer_style', style: 'deep' }));
+        // Register current answer style with server
+        socket.send(JSON.stringify({ type: 'set_answer_style', style: currentStyle || 'deep', roomId }));
       };
 
       socket.onmessage = (event) => {
@@ -815,6 +839,20 @@
       if (data.type === 'answer_start') {
         currentQuestionText = data.question;
         activeAnswerTokens = '';
+        if (data.answerStyle) {
+          currentStyle = data.answerStyle;
+          const shortBtn = document.getElementById('answerStyleShortBtn');
+          const deepBtn = document.getElementById('answerStyleDeepBtn');
+          if (shortBtn && deepBtn) {
+            if (currentStyle === 'short') {
+              shortBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer';
+              deepBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer';
+            } else {
+              deepBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer';
+              shortBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer';
+            }
+          }
+        }
         answerEmptyState.classList.add('hidden');
         recruiterAnswerContent.classList.remove('hidden');
         recruiterAnswerContent.innerHTML = '';
@@ -831,9 +869,15 @@
 
       // 7. Answer Done
       if (data.type === 'answer_done') {
+        if (!cachedAnswersByQuestion[currentQuestionText]) {
+          cachedAnswersByQuestion[currentQuestionText] = {};
+        }
+        cachedAnswersByQuestion[currentQuestionText][currentStyle] = activeAnswerTokens;
+
         pastTurns.unshift({
           question: currentQuestionText,
           answer: activeAnswerTokens,
+          style: currentStyle,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         });
         renderHistory();
@@ -868,7 +912,7 @@
       }
     }
 
-    function generateAnswerNow() {
+    function generateAnswerNow(explicitStyle) {
       const speechBox = document.getElementById('recruiterSpeechBox');
       const text = speechBox ? speechBox.value.trim() : '';
 
@@ -877,11 +921,31 @@
         return;
       }
 
-      console.log('[Generate Answer Now via WebSocket]:', text.substring(0, 80));
+      const styleToUse = explicitStyle || currentStyle || 'deep';
+      currentStyle = styleToUse;
+
+      // Update answer tab buttons visual state
+      const shortBtn = document.getElementById('answerStyleShortBtn');
+      const deepBtn = document.getElementById('answerStyleDeepBtn');
+      if (shortBtn && deepBtn) {
+        if (styleToUse === 'short') {
+          shortBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer';
+          deepBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer';
+        } else {
+          deepBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer';
+          shortBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer';
+        }
+      }
+
+      console.log(`[Generate Answer (${styleToUse}) via WebSocket]:`, text.substring(0, 80));
 
       currentQuestionText = text;
       activeAnswerTokens = '';
       questionAnsweredPendingNextTurn = true;
+
+      if (!cachedAnswersByQuestion[text]) {
+        cachedAnswersByQuestion[text] = {};
+      }
 
       // Keep question visible in the box while reading answer; update badge to indicate answered status
       const badge = document.getElementById('speechWordCountBadge');
@@ -892,13 +956,14 @@
 
       answerEmptyState.classList.add('hidden');
       recruiterAnswerContent.classList.remove('hidden');
+      const modeLabel = styleToUse === 'short' ? 'concise 1-paragraph elevator answer (<70 words)' : 'deep 3-paragraph STAR answer';
       recruiterAnswerContent.innerHTML = `
         <div class="bg-indigo-950/40 border border-indigo-700/60 rounded-2xl p-4 flex items-center gap-2.5 text-indigo-300 text-sm font-semibold animate-pulse">
           <i data-lucide="sparkles" class="w-4 h-4 text-indigo-400 animate-spin"></i>
-          <span>Generating fluid 2-3 paragraph answer tailored to your experience...</span>
+          <span>Generating ${modeLabel}...</span>
         </div>
       `;
-      lucide.createIcons();
+      if (window.lucide) lucide.createIcons();
 
       // Ensure answer container starts at the TOP (1st paragraph visible)
       const answerContainer = document.getElementById('recruiterAnswerContainer');
@@ -909,6 +974,7 @@
         socket.send(JSON.stringify({
           type: 'trigger_manual_answer',
           text: text,
+          style: styleToUse,
           roomId: roomId
         }));
       } else {
@@ -969,9 +1035,13 @@
       historyEmptyState.classList.add('hidden');
       let html = '';
       pastTurns.forEach(turn => {
+        const isShort = turn.style === 'short';
         html += `<div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
           <div class="flex items-center justify-between text-[10px] text-slate-500 font-mono">
-            <span class="text-indigo-400 font-bold">Recruiter Question</span>
+            <span class="text-indigo-400 font-bold flex items-center gap-1.5">
+              <span>Recruiter Question</span>
+              <span class="text-[9px] px-1.5 py-0.2 rounded font-bold uppercase ${isShort ? 'bg-amber-950/80 text-amber-300 border border-amber-800/60' : 'bg-indigo-950/80 text-indigo-300 border border-indigo-800/60'}">${turn.style || 'deep'}</span>
+            </span>
             <span>${turn.time}</span>
           </div>
           <p class="font-bold text-white text-xs">"${escapeHtml(turn.question)}"</p>
