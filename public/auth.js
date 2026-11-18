@@ -199,7 +199,10 @@
     if (isAuthenticated && currentUser) {
       const tier = currentSubscription?.planTier || 'free';
       const isFree = tier === 'free';
-      const totalMins = currentSubscription?.minutesBalance ?? (isFree ? 30 : 0);
+      const rawBalance = currentSubscription?.minutesBalance ?? (isFree ? 30 : 0);
+      const totalMins = isFree ? Math.min(30, rawBalance) : rawBalance;
+      const interviewMins = isFree ? Math.min(15, currentSubscription?.minutesInterview ?? 15) : totalMins;
+      const recruiterMins = isFree ? Math.min(15, currentSubscription?.minutesRecruiter ?? 15) : totalMins;
 
       const isLow = totalMins <= 5;
       const isDepleted = totalMins <= 0;
@@ -235,7 +238,7 @@
       if (isFree) {
         if (totalMins > 0) {
           pillHtml = `
-            <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300" title="Free Trial: 30 Mins Included • Click to Upgrade">
+            <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300" title="Free Trial: 30 Mins Total (15m Interview + 15m Recruiter) • Click to Upgrade">
               <i data-lucide="gift" class="w-3.5 h-3.5 text-emerald-400"></i>
               <span id="navMinutesDisplay">${totalMins} mins</span>
               <span class="text-[9px] bg-emerald-700/90 text-white font-extrabold px-1.5 py-0.5 rounded-md uppercase tracking-tight">Free Trial</span>
@@ -277,10 +280,12 @@
             </button>
 
             <!-- Dropdown Menu -->
-            <div class="absolute right-0 mt-1 w-56 bg-slate-900 border border-slate-800 rounded-xl shadow-xl py-1.5 hidden group-hover:block hover:block z-50 backdrop-blur-md">
+            <div class="absolute right-0 mt-1 w-64 bg-slate-900 border border-slate-800 rounded-xl shadow-xl py-1.5 hidden group-hover:block hover:block z-50 backdrop-blur-md">
               <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
                 ${currentUser.email}
-                <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">${isFree ? (totalMins > 0 ? `Free Trial (${totalMins}m remaining)` : 'Free Trial (0m remaining)') : `${tier.toUpperCase()} Plan (${totalMins}m remaining)`}</div>
+                <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">
+                  ${isFree ? (totalMins > 0 ? `Free Trial: ${interviewMins}m Interview / ${recruiterMins}m Recruiter` : 'Free Trial (0m remaining)') : `${tier.toUpperCase()} Plan (${totalMins}m remaining)`}
+                </div>
               </div>
               <button onclick="window.PlanckAuth.openPricingModal()" class="w-full text-left px-3 py-2 text-xs text-indigo-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-2 transition font-bold border-b border-slate-800/60 cursor-pointer">
                 <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-400"></i>
