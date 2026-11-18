@@ -2358,12 +2358,12 @@
     window.submitManualQuestion = submitManualQuestion;
 
     // ========================================================
-    // AUDIO SOURCE SELECTION (MEET TAB VS MICROPHONE)
-    // ========================================================
-    // ========================================================
-    // DIRECT AUDIO CAPTURE ENGINE (GOOGLE MEET TAB & MIC FALLBACK)
+    // DIRECT AUDIO CAPTURE ENGINE (GOOGLE MEET TAB & LAPTOP OUTPUT)
     // ========================================================
     let isCapturingAudio = false;
+    let isStartingLiveCapture = false;
+    let liveCaptureTimerInterval = null;
+    let liveCaptureStartTime = 0;
     let liveAudioStream = null;
     let liveAudioCtx = null;
     let liveProcessor = null;
@@ -2389,6 +2389,10 @@
         stopLiveCapture();
         return;
       }
+      if (isStartingLiveCapture) {
+        stopLiveCapture();
+        return;
+      }
 
       // Immediate visual feedback so user knows the button was triggered
       if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Connecting...';
@@ -2398,10 +2402,7 @@
 
       const isAllowed = await checkAuthAndQuota();
       if (!isAllowed) {
-        if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Listen Live';
-        if (liveCaptureMeetBtn) {
-          liveCaptureMeetBtn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0';
-        }
+        stopLiveCapture();
         return;
       }
       await startLiveCapture();
@@ -2413,6 +2414,9 @@
     }
 
     async function startLiveCapture() {
+      if (isCapturingAudio) return;
+      isStartingLiveCapture = true;
+
       try {
         console.log('[Live Capture] Requesting inbound laptop/meeting audio stream (Zero microphone)...');
         let stream = null;
@@ -2505,16 +2509,16 @@
         liveHostWs = new WebSocket(wsUrl);
         liveHostWs.binaryType = 'arraybuffer';
 
-        let liveCaptureTimerInterval = null;
-        let liveCaptureStartTime = 0;
-
         liveHostWs.onopen = () => {
           console.log('[Live Capture] Host WebSocket active! Setting up audio processor...');
-          setupLiveAudioProcessing(isTabAudio ? 'tab' : 'mic');
+          setupLiveAudioProcessing('output');
 
           isCapturingAudio = true;
+          isStartingLiveCapture = false;
           liveCaptureStartTime = Date.now();
-          liveCaptureMeetBtn.className = 'bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/30 transition cursor-pointer shrink-0';
+          if (liveCaptureMeetBtn) {
+            liveCaptureMeetBtn.className = 'bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/30 transition cursor-pointer shrink-0';
+          }
           if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Stop (0:00)';
           const liveCaptureBtnTextShort = document.getElementById('liveCaptureBtnTextShort');
           if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = '0:00';
@@ -2523,7 +2527,8 @@
           if (liveCaptureTimerInterval) clearInterval(liveCaptureTimerInterval);
           liveCaptureTimerInterval = setInterval(() => {
             if (!isCapturingAudio) {
-              clearInterval(liveCaptureTimerInterval);
+              if (liveCaptureTimerInterval) clearInterval(liveCaptureTimerInterval);
+              liveCaptureTimerInterval = null;
               return;
             }
             const elapsedSec = Math.floor((Date.now() - liveCaptureStartTime) / 1000);
@@ -2575,7 +2580,7 @@
     }
     window.startLiveCapture = startLiveCapture;
 
-    async function setupLiveAudioProcessing(sourceType = 'tab') {
+    function setupLiveAudioProcessing(sourceType = 'tab') {
       if (!liveAudioCtx || !liveAudioStream) return;
       const source = liveAudioCtx.createMediaStreamSource(liveAudioStream);
 
@@ -2608,14 +2613,12 @@
         const db = Math.round(20 * Math.log10(Math.max(rms, 0.00001)));
 
         // Animate VU bars smoothly in real time
-        if (Math.random() < 0.4) {
-          const heightPct = Math.min(100, Math.max(12, Math.round((db + 60) * 2.5)));
-          if (vuBar1) vuBar1.style.height = `${Math.min(100, Math.max(15, heightPct * 0.7))}%`;
-          if (vuBar2) vuBar2.style.height = `${Math.min(100, Math.max(20, heightPct * 1.0))}%`;
-          if (vuBar3) vuBar3.style.height = `${Math.min(100, Math.max(15, heightPct * 0.85))}%`;
-          if (vuBar4) vuBar4.style.height = `${Math.min(100, Math.max(12, heightPct * 0.6))}%`;
-          if (qaDbText) qaDbText.textContent = `${db}dB`;
-        }
+        const heightPct = Math.min(100, Math.max(12, Math.round((db + 60) * 2.5)));
+        if (vuBar1) vuBar1.style.height = `${Math.min(100, Math.max(15, heightPct * 0.7))}%`;
+        if (vuBar2) vuBar2.style.height = `${Math.min(100, Math.max(20, heightPct * 1.0))}%`;
+        if (vuBar3) vuBar3.style.height = `${Math.min(100, Math.max(15, heightPct * 0.85))}%`;
+        if (vuBar4) vuBar4.style.height = `${Math.min(100, Math.max(12, heightPct * 0.6))}%`;
+        if (qaDbText) qaDbText.textContent = `${db}dB`;
 
         // Convert Float32 to Int16 PCM Linear16 directly
         const pcm16 = new Int16Array(inputData.length);
@@ -2627,67 +2630,49 @@
         liveHostWs.send(pcm16.buffer);
       }
 
-      // Dedicated AudioWorklet Hardware Thread Isolation (evades UI thread DOM contention)
-      let useWorklet = false;
-      if (liveAudioCtx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
-        try {
-          const workletCode = `
-            class PlanckAudioWorkletProcessor extends AudioWorkletProcessor {
-              process(inputs, outputs, parameters) {
-                const input = inputs[0];
-                if (input && input.length > 0) {
-                  this.port.postMessage(input[0]);
-                }
-                return true;
-              }
-            }
-            registerProcessor('planck-audio-worklet-processor', PlanckAudioWorkletProcessor);
-          `;
-          const blob = new Blob([workletCode], { type: 'application/javascript' });
-          const workletUrl = URL.createObjectURL(blob);
-          await liveAudioCtx.audioWorklet.addModule(workletUrl);
-          
-          liveProcessor = new AudioWorkletNode(liveAudioCtx, 'planck-audio-worklet-processor');
-          liveProcessor.port.onmessage = (event) => {
-            handlePcmChunk(event.data);
-          };
-          source.connect(liveProcessor);
-          useWorklet = true;
-          console.log('[Audio Pipeline] Hardware-isolated AudioWorklet active on dedicated audio thread.');
-        } catch (err) {
-          console.warn('[Audio Pipeline] AudioWorklet init failed, using ScriptProcessor fallback:', err);
-          useWorklet = false;
-        }
-      }
-
-      if (!useWorklet) {
-        liveProcessor = liveAudioCtx.createScriptProcessor(4096, 1, 1);
-        const muteGain = liveAudioCtx.createGain();
-        muteGain.gain.value = 0;
-        source.connect(liveProcessor);
-        liveProcessor.connect(muteGain);
-        muteGain.connect(liveAudioCtx.destination);
-        liveProcessor.onaudioprocess = (e) => {
-          handlePcmChunk(e.inputBuffer.getChannelData(0));
-        };
-        console.log('[Audio Pipeline] ScriptProcessor fallback active.');
-      }
+      // Synchronous ScriptProcessor wired to liveAudioCtx.destination via muteGain
+      // Guaranteed to continuously pull hardware & loopback audio frames in Chromium / Electron
+      liveProcessor = liveAudioCtx.createScriptProcessor(4096, 1, 1);
+      const muteGain = liveAudioCtx.createGain();
+      muteGain.gain.value = 0;
+      source.connect(liveProcessor);
+      liveProcessor.connect(muteGain);
+      muteGain.connect(liveAudioCtx.destination);
+      liveProcessor.onaudioprocess = (e) => {
+        handlePcmChunk(e.inputBuffer.getChannelData(0));
+      };
+      console.log('[Audio Pipeline] Live audio processing active: 4096-sample buffer connected to destination with muteGain.');
     }
 
     function stopLiveCapture() {
       isCapturingAudio = false;
+      isStartingLiveCapture = false;
       isHostCapturing = false;
 
-      // Hide audio visualizer meter
+      // 1. Immediately reset timer and button UI to green "Listen Live"
+      if (liveCaptureTimerInterval) {
+        clearInterval(liveCaptureTimerInterval);
+        liveCaptureTimerInterval = null;
+      }
+
+      if (liveCaptureMeetBtn) {
+        liveCaptureMeetBtn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0';
+        if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Listen Live';
+        const liveCaptureBtnTextShort = document.getElementById('liveCaptureBtnTextShort');
+        if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Listen';
+      }
+
+      // 2. Hide audio visualizer meter
       const qaAudioMeterContainer = document.getElementById('qaAudioMeterContainer');
       if (qaAudioMeterContainer) {
         qaAudioMeterContainer.classList.add('hidden');
         qaAudioMeterContainer.classList.remove('flex');
       }
 
+      // 3. Tear down audio graph cleanly
       if (liveProcessor) {
         try {
-          if (liveProcessor.port) liveProcessor.port.onmessage = null;
+          liveProcessor.onaudioprocess = null;
           liveProcessor.disconnect();
         } catch (e) {}
         liveProcessor = null;
@@ -2709,14 +2694,12 @@
         liveHostWs = null;
       }
 
-      if (liveCaptureMeetBtn) {
-        liveCaptureMeetBtn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0';
-        if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Capture Audio';
-        const liveCaptureBtnTextShort = document.getElementById('liveCaptureBtnTextShort');
-        if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Audio';
-      }
+      // 4. Reset status badges
+      if (hostStatusBadge) hostStatusBadge.className = 'flex items-center gap-1.5 bg-slate-900/80 border border-slate-800/80 text-slate-400 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0';
+      if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-slate-500 shrink-0'; hostStatusDot.title = 'Idle'; }
+      if (hostStatusText) hostStatusText.textContent = 'Idle';
 
-      // Sync remaining minutes balance when session ends
+      // 5. Sync remaining minutes balance when session ends
       if (window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
         window.PlanckAuth.checkSession();
       }
@@ -2733,7 +2716,7 @@
         `;
       }
 
-      // Reconnect spectator WS cleanly after host capture stops
+      // 6. Reconnect spectator WS cleanly after host capture stops
       setTimeout(connectSpectator, 150);
       if (window.lucide) lucide.createIcons();
     }
