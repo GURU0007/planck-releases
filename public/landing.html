@@ -179,7 +179,7 @@
     </div>
 
     <!-- 2 PROMINENT FEATURE CARDS & ENGINE PERFORMANCE BANNER -->
-    <div class="w-full max-w-5xl mx-auto space-y-6 mb-12">
+    <div id="copilot-feature-cards" class="w-full max-w-5xl mx-auto space-y-6 mb-12 scroll-mt-24">
 
       <!-- 2 PROMINENT FEATURE CARDS -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8 items-stretch">
@@ -880,9 +880,9 @@
       if (!user) {
         if (window.PlanckAuth) window.PlanckAuth.openAuthModal('signup');
       } else {
-        const featureCards = document.querySelector('.max-w-5xl');
+        const featureCards = document.getElementById('copilot-feature-cards');
         if (featureCards) {
-          featureCards.scrollIntoView({ behavior: 'smooth' });
+          featureCards.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
       }
     }
