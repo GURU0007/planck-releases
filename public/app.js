@@ -56,7 +56,7 @@ const paneTranscript = document.getElementById('paneTranscript');
 const paneAnswers = document.getElementById('paneAnswers');
 const toggleAudioBtnText = document.getElementById('toggleAudioBtnText');
 
-// Otter-Style Live Share Elements
+// Live Share Elements
 const openShareModalBtn = document.getElementById('openShareModalBtn');
 const closeShareModalBtn = document.getElementById('closeShareModalBtn');
 const shareModal = document.getElementById('shareModal');
@@ -187,64 +187,8 @@ function applyModeConfiguration(mode) {
     if (talkingPointsHeaderLabel) talkingPointsHeaderLabel.innerHTML = '<i data-lucide="sparkles" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-400"></i> STAR Talking Points (Situation • Task • Action • Result)';
     if (emptyPlaceholderText) emptyPlaceholderText.innerHTML = '<strong>Recruiter Call Helper:</strong> Click <strong>"Start Listening"</strong> with <strong>Tab Audio</strong> (or switch to Microphone). Upload your resume or JD via <strong>"Upload Resume"</strong>. Instant STAR answers stream in ~120ms.';
   } else if (mode === 'practice') {
-    // Otter Practice: Only live transcription & live spectator sharing
-    // HIDE SECOND HALF ANSWER GENERATION SCREEN COMPLETELY! ONLY ONE SCREEN FOR HOST!
-    if (paneAnswers) paneAnswers.classList.add('hidden');
-    const mobileBottomBar = document.getElementById('mobileBottomBar');
-    if (mobileBottomBar) mobileBottomBar.classList.add('hidden');
-
-    // STRICTLY DISABLE & REMOVE TAB AUDIO FOR OTTER
-    if (audioSourceSelector) {
-      audioSourceSelector.style.setProperty('display', 'none', 'important');
-      audioSourceSelector.classList.add('hidden');
-      audioSourceSelector.classList.remove('md:flex', 'flex');
-    }
-    if (sourceTabBtn) {
-      sourceTabBtn.disabled = true;
-      sourceTabBtn.style.setProperty('display', 'none', 'important');
-      sourceTabBtn.classList.add('hidden');
-    }
-    if (downloadStealthHeaderBtn) downloadStealthHeaderBtn.classList.add('hidden');
-    if (openStealthHudHeaderBtn) openStealthHudHeaderBtn.classList.add('hidden');
-    if (openContextBtn) openContextBtn.classList.add('hidden');
-    if (openShareModalBtn) openShareModalBtn.classList.remove('hidden');
-
-    // Make transcript pane take 100% full screen
-    if (paneTranscript) {
-      paneTranscript.className = 'w-full h-full border-none flex flex-col bg-slate-950 overflow-hidden transition-all';
-    }
-
-    // Hide normal card container, show continuous Otter teleprompter stage!
-    const transcriptContainer = document.getElementById('transcriptContainer');
-    if (transcriptContainer) transcriptContainer.classList.add('hidden');
-    const otterTeleprompterContainer = document.getElementById('otterTeleprompterContainer');
-    if (otterTeleprompterContainer) otterTeleprompterContainer.classList.remove('hidden');
-    const interimBar = document.getElementById('interimBar');
-    if (interimBar) interimBar.classList.add('hidden');
-
-    const otterPromptText = document.getElementById('otterPromptText');
-    if (otterPromptText && !window._otterStreamer) {
-      window._otterStreamer = new KineticStreamer(otterPromptText);
-    }
-
-    // FORCE SOURCE TO MICROPHONE ONLY (TAB AUDIO DISABLED)
-    currentSource = 'mic';
-    setSource('mic');
-
-    // Microphone only - Just start speaking is enough
-    if (!isRecording) {
-      toggleAudioBtn.className = 'bg-purple-600 hover:bg-purple-500 active:scale-95 text-white font-bold px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl flex items-center gap-2 shadow-md shadow-purple-600/25 transition text-xs sm:text-sm shrink-0';
-      toggleAudioBtn.innerHTML = '<i data-lucide="mic" class="w-4 h-4 text-white"></i><span>Start Speaking</span>';
-    }
-
-    if (banner) banner.className = 'relative z-20 px-4 sm:px-6 py-2 border-b bg-purple-950/60 border-purple-800/60 text-xs flex items-center justify-between shrink-0 shadow-xs';
-    if (badge) {
-      badge.className = 'font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full text-[10px] bg-purple-600 text-white';
-      badge.textContent = 'Otter Practice';
-    }
-    if (text) text.textContent = 'Continuous flowing paragraphs centered in the middle. Auto-scrolls upwards as you speak.';
-    if (transcriptPaneTitle) transcriptPaneTitle.textContent = 'Otter Live Continuous Transcription';
-    if (emptyPlaceholderText) emptyPlaceholderText.innerHTML = '<strong>Otter Practice Mode:</strong> Simply click <strong>"Start Speaking"</strong> with your microphone. Words stream in real-time centered in the middle of the screen and roll up continuously. Click <strong>"Share Live"</strong> above to mirror this session.';
+    window.location.replace('/app?mode=recruiter');
+    return;
   } else if (mode === 'stealth') {
     // Interview Copilot (Stealth): STRICTLY Intercepts Google Meet Tab Audio ONLY (Zero candidate mic)
     currentSource = 'tab';
@@ -312,7 +256,7 @@ function setSource(source) {
       placeholderIcon.setAttribute('data-lucide', 'headphones');
     }
   } else {
-    // 2. OTTER LIVE MODE: Microphone Speech & Instant Live Share
+    // 2. LIVE MODE: Microphone Speech & Instant Live Share
     if (sourceMicBtn) sourceMicBtn.className = 'px-2.5 py-1 rounded-md font-semibold bg-indigo-600 text-white shadow-xs transition';
     if (sourceTabBtn) sourceTabBtn.className = 'px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition';
 
@@ -415,17 +359,6 @@ function setupEventListeners() {
     transcriptContainer.innerHTML = '';
     transcriptContainer.appendChild(emptyPlaceholder);
     emptyPlaceholder.classList.remove('hidden');
-
-    // Also clear Otter continuous stage
-    const otterFlow = document.getElementById('otterContinuousFlow');
-    if (otterFlow) otterFlow.innerHTML = '';
-    const otterPrompt = document.getElementById('otterPromptText');
-    if (otterPrompt) otterPrompt.textContent = 'Tap \'Start Speaking\' and speak aloud... (Words roll up continuously)';
-    otterAccumulatedWords = [];
-    otterCurrentParagraph = null;
-    otterSentenceCount = 0;
-    otterInitialWaiting = true;
-    if (window._otterStreamer) window._otterStreamer.clear();
   });
 
   copyAnswerBtn.addEventListener('click', () => {
@@ -670,15 +603,11 @@ function triggerInstantAnswer() {
 }
 
 // ==========================================
-// OTTER-STYLE LIVE SHARE SYSTEM
+// REAL-TIME LIVE SPECTATOR SHARE SYSTEM
 // ==========================================
 function getShareUrl() {
   const origin = window.location.origin;
-  const isOtter = new URLSearchParams(window.location.search).get('mode') === 'practice';
   let url = `${origin}/live?room=${encodeURIComponent(hostRoomId)}`;
-  if (isOtter) {
-    url += '&mode=otter';
-  }
   if (hostRoomPin) {
     url += `&pin=${encodeURIComponent(hostRoomPin)}`;
   }
@@ -756,7 +685,7 @@ async function startRecording() {
   try {
     console.log('[Audio] Requesting user media...');
 
-    // Guarantee that Otter mode strictly uses microphone only (tab audio disabled)
+    // Guarantee microphone mode strictly uses microphone only (tab audio disabled)
     // Guarantee that Interview Copilot strictly uses Google Meet tab audio only (mic disabled)
     const currentMode = new URLSearchParams(window.location.search).get('mode');
     if (currentMode === 'practice') {
@@ -1111,7 +1040,7 @@ function handleWebSocketMessage(event) {
   }
 }
 
-// 60 FPS Kinetic Word Streamer for Otter Practice
+// 60 FPS Kinetic Word Streamer
 class KineticStreamer {
   constructor(containerElement) {
     this.container = containerElement;
@@ -1218,94 +1147,11 @@ class KineticStreamer {
   }
 }
 
-// Otter Continuous Teleprompter State
-let otterAccumulatedWords = [];
-let otterCurrentParagraph = null;
-let otterSentenceCount = 0;
-let otterLastSentenceTime = 0;
-let otterInitialWaiting = true;
-
-function handleOtterLiveTranscript(text, isFinal) {
-  if (!text || !text.trim()) return;
-
-  const otterPromptText = document.getElementById('otterPromptText');
-  const otterHistoryScroll = document.getElementById('otterHistoryScroll');
-  const otterContinuousFlow = document.getElementById('otterContinuousFlow');
-
-  if (otterInitialWaiting) {
-    otterInitialWaiting = false;
-    if (otterPromptText) otterPromptText.innerHTML = '';
-  }
-
-  if (isFinal) {
-    otterAccumulatedWords.push(text.trim());
-  }
-
-  const activeDisplay = otterAccumulatedWords.length > 0
-    ? (isFinal ? otterAccumulatedWords.join(' ') : otterAccumulatedWords.join(' ') + ' ' + text.trim())
-    : text.trim();
-
-  // Stream live kinetic words in center line
-  if (window._otterStreamer) {
-    window._otterStreamer.update(activeDisplay);
-  } else if (otterPromptText) {
-    otterPromptText.textContent = activeDisplay;
-  }
-
-  const wordCount = activeDisplay.split(/\s+/).filter(Boolean).length;
-  const isSentenceEnd = activeDisplay.endsWith('.') || activeDisplay.endsWith('?') || activeDisplay.endsWith('!');
-
-  if (isFinal && (wordCount >= 10 || isSentenceEnd)) {
-    if (window._otterStreamer) window._otterStreamer.flush();
-    rollOtterPromptToHistory(activeDisplay);
-    otterAccumulatedWords = [];
-    if (window._otterStreamer) window._otterStreamer.clear();
-  }
-}
-
-function rollOtterPromptToHistory(completedText) {
-  if (!completedText || !completedText.trim()) return;
-
-  const otterContinuousFlow = document.getElementById('otterContinuousFlow');
-  const otterHistoryScroll = document.getElementById('otterHistoryScroll');
-  if (!otterContinuousFlow) return;
-
-  let sentence = completedText.trim();
-  if (!/[.?!]$/.test(sentence)) sentence += '.';
-  sentence = sentence.charAt(0).toUpperCase() + sentence.slice(1);
-
-  const now = Date.now();
-  const isLongPause = (now - otterLastSentenceTime > 5000);
-
-  if (!otterCurrentParagraph || isLongPause || otterSentenceCount >= 3) {
-    otterCurrentParagraph = document.createElement('p');
-    otterCurrentParagraph.className = 'text-white text-base sm:text-lg md:text-xl leading-relaxed font-medium transition-colors';
-    otterContinuousFlow.appendChild(otterCurrentParagraph);
-    otterSentenceCount = 0;
-  }
-  otterLastSentenceTime = now;
-
-  const span = document.createElement('span');
-  span.className = 'k-sentence-roll';
-  span.textContent = (otterCurrentParagraph.textContent ? ' ' : '') + sentence;
-  otterCurrentParagraph.appendChild(span);
-  otterSentenceCount++;
-
-  if (otterHistoryScroll) {
-    otterHistoryScroll.scrollTop = otterHistoryScroll.scrollHeight;
-  }
-}
-
 // Render live transcript directly in the chat feed with paragraph accumulation
 let currentTurnAccumulator = [];
 let lastBubbleTime = 0;
 
 function renderLiveTranscript(text, isFinal, speakerId) {
-  const currentMode = new URLSearchParams(window.location.search).get('mode');
-  if (currentMode === 'practice') {
-    handleOtterLiveTranscript(text, isFinal);
-    return;
-  }
   emptyPlaceholder.classList.add('hidden');
 
   let speakerLabel = 'Speaker';

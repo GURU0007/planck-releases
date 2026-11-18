@@ -136,7 +136,7 @@ app.use(express.static(path.join(__dirname, 'public'), {
   maxAge: 0
 }));
 
-// Otter-Style Live Session Rooms Network
+// Real-Time Live Session Rooms Network
 // Map: roomId -> { hostWs, spectators: Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null }
 const liveRooms = new Map();
 

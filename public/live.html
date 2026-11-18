@@ -73,11 +73,6 @@
       padding-top: env(safe-area-inset-top, 0px);
       padding-bottom: env(safe-area-inset-bottom, 0px);
     }
-    /* Natural top fade mask for teleprompter */
-    .mask-top-fade {
-      mask-image: linear-gradient(to bottom, transparent 0%, black 10%);
-      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 10%);
-    }
     /* Liquid Silk Word Flow */
     @keyframes butterSilk {
       0% {
@@ -97,10 +92,6 @@
       display: inline;
       animation: butterSilk 260ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
       will-change: opacity, filter;
-    }
-    @keyframes sentenceRollUp {
-      from { opacity: 0.2; }
-      to { opacity: 1; }
     }
     .k-sentence-roll {
       animation: sentenceRollUp 220ms ease forwards;
@@ -136,13 +127,11 @@
       box-shadow: 0 0 8px rgba(99, 102, 241, 0.7);
     }
     /* Anti-Cheat Ghost Mouse Pass-Through Shield (Active by Default) */
-    body.ghost-shield-active #qaViewContainer,
-    body.ghost-shield-active #prompterViewContainer {
+    body.ghost-shield-active #qaViewContainer {
       pointer-events: none !important;
     }
     body.ghost-shield-active #qaAnswerContent,
     body.ghost-shield-active #interviewerQuestionCard,
-    body.ghost-shield-active #historyScrollContainer,
     body.ghost-shield-active #continuousTextFlow,
     body.ghost-shield-active #liveAuthGateModal,
     body.ghost-shield-active #audioHelpModal,
@@ -178,19 +167,6 @@
         <span class="hidden sm:inline font-extrabold text-xs text-white tracking-tight">planck<span class="text-indigo-400">.ai</span></span>
         <span id="hostStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0 ml-0.5" title="Connected"></span>
       </div>
-    </div>
-
-    <!-- Mode Selector: Q&A vs Prompter -->
-    <div class="flex items-center bg-slate-900/90 rounded-lg p-0.5 border border-slate-800 text-[10px] sm:text-[11px] shrink-0 font-medium">
-      <button id="viewQaBtn" class="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 font-semibold">
-        <svg class="w-3 h-3 text-indigo-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
-        <span>Q&A</span>
-      </button>
-      <button id="viewPrompterBtn" class="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-slate-400 hover:text-slate-200 transition flex items-center gap-1">
-        <svg class="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="17" x2="3" y1="12" y2="12"/><line x1="19" x2="3" y1="18" y2="18"/></svg>
-        <span class="hidden xs:inline">Prompter</span>
-        <span class="xs:hidden">Tele</span>
-      </button>
     </div>
 
     <!-- Essential Actions Toolbar (Fully Responsive, Never Hidden) -->
@@ -482,20 +458,6 @@
         <div class="flex items-center gap-2 flex-wrap">
           <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.5)]"></span>
           <span id="qaAnswerStatusBadge" class="text-[10px] text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded-full font-medium border border-slate-700/40">Ready</span>
-
-          <!-- Hands-Free Auto-Scroll Controls & Speaking Pace Slider -->
-          <div id="qaAutoScrollControls" class="flex items-center gap-1.5 bg-slate-950/80 border border-slate-800 rounded-lg px-2 py-0.5 text-[10px]">
-            <button id="qaScrollPlayPauseBtn" onclick="toggleScrollPlayPause()" class="text-slate-300 hover:text-white flex items-center gap-1 font-semibold transition cursor-pointer" title="Pause / Resume Auto-Scroll (Spacebar)">
-              <svg id="qaScrollPlayPauseIcon" class="w-3 h-3 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="4" height="16" x="6" y="4" fill="currentColor"/><rect width="4" height="16" x="14" y="4" fill="currentColor"/></svg>
-              <span id="qaScrollPlayPauseText" class="hidden xs:inline">Auto</span>
-            </button>
-            <span class="text-slate-700">|</span>
-            <div class="flex items-center gap-1" title="Speaking Pace Multiplier (Adjust scroll speed)">
-              <span class="text-[9px] text-slate-400 font-medium">Pace:</span>
-              <input id="qaScrollSpeedSlider" type="range" min="0.6" max="1.8" step="0.1" value="0.6" oninput="onScrollSpeedSliderChange(this.value)" class="w-12 sm:w-16 h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500" />
-              <span id="qaScrollSpeedLabel" class="font-mono text-[9px] text-indigo-300 w-5">0.6x</span>
-            </div>
-          </div>
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2">
@@ -534,11 +496,6 @@
         <button onclick="toggleSteerBar(false)" class="text-slate-400 hover:text-white p-1 rounded-lg">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
-      </div>
-
-      <!-- Slim Glowing Reading Progress Bar -->
-      <div id="qaScrollProgressBarContainer" class="w-full h-1 bg-slate-950/80 rounded-full overflow-hidden mb-2 relative shrink-0">
-        <div id="qaScrollProgressBar" class="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 rounded-full w-0 transition-[width] duration-100 shadow-[0_0_8px_rgba(99,102,241,0.7)]"></div>
       </div>
 
       <!-- Answer Content Stream (High-Legibility Typography) -->
@@ -650,37 +607,6 @@
 
   </main>
 
-  <!-- VIEW 2: CONTINUOUS TELEPROMPTER VIEW (OTTER SPECTATOR & TELEPROMPTER) -->
-  <main id="prompterViewContainer" class="flex-1 min-h-0 w-full overflow-hidden flex flex-col items-center justify-between bg-slate-950 hidden">
-    <!-- CENTERED STAGE: Horizontally centered, responsive max-w-3xl on desktop, full width on mobile -->
-    <div class="w-full max-w-3xl h-full flex flex-col justify-between relative overflow-hidden bg-slate-900/40 border-x border-slate-800/60 shadow-2xl">
-      
-      <!-- UPPER 2/3: CONTINUOUS PARAGRAPHS & ACTIVE WORDS -->
-      <div class="flex-[2] min-h-0 w-full flex flex-col justify-end relative overflow-hidden">
-        <!-- TOP SCROLLABLE HISTORY (TOP FADE MASK) -->
-        <div id="historyScrollContainer" class="flex-1 w-full overflow-y-auto px-4 sm:px-8 py-4 mask-top-fade overscroll-contain select-text">
-          <div id="historyFeed" class="min-h-full flex flex-col justify-end">
-            <div id="continuousTextFlow" class="space-y-4 text-white text-base sm:text-lg md:text-xl leading-relaxed font-medium"></div>
-          </div>
-        </div>
-
-        <!-- EXACT VERTICAL 2ND HALF / CENTER LINE: ACTIVE LIVE WORDS -->
-        <div id="centerPromptArea" class="w-full px-4 sm:px-8 py-3 bg-slate-950/90 shrink-0 border-t border-b border-purple-500/30 backdrop-blur-sm z-10">
-          <p id="liveCenterPrompt" class="text-lg sm:text-xl md:text-2xl font-bold text-white leading-snug break-words">
-            <span id="centerPromptText" class="text-slate-400 font-normal italic text-sm sm:text-base">Waiting for speech... (Words roll up continuously)</span>
-            <span id="centerPromptCursor" class="inline-block w-2 sm:w-2.5 h-4 sm:h-5 bg-purple-500 ml-1.5 align-middle animate-pulse rounded-2xs"></span>
-          </p>
-        </div>
-      </div>
-
-      <!-- LOWER 1/3: EMPTY / BLANK (Bottom reading buffer) -->
-      <div class="flex-1 w-full bg-slate-950/40 pointer-events-none flex items-center justify-center border-t border-slate-800/40">
-        <span class="text-[11px] font-mono text-slate-500 tracking-wider uppercase">Auto-scrolling stage &bull; Bottom reading buffer</span>
-      </div>
-
-    </div>
-  </main>
-
   <script>
     // Immediately purge and unregister any legacy service workers to eliminate ERR_CACHE_MISS
     if ('serviceWorker' in navigator) {
@@ -698,7 +624,6 @@
     const modeParam = urlParams.get('mode') || urlParams.get('view');
 
     let specWs = null;
-    let activeView = (modeParam === 'otter' || modeParam === 'prompter') ? 'prompter' : 'qa'; // Otter spectator opens prompter view automatically!
 
     // DOM Elements - General & Status
     const roomIdDisplay = document.getElementById('roomIdDisplay');
@@ -706,12 +631,7 @@
     const hostStatusBadge = document.getElementById('hostStatusBadge');
     const hostStatusDot = document.getElementById('hostStatusDot');
     const hostStatusText = document.getElementById('hostStatusText');
-
-    // View Switchers
-    const viewQaBtn = document.getElementById('viewQaBtn');
-    const viewPrompterBtn = document.getElementById('viewPrompterBtn');
     const qaViewContainer = document.getElementById('qaViewContainer');
-    const prompterViewContainer = document.getElementById('prompterViewContainer');
 
     // Q&A View DOM Elements
     const interviewerQuestionCard = document.getElementById('interviewerQuestionCard');
@@ -762,11 +682,6 @@
     const pinError = document.getElementById('pinError');
     const submitPinBtn = document.getElementById('submitPinBtn');
 
-    // Teleprompter DOM Elements
-    const historyScrollContainer = document.getElementById('historyScrollContainer');
-    const continuousTextFlow = document.getElementById('continuousTextFlow');
-    const centerPromptText = document.getElementById('centerPromptText');
-
     if (roomIdDisplay) roomIdDisplay.textContent = roomId;
     if (roomIdDisplayBox) {
       roomIdDisplayBox.addEventListener('click', () => {
@@ -776,40 +691,6 @@
           window.location.search = `?room=${encodeURIComponent(target.trim())}`;
         }
       });
-    }
-
-    // View Switching
-    function setView(view) {
-      activeView = view;
-      if (view === 'qa') {
-        qaViewContainer.classList.remove('hidden');
-        prompterViewContainer.classList.add('hidden');
-        viewQaBtn.className = 'px-2.5 py-1 rounded-md bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 font-bold';
-        viewPrompterBtn.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-slate-200 transition flex items-center gap-1 font-medium';
-      } else {
-        prompterViewContainer.classList.remove('hidden');
-        qaViewContainer.classList.add('hidden');
-        viewPrompterBtn.className = 'px-2.5 py-1 rounded-md bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 font-bold';
-        viewQaBtn.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-slate-200 transition flex items-center gap-1 font-medium';
-      }
-      if (window.lucide) lucide.createIcons();
-    }
-
-    viewQaBtn.addEventListener('click', () => setView('qa'));
-    viewPrompterBtn.addEventListener('click', () => setView('prompter'));
-
-    // If Otter spectator mode, set active view immediately and hide mode switch toggle
-    if (modeParam === 'otter' || modeParam === 'prompter') {
-      setView('prompter');
-      const modeSwitcherBox = viewQaBtn ? viewQaBtn.parentElement : null;
-      if (modeSwitcherBox) modeSwitcherBox.classList.add('hidden');
-      const badgeElem = document.querySelector('header span.text-\\[10px\\]');
-      if (badgeElem) {
-        badgeElem.className = 'text-[10px] bg-purple-950/80 text-purple-300 border border-purple-800/60 font-mono font-bold px-1.5 py-0.5 rounded uppercase tracking-wider';
-        badgeElem.textContent = 'Otter Live';
-      }
-    } else {
-      setView('qa');
     }
 
     // State Variables
@@ -930,7 +811,6 @@
       }
     }
 
-    const prompterStreamer = new KineticStreamer(centerPromptText);
     const qaStreamer = new KineticStreamer(qaLiveSpeechText);
 
     let isHostCapturing = false;
@@ -1212,10 +1092,7 @@
         // Clean and reset previous response buffer completely & reset scroll
         qaAnswerContent.innerHTML = '';
         qaAnswerContent.scrollTop = 0;
-        currentExactScroll = 0;
-        updateScrollProgressBar(0, 100);
         qaStreamer.clear();
-        stopTeleprompterAutoScroll();
 
         // Update Question Card
         questionCardLabel.textContent = 'Detected Interviewer Question';
@@ -1234,7 +1111,6 @@
 
         currentAiAnswer += data.token;
         renderFormattedQaAnswer(currentAiAnswer);
-        // Do NOT violently snap scrollbar on every token! Smooth teleprompter auto-scroll handles it.
       }
 
       if (data.type === 'turn_summary_update' && data.narrativeLedger) {
@@ -1266,9 +1142,6 @@
           }
         }
         renderPastHistory();
-
-        // Start smooth teleprompter auto-scroll at human speaking pace
-        startTeleprompterAutoScroll();
       }
 
       if (data.type === 'answer_error') {
@@ -1316,7 +1189,6 @@
       if (isInitialWaiting) {
         isInitialWaiting = false;
         qaLiveSpeechText.innerHTML = '';
-        centerPromptText.innerHTML = '';
       }
 
       if (isFinal) {
@@ -1328,9 +1200,8 @@
         ? (isFinal ? accumulatedPromptWords.join(' ') : accumulatedPromptWords.join(' ') + ' ' + text.trim())
         : text.trim();
 
-      // Update both streamers smoothly at 60 FPS
+      // Update streamer smoothly at 60 FPS
       qaStreamer.update(activeDisplay);
-      prompterStreamer.update(activeDisplay);
       if (pipLiveSpeechElem) {
         pipLiveSpeechElem.textContent = activeDisplay;
       }
@@ -1338,13 +1209,6 @@
       questionTimestamp.textContent = 'Speaking...';
       if (pipQuestionTimeElem) {
         pipQuestionTimeElem.textContent = 'Speaking...';
-      }
-
-      // Roll up completed chunks in prompter view without wiping accumulatedPromptWords
-      const isSentenceEnd = activeDisplay.endsWith('.') || activeDisplay.endsWith('?') || activeDisplay.endsWith('!');
-      if (isFinal && isSentenceEnd) {
-        prompterStreamer.flush();
-        rollPromptUpToHistory(text.trim());
       }
     }
 
@@ -1361,13 +1225,7 @@
       cleaned = cleaned.replace(/\*(.*?)\*/g, '$1');
       cleaned = cleaned.replace(/\r\n/g, '\n').trim();
 
-      // Bottom teleprompter spacer: ensures comfortable eye-level reading and guarantees
-      // smooth scroll travel regardless of screen height or answer word-count
-      const bottomSpacer = `
-        <div class="h-48 sm:h-64 pointer-events-none select-none flex items-center justify-center text-[10px] text-slate-700 font-mono tracking-widest uppercase mt-4">
-          <span class="px-2 py-0.5 rounded border border-slate-800/60 bg-slate-950/40">• End of Answer •</span>
-        </div>
-      `;
+      const isNearBottom = (qaAnswerContent.scrollHeight - qaAnswerContent.scrollTop - qaAnswerContent.clientHeight) < 120;
 
       // Check if code block exists
       if (cleaned.includes('```')) {
@@ -1380,7 +1238,10 @@
           const paras = part.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
           return paras.map(p => `<p class="text-slate-100 font-medium leading-relaxed mb-3 last:mb-0 transition-all">${p.replace(/\n/g, ' ')}</p>`).join('');
         }).join('');
-        qaAnswerContent.innerHTML = formattedParts + bottomSpacer;
+        qaAnswerContent.innerHTML = formattedParts + '<div class="h-4"></div>';
+        if (isNearBottom) {
+          qaAnswerContent.scrollTop = qaAnswerContent.scrollHeight;
+        }
         syncPiPView();
         return;
       }
@@ -1411,249 +1272,12 @@
         return `<p class="text-slate-100 font-medium leading-relaxed mb-3 last:mb-0 transition-all">${p.replace(/\n/g, ' ')}</p>`;
       }).join('');
 
-      qaAnswerContent.innerHTML = formattedHtml + bottomSpacer;
+      qaAnswerContent.innerHTML = formattedHtml + '<div class="h-4"></div>';
+      if (isNearBottom) {
+        qaAnswerContent.scrollTop = qaAnswerContent.scrollHeight;
+      }
       syncPiPView();
     }
-
-    // ========================================================
-    // WORD-COUNT CALIBRATED AUTO-SCROLL ENGINE WITH SPEED SLIDER & PROGRESS BAR
-    // ========================================================
-    let teleprompterRaf = null;
-    let isUserPausingScroll = false;
-    let isScrollManuallyPaused = false;
-    let resumeScrollTimer = null;
-    let initialReadTimer = null;
-    let countdownInterval = null;
-    let currentCalculatedVelocity = 22; // px per second
-    let currentExactScroll = 0; // Float accumulator to prevent DOM subpixel truncation stalls
-
-    // Load saved pace multiplier from localStorage (default: 0.6x)
-    let scrollSpeedMultiplier = parseFloat(localStorage.getItem('planck_scroll_speed') || '0.6');
-
-    function initAutoScrollUI() {
-      const slider = document.getElementById('qaScrollSpeedSlider');
-      const label = document.getElementById('qaScrollSpeedLabel');
-      if (slider) slider.value = scrollSpeedMultiplier.toFixed(1);
-      if (label) label.textContent = `${scrollSpeedMultiplier.toFixed(1)}x`;
-      updatePlayPauseButtonUI();
-    }
-
-    function onScrollSpeedSliderChange(val) {
-      scrollSpeedMultiplier = parseFloat(val) || 0.6;
-      localStorage.setItem('planck_scroll_speed', scrollSpeedMultiplier.toString());
-      const label = document.getElementById('qaScrollSpeedLabel');
-      if (label) label.textContent = `${scrollSpeedMultiplier.toFixed(1)}x`;
-      recalculateScrollVelocity();
-      if (!isScrollManuallyPaused && !teleprompterRaf && qaAnswerContent && (qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight > 10)) {
-        startTeleprompterAutoScroll(true);
-      }
-    }
-    window.onScrollSpeedSliderChange = onScrollSpeedSliderChange;
-
-    function toggleScrollPlayPause() {
-      isScrollManuallyPaused = !isScrollManuallyPaused;
-      updatePlayPauseButtonUI();
-      if (!isScrollManuallyPaused) {
-        currentExactScroll = qaAnswerContent ? qaAnswerContent.scrollTop : 0;
-        startTeleprompterAutoScroll(true); // Immediate resume without 4s delay
-      } else {
-        stopTeleprompterAutoScroll();
-      }
-    }
-    window.toggleScrollPlayPause = toggleScrollPlayPause;
-
-    function updatePlayPauseButtonUI(customText = null) {
-      const icon = document.getElementById('qaScrollPlayPauseIcon');
-      const text = document.getElementById('qaScrollPlayPauseText');
-      if (!icon) return;
-
-      if (isScrollManuallyPaused) {
-        icon.innerHTML = `<polygon points="5 3 19 12 5 21 5 3" fill="currentColor"/>`;
-        icon.className = 'w-3 h-3 text-amber-400';
-        if (text) text.textContent = 'Paused';
-      } else {
-        icon.innerHTML = `<rect width="4" height="16" x="6" y="4" fill="currentColor"/><rect width="4" height="16" x="14" y="4" fill="currentColor"/>`;
-        icon.className = 'w-3 h-3 text-emerald-400';
-        if (text) text.textContent = customText || 'Auto';
-      }
-    }
-
-    function updateScrollProgressBar(currentScroll, maxScroll) {
-      const bar = document.getElementById('qaScrollProgressBar');
-      if (!bar) return;
-      if (maxScroll <= 5) {
-        bar.style.width = '100%';
-        return;
-      }
-      const pct = Math.min(100, Math.max(0, (currentScroll / maxScroll) * 100));
-      bar.style.width = `${pct.toFixed(1)}%`;
-    }
-
-    function recalculateScrollVelocity() {
-      if (!qaAnswerContent) return;
-      const text = qaAnswerContent.innerText || '';
-      const words = Math.max(30, text.split(/\s+/).filter(Boolean).length);
-      const maxScroll = Math.max(0, qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight);
-
-      if (maxScroll <= 5) {
-        currentCalculatedVelocity = 0;
-        updateScrollProgressBar(maxScroll, maxScroll);
-        return;
-      }
-
-      // Average technical speech pace = 135 words per minute (~2.25 words / sec)
-      const estimatedSpeakingSec = (words / 135) * 60;
-      const rawVelocity = maxScroll / estimatedSpeakingSec;
-      
-      // Ensure smooth, noticeable, and comfortable readable velocity (min 16px/s, max 55px/s)
-      currentCalculatedVelocity = Math.max(16, Math.min(55, rawVelocity * 1.15)) * scrollSpeedMultiplier;
-    }
-
-    function startTeleprompterAutoScroll(immediate = false) {
-      stopTeleprompterAutoScroll();
-      if (!qaAnswerContent) return;
-
-      isScrollManuallyPaused = false;
-      updatePlayPauseButtonUI();
-
-      // Recalculate container dimensions after DOM render reflow completes
-      requestAnimationFrame(() => {
-        const maxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
-        currentExactScroll = qaAnswerContent.scrollTop;
-        updateScrollProgressBar(currentExactScroll, maxScroll);
-
-        if (maxScroll <= 5) {
-          return;
-        }
-
-        recalculateScrollVelocity();
-
-        const beginScrolling = () => {
-          let lastTimestamp = performance.now();
-
-          function step(now) {
-            if (!isUserPausingScroll && !isScrollManuallyPaused && qaAnswerContent) {
-              const dt = Math.min(0.1, (now - lastTimestamp) / 1000);
-              const currentMaxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
-
-              if (currentMaxScroll > 5 && currentExactScroll < currentMaxScroll) {
-                // High precision floating-point accumulator: prevents subpixel truncation
-                currentExactScroll += currentCalculatedVelocity * dt;
-                if (currentExactScroll > currentMaxScroll) {
-                  currentExactScroll = currentMaxScroll;
-                }
-                qaAnswerContent.scrollTop = currentExactScroll;
-                if (pipAnswerElem) {
-                  pipAnswerElem.scrollTop = currentExactScroll;
-                }
-                updateScrollProgressBar(currentExactScroll, currentMaxScroll);
-              } else if (currentExactScroll >= currentMaxScroll) {
-                updateScrollProgressBar(currentMaxScroll, currentMaxScroll);
-                stopTeleprompterAutoScroll();
-                return;
-              }
-            }
-            lastTimestamp = now;
-            teleprompterRaf = requestAnimationFrame(step);
-          }
-          teleprompterRaf = requestAnimationFrame(step);
-        };
-
-        if (immediate) {
-          updatePlayPauseButtonUI('Auto');
-          beginScrolling();
-        } else {
-          // 6.0-second initial reading grace period before scrolling starts
-          let remainingSec = 6;
-          updatePlayPauseButtonUI(`Wait ${remainingSec}s`);
-          if (countdownInterval) clearInterval(countdownInterval);
-          countdownInterval = setInterval(() => {
-            remainingSec--;
-            if (remainingSec > 0 && !isScrollManuallyPaused) {
-              updatePlayPauseButtonUI(`Wait ${remainingSec}s`);
-            } else {
-              clearInterval(countdownInterval);
-              countdownInterval = null;
-            }
-          }, 1000);
-
-          initialReadTimer = setTimeout(() => {
-            if (countdownInterval) {
-              clearInterval(countdownInterval);
-              countdownInterval = null;
-            }
-            updatePlayPauseButtonUI('Auto');
-            beginScrolling();
-          }, 6000);
-        }
-      });
-    }
-
-    function stopTeleprompterAutoScroll() {
-      if (teleprompterRaf) {
-        cancelAnimationFrame(teleprompterRaf);
-        teleprompterRaf = null;
-      }
-      if (initialReadTimer) {
-        clearTimeout(initialReadTimer);
-        initialReadTimer = null;
-      }
-      if (countdownInterval) {
-        clearInterval(countdownInterval);
-        countdownInterval = null;
-      }
-      if (resumeScrollTimer) {
-        clearTimeout(resumeScrollTimer);
-        resumeScrollTimer = null;
-      }
-    }
-
-    if (qaAnswerContent) {
-      // Pause auto-scroll when user manually wheels or touches, and sync accumulator
-      const onUserScroll = () => {
-        isUserPausingScroll = true;
-        currentExactScroll = qaAnswerContent.scrollTop;
-        updateScrollProgressBar(qaAnswerContent.scrollTop, qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight);
-        if (resumeScrollTimer) clearTimeout(resumeScrollTimer);
-        resumeScrollTimer = setTimeout(() => {
-          isUserPausingScroll = false;
-          if (qaAnswerContent) currentExactScroll = qaAnswerContent.scrollTop;
-        }, 2500);
-      };
-      qaAnswerContent.addEventListener('wheel', onUserScroll, { passive: true });
-      qaAnswerContent.addEventListener('touchstart', onUserScroll, { passive: true });
-    }
-
-    // Keyboard Hotkeys: Spacebar (Play/Pause scroll), [ / ] (Decrease/Increase speed)
-    window.addEventListener('keydown', (e) => {
-      const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
-      if (activeTag === 'input' || activeTag === 'textarea' || document.activeElement.isContentEditable) {
-        return; // Don't intercept when user is typing in steer box or custom question
-      }
-
-      if (e.code === 'Space') {
-        e.preventDefault();
-        toggleScrollPlayPause();
-      } else if (e.key === '[') {
-        // Slower pace
-        const slider = document.getElementById('qaScrollSpeedSlider');
-        if (slider) {
-          const newVal = Math.max(0.6, parseFloat(slider.value) - 0.1);
-          slider.value = newVal.toFixed(1);
-          onScrollSpeedSliderChange(newVal);
-        }
-      } else if (e.key === ']') {
-        // Faster pace
-        const slider = document.getElementById('qaScrollSpeedSlider');
-        if (slider) {
-          const newVal = Math.min(1.8, parseFloat(slider.value) + 0.1);
-          slider.value = newVal.toFixed(1);
-          onScrollSpeedSliderChange(newVal);
-        }
-      }
-    });
-
-    document.addEventListener('DOMContentLoaded', initAutoScrollUI);
 
     function renderPastHistory() {
       if (!pastTurns || pastTurns.length === 0) return;
@@ -1747,7 +1371,6 @@
 
       currentAiAnswer = '';
       qaAnswerContent.innerHTML = `<p class="text-xs text-indigo-400 italic animate-pulse">⚡ Re-generating answer with directive: "${escapeHtml(guidance)}"...</p>`;
-      stopTeleprompterAutoScroll();
 
       const targetWs = getActiveWs();
       if (targetWs && targetWs.readyState === WebSocket.OPEN) {
@@ -1784,7 +1407,6 @@
           renderFormattedQaAnswer(currentAiAnswer);
           qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
           qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
-          startTeleprompterAutoScroll();
         }
       })
       .catch(err => console.warn('[Steer REST error]:', err));
@@ -1897,7 +1519,6 @@
 
       currentAiAnswer = '';
       qaAnswerContent.innerHTML = `<p class="text-xs text-indigo-400 italic animate-pulse">⚡ Generating ${isConcise ? 'concise answer (max 70 words)' : 'detailed architecture breakdown (max 200 words)'}...</p>`;
-      stopTeleprompterAutoScroll();
 
       const guidance = isConcise
         ? 'Give a crisp, 1-paragraph technical answer of AT MOST 70 words. Highlight the direct bottom line immediately. Strict max 70 words.'
@@ -1936,7 +1557,6 @@
           renderFormattedQaAnswer(currentAiAnswer);
           qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
           qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
-          startTeleprompterAutoScroll();
         }
       })
       .catch(err => console.warn('[Brevity REST Fallback error]:', err));
@@ -2213,34 +1833,6 @@
       }
     });
 
-    // Teleprompter History Rollup
-    function rollPromptUpToHistory(completedText) {
-      if (!completedText || !completedText.trim()) return;
-
-      let sentence = completedText.trim();
-      if (!/[.?!]$/.test(sentence)) sentence += '.';
-      sentence = sentence.charAt(0).toUpperCase() + sentence.slice(1);
-
-      const now = Date.now();
-      const isLongPause = (now - lastSentenceTime > 5500);
-
-      if (!currentParagraph || isLongPause || sentenceCountInParagraph >= 4) {
-        currentParagraph = document.createElement('p');
-        currentParagraph.className = 'text-white text-sm sm:text-base md:text-lg leading-relaxed font-semibold transition-colors';
-        continuousTextFlow.appendChild(currentParagraph);
-        sentenceCountInParagraph = 0;
-      }
-      lastSentenceTime = now;
-
-      const span = document.createElement('span');
-      span.className = 'k-sentence-roll';
-      span.textContent = (currentParagraph.textContent ? ' ' : '') + sentence;
-      currentParagraph.appendChild(span);
-      sentenceCountInParagraph++;
-
-      historyScrollContainer.scrollTop = historyScrollContainer.scrollHeight;
-    }
-
     function escapeHtml(str) {
       if (!str) return '';
       const div = document.createElement('div');
@@ -2349,7 +1941,6 @@
             renderFormattedQaAnswer(currentAiAnswer);
             qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
             qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
-            startTeleprompterAutoScroll();
           }
         })
         .catch(err => console.warn('[Direct Trigger Fallback error]:', err));

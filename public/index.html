@@ -83,11 +83,6 @@
     .k-sentence-roll {
       animation: sentenceRollUp 240ms ease forwards;
     }
-    /* Natural top fade mask for teleprompter */
-    .mask-top-fade {
-      mask-image: linear-gradient(to bottom, transparent 0%, black 15%);
-      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 15%);
-    }
     /* Sleek custom scrollbars */
     ::-webkit-scrollbar {
       width: 6px;
@@ -159,7 +154,7 @@
         <span id="toggleAudioBtnText">Start Listening</span>
       </button>
 
-      <!-- Otter-style Live Share Button - Field-specific -->
+      <!-- Live Share Button - Field-specific -->
       <button id="openShareModalBtn" type="button" class="border border-purple-500/40 bg-purple-950/80 hover:bg-purple-900/80 text-purple-200 px-2.5 sm:px-3 py-1.5 rounded-xl transition text-xs font-bold flex items-center gap-1.5 shadow-xs shrink-0 cursor-pointer" title="Share real-time spectator link">
         <svg class="w-3.5 h-3.5 text-purple-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></svg>
         <span class="hidden sm:inline">Share Live</span>
@@ -237,37 +232,6 @@
           <p id="emptyPlaceholderText" class="text-xs sm:text-sm text-center max-w-md px-2 text-slate-300 font-medium leading-relaxed">
             Select <strong>"Start Listening"</strong> to begin intercepting interview questions in sub-150ms.
           </p>
-        </div>
-      </div>
-
-      <!-- OTTER CONTINUOUS TEXT STAGE (Used exclusively in Otter Practice Mode - Auto-scroll to top, bottom 3rd blank) -->
-      <div id="otterTeleprompterContainer" class="flex-1 min-h-0 w-full overflow-hidden flex flex-col items-center justify-between relative bg-slate-950 hidden">
-        <!-- CENTERED STAGE: Horizontally centered, responsive max-w-3xl on desktop, full width on mobile -->
-        <div class="w-full max-w-3xl h-full flex flex-col justify-between relative overflow-hidden bg-slate-900/40 border-x border-slate-800/60 shadow-2xl">
-          
-          <!-- UPPER 2/3: CONTINUOUS PARAGRAPHS & ACTIVE WORDS -->
-          <div class="flex-[2] min-h-0 w-full flex flex-col justify-end relative overflow-hidden">
-            <!-- TOP SCROLLABLE HISTORY (TOP FADE MASK) -->
-            <div id="otterHistoryScroll" class="flex-1 w-full overflow-y-auto px-4 sm:px-8 py-4 mask-top-fade overscroll-contain select-text">
-              <div id="otterHistoryFeed" class="min-h-full flex flex-col justify-end">
-                <div id="otterContinuousFlow" class="space-y-4 text-white text-base sm:text-lg md:text-xl leading-relaxed font-medium"></div>
-              </div>
-            </div>
-
-            <!-- EXACT VERTICAL 2ND HALF / CENTER LINE: ACTIVE WORDS -->
-            <div id="otterCenterArea" class="w-full px-4 sm:px-8 py-3 bg-slate-950/90 shrink-0 border-t border-b border-purple-500/30 backdrop-blur-sm z-10">
-              <p id="otterLivePrompt" class="text-lg sm:text-xl md:text-2xl font-bold text-white leading-snug break-words">
-                <span id="otterPromptText" class="text-slate-400 font-normal italic text-sm sm:text-base">Tap 'Start Speaking' and speak aloud... (Words roll up continuously)</span>
-                <span id="otterPromptCursor" class="inline-block w-2 sm:w-2.5 h-4 sm:h-5 bg-purple-500 ml-1.5 align-middle animate-pulse rounded-2xs"></span>
-              </p>
-            </div>
-          </div>
-
-          <!-- LOWER 1/3: EMPTY / BLANK (Bottom reading buffer) -->
-          <div class="flex-1 w-full bg-slate-950/40 pointer-events-none flex items-center justify-center border-t border-slate-800/40">
-            <span class="text-[11px] font-mono text-slate-500 tracking-wider uppercase">Auto-scrolling stage &bull; Bottom reading buffer</span>
-          </div>
-
         </div>
       </div>
 
@@ -428,7 +392,7 @@
     </div>
   </div>
 
-  <!-- OTTER-STYLE LIVE SHARE MODAL (Dark Theme) -->
+  <!-- LIVE SPECTATOR SHARE MODAL (Dark Theme) -->
   <div id="shareModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
     <div class="bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border border-slate-800 overflow-hidden flex flex-col mx-4 animate-in fade-in zoom-in-95 duration-150">
       <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/50">
@@ -447,11 +411,11 @@
       </div>
 
       <div class="p-5 space-y-4">
-        <!-- Otter-style How It Works Card -->
+        <!-- Live Sharing How It Works Card -->
         <div class="bg-purple-950/30 border border-purple-800/40 rounded-xl p-3 text-xs space-y-1">
           <div class="font-bold text-purple-300 flex items-center gap-1.5">
             <i data-lucide="zap" class="w-3.5 h-3.5 text-purple-400"></i>
-            <span>How Live Sharing Works (Like Otter)</span>
+            <span>How Live Sharing Works</span>
           </div>
           <p class="text-slate-400 text-[11px] leading-relaxed">
             1. Click <strong>"Start Speaking"</strong> to speak into your microphone.<br>
