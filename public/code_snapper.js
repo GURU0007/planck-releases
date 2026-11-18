@@ -795,15 +795,24 @@
     }
 
     // 2. Extract Spoken Script / Approach
-    const approachMatch = rawText.match(/(?:###\s*APPROACH[^\n]*|Spoken Script[^\n]*)([\s\S]*?)(?:###\s*PRODUCTION CODE|Optimal Solution|```|$)/i);
+    const approachMatch = rawText.match(/(?:###\s*APPROACH[^\n]*|Spoken Script[^\n]*)([\s\S]*?)(?:###\s*COMPLEXITY|###\s*PRODUCTION CODE|Optimal Solution|```|$)/i);
     if (approachMatch && approachMatch[1]) {
       spokenScript = approachMatch[1].trim();
     }
 
     // 3. Extract Complexity
-    const compMatch = rawText.match(/(?:###\s*COMPLEXITY[^\n]*|Complexity Analysis[^\n]*)([\s\S]*?)(?:###\s*KEY EDGE CASES|Edge Cases|$)/i);
+    const compMatch = rawText.match(/(?:###\s*COMPLEXITY[^\n]*|Complexity Analysis[^\n]*)([\s\S]*?)(?:###\s*PRODUCTION CODE|###\s*KEY EDGE CASES|Edge Cases|```|$)/i);
     if (compMatch && compMatch[1]) {
       complexity = compMatch[1].trim();
+    }
+
+    let timeComplexity = '';
+    let spaceComplexity = '';
+    if (complexity) {
+      const timeMatch = complexity.match(/(?:Time(?:\s*Complexity)?|Time)\s*:\s*([^\n]+)/i);
+      if (timeMatch) timeComplexity = timeMatch[1].replace(/^[-*•]\s*/, '').trim();
+      const spaceMatch = complexity.match(/(?:Space(?:\s*Complexity)?|Space)\s*:\s*([^\n]+)/i);
+      if (spaceMatch) spaceComplexity = spaceMatch[1].replace(/^[-*•]\s*/, '').trim();
     }
 
     // 4. Extract Edge Cases
@@ -830,6 +839,32 @@
             <span>Spoken Script (Say this aloud to interviewer)</span>
           </div>
           <p class="text-xs sm:text-sm text-slate-100 font-medium leading-relaxed">${escapeHtml(spokenScript)}</p>
+        </div>
+      `;
+    }
+
+    // Time & Space Complexity Cards Rendered Separately Above Code
+    if (timeComplexity || spaceComplexity) {
+      html += `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 my-1">
+          ${timeComplexity ? `
+            <div class="px-3.5 py-2.5 rounded-xl bg-amber-950/70 border border-amber-500/50 flex items-center justify-between shadow-sm">
+              <span class="text-amber-400 font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 shrink-0">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span>Time Complexity</span>
+              </span>
+              <span class="font-mono text-xs font-bold text-amber-200">${escapeHtml(timeComplexity)}</span>
+            </div>
+          ` : ''}
+          ${spaceComplexity ? `
+            <div class="px-3.5 py-2.5 rounded-xl bg-emerald-950/70 border border-emerald-500/50 flex items-center justify-between shadow-sm">
+              <span class="text-emerald-400 font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 shrink-0">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                <span>Space Complexity</span>
+              </span>
+              <span class="font-mono text-xs font-bold text-emerald-200">${escapeHtml(spaceComplexity)}</span>
+            </div>
+          ` : ''}
         </div>
       `;
     }
@@ -870,8 +905,8 @@
       `;
     }
 
-    // Complexity Section
-    if (complexity) {
+    // Additional Complexity Details Section (if full bulleted analysis exists)
+    if (complexity && !timeComplexity && !spaceComplexity) {
       const compLines = complexity.split('\n').filter(l => l.trim()).map(line => {
         const cleanLine = line.replace(/^[-*•]\s*/, '').trim();
         return `<li class="flex items-start gap-2 text-xs text-slate-300"><span class="text-amber-400 font-bold shrink-0">•</span><span>${escapeHtml(cleanLine)}</span></li>`;

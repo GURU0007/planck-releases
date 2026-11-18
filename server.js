@@ -736,34 +736,42 @@ Solve the following coding interview problem in ${selectedLang}.
 ${hasImages ? `NOTE: The problem is provided as ${screenshotCount} screenshot(s) directly from the candidate's screen. Carefully read the full problem description, examples, constraints, tree/graph diagrams, and especially the code editor showing the starter function/method signature.` : ''}
 ${isMultiPart && !hasImages ? `NOTE: The problem text was captured from ${screenshotCount} sequential LeetCode screenshots. Carefully reconstruct the complete problem statement, including examples, constraints, and starter function signatures. Ignore any overlapping or repeated lines between adjacent screenshot sections.` : ''}
 
-CRITICAL SIGNATURE & JUDGE COMPATIBILITY RULES:
-1. EXACT METHOD / FUNCTION SIGNATURE PRESERVATION:
+CRITICAL ALGORITHMIC OPTIMALITY & SYNTAX RULES:
+1. OPTIMAL TIME COMPLEXITY (TARGET O(N)):
+   - You MUST design the most time-optimal competitive programming algorithm possible (e.g. O(N) or O(N log N)).
+   - NEVER provide a naive O(N^2) or brute force solution when an O(N) sliding window, two pointers, hash table, prefix sum, monotonic stack, bit manipulation, or tree/graph approach exists.
+2. FLAWLESS COMPILATION & PERFECT SYNTAX:
+   - Ensure the solution compiles with ZERO errors or warnings.
+   - For Java: Include all required imports (e.g. 'import java.util.*;') if using collections. Ensure every semicolon, bracket, and type is 100% correct.
+   - For Python: Proper type hints and syntax.
+   - For C++: Include headers like '#include <vector>', '#include <algorithm>', etc.
+3. EXACT METHOD / FUNCTION SIGNATURE PRESERVATION:
    - You MUST extract and preserve the EXACT method name, class name (e.g. 'class Solution'), parameter names/types, and return type provided in the problem's starter code or screenshot.
    - NEVER RENAME THE METHOD OR FUNCTION. For example, if the starter code has 'public long countConsistent(int[] nums)', you MUST write 'public long countConsistent(int[] nums)'. NEVER change it to 'countConsistentSubarrays', 'solve', or any other name. LeetCode, HackerRank, and CodeSignal automated judges will immediately fail with a compilation error if the method name is altered.
    - The solution must be a 100% direct drop-in replacement that compiles immediately against the automated judge.
 
 CRITICAL CODE FORMATTING & INDENTATION RULES:
-2. Always put a NEWLINE immediately after the language fence: \`\`\`${selectedLang.toLowerCase()}\\n
-3. Write clean, properly indented, bug-free production code with standard 4-space indentation for every nested block, class, method, loop, and condition.
-4. Every single statement, brace, and comment MUST be on its own line. NEVER put multiple statements or braces on the same line.
-5. Always close the code fence with a newline and \`\`\` on its own line.
-6. Provide the full, complete solution without truncation or leaving out helper methods.
-7. NEVER re-define LeetCode pre-defined data structures like 'class ListNode', 'struct ListNode', 'struct TreeNode', or 'class TreeNode'. Do NOT include comments with their definitions. Only provide class Solution and helper methods.
-8. ALGORITHMIC RIGOR: Carefully trace pointer manipulations, array indices, and loop boundaries. Ensure linked list reversals, graph traversals, and dynamic programming transitions are 100% mathematically correct and handle all edge cases (k=1, single-node, empty, non-multiples).
-9. NO STREAM-OF-CONSCIOUSNESS: Output ONLY the final, single, verified production code. Do NOT output internal monologue, self-corrections, duplicate helper drafts, or trial-and-error reasoning in comments.
+4. Always put a NEWLINE immediately after the language fence: \`\`\`${selectedLang.toLowerCase()}\\n
+5. Write clean, properly indented, bug-free production code with standard 4-space indentation for every nested block, class, method, loop, and condition.
+6. Every single statement, brace, and comment MUST be on its own line. NEVER put multiple statements or braces on the same line.
+7. Always close the code fence with a newline and \`\`\` on its own line.
+8. Provide the full, complete solution without truncation or leaving out helper methods.
+9. NEVER re-define LeetCode pre-defined data structures like 'class ListNode', 'struct ListNode', 'struct TreeNode', or 'class TreeNode'. Do NOT include comments with their definitions. Only provide class Solution and helper methods.
+10. ALGORITHMIC RIGOR: Carefully trace pointer manipulations, array indices, and loop boundaries. Ensure linked list reversals, graph traversals, and dynamic programming transitions are 100% mathematically correct and handle all edge cases (k=1, single-node, empty, non-multiples).
+11. NO STREAM-OF-CONSCIOUSNESS: Output ONLY the final, single, verified production code. Do NOT output internal monologue, self-corrections, duplicate helper drafts, or trial-and-error reasoning in comments.
 
 STRICT OUTPUT FORMAT:
 ### APPROACH (SPOKEN SCRIPT)
 2 to 3 concise, highly articulate sentences the candidate can say aloud to the interviewer explaining the intuition, data structure chosen, and algorithm.
 
+### COMPLEXITY
+- Time Complexity: O(...) with brief justification.
+- Space Complexity: O(...) with brief justification.
+
 ### PRODUCTION CODE
 \`\`\`${selectedLang.toLowerCase()}
 // Clean, bug-free production code with exact starter signature preserved
 \`\`\`
-
-### COMPLEXITY
-- Time Complexity: Big-O with clear justification.
-- Space Complexity: Big-O with clear justification.
 
 ### KEY EDGE CASES
 List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
