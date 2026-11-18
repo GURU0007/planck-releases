@@ -1467,8 +1467,100 @@ function getAuthCookieOptions(req) {
   };
 }
 
+// ========================================================
+// SECURITY DEFENSE: RATE LIMITING & BRUTE-FORCE PROTECTION
+// ========================================================
+function getClientIp(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (forwarded) {
+    return forwarded.split(',')[0].trim();
+  }
+  return req.ip || req.connection?.remoteAddress || req.socket?.remoteAddress || '127.0.0.1';
+}
+
+// 1. IP-Based OTP Rate Limiter (Defends against Twilio SMS Toll Fraud / SMS Pumping)
+// Maximum 5 OTP dispatches per IP per rolling 1-hour window
+const ipOtpRequests = new Map();
+
+function checkIpOtpRateLimit(ip) {
+  const now = Date.now();
+  const oneHour = 60 * 60 * 1000;
+  const history = (ipOtpRequests.get(ip) || []).filter(ts => now - ts < oneHour);
+
+  if (history.length >= 5) {
+    const oldest = history[0];
+    const minutesLeft = Math.ceil((oldest + oneHour - now) / 60000);
+    return { allowed: false, minutesLeft };
+  }
+
+  history.push(now);
+  ipOtpRequests.set(ip, history);
+  return { allowed: true };
+}
+
+// 2. Failed Login Brute-Force Rate Limiter (Defends against Credential Stuffing & Dictionary Attacks)
+// Max 5 failed login attempts per IP within 15 minutes -> 15-minute lockout
+const loginAttempts = new Map();
+
+function checkLoginLockout(ip) {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (entry && entry.lockedUntil && now < entry.lockedUntil) {
+    const minutesLeft = Math.ceil((entry.lockedUntil - now) / 60000);
+    return { locked: true, minutesLeft };
+  }
+  return { locked: false };
+}
+
+function recordFailedLogin(ip) {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  let entry = loginAttempts.get(ip);
+
+  if (!entry || (now - entry.firstAttemptAt > windowMs && (!entry.lockedUntil || now > entry.lockedUntil))) {
+    entry = { count: 1, lockedUntil: 0, firstAttemptAt: now };
+  } else {
+    entry.count += 1;
+    if (entry.count >= 5) {
+      entry.lockedUntil = now + windowMs;
+      console.warn(`[Security Alert: Login Lockout] IP ${ip} locked out for 15 minutes due to 5 consecutive failed sign-in attempts.`);
+    }
+  }
+  loginAttempts.set(ip, entry);
+}
+
+function clearLoginLockout(ip) {
+  loginAttempts.delete(ip);
+}
+
+// Periodic cleanup every 30 minutes to prevent memory accumulation from stale IPs
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, history] of ipOtpRequests.entries()) {
+    const valid = history.filter(ts => now - ts < 3600000);
+    if (valid.length === 0) ipOtpRequests.delete(ip);
+    else ipOtpRequests.set(ip, valid);
+  }
+  for (const [ip, entry] of loginAttempts.entries()) {
+    if (now - entry.firstAttemptAt > 1800000 && (!entry.lockedUntil || now > entry.lockedUntil)) {
+      loginAttempts.delete(ip);
+    }
+  }
+}, 30 * 60 * 1000);
+
 // POST /api/auth/send-signup-otp - Dispatches SMS OTP to American mobile numbers only
 app.post('/api/auth/send-signup-otp', async (req, res) => {
+  const clientIp = getClientIp(req);
+
+  // 0. Defense Against Twilio Toll Fraud: IP-based sliding window rate limiter
+  const ipCheck = checkIpOtpRateLimit(clientIp);
+  if (!ipCheck.allowed) {
+    console.warn(`[Twilio Toll Fraud Blocked] IP ${clientIp} exceeded 5 OTP dispatches/hour.`);
+    return res.status(429).json({
+      error: `Too many verification requests from your network. To protect telephony carrier lines, please wait ${ipCheck.minutesLeft} minutes before trying again.`
+    });
+  }
+
   const { email, password, fullName, phone } = req.body;
 
   if (!email || !email.trim()) {
@@ -1645,8 +1737,18 @@ app.post('/api/auth/signup', async (req, res) => {
   }
 });
 
-// POST /api/auth/login
+// POST /api/auth/login (with Brute-Force & Credential Stuffing Lockout Protection)
 app.post('/api/auth/login', async (req, res) => {
+  const clientIp = getClientIp(req);
+
+  // Check if IP is temporarily locked out due to repeated failed attempts
+  const lockoutCheck = checkLoginLockout(clientIp);
+  if (lockoutCheck.locked) {
+    return res.status(429).json({
+      error: `Too many failed sign-in attempts from your network. Account access is temporarily locked. Please try again in ${lockoutCheck.minutesLeft} minutes.`
+    });
+  }
+
   const { email, password } = req.body;
   if (!email || !password) {
     return res.status(400).json({ error: 'Email and password are required' });
@@ -1658,8 +1760,12 @@ app.post('/api/auth/login', async (req, res) => {
   try {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
+      recordFailedLogin(clientIp);
       return res.status(401).json({ error: error.message });
     }
+
+    // Reset failed counter upon successful authentication
+    clearLoginLockout(clientIp);
 
     res.cookie('auth_token', data.session.access_token, getAuthCookieOptions(req));
     if (data.session.refresh_token) {
