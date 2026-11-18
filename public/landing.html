@@ -106,6 +106,14 @@
   <main class="relative z-10 flex-1 w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-12 py-8 sm:py-12 flex flex-col justify-center">
 
     <div class="text-center max-w-4xl mx-auto mb-8 sm:mb-12">
+      <!-- 30-Minute Free Trial Announcement Banner -->
+      <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-semibold mb-6 shadow-lg shadow-emerald-500/10 backdrop-blur-md">
+        <span class="flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+        <span class="text-slate-200">
+          🎉 <strong class="text-emerald-400 font-bold">30-Minute Free Trial</strong> included with every new account • No credit card required to start
+        </span>
+      </div>
+
       <h1 class="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-tight sm:leading-none mb-4">
         What <span class="bg-gradient-to-r from-indigo-400 via-purple-300 to-emerald-400 bg-clip-text text-transparent">Planck.ai</span> Actually Does.
       </h1>
@@ -115,6 +123,9 @@
 
       <!-- Latency & Architecture Badges -->
       <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-6">
+        <span class="inline-flex items-center gap-1.5 bg-emerald-950/70 border border-emerald-600/50 text-emerald-300 px-3 py-1 rounded-lg text-xs font-bold">
+          <i data-lucide="gift" class="w-3.5 h-3.5 text-emerald-400"></i> 30 Mins Free Trial
+        </span>
         <span class="inline-flex items-center gap-1.5 bg-slate-900 border border-slate-800 text-slate-300 px-3 py-1 rounded-lg text-xs font-medium">
           <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i> 100% Invisible to Zoom / Meet
         </span>
@@ -293,7 +304,7 @@
           Transparent, Predictable Monthly Plans
         </h2>
         <p class="text-xs sm:text-sm text-slate-400 mt-2 max-w-xl mx-auto">
-          Every plan includes real-time audio capture, sub-150ms answer streaming, 100% invisible screenshare HUD, and full cancel-anytime freedom.
+          Start with <strong class="text-emerald-400 font-semibold">30 minutes free</strong> on sign up. Upgrade anytime for extended minutes, dedicated inference, and priority support.
         </p>
       </div>
 
@@ -355,7 +366,7 @@
             </div>
           </div>
 
-          <button onclick="window.PlanckAuth.upgradePlan('starter')" class="mt-8 w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-white font-bold text-xs transition shadow-md cursor-pointer flex items-center justify-center gap-2">
+          <button id="landingPricingBtn_starter" onclick="window.PlanckAuth.upgradePlan('starter')" class="mt-8 w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-white font-bold text-xs transition shadow-md cursor-pointer flex items-center justify-center gap-2">
             <span>Get Starter Plan</span>
             <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
           </button>
@@ -413,7 +424,7 @@
             </div>
           </div>
 
-          <button onclick="window.PlanckAuth.upgradePlan('pro')" class="mt-8 w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 active:scale-95 text-white font-extrabold text-xs transition shadow-lg shadow-indigo-600/35 cursor-pointer flex items-center justify-center gap-2">
+          <button id="landingPricingBtn_pro" onclick="window.PlanckAuth.upgradePlan('pro')" class="mt-8 w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 active:scale-95 text-white font-extrabold text-xs transition shadow-lg shadow-indigo-600/35 cursor-pointer flex items-center justify-center gap-2">
             <span>Upgrade to Pro ($29.99)</span>
             <i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>
           </button>
@@ -463,7 +474,7 @@
             </div>
           </div>
 
-          <button onclick="window.PlanckAuth.upgradePlan('elite')" class="mt-8 w-full py-3 px-4 rounded-xl bg-purple-700 hover:bg-purple-600 active:scale-95 text-white font-bold text-xs transition shadow-md cursor-pointer flex items-center justify-center gap-2">
+          <button id="landingPricingBtn_elite" onclick="window.PlanckAuth.upgradePlan('elite')" class="mt-8 w-full py-3 px-4 rounded-xl bg-purple-700 hover:bg-purple-600 active:scale-95 text-white font-bold text-xs transition shadow-md cursor-pointer flex items-center justify-center gap-2">
             <span>Get Elite Plan ($39.99)</span>
             <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
           </button>
@@ -701,6 +712,14 @@
             btn.onclick = () => window.PlanckAuth.openPricingModal();
             btn.classList.remove('hidden');
           }
+        } else if (reason === 'trial_expired') {
+          banner.classList.add('bg-amber-950/80', 'border-amber-500/50');
+          text.innerHTML = '<strong>Free Trial Expired (0 Mins Left):</strong> You have completed your 30 free trial minutes. Please choose a plan below to continue using Planck Copilot.';
+          if (btn) {
+            btn.textContent = 'Choose Plan';
+            btn.onclick = () => window.PlanckAuth.openPricingModal();
+            btn.classList.remove('hidden');
+          }
         } else if (reason === 'quota_depleted') {
           banner.classList.add('bg-rose-950/80', 'border-rose-500/50');
           text.innerHTML = '<strong>Minutes Depleted:</strong> Your available minutes balance is 0. Upgrade or top up your plan below to continue receiving real-time AI answers.';
@@ -745,15 +764,9 @@
       }
 
       const tier = sub?.planTier || 'free';
-      if (tier === 'free') {
-        scrollToPricing('subscription_required');
-        if (window.PlanckAuth) window.PlanckAuth.openPricingModal();
-        return false;
-      }
-
       const mins = sub?.minutesBalance ?? 0;
       if (mins <= 0) {
-        scrollToPricing('quota_depleted');
+        scrollToPricing(tier === 'free' ? 'trial_expired' : 'quota_depleted');
         if (window.PlanckAuth) window.PlanckAuth.openPricingModal();
         return false;
       }
@@ -800,8 +813,8 @@
         const tier = sub?.planTier || 'free';
         const mins = sub?.minutesBalance ?? 0;
 
-        // If user is already logged in with active paid subscription and positive minutes:
-        if (user && tier !== 'free' && mins > 0) {
+        // If user is already logged in with positive minutes (free trial or paid):
+        if (user && mins > 0) {
           // Clean the URL, remove reason parameter, hide banner
           const cleanUrl = window.location.pathname + (window.location.hash || '');
           window.history.replaceState({}, document.title, cleanUrl);
@@ -810,15 +823,9 @@
           return;
         }
 
-        // If logged in but on free tier:
-        if (user && tier === 'free') {
-          scrollToPricing('subscription_required');
-          return;
-        }
-
         // If logged in but out of minutes:
         if (user && mins <= 0) {
-          scrollToPricing('quota_depleted');
+          scrollToPricing(tier === 'free' ? 'trial_expired' : 'quota_depleted');
           return;
         }
       }

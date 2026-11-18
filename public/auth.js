@@ -198,8 +198,8 @@
       const isLow = totalMins <= 5;
       const isDepleted = totalMins <= 0;
 
-      // Auto-hide any stale "Sign In Required" banner when user is logged in with active subscription
-      if (!isFree && !isDepleted) {
+      // Auto-hide any stale "Sign In Required" banner when user is logged in with positive balance
+      if (!isDepleted) {
         const noticeBanner = document.getElementById('pricingNoticeBanner');
         if (noticeBanner) noticeBanner.classList.add('hidden');
         if (window.location.search.includes('reason=') || window.location.hash.includes('reason=')) {
@@ -214,23 +214,43 @@
 
       const shortEmail = currentUser.email ? currentUser.email.split('@')[0] : 'User';
 
+      // Compute dynamic next upgrade tier label
+      const rawTier = (tier || 'free').toLowerCase();
+      let upgradeLabel = 'Choose a Plan (from $19.99)';
+      if (rawTier === 'starter') {
+        upgradeLabel = 'Upgrade to Pro ($29.99)';
+      } else if (rawTier === 'pro') {
+        upgradeLabel = 'Upgrade to Elite ($39.99)';
+      } else if (rawTier === 'elite') {
+        upgradeLabel = 'Top Up Minutes ($19.99)';
+      }
+
       let pillHtml = '';
       if (isFree) {
-        // Free user without active purchased subscription
-        pillHtml = `
-          <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer bg-amber-950/80 border-amber-500/50 text-amber-300" title="Click to Choose a Plan">
-            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-            <span id="navMinutesDisplay">No Active Plan</span>
-            <span class="ml-0.5 text-[9px] bg-indigo-600 text-white font-black px-1.5 py-0.5 rounded-md uppercase tracking-tight">Upgrade</span>
-          </button>
-        `;
+        if (totalMins > 0) {
+          pillHtml = `
+            <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300" title="Free Trial: 30 Mins Included • Click to Upgrade">
+              <i data-lucide="gift" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <span id="navMinutesDisplay">${totalMins} mins</span>
+              <span class="text-[9px] bg-emerald-700/90 text-white font-extrabold px-1.5 py-0.5 rounded-md uppercase tracking-tight">Free Trial</span>
+            </button>
+          `;
+        } else {
+          pillHtml = `
+            <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-amber-400 transition cursor-pointer bg-amber-950/80 border-amber-500/50 text-amber-300" title="Trial Expired • Click to Choose a Plan">
+              <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+              <span id="navMinutesDisplay">Trial Expired (0m)</span>
+              <span class="ml-0.5 text-[9px] bg-indigo-600 text-white font-black px-1.5 py-0.5 rounded-md uppercase tracking-tight">Upgrade</span>
+            </button>
+          `;
+        }
       } else {
         // Paid subscriber
         pillHtml = `
           <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Paid Plan: Click to Manage / Upgrade Plan">
             <i data-lucide="clock" class="w-3.5 h-3.5"></i>
             <span id="navMinutesDisplay">${totalMins} mins</span>
-            <span class="text-[10px] text-indigo-400 uppercase font-bold">${tier}</span>
+            <span class="text-[10px] text-indigo-400 uppercase font-bold">${tier.toUpperCase()}</span>
           </button>
         `;
       }
@@ -254,11 +274,11 @@
             <div class="absolute right-0 mt-1 w-56 bg-slate-900 border border-slate-800 rounded-xl shadow-xl py-1.5 hidden group-hover:block hover:block z-50 backdrop-blur-md">
               <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
                 ${currentUser.email}
-                <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">${isFree ? 'No Active Plan' : `${tier} Plan (${totalMins}m remaining)`}</div>
+                <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">${isFree ? (totalMins > 0 ? `Free Trial (${totalMins}m remaining)` : 'Free Trial (0m remaining)') : `${tier.toUpperCase()} Plan (${totalMins}m remaining)`}</div>
               </div>
               <button onclick="window.PlanckAuth.openPricingModal()" class="w-full text-left px-3 py-2 text-xs text-indigo-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-2 transition font-bold border-b border-slate-800/60 cursor-pointer">
                 <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-400"></i>
-                <span>${isFree ? 'Choose a Plan (from $19.99)' : 'Upgrade Plan (from $19.99)'}</span>
+                <span id="navDropdownUpgradeLabel">${upgradeLabel}</span>
               </button>
               <button onclick="window.PlanckAuth.logout()" class="w-full text-left px-3 py-2 text-xs text-rose-400 hover:bg-slate-800/80 flex items-center gap-2 transition cursor-pointer">
                 <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
@@ -275,16 +295,16 @@
             <i data-lucide="zap" class="w-3.5 h-3.5"></i>
             <span>Pricing</span>
           </button>
-          <button onclick="window.PlanckAuth.openAuthModal('signin')" class="text-slate-300 hover:text-white font-semibold px-2.5 py-1.5 rounded-xl text-xs transition cursor-pointer">
-            Sign In
-          </button>
-          <button onclick="window.PlanckAuth.openAuthModal('signup')" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0 cursor-pointer">
-            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-            <span>Get Started</span>
+          <button onclick="window.PlanckAuth.openAuthModal('signin')" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0 cursor-pointer">
+            <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+            <span>Sign In</span>
           </button>
         </div>
       `;
     }
+
+    // Refresh dynamic pricing cards on landing page or modal
+    updatePricingCardsUI();
 
     if (window.lucide) {
       window.lucide.createIcons();
@@ -727,9 +747,61 @@
     if (banner) banner.classList.add('hidden');
   }
 
+  function updatePricingCardsUI() {
+    const rawTier = (currentSubscription?.planTier || 'free').toLowerCase();
+    const isFree = rawTier === 'free' || !currentSubscription?.active;
+
+    // Pricing Modal Buttons
+    const mStarter = document.getElementById('pricingBtn_starter');
+    const mPro = document.getElementById('pricingBtn_pro');
+    const mElite = document.getElementById('pricingBtn_elite');
+
+    // Landing Page Buttons
+    const lStarter = document.getElementById('landingPricingBtn_starter');
+    const lPro = document.getElementById('landingPricingBtn_pro');
+    const lElite = document.getElementById('landingPricingBtn_elite');
+
+    if (isFree) {
+      if (mStarter) mStarter.innerHTML = `<span>Choose Starter ($19.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
+      if (mPro) mPro.innerHTML = `<span>Upgrade to Pro ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (mElite) mElite.innerHTML = `<span>Choose Elite ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
+
+      if (lStarter) lStarter.innerHTML = `<span>Get Starter Plan ($19.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Upgrade to Pro ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (lElite) lElite.innerHTML = `<span>Get Elite Plan ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
+    } else if (rawTier === 'starter') {
+      if (mStarter) mStarter.innerHTML = `<span>Current Plan • Add 300 Mins ($19.99)</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
+      if (mPro) mPro.innerHTML = `<span>Upgrade to Pro ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (mElite) mElite.innerHTML = `<span>Upgrade to Elite ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
+
+      if (lStarter) lStarter.innerHTML = `<span>Current Plan • Add 300 Mins</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Upgrade to Pro ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (lElite) lElite.innerHTML = `<span>Upgrade to Elite ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
+    } else if (rawTier === 'pro') {
+      if (mStarter) mStarter.innerHTML = `<span>Top Up 300 Mins ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (mPro) mPro.innerHTML = `<span>Current Plan • Add 500 Mins ($29.99)</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
+      if (mElite) mElite.innerHTML = `<span>Upgrade to Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+
+      if (lStarter) lStarter.innerHTML = `<span>Top Up 300 Mins ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Current Plan • Add 500 Mins</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
+      if (lElite) lElite.innerHTML = `<span>Upgrade to Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+    } else if (rawTier === 'elite') {
+      if (mStarter) mStarter.innerHTML = `<span>Top Up 300 Mins ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (mPro) mPro.innerHTML = `<span>Top Up 500 Mins ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (mElite) mElite.innerHTML = `<span>Current Plan • Add 700 Mins ($39.99)</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
+
+      if (lStarter) lStarter.innerHTML = `<span>Top Up 300 Mins ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Top Up 500 Mins ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (lElite) lElite.innerHTML = `<span>Current Plan • Add 700 Mins</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
+    }
+
+    if (window.lucide) window.lucide.createIcons();
+  }
+
   function openPricingModal() {
     const modal = ensurePricingModal();
     hidePricingBanner();
+    updatePricingCardsUI();
     modal.classList.remove('hidden');
     if (window.lucide) window.lucide.createIcons();
   }

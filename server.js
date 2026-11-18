@@ -134,22 +134,10 @@ async function verifySubscriberEligibility(req) {
   const tier = sub?.plan_tier || 'free';
   const balance = sub?.minutes_balance || 0;
 
-  if (tier === 'free') {
-    return {
-      ok: false,
-      reason: 'subscription_required',
-      redirect: '/?reason=subscription_required#pricing',
-      user: authData.user,
-      subscription: sub,
-      token: authData.token,
-      refreshToken: authData.refreshToken
-    };
-  }
-
   if (balance <= 0) {
     return {
       ok: false,
-      reason: 'quota_depleted',
+      reason: tier === 'free' ? 'trial_expired' : 'quota_depleted',
       redirect: '/?reason=quota_depleted#pricing',
       user: authData.user,
       subscription: sub,
@@ -2648,22 +2636,16 @@ wss.on('connection', async (ws, req) => {
         const isFreeTrial = (userSub.plan_tier || 'free') === 'free';
         const totalBal = userSub.minutes_balance || 0;
 
-        // 1. Quota Pre-Check: Only paid subscribers with positive minutes are eligible
-        if (isFreeTrial) {
-          ws.send(JSON.stringify({
-            type: 'subscription_required',
-            redirect: '/#pricing?reason=subscription_required',
-            message: 'Interview Copilot requires an active purchased subscription. Please choose a plan at /#pricing'
-          }));
-          return;
-        }
-
+        // 1. Quota Pre-Check: Positive minute balance required (trial or paid)
         if (totalBal <= 0) {
           ws.send(JSON.stringify({
             type: 'quota_depleted',
             redirect: '/#pricing?reason=quota_depleted',
             minutesBalance: 0,
-            message: 'Your minutes balance is depleted. Please upgrade your subscription at /#pricing to continue!'
+            isFreeTrial: isFreeTrial,
+            message: isFreeTrial
+              ? 'Your 30-minute free trial has ended. Please upgrade to a paid plan at /#pricing to continue using Planck Copilot.'
+              : 'Your minutes balance is depleted. Please top up or upgrade at /#pricing to continue!'
           }));
           return;
         }
