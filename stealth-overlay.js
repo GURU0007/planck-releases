@@ -175,10 +175,10 @@ app.whenReady().then(() => {
     // Enable 1-click audio capture inside Electron (captures loopback audio from speakers/headphones)
     sess.setDisplayMediaRequestHandler(async (request, callback) => {
       try {
-        const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
+        // ONLY query physical displays ('screen'). Exclude 'window' so the stealth app never captures itself!
+        const sources = await desktopCapturer.getSources({ types: ['screen'] });
         if (sources && sources.length > 0) {
-          const screenSource = sources.find(s => s.id.startsWith('screen:')) || sources[0];
-          callback({ video: screenSource, audio: 'loopback' });
+          callback({ video: sources[0], audio: 'loopback' });
         } else {
           callback(null);
         }

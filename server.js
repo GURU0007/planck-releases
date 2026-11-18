@@ -1970,6 +1970,9 @@ telecomWss.on('connection', (ws, req) => {
   });
 });
 
+// Persistent ledger tracking leftover unbilled audio seconds across sessions per user
+const userUnbilledSeconds = new Map();
+
 wss.on('connection', (ws, req) => {
   const parsedUrl = url.parse(req.url, true);
   const clientSampleRate = parseInt(parsedUrl.query.sampleRate, 10) || 48000;
@@ -2101,7 +2104,9 @@ wss.on('connection', (ws, req) => {
   let authUser = null;
   let userSub = null;
   let activeAudioSeconds = 0;
+  let sessionTotalAudioSeconds = 0;
   let lastAudioTickTime = 0;
+  const sessionStartTime = Date.now();
 
   let authPromise = Promise.resolve(null);
   if ((authToken || refreshToken) && supabase) {
@@ -2109,17 +2114,20 @@ wss.on('connection', (ws, req) => {
       if (authData) {
         authUser = authData.user;
         userSub = authData.subscription;
-        const catCol = currentCategory === 'recruiter' ? 'minutes_recruiter' : (currentCategory === 'practice' ? 'minutes_practice' : 'minutes_interview');
-        const catBal = userSub[catCol] ?? userSub.minutes_balance ?? 30;
+        if (authUser && userUnbilledSeconds.has(authUser.id)) {
+          activeAudioSeconds = userUnbilledSeconds.get(authUser.id) || 0;
+          console.log(`[Audio Ledger] Resumed with ${Math.round(activeAudioSeconds)}s carryover for user ${authUser.email}`);
+        }
+        const currentBal = userSub.minutes_balance ?? 30;
 
-        console.log(`[WS Host Authenticated] User: ${authUser.email} | Mode: ${currentCategory} (${catBal}m left) | Total: ${userSub.minutes_balance}m`);
+        console.log(`[WS Host Authenticated] User: ${authUser.email} | Mode: ${currentCategory} (${currentBal}m left)`);
         
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({
             type: 'quota_update',
             category: currentCategory,
-            categoryBalance: catBal,
-            minutesBalance: userSub.minutes_balance
+            categoryBalance: currentBal,
+            minutesBalance: currentBal
           }));
           if (userSub.minutes_balance <= 0) {
             ws.send(JSON.stringify({
@@ -2554,40 +2562,53 @@ wss.on('connection', (ws, req) => {
         const deltaSec = (now - lastAudioTickTime) / 1000;
         if (deltaSec > 0 && deltaSec < 5) {
           activeAudioSeconds += deltaSec;
+          sessionTotalAudioSeconds += deltaSec;
         }
         lastAudioTickTime = now;
 
-        // 2. When 60s of active live streaming audio is reached, deduct 1 minute
+        // 2. Real-time live minute deduction at each 60s boundary
         if (activeAudioSeconds >= 60) {
-          activeAudioSeconds = 0;
-          const newTotalBal = Math.max(0, userSub.minutes_balance - 1);
+          activeAudioSeconds = Math.max(0, activeAudioSeconds - 60);
+          const newTotalBal = Math.max(0, (userSub.minutes_balance || 0) - 1);
           userSub.minutes_balance = newTotalBal;
+          userSub.minutes_interview = newTotalBal;
+          userSub.minutes_recruiter = newTotalBal;
+          userSub.minutes_practice = newTotalBal;
+
+          if (authUser) {
+            userUnbilledSeconds.set(authUser.id, activeAudioSeconds);
+          }
 
           const updatePayload = {
             minutes_balance: newTotalBal,
+            minutes_interview: newTotalBal,
+            minutes_recruiter: newTotalBal,
+            minutes_practice: newTotalBal,
             updated_at: new Date().toISOString()
           };
 
           if (isFreeTrial) {
-            console.log(`[Minute Deduct - Free Trial] User ${authUser.email} | ${currentCategory}: -1m | Remaining Balance: ${newTotalBal}m`);
+            console.log(`[Minute Deduct - Free Trial] User ${authUser.email} | ${currentCategory}: -1m | Remaining Balance: ${newTotalBal}m (${Math.round(activeAudioSeconds)}s carryover)`);
           } else {
-            console.log(`[Minute Deduct - Paid Subscriber] User ${authUser.email} | -1m unrestricted | Remaining: ${newTotalBal}m`);
+            console.log(`[Minute Deduct - Paid Subscriber] User ${authUser.email} | -1m unrestricted | Remaining: ${newTotalBal}m (${Math.round(activeAudioSeconds)}s carryover)`);
           }
 
-          supabase.from('user_subscriptions')
-            .update(updatePayload)
-            .eq('user_id', authUser.id)
-            .then(() => {})
-            .catch(e => console.error('[Deduct Error]:', e.message));
+          if (supabase && authUser) {
+            supabase.from('user_subscriptions')
+              .update(updatePayload)
+              .eq('user_id', authUser.id)
+              .then(() => {})
+              .catch(e => console.error('[Deduct Error]:', e.message));
 
-          supabase.from('credit_transactions').insert({
-            user_id: authUser.id,
-            amount_minutes: -1,
-            balance_after: newTotalBal,
-            category: currentCategory,
-            transaction_type: `usage_${currentCategory}`,
-            description: `1 minute live audio in ${currentCategory} (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
-          }).then(() => {}).catch(() => {});
+            supabase.from('credit_transactions').insert({
+              user_id: authUser.id,
+              amount_minutes: -1,
+              balance_after: newTotalBal,
+              category: currentCategory,
+              transaction_type: `usage_${currentCategory}`,
+              description: `1 minute live audio in ${currentCategory} (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
+            }).then(() => {}).catch(() => {});
+          }
 
           const quotaPayload = {
             type: 'quota_update',
@@ -2697,6 +2718,30 @@ wss.on('connection', (ws, req) => {
     if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
     if (dgConnection && dgConnection.getReadyState() === 1) {
       dgConnection.finish();
+    }
+
+    // Record exact session duration (minutes + seconds) in audit trail & save carryover seconds
+    if (authUser && sessionTotalAudioSeconds > 0) {
+      const totalSec = Math.round(sessionTotalAudioSeconds);
+      const totalMins = Math.floor(totalSec / 60);
+      const remainderSec = totalSec % 60;
+      const durationFormatted = `${totalMins}:${remainderSec < 10 ? '0' : ''}${remainderSec}`;
+      
+      userUnbilledSeconds.set(authUser.id, activeAudioSeconds);
+
+      console.log(`[Session Recorded] User: ${authUser.email} | Duration: ${durationFormatted} (${totalSec}s) | Carryover: ${Math.round(activeAudioSeconds)}s | Final Balance: ${userSub?.minutes_balance || 0}m`);
+
+      if (supabase) {
+        supabase.from('credit_transactions').insert({
+          user_id: authUser.id,
+          amount_minutes: 0,
+          balance_after: userSub ? userSub.minutes_balance : 0,
+          category: currentCategory,
+          transaction_type: `session_end_${currentCategory}`,
+          session_id: `session_${sessionStartTime}`,
+          description: `Live session completed. Exact duration: ${durationFormatted} (${totalSec}s total, ${Math.round(activeAudioSeconds)}s carryover)`
+        }).then(() => {}).catch(e => console.warn('[Session Log Error]:', e.message));
+      }
     }
   });
 });
