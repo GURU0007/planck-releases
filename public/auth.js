@@ -54,8 +54,25 @@
       .replace(/'/g, '&#039;');
   }
 
-  let currentUser = null;
-  let currentSubscription = null;
+  function getCachedUser() {
+    try {
+      const cached = localStorage.getItem('planck_user');
+      if (cached) return JSON.parse(cached);
+    } catch (e) {}
+    return null;
+  }
+
+  function getCachedSubscription() {
+    try {
+      const cached = localStorage.getItem('planck_subscription');
+      if (cached) return JSON.parse(cached);
+    } catch (e) {}
+    return null;
+  }
+
+  // Prehydrate user and subscription immediately from cache at 0ms to eliminate FOUC
+  let currentUser = getCachedUser();
+  let currentSubscription = getCachedSubscription();
   let authListeners = [];
 
   // Detect current feature mode from URL
@@ -1244,10 +1261,22 @@
     return true;
   }
 
-  // Auto initialize on DOMContentLoaded + sync every 60s
-  document.addEventListener('DOMContentLoaded', () => {
+  function prehydrateSyncUI() {
+    currentUser = getCachedUser();
+    currentSubscription = getCachedSubscription();
+    renderNavAuthUI(Boolean(currentUser));
+  }
+
+  // Auto initialize: synchronously prehydrate from cache to kill FOUC, then verify with server
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      prehydrateSyncUI();
+      checkSession();
+    });
+  } else {
+    prehydrateSyncUI();
     checkSession();
-  });
+  }
 
   // Background timer: sync remaining minutes from server every 60 seconds
   setInterval(() => {
@@ -1317,7 +1346,9 @@
     getAccountRoomId,
     getRecruiterRoomId,
     getCandidatePhone,
-    setCandidatePhone
+    setCandidatePhone,
+    renderNavAuthUI,
+    prehydrateSyncUI
   };
 
 })(window);

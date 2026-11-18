@@ -34,7 +34,7 @@
       document.write('<script src="https://unpkg.com/lucide@latest"><\/script>');
     }
   </script>
-  <script src="/auth.js?v=4.6"></script>
+  <script src="/auth.js?v=4.7"></script>
   <style>
     * {
       -webkit-font-smoothing: antialiased;
@@ -100,6 +100,15 @@
 
     <!-- Right-Side Auth & User Minute Ledger -->
     <div id="navbarAuthContainer" class="flex items-center gap-3 shrink-0"></div>
+    <script>
+      (function() {
+        try {
+          if (window.PlanckAuth && typeof window.PlanckAuth.prehydrateSyncUI === 'function') {
+            window.PlanckAuth.prehydrateSyncUI();
+          }
+        } catch (e) {}
+      })();
+    </script>
   </header>
 
   <!-- MAIN HERO SECTION -->
@@ -141,6 +150,16 @@
             <span id="heroBannerBtnText">Claim 30 Free Minutes</span>
             <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition-transform stroke-[2.5]"></i>
           </button>
+          <script>
+            (function() {
+              try {
+                if (localStorage.getItem('planck_user')) {
+                  var heroBtn = document.getElementById('heroBannerBtnText');
+                  if (heroBtn) heroBtn.textContent = 'Launch Copilot Now';
+                }
+              } catch (e) {}
+            })();
+          </script>
         </div>
 
         <!-- Bottom Row: Sleek Feature Badges -->
