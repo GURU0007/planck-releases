@@ -306,6 +306,12 @@
 
       authContainer.innerHTML = `
         <div class="flex items-center gap-2">
+          <!-- Standalone Pricing Link -->
+          <button onclick="window.PlanckAuth.openPricingModal()" class="text-indigo-400 hover:text-indigo-300 font-bold px-2 py-1.5 rounded-xl text-xs flex items-center gap-1 transition cursor-pointer">
+            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+            <span>Pricing</span>
+          </button>
+
           <!-- Minutes Balance Pill -->
           ${pillHtml}
 
