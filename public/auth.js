@@ -593,7 +593,7 @@
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                  <span>Silent Phone Copilot (*67* call forwarding)</span>
+                  <span>Silent Phone Copilot (Instant Mobile Sync)</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
