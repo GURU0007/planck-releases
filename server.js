@@ -2504,7 +2504,19 @@ app.post(['/api/twilio/bridge-twiml', '/api/telecom/twilio/bridge-twiml'], (req,
   const targetRoomId = (req.query.roomId || req.body?.roomId || 'main_room').trim();
   const streamWsUrl = (process.env.PUBLIC_WS_URL || 'wss://planck-ai.onrender.com') + '/telecom-stream';
 
-  console.log(`[Twilio Bridge TwiML] Candidate answered. Dialing recruiter: ${recruiterPhone} in room "${targetRoomId}"`);
+  // Strict Domestic US Phone Validation on Bridge Destination (Blocks Toll Fraud)
+  const normalizedRecruiter = validateAndNormalizeUSPhone(recruiterPhone);
+  if (!normalizedRecruiter) {
+    const errorTwiml = `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Say voice="Polly.Joanna-Neural">Call rejected. Outbound recruiter calls are strictly restricted to valid American phone numbers only.</Say>
+  <Hangup/>
+</Response>`;
+    res.setHeader('Content-Type', 'text/xml');
+    return res.send(errorTwiml);
+  }
+
+  console.log(`[Twilio Bridge TwiML] Candidate answered. Dialing recruiter: ${normalizedRecruiter} in room "${targetRoomId}"`);
 
   const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
@@ -2515,7 +2527,7 @@ app.post(['/api/twilio/bridge-twiml', '/api/telecom/twilio/bridge-twiml'], (req,
     </Stream>
   </Start>
   <Dial callerId="${TWILIO_MASTER_DID}" timeout="35">
-    <Number>${recruiterPhone}</Number>
+    <Number>${normalizedRecruiter}</Number>
   </Dial>
 </Response>`;
 
@@ -2528,10 +2540,34 @@ app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
   const { to, candidatePhone, roomId } = req.body;
   if (!to) return res.status(400).json({ error: 'Recruiter phone number is required' });
 
-  const candidate = (candidatePhone || '').trim();
+  // 1. Strict Domestic US (+1 NANP) Validation to Prevent International Toll Fraud
+  const normalizedTo = validateAndNormalizeUSPhone(to);
+  if (!normalizedTo) {
+    return res.status(400).json({
+      error: 'Outbound recruiter calls are strictly restricted to valid 10-digit American phone numbers (+1). International dialing is disabled.'
+    });
+  }
+
+  let normalizedCandidate = null;
+  if (candidatePhone) {
+    normalizedCandidate = validateAndNormalizeUSPhone(candidatePhone);
+    if (!normalizedCandidate) {
+      return res.status(400).json({
+        error: 'Invalid candidate phone number format. Must be a valid 10-digit American mobile number (+1).'
+      });
+    }
+  }
+
+  // 2. Free Trial Category Limit Enforcement (15-min recruiter cap)
+  if (req.subscription?.plan_tier === 'free' && (req.subscription?.minutes_recruiter ?? 15) <= 0) {
+    return res.status(403).json({
+      error: 'You have completed your 15-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro to continue.'
+    });
+  }
+
   const uId = req.user?.id;
-  if (candidate && uId) {
-    registerUserPhone(uId, candidate, req.user.email);
+  if (normalizedCandidate && uId) {
+    registerUserPhone(uId, normalizedCandidate, req.user.email);
   }
 
   // Account-Specific Room Isolation
@@ -2543,16 +2579,16 @@ app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
     const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
     const params = new URLSearchParams();
 
-    if (candidate) {
+    if (normalizedCandidate) {
       // 2-Way Phone Bridge: Dial candidate's phone first, then connect to recruiter
-      console.log(`[Twilio 2-Way Bridge] Calling candidate ${candidate} to bridge recruiter ${to}`);
-      params.append('To', candidate);
+      console.log(`[Twilio 2-Way Bridge] Calling candidate ${normalizedCandidate} to bridge recruiter ${normalizedTo}`);
+      params.append('To', normalizedCandidate);
       params.append('From', TWILIO_MASTER_DID);
-      params.append('Url', `https://planck-ai.onrender.com/api/twilio/bridge-twiml?recruiter=${encodeURIComponent(to)}&roomId=${encodeURIComponent(targetRoomId)}`);
+      params.append('Url', `https://planck-ai.onrender.com/api/twilio/bridge-twiml?recruiter=${encodeURIComponent(normalizedTo)}&roomId=${encodeURIComponent(targetRoomId)}`);
       params.append('StatusCallback', `https://planck-ai.onrender.com/api/twilio/status`);
     } else {
       // Direct call to target number
-      params.append('To', to);
+      params.append('To', normalizedTo);
       params.append('From', TWILIO_MASTER_DID);
       params.append('Url', `https://planck-ai.onrender.com/api/twilio/voice`);
       params.append('StatusCallback', `https://planck-ai.onrender.com/api/twilio/status`);
@@ -2568,7 +2604,7 @@ app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
     });
     const twilioData = await twilioRes.json();
     if (twilioRes.ok) {
-      return res.json({ ok: true, data: twilioData, provider: 'twilio', mode: candidate ? 'bridge' : 'direct' });
+      return res.json({ ok: true, data: twilioData, provider: 'twilio', mode: normalizedCandidate ? 'bridge' : 'direct' });
     }
     console.warn('[Twilio Dial Error, falling back to Telnyx]:', twilioData);
   } catch (twErr) {
@@ -2586,7 +2622,7 @@ app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
       },
       body: JSON.stringify({
         connection_id: process.env.TELNYX_CONNECTION_ID || '3093169110406662089',
-        to: to,
+        to: normalizedTo,
         from: TELNYX_MASTER_DID,
         stream_track: 'inbound_track',
         stream_url: streamUrl
