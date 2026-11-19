@@ -321,12 +321,12 @@
               </div>
             </div>
 
-            <!-- T-Mobile / Mint -->
+            <!-- T-Mobile / AT&T / Mint / Cricket (GSM Standard) -->
             <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
               <div class="flex items-center justify-between">
                 <span class="text-white font-bold text-xs flex items-center gap-1.5">
                   <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                  T-Mobile / Mint
+                  T-Mobile / AT&amp;T / Mint / Cricket
                 </span>
                 <span class="text-[10px] text-slate-400 font-mono">Dial &amp; Press Call</span>
               </div>
@@ -334,9 +334,9 @@
               <div class="flex items-center justify-between bg-slate-900 border border-indigo-900/60 rounded-lg px-2.5 py-1 text-xs font-mono">
                 <div class="flex items-center gap-2 min-w-0">
                   <span class="text-[9px] uppercase font-bold text-indigo-400 tracking-wider shrink-0">Act</span>
-                  <span id="carrierAct_tmobile" class="text-emerald-300 font-bold text-xs sm:text-sm truncate">*67*12543904880#</span>
+                  <span id="carrierAct_gsm" class="text-emerald-300 font-bold text-xs sm:text-sm truncate">*67*12543904880#</span>
                 </div>
-                <button type="button" onclick="copyCarrierCode(document.getElementById('carrierAct_tmobile').textContent.trim(), this)" class="bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-md transition active:scale-95 flex items-center gap-1 cursor-pointer shrink-0 ml-2">
+                <button type="button" onclick="copyCarrierCode(document.getElementById('carrierAct_gsm').textContent.trim(), this)" class="bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-md transition active:scale-95 flex items-center gap-1 cursor-pointer shrink-0 ml-2">
                   <i data-lucide="copy" class="w-3 h-3"></i>
                   <span>Copy</span>
                 </button>
@@ -345,42 +345,9 @@
               <div class="flex items-center justify-between bg-slate-900/70 border border-slate-800/80 rounded-lg px-2.5 py-1 text-xs font-mono">
                 <div class="flex items-center gap-2 min-w-0">
                   <span class="text-[9px] uppercase font-bold text-slate-400 tracking-wider shrink-0">Off</span>
-                  <span id="carrierDeact_tmobile" class="text-slate-300 font-bold text-xs sm:text-sm truncate">##67#</span>
+                  <span id="carrierDeact_gsm" class="text-slate-300 font-bold text-xs sm:text-sm truncate">##67#</span>
                 </div>
-                <button type="button" onclick="copyCarrierCode(document.getElementById('carrierDeact_tmobile').textContent.trim(), this)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold px-2.5 py-0.5 rounded-md transition active:scale-95 flex items-center gap-1 cursor-pointer shrink-0 ml-2">
-                  <i data-lucide="copy" class="w-3 h-3"></i>
-                  <span>Copy</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- AT&T / Cricket -->
-            <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
-              <div class="flex items-center justify-between">
-                <span class="text-white font-bold text-xs flex items-center gap-1.5">
-                  <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                  AT&amp;T / Cricket
-                </span>
-                <span class="text-[10px] text-slate-400 font-mono">Dial &amp; Press Call</span>
-              </div>
-              <!-- Activate -->
-              <div class="flex items-center justify-between bg-slate-900 border border-indigo-900/60 rounded-lg px-2.5 py-1 text-xs font-mono">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="text-[9px] uppercase font-bold text-indigo-400 tracking-wider shrink-0">Act</span>
-                  <span id="carrierAct_att" class="text-emerald-300 font-bold text-xs sm:text-sm truncate">*67*12543904880#</span>
-                </div>
-                <button type="button" onclick="copyCarrierCode(document.getElementById('carrierAct_att').textContent.trim(), this)" class="bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-md transition active:scale-95 flex items-center gap-1 cursor-pointer shrink-0 ml-2">
-                  <i data-lucide="copy" class="w-3 h-3"></i>
-                  <span>Copy</span>
-                </button>
-              </div>
-              <!-- Deactivate / Off -->
-              <div class="flex items-center justify-between bg-slate-900/70 border border-slate-800/80 rounded-lg px-2.5 py-1 text-xs font-mono">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="text-[9px] uppercase font-bold text-slate-400 tracking-wider shrink-0">Off</span>
-                  <span id="carrierDeact_att" class="text-slate-300 font-bold text-xs sm:text-sm truncate">##67#</span>
-                </div>
-                <button type="button" onclick="copyCarrierCode(document.getElementById('carrierDeact_att').textContent.trim(), this)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold px-2.5 py-0.5 rounded-md transition active:scale-95 flex items-center gap-1 cursor-pointer shrink-0 ml-2">
+                <button type="button" onclick="copyCarrierCode(document.getElementById('carrierDeact_gsm').textContent.trim(), this)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold px-2.5 py-0.5 rounded-md transition active:scale-95 flex items-center gap-1 cursor-pointer shrink-0 ml-2">
                   <i data-lucide="copy" class="w-3 h-3"></i>
                   <span>Copy</span>
                 </button>
@@ -416,6 +383,39 @@
                 <a href="https://fi.google.com/account#call-forwarding" target="_blank" rel="noopener noreferrer" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold px-2.5 py-0.5 rounded-md transition active:scale-95 flex items-center gap-1 cursor-pointer shrink-0 ml-2">
                   <i data-lucide="external-link" class="w-3 h-3"></i>
                   <span>Open Fi</span>
+                </a>
+              </div>
+            </div>
+
+            <!-- Google Voice -->
+            <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-white font-bold text-xs flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                  Google Voice
+                </span>
+                <span class="text-[10px] text-slate-400 font-mono">Voice App &gt; Settings &gt; Calls</span>
+              </div>
+              <!-- Number to Forward -->
+              <div class="flex items-center justify-between bg-slate-900 border border-indigo-900/60 rounded-lg px-2.5 py-1 text-xs font-mono">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-[9px] uppercase font-bold text-indigo-400 tracking-wider shrink-0">Act</span>
+                  <span id="carrierAct_googlevoice" class="text-emerald-300 font-bold text-xs sm:text-sm truncate">+12543904880</span>
+                </div>
+                <button type="button" onclick="copyCarrierCode(document.getElementById('carrierAct_googlevoice').textContent.trim(), this)" class="bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-md transition active:scale-95 flex items-center gap-1 cursor-pointer shrink-0 ml-2">
+                  <i data-lucide="copy" class="w-3 h-3"></i>
+                  <span>Copy</span>
+                </button>
+              </div>
+              <!-- Deactivate / Off -->
+              <div class="flex items-center justify-between bg-slate-900/70 border border-slate-800/80 rounded-lg px-2.5 py-1 text-xs font-mono">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-[9px] uppercase font-bold text-slate-400 tracking-wider shrink-0">Off</span>
+                  <span class="text-slate-300 font-bold text-[11px] truncate">Toggle Off in Voice Settings</span>
+                </div>
+                <a href="https://voice.google.com/settings#calls" target="_blank" rel="noopener noreferrer" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold px-2.5 py-0.5 rounded-md transition active:scale-95 flex items-center gap-1 cursor-pointer shrink-0 ml-2">
+                  <i data-lucide="external-link" class="w-3 h-3"></i>
+                  <span>Open Voice</span>
                 </a>
               </div>
             </div>
@@ -719,13 +719,15 @@
       .then(cfg => {
         if (cfg && cfg.carriers) {
           const elV = document.getElementById('carrierAct_verizon');
-          const elT = document.getElementById('carrierAct_tmobile');
-          const elA = document.getElementById('carrierAct_att');
+          const elGSM = document.getElementById('carrierAct_gsm');
           const elG = document.getElementById('carrierAct_googlefi');
+          const elGV = document.getElementById('carrierAct_googlevoice');
           if (elV && cfg.carriers.verizon?.activate) elV.textContent = cfg.carriers.verizon.activate;
-          if (elT && cfg.carriers.tmobile?.activate) elT.textContent = cfg.carriers.tmobile.activate;
-          if (elA && cfg.carriers.att?.activate) elA.textContent = cfg.carriers.att.activate;
+          if (elGSM && (cfg.carriers.gsm?.activate || cfg.carriers.tmobile?.activate || cfg.carriers.att?.activate)) {
+            elGSM.textContent = cfg.carriers.gsm?.activate || cfg.carriers.tmobile?.activate || cfg.carriers.att?.activate;
+          }
           if (elG && cfg.carriers.googlefi?.activate) elG.textContent = cfg.carriers.googlefi.activate;
+          if (elGV && cfg.carriers.googlevoice?.activate) elGV.textContent = cfg.carriers.googlevoice.activate;
         }
       })
       .catch(() => {});
@@ -1455,13 +1457,15 @@
         if (data && data.configured) {
           if (data.carriers) {
             const elV = document.getElementById('carrierAct_verizon');
-            const elT = document.getElementById('carrierAct_tmobile');
-            const elA = document.getElementById('carrierAct_att');
+            const elGSM = document.getElementById('carrierAct_gsm');
             const elG = document.getElementById('carrierAct_googlefi');
+            const elGV = document.getElementById('carrierAct_googlevoice');
             if (elV && data.carriers.verizon?.activate) elV.textContent = data.carriers.verizon.activate;
-            if (elT && data.carriers.tmobile?.activate) elT.textContent = data.carriers.tmobile.activate;
-            if (elA && data.carriers.att?.activate) elA.textContent = data.carriers.att.activate;
+            if (elGSM && (data.carriers.gsm?.activate || data.carriers.tmobile?.activate || data.carriers.att?.activate)) {
+              elGSM.textContent = data.carriers.gsm?.activate || data.carriers.tmobile?.activate || data.carriers.att?.activate;
+            }
             if (elG && data.carriers.googlefi?.activate) elG.textContent = data.carriers.googlefi.activate;
+            if (elGV && data.carriers.googlevoice?.activate) elGV.textContent = data.carriers.googlevoice.activate;
           }
           if (data.recruiterRoomId && !urlParams.get('room')) {
             roomId = data.recruiterRoomId;

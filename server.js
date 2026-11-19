@@ -2161,6 +2161,12 @@ app.get('/api/telecom/config', async (req, res) => {
         deactivate: '*73',
         instructions: `Dial *71${tenDigitNumber} and tap Call. Listen for the confirmation beeps/tone and hang up.`
       },
+      gsm: {
+        name: 'T-Mobile / AT&T / Mint / Cricket',
+        activate: `*67*1${tenDigitNumber}#`,
+        deactivate: '##67#',
+        instructions: `Dial *67*1${tenDigitNumber}# and tap Call. You will see a carrier confirmation message.`
+      },
       tmobile: {
         name: 'T-Mobile / Mint',
         activate: `*67*1${tenDigitNumber}#`,
@@ -2172,6 +2178,12 @@ app.get('/api/telecom/config', async (req, res) => {
         activate: `*67*1${tenDigitNumber}#`,
         deactivate: '##67#',
         instructions: `Dial *67*1${tenDigitNumber}# and tap Call. You will see a carrier confirmation message.`
+      },
+      googlevoice: {
+        name: 'Google Voice',
+        activate: `+1${tenDigitNumber}`,
+        deactivate: 'Toggle off in Voice Settings',
+        instructions: `In Google Voice settings > Calls > Call forwarding > add +1${tenDigitNumber}`
       },
       googlefi: {
         name: 'Google Fi',
