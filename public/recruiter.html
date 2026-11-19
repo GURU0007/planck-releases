@@ -133,7 +133,7 @@
   </header>
 
   <!-- MAIN WORKSPACE -->
-  <main class="flex-1 min-h-0 w-full overflow-hidden flex flex-col lg:flex-row p-1.5 sm:p-3 gap-1.5 sm:gap-3 bg-slate-950">
+  <main class="flex-1 min-h-0 w-full overflow-hidden flex flex-col lg:flex-row p-1.5 sm:p-3 pb-6 sm:pb-3 gap-1.5 sm:gap-3 bg-slate-950">
 
     <!-- MOBILE WORKSPACE TAB SELECTOR (Visible on Mobile / Tablet < 1024px, Hidden on Desktop) -->
     <div class="lg:hidden flex items-center bg-slate-900/95 p-1 rounded-xl border border-slate-800/80 shrink-0 gap-1 shadow-md">
@@ -195,25 +195,30 @@
       </div>
 
       <!-- CARD 2: INSTANT AI TALKING POINTS (PROMPTER) -->
-      <div class="flex-1 min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-3 sm:p-5 backdrop-blur-md shadow-lg shadow-black/20 flex flex-col overflow-hidden">
+      <div class="flex-1 min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-3 sm:p-5 pb-3 sm:pb-5 backdrop-blur-md shadow-lg shadow-black/20 flex flex-col overflow-hidden">
         <!-- Subheader -->
-        <div class="flex items-center justify-between mb-1.5 sm:mb-2 pb-1.5 sm:pb-2 border-b border-slate-800/80 shrink-0 gap-1.5">
-          <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <div class="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-emerald-400 shrink-0"></div>
-            <h2 class="text-xs sm:text-sm font-bold text-white tracking-tight shrink-0">Live Answers</h2>
-            <span id="answerLatencyBadge" class="bg-slate-950 border border-slate-800 px-2 py-0.5 rounded-md font-mono text-[10px] text-emerald-400 font-bold shrink-0">
-              ⚡ Ultra-Fast (&lt;150ms)
-            </span>
-            <span class="text-slate-500 text-[10px] hidden sm:inline truncate">Auto-scroll enabled</span>
+        <div class="flex items-center justify-between mb-2 pb-2 border-b border-slate-800/80 shrink-0 gap-2">
+          <div class="flex flex-col min-w-0">
+            <div class="flex items-center gap-1.5 sm:gap-2">
+              <div class="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-emerald-400 shrink-0"></div>
+              <h2 class="text-sm sm:text-base font-bold text-white tracking-tight">Live Answers</h2>
+            </div>
+            <div class="flex items-center gap-1.5 mt-0.5 pl-3.5 text-[10px] text-slate-400 font-mono">
+              <span id="answerLatencyBadge" class="text-emerald-400 font-bold shrink-0">
+                ⚡ Ultra-Fast (&lt;150ms)
+              </span>
+              <span class="text-slate-600 shrink-0">•</span>
+              <span class="text-slate-500 truncate">Auto-scroll enabled</span>
+            </div>
           </div>
 
           <!-- Answer Mode Tabs: Short & Deep (Default: Short) -->
           <div class="flex items-center bg-slate-950 p-1 sm:p-0.5 rounded-xl border border-slate-800 text-xs font-bold gap-1 sm:gap-0 shrink-0">
-            <button id="answerStyleShortBtn" type="button" onclick="switchAnswerStyle('short')" class="px-3 sm:px-3 py-1.5 sm:py-1 min-h-[34px] sm:min-h-0 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer" title="Concise 1-paragraph elevator answer (<70 words)">
+            <button id="answerStyleShortBtn" type="button" onclick="switchAnswerStyle('short')" class="px-3 sm:px-3.5 py-1.5 sm:py-1 min-h-[36px] sm:min-h-0 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer" title="Concise 1-paragraph elevator answer (<70 words)">
               <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i>
               <span>Short</span>
             </button>
-            <button id="answerStyleDeepBtn" type="button" onclick="switchAnswerStyle('deep')" class="px-3 sm:px-3 py-1.5 sm:py-1 min-h-[34px] sm:min-h-0 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer" title="Detailed 3-paragraph STAR answer (<200 words)">
+            <button id="answerStyleDeepBtn" type="button" onclick="switchAnswerStyle('deep')" class="px-3 sm:px-3.5 py-1.5 sm:py-1 min-h-[36px] sm:min-h-0 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer" title="Detailed 3-paragraph STAR answer (<200 words)">
               <i data-lucide="layers" class="w-3.5 h-3.5 text-indigo-300"></i>
               <span>Deep</span>
             </button>
@@ -233,23 +238,23 @@
           <div id="recruiterAnswerContent" class="text-slate-100 hidden"></div>
         </div>
 
-        <!-- Bottom Action Bar: [Resume] + [Generate Answer] + [Single End Call Button] -->
-        <div id="bottomActionBarContainer" class="w-full max-w-full overflow-hidden flex items-center gap-1.5 xs:gap-2 mt-1.5 sm:mt-2 pt-1.5 sm:pt-2 border-t border-slate-800/80 shrink-0">
-          <!-- 1. Upload Resume (Only in Mobile) -->
-          <button type="button" onclick="openResumeModal()" class="sm:hidden py-2 px-2.5 xs:px-3 rounded-xl bg-slate-950 hover:bg-slate-800 active:scale-95 text-indigo-300 hover:text-white border border-indigo-700/60 font-bold text-xs flex items-center justify-center gap-1 shadow-md transition cursor-pointer shrink-0 min-h-[40px]" title="Upload or View Resume Context">
+        <!-- Bottom Action Bar: [Resume (Enlarged)] + [Generate Answer] + [Single End Call Button] -->
+        <div id="bottomActionBarContainer" class="w-full max-w-full overflow-hidden flex items-center gap-2 mt-2 pt-2.5 pb-2 mb-1 border-t border-slate-800/80 shrink-0">
+          <!-- 1. Upload Resume (Only in Mobile) - Enlarged Tap Target -->
+          <button type="button" onclick="openResumeModal()" class="sm:hidden py-3 px-4 rounded-xl bg-slate-950 hover:bg-slate-800 active:scale-95 text-indigo-300 hover:text-white border border-indigo-700/60 font-bold text-xs flex items-center justify-center gap-2 shadow-md transition cursor-pointer shrink-0 min-h-[48px]" title="Upload or View Resume Context">
             <i data-lucide="file-up" class="w-4 h-4 text-indigo-400 shrink-0"></i>
-            <span class="hidden xs:inline">Resume</span>
+            <span>Resume</span>
           </button>
 
-          <!-- 2. Generate Answer (Only in Mobile) -->
-          <button id="mobileAnswerBottomGenerateBtn" type="button" onclick="generateAnswerNow()" class="sm:hidden flex-1 min-w-0 py-2 px-2.5 xs:px-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 active:scale-[0.98] text-white font-extrabold text-xs xs:text-sm shadow-xl shadow-emerald-500/25 flex items-center justify-center gap-1.5 cursor-pointer transition border border-emerald-400/40 select-none min-h-[40px]">
+          <!-- 2. Generate Answer (Only in Mobile) - Balanced Reduced Width -->
+          <button id="mobileAnswerBottomGenerateBtn" type="button" onclick="generateAnswerNow()" class="sm:hidden flex-1 min-w-0 py-3 px-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 active:scale-[0.98] text-white font-extrabold text-xs sm:text-sm shadow-xl shadow-emerald-500/25 flex items-center justify-center gap-1.5 cursor-pointer transition border border-emerald-400/40 select-none min-h-[48px]">
             <i data-lucide="zap" class="w-4 h-4 text-amber-300 fill-amber-300 animate-pulse shrink-0"></i>
             <span class="truncate">Generate Answer</span>
-            <span class="text-[9px] font-mono bg-black/40 px-1 py-0.5 rounded-full text-emerald-200 border border-white/20 shrink-0 hidden xs:inline">Fast</span>
+            <span class="text-[9px] font-mono bg-black/40 px-1.5 py-0.5 rounded-full text-emerald-200 border border-white/20 shrink-0 hidden xs:inline">Fast</span>
           </button>
 
           <!-- 3. Single End Call Button (Active during calls on both Mobile and Web) -->
-          <button id="mobileBottomHangupBtn" type="button" onclick="hangupActiveCall()" class="hidden py-2 px-3 xs:px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/30 transition cursor-pointer shrink-0 min-h-[40px] border border-rose-400/40 animate-pulse whitespace-nowrap" title="End Phone Call">
+          <button id="mobileBottomHangupBtn" type="button" onclick="hangupActiveCall()" class="hidden py-3 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/30 transition cursor-pointer shrink-0 min-h-[48px] border border-rose-400/40 animate-pulse whitespace-nowrap" title="End Phone Call">
             <i data-lucide="phone-off" class="w-4 h-4 shrink-0"></i>
             <span>End Call</span>
           </button>
