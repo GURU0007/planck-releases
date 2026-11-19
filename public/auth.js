@@ -511,10 +511,12 @@
 
           <!-- Professional AI Teleprompter & Coaching Disclaimer -->
           <div id="authDisclaimerField" class="pt-1">
-            <label class="flex items-start gap-2 cursor-pointer text-[11px] text-slate-400 leading-tight">
-              <input id="authTermsCheckbox" type="checkbox" checked class="mt-0.5 rounded border-slate-700 text-indigo-600 focus:ring-indigo-500 bg-slate-950">
-              <span>I agree to Planck's Terms. Planck is a real-time AI teleprompter &amp; interview preparation copilot.</span>
-            </label>
+            <div class="text-[11px] text-slate-400 leading-tight">
+              <label class="flex items-start gap-2 cursor-pointer">
+                <input id="authTermsCheckbox" type="checkbox" checked class="mt-0.5 rounded border-slate-700 text-indigo-600 focus:ring-indigo-500 bg-slate-950 cursor-pointer">
+                <span>I accept Planck's <button type="button" onclick="window.PlanckAuth.openTermsModal()" class="text-indigo-400 hover:text-indigo-300 underline font-semibold cursor-pointer">Terms &amp; Zero-Liability Policy</button> (Mock &amp; Practice use only).</span>
+              </label>
+            </div>
           </div>
 
           <button id="authSubmitBtn" type="button" class="w-full mt-2 py-3 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold rounded-xl text-xs shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2 cursor-pointer">
@@ -577,6 +579,7 @@
 
     let pendingSignupPayload = null;
     let resendTimerInterval = null;
+    let hasExplicitlyAgreedToTerms = false;
 
     function resetOtpState() {
       if (resendTimerInterval) clearInterval(resendTimerInterval);
@@ -584,6 +587,7 @@
       otpContainer.classList.add('hidden');
       authForm.classList.remove('hidden');
       pendingSignupPayload = null;
+      hasExplicitlyAgreedToTerms = false;
     }
 
     function startResendCountdown() {
@@ -666,6 +670,14 @@
         const termsCheck = modal.querySelector('#authTermsCheckbox');
         if (termsCheck && !termsCheck.checked) {
           showAuthError('Please agree to the Terms of Service to create an account.');
+          return;
+        }
+
+        if (!hasExplicitlyAgreedToTerms) {
+          openTermsModal(() => {
+            hasExplicitlyAgreedToTerms = true;
+            handleAuthSubmit();
+          });
           return;
         }
       }
@@ -1221,6 +1233,123 @@
     modal.classList.remove('hidden');
   }
 
+  // -------------------------------------------------------------------------
+  // Terms of Service & User Liability Agreement Modal (Compact Mock-Only Disclaimer)
+  // -------------------------------------------------------------------------
+  let termsOnAgreeCallback = null;
+
+  function ensureTermsModal() {
+    let modal = document.getElementById('planckTermsModal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'planckTermsModal';
+    modal.className = 'fixed inset-0 z-[110] hidden flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md transition-opacity duration-200 font-sans';
+    modal.innerHTML = `
+      <div class="relative w-full max-w-sm sm:max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden text-left">
+        <!-- Close Button -->
+        <button type="button" onclick="window.PlanckAuth.closeTermsModal()" class="absolute top-3.5 right-3.5 text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800 transition cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Header -->
+        <div class="flex items-center gap-3 mb-3 shrink-0">
+          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0">
+            <i data-lucide="shield-alert" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-sm sm:text-base font-extrabold text-white tracking-tight leading-snug">Terms of Service &amp; User Liability</h3>
+            <p class="text-[10px] sm:text-[11px] text-slate-400">Strictly for Mock Interviews &amp; Practice Preparation</p>
+          </div>
+        </div>
+
+        <!-- Scrollable Terms Container (Small Crisp Font with Easy Scrolling) -->
+        <div class="overflow-y-auto max-h-48 sm:max-h-60 pr-1.5 sm:pr-2 space-y-2.5 text-[11px] leading-relaxed text-slate-300 bg-slate-950/70 p-3 sm:p-4 rounded-xl border border-slate-800/90 select-text">
+          <div class="p-2 rounded-lg bg-indigo-950/50 border border-indigo-500/30 text-indigo-200 text-[10.5px] sm:text-[11px] font-medium">
+            <strong>Notice:</strong> Planck.ai is an educational mock preparation coach. You use it entirely at your own risk. Planck.ai bears zero liability for your interview or employment outcomes.
+          </div>
+
+          <div>
+            <span class="font-bold text-white block text-[11px]">1. Mock &amp; Practice Use Only</span>
+            <p class="text-slate-400 text-[10.5px] mt-0.5">Planck.ai is engineered solely as a real-time conversational training tool, speech teleprompter, and mock interview simulator. It is not an unauthorized cheating mechanism. You explicitly agree <strong>not</strong> to use Planck.ai during proctored exams, certification evaluations, or live employer interviews where external aids or anti-assistance policies are prohibited.</p>
+          </div>
+
+          <div>
+            <span class="font-bold text-white block text-[11px]">2. 100% Personal User Risk</span>
+            <p class="text-slate-400 text-[10.5px] mt-0.5">You assume sole, unshared responsibility for how and where you deploy the software. Any employment decisions, application outcomes, technical assessments, or candidate disqualifications are solely between you and the respective third-party employer.</p>
+          </div>
+
+          <div>
+            <span class="font-bold text-white block text-[11px]">3. Complete Zero-Liability Shield</span>
+            <p class="text-slate-400 text-[10.5px] mt-0.5">Under no legal theory shall Planck.ai, its founders, operators, or affiliates be liable for damages, lost opportunities, rescinded offers, disciplinary action, employer disputes, or breach of any third-party confidentiality agreements arising from software usage.</p>
+          </div>
+
+          <div>
+            <span class="font-bold text-white block text-[11px]">4. AI Accuracy &amp; Hallucinations</span>
+            <p class="text-slate-400 text-[10.5px] mt-0.5">All responses are generated in real-time by statistical neural networks and are provided "as-is" without warranty. Planck.ai does not guarantee factual correctness, and you are solely responsible for verifying any technical syntax or claims spoken.</p>
+          </div>
+
+          <div>
+            <span class="font-bold text-white block text-[11px]">5. Wiretapping &amp; Telephony Audio Consent</span>
+            <p class="text-slate-400 text-[10.5px] mt-0.5">When connecting calls or processing live voice audio, you certify full compliance with all applicable state, federal, and international wiretapping and recording consent regulations (including two-party consent laws).</p>
+          </div>
+        </div>
+
+        <!-- Agreement Action Area (Fast Acceptance) -->
+        <div class="mt-3.5 pt-3 border-t border-slate-800/80 shrink-0 space-y-2.5">
+          <label class="flex items-start gap-2 cursor-pointer text-[10.5px] sm:text-[11px] text-slate-300 select-none">
+            <input id="termsModalCheckbox" type="checkbox" checked class="mt-0.5 rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950 cursor-pointer">
+            <span>I confirm I understand this is for <strong>mock practice only</strong>, assume 100% personal risk, and hold Planck.ai completely harmless.</span>
+          </label>
+
+          <button id="termsModalAgreeBtn" type="button" class="w-full py-2.5 sm:py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 hover:from-emerald-400 hover:to-indigo-500 active:scale-98 text-slate-950 font-black text-xs transition shadow-lg shadow-emerald-500/20 cursor-pointer flex items-center justify-center gap-1.5">
+            <span>I Agree &amp; Create Account</span>
+            <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
+          </button>
+
+          <div class="text-center">
+            <button type="button" onclick="window.PlanckAuth.closeTermsModal()" class="text-[11px] text-slate-400 hover:text-slate-200 transition cursor-pointer">
+              Decline &amp; Close
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const agreeBtn = modal.querySelector('#termsModalAgreeBtn');
+    const checkbox = modal.querySelector('#termsModalCheckbox');
+
+    agreeBtn.onclick = () => {
+      if (checkbox && !checkbox.checked) {
+        alert('Please check the agreement box to continue.');
+        return;
+      }
+      modal.classList.add('hidden');
+      if (typeof termsOnAgreeCallback === 'function') {
+        const cb = termsOnAgreeCallback;
+        termsOnAgreeCallback = null;
+        cb();
+      }
+    };
+
+    return modal;
+  }
+
+  function openTermsModal(onAgree) {
+    termsOnAgreeCallback = typeof onAgree === 'function' ? onAgree : null;
+    const modal = ensureTermsModal();
+    modal.classList.remove('hidden');
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function closeTermsModal() {
+    const modal = document.getElementById('planckTermsModal');
+    if (modal) modal.classList.add('hidden');
+    termsOnAgreeCallback = null;
+  }
+
   function upgradePlan(planId) {
     showMaintenanceModal();
   }
@@ -1430,6 +1559,8 @@
     showAuthError,
     openPricingModal,
     closePricingModal,
+    openTermsModal,
+    closeTermsModal,
     upgradePlan,
     switchModalMobilePlan,
     onAuthStateChanged,
