@@ -658,6 +658,8 @@ setInterval(() => {
   const now = Date.now();
   for (const [callId, callData] of activeTelecomCalls.entries()) {
     if (callData.startTime && (now - callData.startTime > 30 * 60 * 1000)) {
+      if (callData.ringTimeoutTimer) clearTimeout(callData.ringTimeoutTimer);
+      pendingTwilioWebhookResponses.delete(callId);
       activeTelecomCalls.delete(callId);
     }
   }
@@ -2099,6 +2101,7 @@ app.post('/api/subscription/upgrade', async (req, res) => {
 // TELECOM SILENT FORKING & PHONE INTERVIEW ENGINE
 // ========================================================
 const activeTelecomCalls = new Map();
+const pendingTwilioWebhookResponses = new Map(); // callSid -> Express res (Answer-on-Click Zero Cost Architecture)
 
 function broadcastToRoom(roomId, payload) {
   try {
@@ -2346,13 +2349,39 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) =>
     }
   }
 
+  // ANSWER-ON-CLICK ARCHITECTURE (Zero charges for unpicked rings)
+  // Hold the HTTP response open. While pending, Twilio plays real carrier network ringing to the caller.
+  // Billing status on Twilio: "ringing" (0 billed seconds, $0.00 cost).
+  pendingTwilioWebhookResponses.set(callSid, res);
+
+  // 12-second ring timeout: If candidate does not click "Answer Call" on dashboard within 12s,
+  // reject the call with SIP 486 (Busy). The call was NEVER picked up. Twilio bills $0.00!
+  const ringTimeoutTimer = setTimeout(() => {
+    const pRes = pendingTwilioWebhookResponses.get(callSid);
+    if (pRes) {
+      pendingTwilioWebhookResponses.delete(callSid);
+      console.log(`[Twilio Ringing Timeout] Candidate did not answer call ${callSid} within 12s. Rejecting with SIP 486 (Busy). Zero charge.`);
+      const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Reject reason="busy"/>
+</Response>`;
+      try {
+        pRes.setHeader('Content-Type', 'text/xml');
+        pRes.send(rejectTwiml);
+      } catch (e) {}
+    }
+    activeTelecomCalls.delete(callSid);
+    broadcastToRoom(targetRoomId, { type: 'telecom_call_ended', callControlId: callSid });
+  }, 12000);
+
   activeTelecomCalls.set(callSid, {
     callControlId: callSid,
     from,
     to,
     roomId: targetRoomId,
     status: 'ringing',
-    startTime: Date.now()
+    startTime: Date.now(),
+    ringTimeoutTimer
   });
 
   // Notify recruiter dashboard with incoming ring alert modal exclusively to that account's room
@@ -2364,28 +2393,6 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) =>
     roomId: targetRoomId,
     timestamp: new Date().toISOString()
   });
-
-  // Auto-hangup safety timer: If candidate doesn't click "Answer Call" within 18 seconds, drop call on Twilio!
-  setTimeout(async () => {
-    const currentCall = activeTelecomCalls.get(callSid);
-    if (currentCall && currentCall.status === 'ringing') {
-      console.log(`[Twilio Ringing Timeout] Candidate did not answer call ${callSid} within 18s. Terminating carrier leg.`);
-      await hangupTwilioCall(callSid);
-      activeTelecomCalls.delete(callSid);
-      broadcastToRoom(targetRoomId, { type: 'telecom_call_ended', callControlId: callSid });
-    }
-  }, 18000);
-
-  // Play normal US telephone ringtone for up to 3 rings (~12s) while candidate clicks Answer
-  const ringUrl = (process.env.PUBLIC_URL || 'https://planck-ai.onrender.com') + '/ringtone.wav';
-  const twiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Play loop="3">${ringUrl}</Play>
-  <Hangup/>
-</Response>`;
-
-  res.setHeader('Content-Type', 'text/xml');
-  res.send(twiml);
 });
 
 // Twilio Status Callback
@@ -2394,8 +2401,17 @@ app.post(['/api/twilio/status', '/api/telecom/twilio/status'], (req, res) => {
   const callStatus = req.body?.CallStatus;
   console.log(`[Twilio Status] Call: ${callSid} | Status: ${callStatus}`);
   if (callStatus === 'completed' || callStatus === 'canceled' || callStatus === 'failed') {
+    const pendingWebhookRes = pendingTwilioWebhookResponses.get(callSid);
+    if (pendingWebhookRes) {
+      pendingTwilioWebhookResponses.delete(callSid);
+      try {
+        pendingWebhookRes.setHeader('Content-Type', 'text/xml');
+        pendingWebhookRes.send('<Response><Hangup/></Response>');
+      } catch (e) {}
+    }
     const callData = activeTelecomCalls.get(callSid);
     if (callData) {
+      if (callData.ringTimeoutTimer) clearTimeout(callData.ringTimeoutTimer);
       broadcastToRoom(callData.roomId, { type: 'telecom_call_ended', callControlId: callSid });
       activeTelecomCalls.delete(callSid);
     }
@@ -2409,14 +2425,18 @@ app.post('/api/telecom/answer', async (req, res) => {
   if (!callControlId) return res.status(400).json({ error: 'callControlId is required' });
 
   const callData = activeTelecomCalls.get(callControlId);
+  if (callData && callData.ringTimeoutTimer) {
+    clearTimeout(callData.ringTimeoutTimer);
+    callData.ringTimeoutTimer = null;
+  }
   const targetRoomId = (roomId && roomId !== 'main_room') ? roomId.trim() : (callData?.roomId || 'main_room');
-  if (callData) callData.roomId = targetRoomId;
+  if (callData) {
+    callData.roomId = targetRoomId;
+    callData.status = 'answered';
+  }
 
-  // Twilio Call: Transition from Ringing to Live Inbound Media Stream
-  try {
-    const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
-    const streamUrl = (process.env.PUBLIC_WS_URL || 'wss://planck-ai.onrender.com') + `/telecom-stream`;
-    const twiml = `<?xml version="1.0" encoding="UTF-8"?>
+  const streamUrl = (process.env.PUBLIC_WS_URL || 'wss://planck-ai.onrender.com') + `/telecom-stream`;
+  const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect>
     <Stream url="${streamUrl}" track="inbound_track">
@@ -2426,6 +2446,30 @@ app.post('/api/telecom/answer', async (req, res) => {
   </Connect>
 </Response>`;
 
+  // 1. If webhook is pending (Answer-on-Click primary path):
+  const pendingWebhookRes = pendingTwilioWebhookResponses.get(callControlId);
+  if (pendingWebhookRes) {
+    pendingTwilioWebhookResponses.delete(callControlId);
+    console.log(`[Twilio Answer-On-Click] Answering call ${callControlId} via direct webhook resolution! Billing begins now.`);
+    try {
+      pendingWebhookRes.setHeader('Content-Type', 'text/xml');
+      pendingWebhookRes.send(twiml);
+    } catch (e) {
+      console.warn('[Pending Webhook Send Error]', e);
+    }
+
+    broadcastToRoom(targetRoomId, {
+      type: 'telecom_call_answered',
+      callControlId,
+      from: callData?.from || 'Recruiter'
+    });
+
+    return res.json({ ok: true, message: 'Twilio call answered and media stream connected' });
+  }
+
+  // 2. Fallback: If webhook already returned, transition live call via Twilio REST API
+  try {
+    const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
     const params = new URLSearchParams();
     params.append('Twiml', twiml);
 
@@ -2438,9 +2482,7 @@ app.post('/api/telecom/answer', async (req, res) => {
       body: params.toString()
     });
 
-    console.log(`[Twilio Answer via Button] Call ${callControlId} answered. Status: ${twilioRes.status}`);
-    if (callData) callData.status = 'answered';
-
+    console.log(`[Twilio Answer via REST] Call ${callControlId} answered. Status: ${twilioRes.status}`);
     broadcastToRoom(targetRoomId, {
       type: 'telecom_call_answered',
       callControlId,
@@ -2473,11 +2515,29 @@ app.post('/api/telecom/hangup', async (req, res) => {
     callControlId = activeTelecomCalls.keys().next().value;
   }
 
-  if (callControlId) {
+  const callData = callControlId ? activeTelecomCalls.get(callControlId) : null;
+  if (callData && callData.ringTimeoutTimer) {
+    clearTimeout(callData.ringTimeoutTimer);
+    callData.ringTimeoutTimer = null;
+  }
+
+  // If call was still ringing and pending webhook, reject with SIP 486 immediately ($0.00 charge!)
+  const pendingWebhookRes = callControlId ? pendingTwilioWebhookResponses.get(callControlId) : null;
+  if (pendingWebhookRes) {
+    pendingTwilioWebhookResponses.delete(callControlId);
+    console.log(`[Twilio Decline-On-Click] Declining pending call ${callControlId} with SIP 486 (Busy). Zero charge.`);
+    const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Reject reason="busy"/>
+</Response>`;
+    try {
+      pendingWebhookRes.setHeader('Content-Type', 'text/xml');
+      pendingWebhookRes.send(rejectTwiml);
+    } catch (e) {}
+  } else if (callControlId) {
     await hangupTwilioCall(callControlId);
   }
 
-  const callData = callControlId ? activeTelecomCalls.get(callControlId) : null;
   const targetRoom = callData?.roomId || roomId || 'main_room';
   broadcastToRoom(targetRoom, { type: 'telecom_call_ended', callControlId: callControlId || 'call_ended' });
   if (callControlId) {
@@ -3209,7 +3269,17 @@ wss.on('connection', async (ws, req) => {
         for (const [cSid, cData] of activeTelecomCalls.entries()) {
           if (cData.roomId === roomId) {
             console.log(`[Twilio Tab Closed] Dropping call ${cSid} because candidate closed recruiter prompter tab.`);
-            hangupTwilioCall(cSid);
+            if (cData.ringTimeoutTimer) clearTimeout(cData.ringTimeoutTimer);
+            const pRes = pendingTwilioWebhookResponses.get(cSid);
+            if (pRes) {
+              pendingTwilioWebhookResponses.delete(cSid);
+              try {
+                pRes.setHeader('Content-Type', 'text/xml');
+                pRes.send('<Response><Reject reason="busy"/></Response>');
+              } catch (e) {}
+            } else {
+              hangupTwilioCall(cSid);
+            }
             activeTelecomCalls.delete(cSid);
           }
         }

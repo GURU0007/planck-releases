@@ -878,6 +878,14 @@
       };
     }
 
+    // Page Visibility Hook (Safeguards against background charges if mobile app is minimized)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && incomingCallModal && !incomingCallModal.classList.contains('hidden')) {
+        // If a call is ringing and user locks phone / minimizes tab, decline immediately to guarantee $0.00
+        if (declineCallBtn) declineCallBtn.click();
+      }
+    });
+
     // Audible Phone Ringing Engine (Web Audio API Synthesized US Carrier Ringer)
     let ringtoneInterval = null;
     function playPhoneRingChime() {
