@@ -1617,7 +1617,7 @@ function getAuthCookieOptions(req) {
     httpOnly: true,                               // 100% immune to XSS script theft
     secure: Boolean(isHttps),                     // Encrypted over HTTPS
     sameSite: 'lax',                              // Standard Lax for first-party page navigations
-    maxAge: 30 * 24 * 60 * 60 * 1000,            // 30 days
+    maxAge: 365 * 24 * 60 * 60 * 1000,           // 1 Year Long-Lived Session
     path: '/'
   };
 }
@@ -1877,7 +1877,8 @@ app.post('/api/auth/signup', async (req, res) => {
         ok: true,
         user: data.user,
         hasSession: true,
-        token: data.session.access_token
+        token: data.session.access_token,
+        refreshToken: data.session.refresh_token || null
       });
     }
 
@@ -1929,7 +1930,8 @@ app.post('/api/auth/login', async (req, res) => {
     return res.json({
       ok: true,
       user: data.user,
-      token: data.session.access_token
+      token: data.session.access_token,
+      refreshToken: data.session.refresh_token || null
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -1957,7 +1959,8 @@ app.post('/api/auth/session', async (req, res) => {
       ok: true,
       user: authData.user,
       subscription: authData.subscription,
-      token: authData.token
+      token: authData.token || accessToken,
+      refreshToken: authData.refreshToken || refreshToken || null
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -1971,9 +1974,9 @@ app.post('/api/auth/logout', (req, res) => {
   return res.json({ ok: true, message: 'Logged out successfully' });
 });
 
-// POST /api/auth/refresh (Secure server-side token rotation via HttpOnly refresh_token cookie)
+// POST /api/auth/refresh (Secure server-side token rotation via HttpOnly refresh_token cookie, body, or header)
 app.post('/api/auth/refresh', async (req, res) => {
-  const refreshToken = req.cookies?.refresh_token;
+  const refreshToken = req.cookies?.refresh_token || req.body?.refreshToken || req.headers['x-refresh-token'];
   if (!refreshToken) {
     return res.status(401).json({ error: 'No refresh token available' });
   }
@@ -1996,7 +1999,9 @@ app.post('/api/auth/refresh', async (req, res) => {
 
     return res.json({
       ok: true,
-      token: data.session.access_token
+      token: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+      user: data.user
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -2038,6 +2043,7 @@ app.get('/api/auth/me', async (req, res) => {
   return res.json({
     authenticated: true,
     token: authData.token || token,
+    refreshToken: authData.refreshToken || refreshToken || null,
     accountRoomId,
     recruiterRoomId,
     candidatePhone,
