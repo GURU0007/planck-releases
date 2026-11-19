@@ -127,13 +127,6 @@
         <span class="inline sm:hidden text-[11px]">Ready</span>
       </div>
 
-      <!-- Prominent End Call Button (Active during phone calls) -->
-      <button id="headerHangupBtn" onclick="hangupActiveCall()" class="hidden bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/30 transition cursor-pointer animate-pulse shrink-0" title="End / Cut Active Call">
-        <i data-lucide="phone-off" class="w-3.5 h-3.5"></i>
-        <span class="hidden sm:inline">End Call</span>
-        <span class="sm:hidden">End</span>
-      </button>
-
       <!-- Upload Resume Button (Hidden on Mobile because Mobile has bottom action bar) -->
       <button id="openResumeModalBtn" class="hidden sm:flex bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 hover:text-white sm:px-3 sm:py-1.5 rounded-xl text-xs font-bold items-center gap-1.5 transition" title="Upload Resume Context">
         <i data-lucide="upload" class="w-3.5 h-3.5 text-indigo-400"></i>
@@ -174,15 +167,9 @@
               <span class="hidden sm:inline">Recruiter Speech (Live Audio)</span>
             </span>
             <span id="speechWordCountBadge" class="text-[10px] font-mono px-1.5 sm:px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold border border-slate-700/50 shrink-0">0 words</span>
-            <span id="callTimerDisplay" class="text-emerald-400 font-bold text-xs font-mono ml-1 shrink-0 px-2 py-0.5 rounded-md bg-emerald-950/60 border border-emerald-500/30">15:00</span>
           </div>
 
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <!-- Cut / End Call Button (Active in Prompter toolbar during calls) -->
-            <button id="speechBoxHangupBtn" onclick="hangupActiveCall()" class="hidden px-2 sm:px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 active:scale-95 text-white text-xs font-bold flex items-center gap-1 shadow-md shadow-rose-600/30 transition cursor-pointer" title="Cut / End Phone Call">
-              <i data-lucide="phone-off" class="w-3 h-3"></i>
-              <span>End Call</span>
-            </button>
             <button onclick="clearSpeechBox()" class="px-2.5 sm:px-2 py-1.5 sm:py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs font-medium transition flex items-center gap-1 cursor-pointer min-h-[38px] sm:min-h-0" title="Clear recruiter speech box">
               <i data-lucide="trash-2" class="w-4 h-4 sm:w-3 sm:h-3 text-slate-300 sm:text-slate-400"></i>
               <span class="inline text-xs font-medium">Clear</span>
@@ -248,23 +235,23 @@
           <div id="recruiterAnswerContent" class="text-slate-100 hidden"></div>
         </div>
 
-        <!-- Mobile Bottom Action Bar: [Resume] + [Generate Answer] + [Decline / End Call] (Only in Mobile) -->
-        <div class="flex sm:hidden items-center gap-1.5 xs:gap-2 mt-2 pt-2 border-t border-slate-800/80 shrink-0">
+        <!-- Bottom Action Bar: [Resume] + [Generate Answer] + [Single End Call Button] -->
+        <div id="bottomActionBarContainer" class="flex items-center gap-1.5 xs:gap-2 mt-2 pt-2 border-t border-slate-800/80 shrink-0">
           <!-- 1. Upload Resume (Only in Mobile) -->
-          <button type="button" onclick="openResumeModal()" class="py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 active:scale-95 text-indigo-300 hover:text-white border border-indigo-700/60 font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer shrink-0 min-h-[44px]" title="Upload or View Resume Context">
+          <button type="button" onclick="openResumeModal()" class="sm:hidden py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 active:scale-95 text-indigo-300 hover:text-white border border-indigo-700/60 font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer shrink-0 min-h-[44px]" title="Upload or View Resume Context">
             <i data-lucide="file-up" class="w-4 h-4 text-indigo-400"></i>
             <span>Resume</span>
           </button>
 
           <!-- 2. Generate Answer (Only in Mobile) -->
-          <button id="mobileAnswerBottomGenerateBtn" type="button" onclick="generateAnswerNow()" class="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 active:scale-[0.98] text-white font-extrabold text-xs xs:text-sm shadow-xl shadow-emerald-500/25 flex items-center justify-center gap-1.5 cursor-pointer transition border border-emerald-400/40 select-none min-h-[44px]">
+          <button id="mobileAnswerBottomGenerateBtn" type="button" onclick="generateAnswerNow()" class="sm:hidden flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 active:scale-[0.98] text-white font-extrabold text-xs xs:text-sm shadow-xl shadow-emerald-500/25 flex items-center justify-center gap-1.5 cursor-pointer transition border border-emerald-400/40 select-none min-h-[44px]">
             <i data-lucide="zap" class="w-4 h-4 text-amber-300 fill-amber-300 animate-pulse shrink-0"></i>
             <span class="truncate">Generate Answer</span>
             <span class="text-[9px] font-mono bg-black/40 px-1.5 py-0.5 rounded-full text-emerald-200 border border-white/20 shrink-0">Fast</span>
           </button>
 
-          <!-- 3. Decline / Cut Call (Only in Mobile when Call is Lifted/Active) -->
-          <button id="mobileBottomHangupBtn" type="button" onclick="hangupActiveCall()" class="hidden py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/30 transition cursor-pointer shrink-0 min-h-[44px] border border-rose-400/40 animate-pulse" title="Decline / End Phone Call">
+          <!-- 3. Single End Call Button (Active during calls on both Mobile and Web) -->
+          <button id="mobileBottomHangupBtn" type="button" onclick="hangupActiveCall()" class="hidden py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/30 transition cursor-pointer shrink-0 min-h-[44px] border border-rose-400/40 animate-pulse ml-auto" title="End Phone Call">
             <i data-lucide="phone-off" class="w-4 h-4 shrink-0"></i>
             <span>End Call</span>
           </button>
@@ -587,7 +574,6 @@
     const recruiterLiveSpeechText = document.getElementById('recruiterLiveSpeechText');
     const recruiterSpeechLabel = document.getElementById('recruiterSpeechLabel');
     const recruiterSpeechTimestamp = document.getElementById('recruiterSpeechTimestamp');
-    const callTimerDisplay = document.getElementById('callTimerDisplay');
     const recruiterAnswerContent = document.getElementById('recruiterAnswerContent');
     const answerEmptyState = document.getElementById('answerEmptyState');
     const historyListContainer = document.getElementById('historyListContainer');
@@ -1021,10 +1007,6 @@
         if (data.remainingFormatted) {
           currentRemainingFormatted = data.remainingFormatted;
           if (data.remainingSeconds !== undefined) currentRemainingSeconds = data.remainingSeconds;
-          if (callTimerDisplay) {
-            callTimerDisplay.textContent = currentRemainingFormatted;
-            callTimerDisplay.classList.remove('hidden');
-          }
         }
       }
 
@@ -1032,17 +1014,6 @@
         if (data.remainingFormatted) {
           currentRemainingFormatted = data.remainingFormatted;
           if (data.remainingSeconds !== undefined) currentRemainingSeconds = data.remainingSeconds;
-          if (callTimerDisplay) {
-            callTimerDisplay.textContent = currentRemainingFormatted;
-            callTimerDisplay.classList.remove('hidden');
-            if (currentRemainingSeconds <= 60) {
-              callTimerDisplay.className = 'text-rose-400 font-black text-xs font-mono ml-1 shrink-0 px-2 py-0.5 rounded-md bg-rose-950/80 border border-rose-500/50 animate-pulse';
-            } else if (currentRemainingSeconds <= 180) {
-              callTimerDisplay.className = 'text-amber-400 font-bold text-xs font-mono ml-1 shrink-0 px-2 py-0.5 rounded-md bg-amber-950/80 border border-amber-500/50';
-            } else {
-              callTimerDisplay.className = 'text-emerald-400 font-bold text-xs font-mono ml-1 shrink-0 px-2 py-0.5 rounded-md bg-emerald-950/60 border border-emerald-500/30';
-            }
-          }
         }
         if (window.PlanckAuth && typeof window.PlanckAuth.updateMinutesBalance === 'function') {
           window.PlanckAuth.updateMinutesBalance(data);
@@ -1052,10 +1023,6 @@
       if (data.type === 'quota_update' && window.PlanckAuth) {
         if (data.remainingFormatted) currentRemainingFormatted = data.remainingFormatted;
         if (data.remainingSeconds !== undefined) currentRemainingSeconds = data.remainingSeconds;
-        if (callTimerDisplay && currentRemainingFormatted) {
-          callTimerDisplay.textContent = currentRemainingFormatted;
-          callTimerDisplay.classList.remove('hidden');
-        }
         window.PlanckAuth.updateMinutesBalance(data);
       }
 
@@ -1349,49 +1316,24 @@
     }
 
     function setCallActiveUI(isActive) {
-      const headerHangupBtn = document.getElementById('headerHangupBtn');
-      const speechBoxHangupBtn = document.getElementById('speechBoxHangupBtn');
       const mobileBottomHangupBtn = document.getElementById('mobileBottomHangupBtn');
-      const callTimerDisplay = document.getElementById('callTimerDisplay');
       const phoneStatusDot = document.getElementById('phoneStatusDot');
       const phoneStatusText = document.getElementById('phoneStatusText');
       const phoneStatusBadge = document.getElementById('phoneStatusBadge');
       const recruiterSpeechLabel = document.getElementById('recruiterSpeechLabel');
 
       if (isActive) {
-        if (headerHangupBtn) {
-          headerHangupBtn.classList.remove('hidden');
-          headerHangupBtn.disabled = false;
-          headerHangupBtn.innerHTML = '<i data-lucide="phone-off" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">End Call</span><span class="sm:hidden">End</span>';
-        }
-        if (speechBoxHangupBtn) {
-          speechBoxHangupBtn.classList.remove('hidden');
-          speechBoxHangupBtn.disabled = false;
-          speechBoxHangupBtn.innerHTML = '<i data-lucide="phone-off" class="w-3 h-3"></i><span>End Call</span>';
-        }
         if (mobileBottomHangupBtn) {
           mobileBottomHangupBtn.classList.remove('hidden');
           mobileBottomHangupBtn.disabled = false;
           mobileBottomHangupBtn.innerHTML = '<i data-lucide="phone-off" class="w-4 h-4 shrink-0"></i><span>End Call</span>';
-        }
-        if (callTimerDisplay) {
-          callTimerDisplay.classList.remove('hidden');
-          callTimerDisplay.classList.add('animate-pulse');
-          callTimerDisplay.textContent = currentRemainingFormatted;
         }
         if (phoneStatusDot) phoneStatusDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-ping';
         if (phoneStatusText) phoneStatusText.textContent = '📞 In Call (Active)';
         if (phoneStatusBadge) phoneStatusBadge.className = 'flex items-center gap-1 sm:gap-1.5 bg-rose-950/70 border border-rose-600/60 text-rose-300 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-bold';
         if (recruiterSpeechLabel) recruiterSpeechLabel.textContent = 'Recruiter Speaking (Live Call)';
       } else {
-        if (headerHangupBtn) headerHangupBtn.classList.add('hidden');
-        if (speechBoxHangupBtn) speechBoxHangupBtn.classList.add('hidden');
         if (mobileBottomHangupBtn) mobileBottomHangupBtn.classList.add('hidden');
-        // Do NOT hide callTimerDisplay; preserve exact stopping timestamp
-        if (callTimerDisplay) {
-          callTimerDisplay.classList.remove('hidden', 'animate-pulse');
-          callTimerDisplay.textContent = currentRemainingFormatted;
-        }
         if (phoneStatusDot) phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
         if (phoneStatusText) phoneStatusText.textContent = 'Carrier Bridge Ready';
         if (phoneStatusBadge) phoneStatusBadge.className = 'flex items-center gap-1 sm:gap-1.5 bg-slate-900 border border-slate-800 text-slate-300 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-semibold';
@@ -1401,17 +1343,7 @@
     }
 
     async function hangupActiveCall() {
-      const headerHangupBtn = document.getElementById('headerHangupBtn');
-      const speechBoxHangupBtn = document.getElementById('speechBoxHangupBtn');
       const mobileBottomHangupBtn = document.getElementById('mobileBottomHangupBtn');
-      if (headerHangupBtn) {
-        headerHangupBtn.disabled = true;
-        headerHangupBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Ending...';
-      }
-      if (speechBoxHangupBtn) {
-        speechBoxHangupBtn.disabled = true;
-        speechBoxHangupBtn.innerHTML = '<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i> Ending...';
-      }
       if (mobileBottomHangupBtn) {
         mobileBottomHangupBtn.disabled = true;
         mobileBottomHangupBtn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin shrink-0"></i><span>Ending...</span>';
@@ -1439,22 +1371,13 @@
     window.hangupActiveCall = hangupActiveCall;
 
     function startCallTimer() {
-      if (callTimerDisplay) {
-        callTimerDisplay.classList.remove('hidden');
-        callTimerDisplay.classList.add('animate-pulse');
-        callTimerDisplay.textContent = currentRemainingFormatted;
-      }
+      // Navbar clock is updated via live quota_tick and PlanckAuth
     }
 
     function stopCallTimer() {
       if (callTimerInterval) {
         clearInterval(callTimerInterval);
         callTimerInterval = null;
-      }
-      if (callTimerDisplay) {
-        callTimerDisplay.classList.remove('animate-pulse');
-        callTimerDisplay.classList.remove('hidden');
-        callTimerDisplay.textContent = currentRemainingFormatted;
       }
     }
 
@@ -1604,10 +1527,6 @@
         if (sub && sub.remainingFormatted) {
           currentRemainingFormatted = sub.remainingFormatted;
           if (sub.remainingSeconds !== undefined) currentRemainingSeconds = sub.remainingSeconds;
-          if (callTimerDisplay) {
-            callTimerDisplay.textContent = currentRemainingFormatted;
-            callTimerDisplay.classList.remove('hidden');
-          }
         }
       }
       updateAccountRoomUI();

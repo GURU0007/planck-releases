@@ -252,15 +252,18 @@
     ` : '';
 
     if (isAuthenticated && currentUser) {
+      const isRecruiterPage = window.location.pathname.includes('recruiter');
       const tier = currentSubscription?.planTier || 'free';
       const isFree = tier === 'free';
       const rawBalance = currentSubscription?.minutesBalance ?? (isFree ? 30 : 0);
-      const totalMins = isFree ? Math.min(30, rawBalance) : rawBalance;
-      const interviewMins = isFree ? Math.min(15, currentSubscription?.minutesInterview ?? 15) : totalMins;
-      const recruiterMins = isFree ? Math.min(15, currentSubscription?.minutesRecruiter ?? 15) : totalMins;
+      const interviewMins = isFree ? Math.min(15, currentSubscription?.minutesInterview ?? 15) : rawBalance;
+      const recruiterMins = isFree ? Math.min(15, currentSubscription?.minutesRecruiter ?? 15) : rawBalance;
+      const combinedMins = isFree ? (interviewMins + recruiterMins) : rawBalance;
 
-      const isLow = totalMins <= 5;
-      const isDepleted = totalMins <= 0;
+      // On recruiter page, show only recruiter minutes; on home/landing, show combined total (e.g. 30 mins)
+      const pageMins = isRecruiterPage ? recruiterMins : combinedMins;
+      const isLow = pageMins <= 5;
+      const isDepleted = pageMins <= 0;
 
       // Auto-hide any stale "Sign In Required" banner when user is logged in with positive balance
       if (!isDepleted) {
@@ -292,11 +295,15 @@
       }
 
       let pillHtml = '';
-      const displayMinsText = currentSubscription?.remainingFormatted || `${totalMins} mins`;
+      let displayMinsText = `${pageMins} mins`;
+      if (isRecruiterPage && currentSubscription?.remainingFormatted) {
+        displayMinsText = currentSubscription.remainingFormatted;
+      }
+
       if (isFree) {
-        if (totalMins > 0) {
+        if (pageMins > 0) {
           pillHtml = `
-            <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300" title="Free Trial: ${displayMinsText} Remaining • Click to Upgrade">
+            <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300" title="${isRecruiterPage ? 'Recruiter Copilot' : 'Free Trial'}: ${displayMinsText} Remaining • Click to Upgrade">
               <i data-lucide="clock" class="w-3.5 h-3.5 text-emerald-400"></i>
               <span id="navMinutesDisplay">${displayMinsText}</span>
             </button>
@@ -371,8 +378,26 @@
     // Refresh dynamic pricing cards and hero banner button on landing page or modal
     updatePricingCardsUI();
     const heroBtn = document.getElementById('heroBannerBtnText');
-    if (heroBtn) {
-      heroBtn.textContent = (isAuthenticated && currentUser) ? 'Launch Copilot Now' : 'Claim 30 Free Minutes';
+    const heroBtnMobile = document.getElementById('heroBannerBtnTextMobile');
+    const heroHeading = document.getElementById('heroBannerHeading');
+    const heroSubBadge = document.getElementById('heroBannerSubBadge');
+    const heroDesc = document.getElementById('heroBannerDesc');
+    const heroIcon = document.getElementById('heroBannerIcon');
+
+    if (isAuthenticated && currentUser) {
+      if (heroBtn) heroBtn.textContent = 'Launch Copilot';
+      if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
+      if (heroSubBadge) heroSubBadge.innerHTML = 'Trial Active • 30 Minutes Ready';
+      if (heroHeading) heroHeading.innerHTML = 'Free Trial Active — <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">30 Mins Ready</span>';
+      if (heroDesc) heroDesc.textContent = 'Your 30-minute free trial is active. Select your copilot workspace below to launch immediately.';
+      if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
+    } else {
+      if (heroBtn) heroBtn.textContent = 'Claim 30 Free Minutes';
+      if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 30m';
+      if (heroSubBadge) heroSubBadge.innerHTML = 'Launch Offer <span class="hidden sm:inline">• No Credit Card Required</span>';
+      if (heroHeading) heroHeading.innerHTML = 'Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">30 Mins Free Trial</span><span class="hidden sm:inline"> — Instant Activation</span>';
+      if (heroDesc) heroDesc.textContent = 'Experience real-time AI spoken answers, 100% invisible stealth HUD, and 1-click LeetCode problem solving with zero commitment.';
+      if (heroIcon) heroIcon.setAttribute('data-lucide', 'gift');
     }
 
     if (window.lucide) {
@@ -1207,10 +1232,21 @@
 
     const pill = document.getElementById('navMinutesDisplay');
     if (pill) {
-      if (currentSubscription.remainingFormatted) {
-        pill.textContent = currentSubscription.remainingFormatted;
-      } else if (currentSubscription.minutesBalance !== undefined) {
-        pill.textContent = `${currentSubscription.minutesBalance} mins`;
+      const isRecruiterPage = window.location.pathname.includes('recruiter');
+      if (isRecruiterPage) {
+        if (currentSubscription.remainingFormatted) {
+          pill.textContent = currentSubscription.remainingFormatted;
+        } else if (currentSubscription.minutesRecruiter !== undefined) {
+          pill.textContent = `${currentSubscription.minutesRecruiter} mins`;
+        } else if (currentSubscription.minutesBalance !== undefined) {
+          pill.textContent = `${currentSubscription.minutesBalance} mins`;
+        }
+      } else {
+        const isFree = (currentSubscription.planTier || 'free') === 'free';
+        const total = isFree
+          ? ((currentSubscription.minutesInterview ?? 15) + (currentSubscription.minutesRecruiter ?? 15))
+          : (currentSubscription.minutesBalance ?? 0);
+        pill.textContent = `${total} mins`;
       }
       pill.classList.add('text-emerald-300', 'font-black');
       setTimeout(() => pill.classList.remove('text-emerald-300', 'font-black'), 1500);
