@@ -634,44 +634,55 @@ setInterval(() => {
   }
 }, 10 * 60 * 1000);
 
-// High-Priority Software & Tech Keywords
-const SOFTWARE_KEYWORDS = [
-  'Spring Boot:5', 'Spring:4', 'Kubernetes:5', 'Docker:5', 'PostgreSQL:5', 'Postgres:4',
-  'MongoDB:4', 'Redis:4', 'Kafka:5', 'RabbitMQ:4', 'Microservices:5', 'REST API:4',
-  'GraphQL:4', 'gRPC:5', 'Java:4', 'JavaScript:4', 'TypeScript:4', 'React:4',
-  'Next.js:5', 'Node.js:4', 'AWS:4', 'Azure:4', 'GCP:4', 'CI/CD:4', 'DevOps:4',
-  'Terraform:5', 'Helm:4', 'Jenkins:4', 'GitHub Actions:4', 'Git:4', 'OAuth:4',
-  'JWT:5', 'HTTP:3', 'HTTPS:3', 'WebSocket:4', 'WebSockets:4', 'SQL:4', 'NoSQL:4',
-  'Database:4', 'Elasticsearch:5', 'Prometheus:4', 'Grafana:4', 'Linux:4', 'Nginx:4',
-  'System Design:4', 'Architecture:4', 'Scalability:4', 'Load Balancer:4', 'Latency:4'
+// Comprehensive High-Priority Computer Science & Technical Terms for Deepgram Nova-3 Live Keyterm Prompting
+// Forces Nova-3's acoustic decoder to accurately transcribe engineering vocabulary across noisy environments and heavy accents
+const CS_TECH_KEYTERMS = [
+  // Core Languages & Runtimes
+  'Java', 'Spring Boot', 'Spring Framework', 'Spring Bean', 'Spring Beans', 'Spring Security', 'Hibernate', 'JPA',
+  'JavaScript', 'TypeScript', 'Node.js', 'Express.js', 'NestJS', 'Next.js', 'React', 'Redux', 'Vue.js', 'Angular',
+  'Python', 'FastAPI', 'Django', 'Flask', 'Golang', 'Goroutine', 'Goroutines', 'Rust', 'C++', 'Scala', 'Kotlin',
+  // Data Structures & Algorithms
+  'LeetCode', 'Binary Tree', 'Binary Search Tree', 'BST', 'Trie', 'Graph', 'Breadth-First Search', 'BFS',
+  'Depth-First Search', 'DFS', 'Dynamic Programming', 'Memoization', 'Dijkstra', 'Topological Sort',
+  'Two Pointers', 'Sliding Window', 'Priority Queue', 'Max Heap', 'Min Heap', 'HashMap', 'TreeMap',
+  'Linked List', 'Doubly Linked List', 'Stack', 'Queue', 'Deque', 'Time Complexity', 'Space Complexity', 'Big O',
+  // System Design & Architecture
+  'Microservices', 'Monolith', 'System Design', 'Scalability', 'Load Balancer', 'Reverse Proxy', 'Nginx',
+  'Circuit Breaker', 'Rate Limiting', 'Token Bucket', 'Leaky Bucket', 'Sliding Window Counter',
+  'CAP Theorem', 'PACELC', 'Consistent Hashing', 'Bloom Filter', 'LRU Cache', 'LFU Cache', 'Cache Invalidation',
+  'Idempotent', 'Idempotency', 'Event-Driven', 'CQRS', 'Event Sourcing', 'Two-Phase Commit', 'Saga Pattern',
+  'Raft', 'Paxos', 'Leader Election', 'Sharding', 'Partitioning', 'Replication', 'High Availability',
+  // Databases & Storage
+  'PostgreSQL', 'Postgres', 'MySQL', 'SQLite', 'MongoDB', 'Redis', 'Cassandra', 'DynamoDB',
+  'Elasticsearch', 'B-Tree', 'LSM-Tree', 'Write-Ahead Log', 'WAL', 'ACID', 'BASE', 'Database Indexing',
+  // Messaging & Streaming
+  'Kafka', 'Apache Kafka', 'RabbitMQ', 'ActiveMQ', 'AWS SQS', 'AWS SNS', 'PubSub', 'Consumer Group', 'Partition Offset',
+  // Cloud & DevOps
+  'Kubernetes', 'K8s', 'Docker', 'Containerization', 'Terraform', 'Helm', 'CI/CD', 'Jenkins',
+  'GitHub Actions', 'AWS', 'EC2', 'ECS', 'EKS', 'Lambda', 'S3', 'CloudWatch', 'Azure', 'GCP',
+  // Networking, Security & Protocols
+  'REST API', 'RESTful', 'GraphQL', 'gRPC', 'Protobuf', 'WebSockets', 'WebRTC', 'HTTP/2', 'HTTP/3',
+  'TCP', 'UDP', 'TLS', 'SSL', 'HTTPS', 'DNS', 'CORS', 'OAuth2', 'OAuth', 'JWT', 'mTLS',
+  // OOP & Design Patterns
+  'Object-Oriented Programming', 'Polymorphism', 'Inheritance', 'Encapsulation', 'Abstraction',
+  'SOLID', 'Dependency Injection', 'Inversion of Control', 'IoC', 'Factory Pattern', 'Singleton Pattern'
 ];
-
-// High-Priority Technical & Engineering Keywords for Acoustic Domain Boosting (+2.0 Weight)
-// Forces Deepgram Nova-3 to accurately transcribe technical jargon across accents and background noise
-const TECH_ACOUSTIC_KEYWORDS = [
-  'Kubernetes:2', 'Kafka:2', 'PostgreSQL:2', 'Redis:2', 'Docker:2', 'GraphQL:2',
-  'DynamoDB:2', 'Microservices:2', 'Goroutine:2', 'TypeScript:2', 'Python:2', 'Golang:2',
-  'Sharding:2', 'Replication:2', 'Idempotent:2', 'Idempotency:2', 'Partitioning:2',
-  'B-Tree:2', 'LSM-Tree:2', 'Raft:2', 'Paxos:2', 'Cassandra:2', 'MongoDB:2',
-  'Elasticsearch:2', 'RabbitMQ:2', 'gRPC:2', 'Protobuf:2', 'WebSockets:2', 'WebRTC:2',
-  'OAuth2:2', 'JWT:2', 'Deadlock:2', 'Mutex:2', 'Multithreading:2', 'Concurrency:2',
-  'Asynchronous:2', 'Latency:2', 'Throughput:2', 'Load Balancer:2', 'Reverse Proxy:2',
-  'Circuit Breaker:2', 'Rate Limiting:2', 'Token Bucket:2', 'Leaky Bucket:2',
-  'Two-Phase Commit:2', 'Event-Driven:2', 'CQRS:2', 'Event Sourcing:2', 'CAP Theorem:2',
-  'Consistent Hashing:2', 'Bloom Filter:2', 'LRU Cache:2', 'CDN:2', 'TLS:2',
-  'LeetCode:2', 'Binary Tree:2', 'Dynamic Programming:2', 'Sliding Window:2', 'Two Pointers:2'
-];
-
-
 
 // High-Accuracy Phonetic & Software Terminology Corrector
 function autocorrectTechTerms(text) {
   if (!text) return '';
   let corrected = text;
   const replacements = [
+    // Frameworks & Libraries
     { pattern: /\b(screen\s*book|spring\s*book|string\s*boot|spring\s*board|spring\s*boat)\b/gi, replacement: 'Spring Boot' },
-    { pattern: /\b(cube\s*net|cue\s*burn\s*80s|coobernettes|cooper\s*net|coober\s*net)\b/gi, replacement: 'Kubernetes' },
+    { pattern: /\b(spring\s*beam)\b/gi, replacement: 'Spring Bean' },
+    { pattern: /\b(spring\s*beans)\b/gi, replacement: 'Spring Beans' },
+    { pattern: /\b(cube\s*net|cue\s*burn\s*80s|coobernettes|cooper\s*net|coober\s*net|k\s*eight\s*s)\b/gi, replacement: 'Kubernetes' },
     { pattern: /\b(post\s*grass|post\s*gray|post\s*grid)\b/gi, replacement: 'PostgreSQL' },
+    { pattern: /\b(my\s*sequel)\b/gi, replacement: 'MySQL' },
+    { pattern: /\b(no\s*sequel|know\s*sequel|no\s*equal)\b/gi, replacement: 'NoSQL' },
+    { pattern: /\b(seek\s*well|sick\s*will|sea\s*quell)\b/gi, replacement: 'SQL' },
+    { pattern: /\b(lead\s*code|late\s*code|leak\s*code|leed\s*code)\b/gi, replacement: 'LeetCode' },
     { pattern: /\b(micro\s*service|micro\s*services)\b/gi, replacement: 'microservices' },
     { pattern: /\b(rest\s*api|restful\s*api)\b/gi, replacement: 'REST API' },
     { pattern: /\b(graph\s*ql)\b/gi, replacement: 'GraphQL' },
@@ -679,12 +690,30 @@ function autocorrectTechTerms(text) {
     { pattern: /\b(note\s*js|no\s*js)\b/gi, replacement: 'Node.js' },
     { pattern: /\b(next\s*js)\b/gi, replacement: 'Next.js' },
     { pattern: /\b(g\s*rpc)\b/gi, replacement: 'gRPC' },
+    { pattern: /\b(proto\s*buf|protocol\s*buffers)\b/gi, replacement: 'Protobuf' },
     { pattern: /\b(j\s*w\s*t|jay\s*dub|jot)\b/gi, replacement: 'JWT' },
+    { pattern: /\b(o\s*auth|open\s*auth)\b/gi, replacement: 'OAuth' },
     { pattern: /\b(elastic\s*search)\b/gi, replacement: 'Elasticsearch' },
     { pattern: /\b(web\s*socket|web\s*sockets)\b/gi, replacement: 'WebSockets' },
+    { pattern: /\b(web\s*r\s*t\s*c)\b/gi, replacement: 'WebRTC' },
+    { pattern: /\b(cop\s*ka|cough\s*car|cop\s*car)\b/gi, replacement: 'Kafka' },
+    { pattern: /\b(dock\s*or|dark\s*er)\b/gi, replacement: 'Docker' },
+    { pattern: /\b(cas\s*sandra|cassan\s*dra)\b/gi, replacement: 'Cassandra' },
+    { pattern: /\b(reddish|red\s*is)\b/gi, replacement: 'Redis' },
+    { pattern: /\b(dynamo\s*db|dinamo\s*db)\b/gi, replacement: 'DynamoDB' },
+    { pattern: /\b(blue\s*filter|bull\s*filter)\b/gi, replacement: 'Bloom filter' },
+    { pattern: /\b(car\s*theorem|gap\s*theorem)\b/gi, replacement: 'CAP theorem' },
+    { pattern: /\b(hash\s*map|ash\s*map)\b/gi, replacement: 'HashMap' },
+    { pattern: /\b(tree\s*map)\b/gi, replacement: 'TreeMap' },
+    { pattern: /\b(link\s*list|link\s*lists)\b/gi, replacement: 'linked list' },
+    { pattern: /\b(b\s*s\s*t)\b/gi, replacement: 'BST' },
+    { pattern: /\b(l\s*r\s*u\s*cash|l\s*r\s*u\s*cache|el\s*are\s*you\s*cache)\b/gi, replacement: 'LRU cache' },
+    { pattern: /\b(go\s*routine|go\s*routines)\b/gi, replacement: 'goroutines' },
+    { pattern: /\b(item\s*potent|eye\s*dem\s*potent|idem\s*potency)\b/gi, replacement: 'idempotency' },
+    { pattern: /\b(c\s*i\s*c\s*d|see\s*eye\s*see\s*dee)\b/gi, replacement: 'CI/CD' },
+    { pattern: /\b(dike\s*stra|dijk\s*stra)\b/gi, replacement: 'Dijkstra' },
+    { pattern: /\b(fib\s*bonacci|fibo\s*nacci)\b/gi, replacement: 'Fibonacci' },
     { pattern: /\b(component\s+and\s+beam|difference\s+between\s+component\s+and\s+beam)\b/gi, replacement: 'difference between component and bean' },
-    { pattern: /\b(spring\s+beam)\b/gi, replacement: 'Spring Bean' },
-    { pattern: /\b(spring\s+beans)\b/gi, replacement: 'Spring Beans' },
   ];
 
   for (const { pattern, replacement } of replacements) {
@@ -2143,6 +2172,12 @@ app.get('/api/telecom/config', async (req, res) => {
         activate: `*67*1${tenDigitNumber}#`,
         deactivate: '##67#',
         instructions: `Dial *67*1${tenDigitNumber}# and tap Call. You will see a carrier confirmation message.`
+      },
+      googlefi: {
+        name: 'Google Fi',
+        activate: `+1${tenDigitNumber}`,
+        deactivate: 'Toggle off in Fi App',
+        instructions: `In Google Fi app or fi.google.com: tap Phone settings > Call forwarding > add +1${tenDigitNumber}`
       }
     },
     carrierForwardCode: `*71${tenDigitNumber}`,
@@ -2509,7 +2544,7 @@ telecomWss.on('connection', (ws, req) => {
     groq = new Groq({ apiKey: groqApiKey });
   }
 
-  // Configure Deepgram for 8kHz PCMU / mulaw telecom audio
+  // Configure Deepgram for 8kHz PCMU / mulaw telecom audio with CS Keyterm Boosting
   const dgConnection = deepgram.listen.live({
     model: 'nova-3',
     language: 'en',
@@ -2521,6 +2556,7 @@ telecomWss.on('connection', (ws, req) => {
     encoding: 'mulaw',
     sample_rate: 8000,
     channels: 1,
+    keyterm: CS_TECH_KEYTERMS,
   });
 
   let recruiterTurnUtterances = []; // Continuously accumulates recruiter utterances across mid-sentence pauses
@@ -2530,7 +2566,7 @@ telecomWss.on('connection', (ws, req) => {
 
   let activeRoom = liveRooms.get(roomId);
   if (!activeRoom) {
-    activeRoom = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: 'deep' };
+    activeRoom = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: 'short' };
     liveRooms.set(roomId, activeRoom);
   }
   activeRoom.telecomUtterances = recruiterTurnUtterances;
@@ -2597,7 +2633,7 @@ telecomWss.on('connection', (ws, req) => {
         console.log(`[Twilio Stream Started] Call: ${callControlId} -> Room: ${roomId}`);
         let targetRoom = liveRooms.get(roomId);
         if (!targetRoom) {
-          targetRoom = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: 'deep' };
+          targetRoom = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: 'short' };
           liveRooms.set(roomId, targetRoom);
         }
         targetRoom.telecomUtterances = recruiterTurnUtterances;
@@ -2991,6 +3027,7 @@ wss.on('connection', async (ws, req) => {
         encoding: 'linear16',
         sample_rate: clientSampleRate,
         channels: 1,
+        keyterm: CS_TECH_KEYTERMS,
       };
 
       // Only enable diarization if explicitly requested (?diarize=true)
