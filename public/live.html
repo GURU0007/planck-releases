@@ -1048,9 +1048,6 @@
         window.location.replace(data.redirect || '/#pricing?reason=auth_required');
         return;
       }
-        if (typeof stopLiveCapture === 'function') stopLiveCapture();
-        return;
-      }
 
       if (data.type === 'pin_required') {
         pinModal.classList.remove('hidden');
