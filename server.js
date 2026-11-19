@@ -3051,46 +3051,7 @@ telecomWss.on('connection', (ws, req) => {
             return;
           }
 
-          // DEDUCT MINUTE 1 IMMEDIATELY ON CALL PICKUP (Telecom Carrier 1-Minute Minimum Standard)
-          curRecruiterBal = Math.max(0, curRecruiterBal - 1);
-          if (isFreeTrial) {
-            curTotalBal = Math.max(0, curInterviewBal + curRecruiterBal);
-          } else {
-            curTotalBal = Math.max(0, curTotalBal - 1);
-            curInterviewBal = curTotalBal;
-          }
-
-          if (targetRoom?.userSub) {
-            targetRoom.userSub.minutes_balance = curTotalBal;
-            targetRoom.userSub.minutes_recruiter = curRecruiterBal;
-            targetRoom.userSub.minutes_interview = curInterviewBal;
-          }
-
-          if (supabase && callUserId) {
-            supabase.from('user_subscriptions')
-              .update({
-                minutes_balance: curTotalBal,
-                minutes_recruiter: curRecruiterBal,
-                minutes_interview: curInterviewBal,
-                updated_at: new Date().toISOString()
-              })
-              .eq('user_id', callUserId)
-              .then(() => {})
-              .catch(e => console.warn('[Recruiter Connect Deduct DB Error]:', e.message));
-
-            supabase.from('credit_transactions').insert({
-              user_id: callUserId,
-              amount_minutes: -1,
-              balance_after: curTotalBal,
-              category: 'recruiter',
-              transaction_type: 'usage_recruiter',
-              description: `1 minute call connect minimum in Recruiter Copilot (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
-            }).then(() => {}).catch(() => {});
-          }
-
-          console.log(`[Telecom Connect Deduct] Billed 1m connection minimum. New balance: ${curRecruiterBal} mins`);
-
-          // Broadcast initial deducted balance to dashboard (e.g. "14 mins")
+          // Broadcast initial connected balance to dashboard (e.g. "15 mins")
           broadcastToRoom(roomId, {
             type: 'quota_update',
             isFreeTrial,
@@ -3122,13 +3083,19 @@ telecomWss.on('connection', (ws, req) => {
 
             callElapsedSeconds += 1;
 
-            // Every subsequent 60 seconds (at 60s, 120s, 180s...): deduct another full minute!
-            if (callElapsedSeconds % 60 === 0) {
+            // Telecom Billing Schedule:
+            // - At second 1 (covers 1s to 60s): deduct Minute 1
+            // - At second 61 (covers 61s to 120s): deduct Minute 2
+            // - At second 121 (covers 121s to 180s): deduct Minute 3
+            const shouldDeductMinute = (callElapsedSeconds === 1) || (callElapsedSeconds > 1 && (callElapsedSeconds - 1) % 60 === 0);
+
+            if (shouldDeductMinute) {
               if (curRecruiterBal <= 0) {
                 if (meterInterval) {
                   clearInterval(meterInterval);
                   meterInterval = null;
                 }
+                activeCallMeters.delete(callControlId);
                 console.log(`[Recruiter Quota Depleted during Call] Disconnecting call ${callControlId} for user ${callUserId}`);
                 broadcastToRoom(roomId, {
                   type: 'quota_depleted',
@@ -3172,17 +3139,18 @@ telecomWss.on('connection', (ws, req) => {
                   .then(() => {})
                   .catch(e => console.warn('[Recruiter Deduct DB Error]:', e.message));
 
+                const currentBilledMinute = (callElapsedSeconds === 1) ? 1 : Math.ceil(callElapsedSeconds / 60);
                 supabase.from('credit_transactions').insert({
                   user_id: callUserId,
                   amount_minutes: -1,
                   balance_after: curTotalBal,
                   category: 'recruiter',
                   transaction_type: 'usage_recruiter',
-                  description: `1 minute live phone audio in Recruiter Copilot (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
+                  description: `Minute ${currentBilledMinute} live phone audio (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
                 }).then(() => {}).catch(() => {});
               }
 
-              console.log(`[Telecom Minute Deduct] Elapsed ${callElapsedSeconds}s. New balance: ${curRecruiterBal} mins`);
+              console.log(`[Telecom Minute Deduct] Elapsed: ${callElapsedSeconds}s. Billed Minute: ${(callElapsedSeconds === 1) ? 1 : Math.ceil(callElapsedSeconds / 60)}. New balance: ${curRecruiterBal} mins`);
 
               broadcastToRoom(roomId, {
                 type: 'quota_update',
