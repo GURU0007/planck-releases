@@ -557,8 +557,7 @@
     let pastTurns = [];
     let callTimerInterval = null;
     let callSeconds = 0;
-    let currentRemainingFormatted = '15:00';
-    let currentRemainingSeconds = 900;
+    let currentRemainingMinutes = 15;
 
     function updateAccountRoomUI() {
       const roomBadge = document.getElementById('accountRoomBadge');
@@ -1011,27 +1010,15 @@
     }
 
     function handleMessage(data) {
-      if (data.type === 'session_init') {
-        if (data.remainingFormatted) {
-          currentRemainingFormatted = data.remainingFormatted;
-          if (data.remainingSeconds !== undefined) currentRemainingSeconds = data.remainingSeconds;
-        }
-      }
-
-      if (data.type === 'quota_tick') {
-        if (data.remainingFormatted) {
-          currentRemainingFormatted = data.remainingFormatted;
-          if (data.remainingSeconds !== undefined) currentRemainingSeconds = data.remainingSeconds;
+      if (data.type === 'session_init' || data.type === 'quota_tick' || data.type === 'quota_update') {
+        if (data.categoryBalance !== undefined) {
+          currentRemainingMinutes = data.categoryBalance;
+        } else if (data.minutesBalance !== undefined) {
+          currentRemainingMinutes = data.minutesBalance;
         }
         if (window.PlanckAuth && typeof window.PlanckAuth.updateMinutesBalance === 'function') {
           window.PlanckAuth.updateMinutesBalance(data);
         }
-      }
-
-      if (data.type === 'quota_update' && window.PlanckAuth) {
-        if (data.remainingFormatted) currentRemainingFormatted = data.remainingFormatted;
-        if (data.remainingSeconds !== undefined) currentRemainingSeconds = data.remainingSeconds;
-        window.PlanckAuth.updateMinutesBalance(data);
       }
 
       if (data.type === 'subscription_required') {
@@ -1532,9 +1519,8 @@
           roomId = u.recruiterRoomId || (typeof window.PlanckAuth.getRecruiterRoomId === 'function' ? window.PlanckAuth.getRecruiterRoomId() : roomId);
         }
         const sub = typeof window.PlanckAuth.getSubscription === 'function' ? window.PlanckAuth.getSubscription() : null;
-        if (sub && sub.remainingFormatted) {
-          currentRemainingFormatted = sub.remainingFormatted;
-          if (sub.remainingSeconds !== undefined) currentRemainingSeconds = sub.remainingSeconds;
+        if (sub && sub.minutesRecruiter !== undefined) {
+          currentRemainingMinutes = sub.minutesRecruiter;
         }
       }
       updateAccountRoomUI();

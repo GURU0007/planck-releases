@@ -1512,19 +1512,15 @@ async function getAuthenticatedUser(token, refreshToken = null) {
     if (!userUnbilledSeconds.has(user.id)) {
       userUnbilledSeconds.set(user.id, savedUnbilled);
     }
-    const unbilledSec = Math.max(0, Math.min(59, userUnbilledSeconds.get(user.id) ?? savedUnbilled));
     const isFree = (sub?.plan_tier || 'free') === 'free';
     const activeMins = isFree
       ? Math.min(15, sub?.minutes_recruiter ?? 15)
       : (sub?.minutes_balance || 0);
-    const remSec = Math.max(0, (activeMins * 60) - unbilledSec);
-    const rMins = Math.floor(remSec / 60);
-    const rSecs = remSec % 60;
-    const formatted = `${String(rMins).padStart(2, '0')}:${String(rSecs).padStart(2, '0')}`;
+    const formatted = `${activeMins} mins`;
 
     if (sub) {
-      sub.unbilled_seconds = unbilledSec;
-      sub.remaining_seconds = remSec;
+      sub.unbilled_seconds = 0;
+      sub.remaining_seconds = activeMins * 60;
       sub.remaining_formatted = formatted;
     }
 
@@ -1538,9 +1534,9 @@ async function getAuthenticatedUser(token, refreshToken = null) {
         minutes_interview: 15,
         minutes_recruiter: 15,
         minutes_practice: 15,
-        unbilled_seconds: unbilledSec,
-        remaining_seconds: remSec,
-        remaining_formatted: formatted,
+        unbilled_seconds: 0,
+        remaining_seconds: 15 * 60,
+        remaining_formatted: '15 mins',
         total_minutes_granted: 30,
         expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
         is_active: true
@@ -2774,18 +2770,13 @@ telecomWss.on('connection', (ws, req) => {
     const curMins = isFreeTrial
       ? (targetRoom?.userSub?.minutes_recruiter ?? 15)
       : (targetRoom?.userSub?.minutes_balance || 0);
-    const finalRemSec = Math.max(0, (curMins * 60) - finalCarryover);
-    const fMins = Math.floor(finalRemSec / 60);
-    const fSecs = finalRemSec % 60;
-    const finalFormatted = `${String(fMins).padStart(2, '0')}:${String(fSecs).padStart(2, '0')}`;
-    console.log(`[Telecom Call Stopped] Stored exact stopping balance: ${finalFormatted} (${finalCarryover}s unbilled carryover) for user ${callUserId || 'guest'}`);
+    console.log(`[Telecom Call Stopped] Final balance: ${curMins} mins for user ${callUserId || 'guest'}`);
 
     broadcastToRoom(roomId, {
-      type: 'quota_tick',
-      remainingSeconds: finalRemSec,
-      remainingFormatted: finalFormatted,
+      type: 'quota_update',
+      remainingFormatted: `${curMins} mins`,
       category: 'recruiter',
-      minutesBalance: targetRoom?.userSub?.minutes_balance || 0,
+      minutesBalance: targetRoom?.userSub?.minutes_balance || curMins,
       categoryBalance: curMins,
       isStopped: true
     });
@@ -2889,31 +2880,19 @@ telecomWss.on('connection', (ws, req) => {
             }
           }
 
-          let carryoverSec = 0;
-          if (callUserId) {
-            if (userUnbilledSeconds.has(callUserId)) {
-              carryoverSec = userUnbilledSeconds.get(callUserId) || 0;
-            } else if (targetRoom?.authUser?.user_metadata?.unbilled_seconds !== undefined) {
-              carryoverSec = Number(targetRoom.authUser.user_metadata.unbilled_seconds) || 0;
-              userUnbilledSeconds.set(callUserId, carryoverSec);
-            }
-          }
-          carryoverSec = Math.max(0, Math.min(59, Math.floor(carryoverSec)));
-          activeAudioSeconds = carryoverSec;
-
           const isFreeTrial = (targetRoom?.userSub?.plan_tier || 'free') === 'free';
-          const startingCategoryMins = isFreeTrial
+          let curRecruiterBal = isFreeTrial
             ? (targetRoom?.userSub?.minutes_recruiter ?? 15)
             : (targetRoom?.userSub?.minutes_balance || 0);
-          let remainingSeconds = Math.max(0, (startingCategoryMins * 60) - carryoverSec);
-          let remMins = Math.floor(remainingSeconds / 60);
-          let remSecs = remainingSeconds % 60;
-          let formattedTime = `${String(remMins).padStart(2, '0')}:${String(remSecs).padStart(2, '0')}`;
+          let curInterviewBal = isFreeTrial
+            ? (targetRoom?.userSub?.minutes_interview ?? 15)
+            : curRecruiterBal;
+          let curTotalBal = targetRoom?.userSub?.minutes_balance || (isFreeTrial ? (curRecruiterBal + curInterviewBal) : curRecruiterBal);
 
-          console.log(`[Telecom Metering Started] User: ${callUserId || 'guest'} | Starting balance: ${formattedTime} (${remainingSeconds}s total, ${carryoverSec}s carryover)`);
+          console.log(`[Telecom Call Connected] User: ${callUserId || 'guest'} | Pre-call balance: ${curRecruiterBal} mins`);
 
           // Depletion pre-check: If balance is 0, auto-reject call!
-          if (remainingSeconds <= 0) {
+          if (curRecruiterBal <= 0) {
             broadcastToRoom(roomId, {
               type: 'quota_depleted',
               isFreeTrial,
@@ -2930,67 +2909,105 @@ telecomWss.on('connection', (ws, req) => {
             return;
           }
 
-          // Broadcast initial starting timestamp to dashboard immediately (e.g. 45:45)
+          // DEDUCT MINUTE 1 IMMEDIATELY ON CALL PICKUP (Telecom Carrier 1-Minute Minimum Standard)
+          curRecruiterBal = Math.max(0, curRecruiterBal - 1);
+          if (isFreeTrial) {
+            curTotalBal = Math.max(0, curInterviewBal + curRecruiterBal);
+          } else {
+            curTotalBal = Math.max(0, curTotalBal - 1);
+            curInterviewBal = curTotalBal;
+          }
+
+          if (targetRoom?.userSub) {
+            targetRoom.userSub.minutes_balance = curTotalBal;
+            targetRoom.userSub.minutes_recruiter = curRecruiterBal;
+            targetRoom.userSub.minutes_interview = curInterviewBal;
+          }
+
+          if (supabase && callUserId) {
+            supabase.from('user_subscriptions')
+              .update({
+                minutes_balance: curTotalBal,
+                minutes_recruiter: curRecruiterBal,
+                minutes_interview: curInterviewBal,
+                updated_at: new Date().toISOString()
+              })
+              .eq('user_id', callUserId)
+              .then(() => {})
+              .catch(e => console.warn('[Recruiter Connect Deduct DB Error]:', e.message));
+
+            supabase.from('credit_transactions').insert({
+              user_id: callUserId,
+              amount_minutes: -1,
+              balance_after: curTotalBal,
+              category: 'recruiter',
+              transaction_type: 'usage_recruiter',
+              description: `1 minute call connect minimum in Recruiter Copilot (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
+            }).then(() => {}).catch(() => {});
+          }
+
+          console.log(`[Telecom Connect Deduct] Billed 1m connection minimum. New balance: ${curRecruiterBal} mins`);
+
+          // Broadcast initial deducted balance to dashboard (e.g. "14 mins")
           broadcastToRoom(roomId, {
-            type: 'quota_tick',
-            remainingSeconds,
-            remainingFormatted: formattedTime,
+            type: 'quota_update',
+            isFreeTrial,
             category: 'recruiter',
-            minutesBalance: targetRoom?.userSub?.minutes_balance || startingCategoryMins,
-            categoryBalance: startingCategoryMins
+            categoryBalance: curRecruiterBal,
+            minutesBalance: curTotalBal,
+            remainingFormatted: `${curRecruiterBal} mins`
           });
 
-          // Metering tick every 1 second
+          // Metering tick every 1 second of call elapsed time
+          let callElapsedSeconds = 0;
           if (meterInterval) clearInterval(meterInterval);
           meterInterval = setInterval(async () => {
-            activeAudioSeconds += 1;
-            remainingSeconds = Math.max(0, remainingSeconds - 1);
-            remMins = Math.floor(remainingSeconds / 60);
-            remSecs = remainingSeconds % 60;
-            formattedTime = `${String(remMins).padStart(2, '0')}:${String(remSecs).padStart(2, '0')}`;
+            callElapsedSeconds += 1;
 
-            broadcastToRoom(roomId, {
-              type: 'quota_tick',
-              remainingSeconds,
-              remainingFormatted: formattedTime,
-              category: 'recruiter',
-              minutesBalance: targetRoom?.userSub?.minutes_balance || 0,
-              categoryBalance: isFreeTrial ? (targetRoom?.userSub?.minutes_recruiter ?? 0) : (targetRoom?.userSub?.minutes_balance || 0)
-            });
+            // Every subsequent 60 seconds (at 60s, 120s, 180s...): deduct another full minute!
+            if (callElapsedSeconds % 60 === 0) {
+              if (curRecruiterBal <= 0) {
+                if (meterInterval) {
+                  clearInterval(meterInterval);
+                  meterInterval = null;
+                }
+                console.log(`[Recruiter Quota Depleted during Call] Disconnecting call ${callControlId} for user ${callUserId}`);
+                broadcastToRoom(roomId, {
+                  type: 'quota_depleted',
+                  isFreeTrial,
+                  category: 'recruiter',
+                  categoryBalance: 0,
+                  minutesBalance: 0,
+                  redirect: '/#pricing?reason=recruiter_quota_depleted',
+                  message: isFreeTrial
+                    ? 'You have reached your 15-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro at /#pricing to continue!'
+                    : 'Your minutes balance is depleted. Please top up or upgrade at /#pricing to continue!'
+                });
+                await hangupTwilioCall(callControlId);
+                try { ws.close(); } catch(e) {}
+                return;
+              }
 
-            // 60-second deduction boundary
-            if (activeAudioSeconds >= 60) {
-              activeAudioSeconds = Math.max(0, activeAudioSeconds - 60);
-
-              let newRecruiterBal = targetRoom?.userSub?.minutes_recruiter ?? 15;
-              let newInterviewBal = targetRoom?.userSub?.minutes_interview ?? 15;
-              let newTotalBal = targetRoom?.userSub?.minutes_balance || 0;
-
+              curRecruiterBal = Math.max(0, curRecruiterBal - 1);
               if (isFreeTrial) {
-                newRecruiterBal = Math.max(0, newRecruiterBal - 1);
-                newTotalBal = Math.max(0, newInterviewBal + newRecruiterBal);
+                curTotalBal = Math.max(0, curInterviewBal + curRecruiterBal);
               } else {
-                newTotalBal = Math.max(0, newTotalBal - 1);
-                newRecruiterBal = newTotalBal;
-                newInterviewBal = newTotalBal;
+                curTotalBal = Math.max(0, curTotalBal - 1);
+                curInterviewBal = curTotalBal;
               }
 
               if (targetRoom?.userSub) {
-                targetRoom.userSub.minutes_balance = newTotalBal;
-                targetRoom.userSub.minutes_recruiter = newRecruiterBal;
-                targetRoom.userSub.minutes_interview = newInterviewBal;
-              }
-
-              if (callUserId) {
-                userUnbilledSeconds.set(callUserId, activeAudioSeconds);
+                targetRoom.userSub.minutes_balance = curTotalBal;
+                targetRoom.userSub.minutes_recruiter = curRecruiterBal;
+                targetRoom.userSub.minutes_interview = curInterviewBal;
               }
 
               if (supabase && callUserId) {
                 supabase.from('user_subscriptions')
                   .update({
-                    minutes_balance: newTotalBal,
-                    minutes_recruiter: newRecruiterBal,
-                    minutes_interview: newInterviewBal,
+                    minutes_balance: curTotalBal,
+                    minutes_recruiter: curRecruiterBal,
+                    minutes_interview: curInterviewBal,
                     updated_at: new Date().toISOString()
                   })
                   .eq('user_id', callUserId)
@@ -3000,54 +3017,23 @@ telecomWss.on('connection', (ws, req) => {
                 supabase.from('credit_transactions').insert({
                   user_id: callUserId,
                   amount_minutes: -1,
-                  balance_after: newTotalBal,
+                  balance_after: curTotalBal,
                   category: 'recruiter',
                   transaction_type: 'usage_recruiter',
                   description: `1 minute live phone audio in Recruiter Copilot (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
                 }).then(() => {}).catch(() => {});
-
-                supabase.auth.admin.updateUserById(callUserId, {
-                  user_metadata: {
-                    ...(targetRoom?.authUser?.user_metadata || {}),
-                    unbilled_seconds: activeAudioSeconds
-                  }
-                }).catch(() => {});
               }
+
+              console.log(`[Telecom Minute Deduct] Elapsed ${callElapsedSeconds}s. New balance: ${curRecruiterBal} mins`);
 
               broadcastToRoom(roomId, {
                 type: 'quota_update',
                 isFreeTrial,
                 category: 'recruiter',
-                categoryBalance: isFreeTrial ? newRecruiterBal : newTotalBal,
-                minutesBalance: newTotalBal,
-                remainingSeconds,
-                remainingFormatted: formattedTime
+                categoryBalance: curRecruiterBal,
+                minutesBalance: curTotalBal,
+                remainingFormatted: `${curRecruiterBal} mins`
               });
-            }
-
-            // Quota Depletion during call
-            if (remainingSeconds <= 0) {
-              if (meterInterval) {
-                clearInterval(meterInterval);
-                meterInterval = null;
-              }
-              if (callUserId) userUnbilledSeconds.set(callUserId, 0);
-
-              console.log(`[Recruiter Quota Depleted during Call] Disconnecting call ${callControlId} for user ${callUserId}`);
-              broadcastToRoom(roomId, {
-                type: 'quota_depleted',
-                isFreeTrial,
-                category: 'recruiter',
-                categoryBalance: 0,
-                minutesBalance: 0,
-                redirect: '/#pricing?reason=recruiter_quota_depleted',
-                message: isFreeTrial
-                  ? 'You have reached your 15-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro at /#pricing to continue!'
-                  : 'Your minutes balance is depleted. Please top up or upgrade at /#pricing to continue!'
-              });
-
-              await hangupTwilioCall(callControlId);
-              try { ws.close(); } catch(e) {}
             }
           }, 1000);
         })();

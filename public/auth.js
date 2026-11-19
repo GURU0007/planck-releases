@@ -295,10 +295,7 @@
       }
 
       let pillHtml = '';
-      let displayMinsText = `${pageMins} mins`;
-      if (isRecruiterPage && currentSubscription?.remainingFormatted) {
-        displayMinsText = currentSubscription.remainingFormatted;
-      }
+      const displayMinsText = `${pageMins} mins`;
 
       if (isFree) {
         if (pageMins > 0) {
@@ -1222,7 +1219,9 @@
     } else if (payload && typeof payload === 'object') {
       if (payload.minutesBalance !== undefined) currentSubscription.minutesBalance = payload.minutesBalance;
       if (payload.remainingSeconds !== undefined) currentSubscription.remainingSeconds = payload.remainingSeconds;
-      if (payload.remainingFormatted) currentSubscription.remainingFormatted = payload.remainingFormatted;
+      if (payload.remainingFormatted && !payload.remainingFormatted.includes(':')) {
+        currentSubscription.remainingFormatted = payload.remainingFormatted;
+      }
       if (payload.categoryBalance !== undefined && payload.category) {
         if (payload.category === 'recruiter') currentSubscription.minutesRecruiter = payload.categoryBalance;
         if (payload.category === 'practice') currentSubscription.minutesPractice = payload.categoryBalance;
@@ -1233,16 +1232,11 @@
     const pill = document.getElementById('navMinutesDisplay');
     if (pill) {
       const isRecruiterPage = window.location.pathname.includes('recruiter');
+      const isFree = (currentSubscription.planTier || 'free') === 'free';
       if (isRecruiterPage) {
-        if (currentSubscription.remainingFormatted) {
-          pill.textContent = currentSubscription.remainingFormatted;
-        } else if (currentSubscription.minutesRecruiter !== undefined) {
-          pill.textContent = `${currentSubscription.minutesRecruiter} mins`;
-        } else if (currentSubscription.minutesBalance !== undefined) {
-          pill.textContent = `${currentSubscription.minutesBalance} mins`;
-        }
+        const recMins = isFree ? (currentSubscription.minutesRecruiter ?? 15) : (currentSubscription.minutesBalance ?? 0);
+        pill.textContent = `${recMins} mins`;
       } else {
-        const isFree = (currentSubscription.planTier || 'free') === 'free';
         const total = isFree
           ? ((currentSubscription.minutesInterview ?? 15) + (currentSubscription.minutesRecruiter ?? 15))
           : (currentSubscription.minutesBalance ?? 0);
