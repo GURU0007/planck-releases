@@ -14,6 +14,15 @@ const PORT = process.env.PORT || 3000;
 const app = express();
 const server = http.createServer(app);
 
+// Global Uncaught Exception & Rejection Handlers (Prevents Render Container Crashes)
+process.on('uncaughtException', (err) => {
+  console.error('[FATAL UNCAUGHT EXCEPTION PREVENTED]:', err?.stack || err);
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('[UNHANDLED PROMISE REJECTION PREVENTED]:', reason?.stack || reason);
+});
+
 // Initialize Supabase Admin Client
 const supabaseUrl = process.env.SUPABASE_URL || 'https://vaygxujyafmbnzsxfbcy.supabase.co';
 const supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '';
@@ -2006,17 +2015,21 @@ app.post('/api/subscription/upgrade', async (req, res) => {
 const activeTelecomCalls = new Map();
 
 function broadcastToRoom(roomId, payload) {
-  const room = liveRooms.get(roomId);
-  if (!room) return;
-  const msg = JSON.stringify(payload);
-  if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
-    room.hostWs.send(msg);
-  }
-  room.spectators.forEach(s => {
-    if (s.readyState === WebSocket.OPEN) {
-      s.send(msg);
+  try {
+    const room = liveRooms.get(roomId);
+    if (!room) return;
+    const msg = JSON.stringify(payload);
+    if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
+      try { room.hostWs.send(msg); } catch (e) {}
     }
-  });
+    room.spectators.forEach(s => {
+      if (s.readyState === WebSocket.OPEN) {
+        try { s.send(msg); } catch (e) {}
+      }
+    });
+  } catch (err) {
+    console.warn('[broadcastToRoom error]:', err.message);
+  }
 }
 
 // Twilio Master Integration is declared globally above
@@ -2472,6 +2485,7 @@ telecomWss.on('connection', (ws, req) => {
   let recruiterTurnUtterances = []; // Continuously accumulates recruiter utterances across mid-sentence pauses
   let isGenerating = false;
   let lastAnsweredQuestion = '';
+  let turnDebounceTimer = null;
 
   let activeRoom = liveRooms.get(roomId);
   if (!activeRoom) {
@@ -2482,6 +2496,14 @@ telecomWss.on('connection', (ws, req) => {
 
   dgConnection.on(LiveTranscriptionEvents.Open, () => {
     console.log(`[Telecom STT] Deepgram Nova-3 active for phone call ${callControlId} (8000Hz mulaw)`);
+  });
+
+  dgConnection.on(LiveTranscriptionEvents.Error, (err) => {
+    console.warn(`[Telecom STT Error] Call: ${callControlId}`, err?.message || err);
+  });
+
+  dgConnection.on(LiveTranscriptionEvents.Close, (e) => {
+    console.log(`[Telecom STT Closed] Call: ${callControlId}`);
   });
 
   dgConnection.on(LiveTranscriptionEvents.Transcript, async (data) => {
@@ -2551,25 +2573,39 @@ telecomWss.on('connection', (ws, req) => {
         });
       } else if (data.event === 'stop') {
         console.log(`[Twilio Stream Stopped] Call: ${callControlId}`);
-        if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
-        if (dgConnection && dgConnection.getReadyState() === 1) {
-          dgConnection.finish();
+        if (turnDebounceTimer) {
+          clearTimeout(turnDebounceTimer);
+          turnDebounceTimer = null;
         }
+        try {
+          if (dgConnection && dgConnection.getReadyState() === 1) {
+            dgConnection.finish();
+          }
+        } catch (e) {}
       }
     } catch (e) {
       // If raw binary buffer
       if (Buffer.isBuffer(msg) && dgConnection && dgConnection.getReadyState() === 1) {
-        dgConnection.send(msg);
+        try { dgConnection.send(msg); } catch (e) {}
       }
     }
   });
 
   ws.on('close', () => {
     console.log(`[Telecom Stream] Carrier disconnected for call: ${callControlId}`);
-    if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
-    if (dgConnection && dgConnection.getReadyState() === 1) {
-      dgConnection.finish();
-    }
+    try {
+      if (turnDebounceTimer) {
+        clearTimeout(turnDebounceTimer);
+        turnDebounceTimer = null;
+      }
+      if (dgConnection && dgConnection.getReadyState() === 1) {
+        dgConnection.finish();
+      }
+    } catch (e) {}
+  });
+
+  ws.on('error', (err) => {
+    console.warn(`[Telecom Stream WS Error] Call: ${callControlId}:`, err?.message || err);
   });
 });
 
