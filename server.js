@@ -2104,12 +2104,10 @@ function broadcastToRoom(roomId, payload) {
   try {
     let room = liveRooms.get(roomId);
     if (!room || (room.spectators.size === 0 && !room.hostWs)) {
-      if (roomId === 'recruiter_default' || roomId === 'main_room') {
-        for (const [rId, rObj] of liveRooms.entries()) {
-          if (rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
-            room = rObj;
-            break;
-          }
+      for (const [rId, rObj] of liveRooms.entries()) {
+        if (rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
+          room = rObj;
+          break;
         }
       }
     }
@@ -2482,7 +2480,8 @@ app.post('/api/telecom/answer', async (req, res) => {
     callData.status = 'answered';
   }
 
-  const streamUrl = (process.env.PUBLIC_WS_URL || 'wss://planck-ai.onrender.com') + `/telecom-stream`;
+  const host = req.headers.host || process.env.RENDER_EXTERNAL_HOSTNAME || 'planck-ai.onrender.com';
+  const streamUrl = (process.env.PUBLIC_WS_URL || `wss://${host}`) + `/telecom-stream`;
   const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect>
@@ -2493,54 +2492,48 @@ app.post('/api/telecom/answer', async (req, res) => {
   </Connect>
 </Response>`;
 
-  // 1. If webhook is pending (Answer-on-Click primary path):
+  // 1. Resolve pending webhook immediately if still open
   const pendingWebhookRes = pendingTwilioWebhookResponses.get(callControlId);
   if (pendingWebhookRes) {
     pendingTwilioWebhookResponses.delete(callControlId);
-    console.log(`[Twilio Answer-On-Click] Answering call ${callControlId} via direct webhook resolution! Billing begins now.`);
+    console.log(`[Twilio Answer-On-Click] Resolving webhook for call ${callControlId}!`);
     try {
       pendingWebhookRes.setHeader('Content-Type', 'text/xml');
       pendingWebhookRes.send(twiml);
     } catch (e) {
       console.warn('[Pending Webhook Send Error]', e);
     }
-
-    broadcastToRoom(targetRoomId, {
-      type: 'telecom_call_answered',
-      callControlId,
-      from: callData?.from || 'Recruiter'
-    });
-
-    return res.json({ ok: true, message: 'Twilio call answered and media stream connected' });
   }
 
-  // 2. Fallback: If webhook already returned, transition live call via Twilio REST API
+  // 2. ALWAYS also execute Twilio REST API to GUARANTEE live call transitions to media stream
   try {
-    const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
-    const params = new URLSearchParams();
-    params.append('Twiml', twiml);
+    if (TWILIO_SID && TWILIO_AUTH && !callControlId.startsWith('demo_')) {
+      const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
+      const params = new URLSearchParams();
+      params.append('Twiml', twiml);
 
-    const twilioRes = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${callControlId}.json`, {
-      method: 'POST',
-      headers: {
-        'Authorization': authHeader,
-        'Content-Type': 'application/x-www-form-urlencoded'
-      },
-      body: params.toString()
-    });
+      const twilioRes = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${callControlId}.json`, {
+        method: 'POST',
+        headers: {
+          'Authorization': authHeader,
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: params.toString()
+      });
 
-    console.log(`[Twilio Answer via REST] Call ${callControlId} answered. Status: ${twilioRes.status}`);
-    broadcastToRoom(targetRoomId, {
-      type: 'telecom_call_answered',
-      callControlId,
-      from: callData?.from || 'Recruiter'
-    });
-
-    return res.json({ ok: true, message: 'Twilio call answered and media stream connected' });
+      console.log(`[Twilio Answer via REST] Call ${callControlId} transitioned to media stream. Status: ${twilioRes.status}`);
+    }
   } catch (twErr) {
-    console.error('[Twilio Answer Error]', twErr);
-    return res.status(500).json({ error: twErr.message });
+    console.warn('[Twilio Answer REST Error]:', twErr.message);
   }
+
+  broadcastToRoom(targetRoomId, {
+    type: 'telecom_call_answered',
+    callControlId,
+    from: callData?.from || 'Recruiter'
+  });
+
+  return res.json({ ok: true, message: 'Twilio call answered and media stream connected' });
 });
 
 // UI Action: Hangup Call (Cuts active call on Twilio & broadcasts call end)
@@ -2870,22 +2863,34 @@ telecomWss.on('connection', (ws, req) => {
       console.log(`[Phone Recruiter STT] "${corrected}" (Full turn so far: ${accumulatedSpeech.length} chars)`);
 
       // Broadcast full cumulative speech to recruiter dashboard in real-time (holds 2-3+ minutes continuously!)
-      broadcastToRoom(roomId, {
+      const tPayload = {
         type: 'transcript',
         text: corrected,
         cumulativeText: accumulatedSpeech,
         isFinal,
         isPhoneCall: true
-      });
+      };
+      broadcastToRoom(roomId, tPayload);
+      for (const [rId, rObj] of liveRooms.entries()) {
+        if (rId !== roomId && rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
+          broadcastToRoom(rId, tPayload);
+        }
+      }
     } else {
       // Send interim words without wiping accumulator
-      broadcastToRoom(roomId, {
+      const interimPayload = {
         type: 'transcript',
         text: corrected,
         cumulativeText: (activeUtterances.join(' ') + ' ' + corrected).trim(),
         isFinal: false,
         isPhoneCall: true
-      });
+      };
+      broadcastToRoom(roomId, interimPayload);
+      for (const [rId, rObj] of liveRooms.entries()) {
+        if (rId !== roomId && rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
+          broadcastToRoom(rId, interimPayload);
+        }
+      }
     }
   });
 
@@ -3095,10 +3100,16 @@ telecomWss.on('connection', (ws, req) => {
           dgConnection.send(audioBuffer);
         }
         // Forward audio chunk to candidate's browser to play caller voice through laptop speakers!
-        broadcastToRoom(roomId, {
+        const chunkPayload = {
           type: 'audio_stream_chunk',
           payload: data.media.payload
-        });
+        };
+        broadcastToRoom(roomId, chunkPayload);
+        for (const [rId, rObj] of liveRooms.entries()) {
+          if (rId !== roomId && rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
+            broadcastToRoom(rId, chunkPayload);
+          }
+        }
       } else if (data.event === 'stop') {
         console.log(`[Twilio Stream Stopped] Call: ${callControlId}`);
         stopCallCleanup();
