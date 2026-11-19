@@ -667,13 +667,15 @@ setInterval(() => {
 }, 10 * 60 * 1000);
 
 // Comprehensive High-Priority Computer Science & Technical Terms for Deepgram Nova-3 Live Keyterm Prompting
-// High-Priority Computer Science & Technical Terms for Deepgram Nova-3 Live Keyterm Prompting (<50 terms for optimal header latency)
+// High-Priority Computer Science & Technical Terms for Deepgram Nova-3 Live Keyterm Prompting (<55 terms for optimal header latency)
 const CS_TECH_KEYTERMS = [
   'Java', 'Spring Boot', 'Spring Bean', 'Hibernate', 'JavaScript', 'TypeScript',
-  'Node.js', 'React', 'Python', 'FastAPI', 'Golang', 'Goroutine', 'Rust', 'C++',
+  'Node.js', 'React', 'Next.js', 'Python', 'FastAPI', 'Golang', 'Goroutine', 'Goroutines', 'Rust', 'C++',
+  'Threads', 'Thread', 'Multithreading', 'Thread Pool', 'Thread Safety', 'Concurrency',
+  'Deadlock', 'Race Condition', 'Mutex', 'Semaphore', 'Virtual Threads',
   'LeetCode', 'Binary Tree', 'BST', 'BFS', 'DFS', 'Dynamic Programming',
   'HashMap', 'Linked List', 'Stack', 'Queue', 'Big O', 'System Design',
-  'Microservices', 'Load Balancer', 'Circuit Breaker', 'Rate Limiting', 'Idempotency',
+  'Microservices', 'Micro-frontends', 'Load Balancer', 'Circuit Breaker', 'Rate Limiting', 'Idempotency',
   'PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'Kafka', 'Kubernetes', 'Docker',
   'REST API', 'GraphQL', 'gRPC', 'JWT', 'SOLID'
 ];
@@ -683,6 +685,20 @@ function autocorrectTechTerms(text) {
   if (!text) return '';
   let corrected = text;
   const replacements = [
+    // Concurrency, Threads & Multithreading (Telecom 8kHz narrowband audio frequently confuses thread/threat)
+    { pattern: /\b(threat\s*pool|threat\s*pools)\b/gi, replacement: 'thread pool' },
+    { pattern: /\b(threat\s*safe|threat\s*safety)\b/gi, replacement: 'thread-safe' },
+    { pattern: /\b(multi\s*threating|multi\s*threat|multi\s*thready)\b/gi, replacement: 'multithreading' },
+    { pattern: /\b(virtual\s*threats?)\b/gi, replacement: 'virtual threads' },
+    { pattern: /\b(worker\s*threats?)\b/gi, replacement: 'worker threads' },
+    { pattern: /\b(what\s+is\s+a|what\s+is\s+the)\s+threat\b/gi, replacement: '$1 thread' },
+    { pattern: /\b(what\s+are|explain|describe|tell\s+me\s+about)\s+threats\b/gi, replacement: '$1 threads' },
+    { pattern: /\b(dead\s*lock|dad\s*lock)\b/gi, replacement: 'deadlock' },
+    { pattern: /\b(race\s*conditions?|raise\s*condition)\b/gi, replacement: 'race condition' },
+    { pattern: /\b(new\s*text|mew\s*tex)\b/gi, replacement: 'mutex' },
+    { pattern: /\b(summer\s*for|sema\s*four)\b/gi, replacement: 'semaphore' },
+    { pattern: /\b(micro\s*frontend|micro\s*frontends|micro\s*front\s*end|micro\s*front\s*ends)\b/gi, replacement: 'micro-frontends' },
+
     // Frameworks & Libraries
     { pattern: /\b(screen\s*book|spring\s*book|string\s*boot|spring\s*board|spring\s*boat)\b/gi, replacement: 'Spring Boot' },
     { pattern: /\b(spring\s*beam)\b/gi, replacement: 'Spring Bean' },
@@ -733,6 +749,11 @@ function autocorrectTechTerms(text) {
   // If question mentions component or spring or backend and has the word 'beam', it's 100% 'bean'
   if (/\b(component|spring|java|ioc|backend)\b/i.test(corrected)) {
     corrected = corrected.replace(/\bbeams\b/gi, 'beans').replace(/\bbeam\b/gi, 'bean');
+  }
+
+  // If question mentions OS/concurrency context or starts with "what are/is threats", it's 100% "threads"
+  if (/\b(process|cpu|memory|concurrency|java|multitask|core|async|synchroniz|worker|pool)\b/i.test(corrected) || /^(what\s+are|what\s+is\s+a)\s+threats?\b/i.test(corrected)) {
+    corrected = corrected.replace(/\bthreats\b/gi, 'threads').replace(/\bthreat\b/gi, 'thread');
   }
 
   return corrected;

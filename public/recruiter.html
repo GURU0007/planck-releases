@@ -103,18 +103,12 @@
   <!-- TOP HEADER -->
   <header class="bg-slate-950/90 border-b border-slate-800/80 px-2.5 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between shrink-0 shadow-lg z-20 backdrop-blur-md">
     <!-- Brand & Back -->
-    <div class="flex items-center space-x-2 sm:space-x-3 shrink-0">
+    <div class="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
       <a href="/" class="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition" title="Back to Planck Modes">
         <i data-lucide="arrow-left" class="w-4 h-4"></i>
       </a>
-      <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-600/25">
+      <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-600/25" title="Planck Recruiter Phone Copilot">
         <i data-lucide="phone-call" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white"></i>
-      </div>
-      <div>
-        <h1 class="font-extrabold text-xs sm:text-base text-white tracking-tight flex items-center gap-1.5">
-          planck<span class="text-indigo-400">.ai</span>
-          <span class="hidden sm:inline-block text-[10px] bg-indigo-950 border border-indigo-700/60 text-indigo-300 font-mono font-bold px-2 py-0.5 rounded-full uppercase">Recruiter Phone Screen</span>
-        </h1>
       </div>
     </div>
 
@@ -236,31 +230,31 @@
         </div>
 
         <!-- Bottom Action Bar: [Resume] + [Generate Answer] + [Single End Call Button] -->
-        <div id="bottomActionBarContainer" class="flex items-center gap-1.5 xs:gap-2 mt-2 pt-2 border-t border-slate-800/80 shrink-0">
+        <div id="bottomActionBarContainer" class="w-full max-w-full overflow-hidden flex items-center gap-1.5 xs:gap-2 mt-1.5 sm:mt-2 pt-1.5 sm:pt-2 border-t border-slate-800/80 shrink-0">
           <!-- 1. Upload Resume (Only in Mobile) -->
-          <button type="button" onclick="openResumeModal()" class="sm:hidden py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 active:scale-95 text-indigo-300 hover:text-white border border-indigo-700/60 font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer shrink-0 min-h-[44px]" title="Upload or View Resume Context">
-            <i data-lucide="file-up" class="w-4 h-4 text-indigo-400"></i>
-            <span>Resume</span>
+          <button type="button" onclick="openResumeModal()" class="sm:hidden py-2 px-2.5 xs:px-3 rounded-xl bg-slate-950 hover:bg-slate-800 active:scale-95 text-indigo-300 hover:text-white border border-indigo-700/60 font-bold text-xs flex items-center justify-center gap-1 shadow-md transition cursor-pointer shrink-0 min-h-[40px]" title="Upload or View Resume Context">
+            <i data-lucide="file-up" class="w-4 h-4 text-indigo-400 shrink-0"></i>
+            <span class="hidden xs:inline">Resume</span>
           </button>
 
           <!-- 2. Generate Answer (Only in Mobile) -->
-          <button id="mobileAnswerBottomGenerateBtn" type="button" onclick="generateAnswerNow()" class="sm:hidden flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 active:scale-[0.98] text-white font-extrabold text-xs xs:text-sm shadow-xl shadow-emerald-500/25 flex items-center justify-center gap-1.5 cursor-pointer transition border border-emerald-400/40 select-none min-h-[44px]">
+          <button id="mobileAnswerBottomGenerateBtn" type="button" onclick="generateAnswerNow()" class="sm:hidden flex-1 min-w-0 py-2 px-2.5 xs:px-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 active:scale-[0.98] text-white font-extrabold text-xs xs:text-sm shadow-xl shadow-emerald-500/25 flex items-center justify-center gap-1.5 cursor-pointer transition border border-emerald-400/40 select-none min-h-[40px]">
             <i data-lucide="zap" class="w-4 h-4 text-amber-300 fill-amber-300 animate-pulse shrink-0"></i>
             <span class="truncate">Generate Answer</span>
-            <span class="text-[9px] font-mono bg-black/40 px-1.5 py-0.5 rounded-full text-emerald-200 border border-white/20 shrink-0">Fast</span>
+            <span class="text-[9px] font-mono bg-black/40 px-1 py-0.5 rounded-full text-emerald-200 border border-white/20 shrink-0 hidden xs:inline">Fast</span>
           </button>
 
           <!-- 3. Single End Call Button (Active during calls on both Mobile and Web) -->
-          <button id="mobileBottomHangupBtn" type="button" onclick="hangupActiveCall()" class="hidden py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/30 transition cursor-pointer shrink-0 min-h-[44px] border border-rose-400/40 animate-pulse ml-auto" title="End Phone Call">
+          <button id="mobileBottomHangupBtn" type="button" onclick="hangupActiveCall()" class="hidden py-2 px-3 xs:px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/30 transition cursor-pointer shrink-0 min-h-[40px] border border-rose-400/40 animate-pulse whitespace-nowrap" title="End Phone Call">
             <i data-lucide="phone-off" class="w-4 h-4 shrink-0"></i>
             <span>End Call</span>
           </button>
         </div>
 
         <!-- Footer Status -->
-        <div class="mt-1.5 sm:mt-2.5 pt-1 sm:pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400 shrink-0">
-          <span id="answerLatencyBadge" class="bg-slate-950 border border-slate-800 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg font-mono text-[10px] sm:text-[11px] text-emerald-400 font-bold">
-            ⚡ Ultra-Fast (<150ms)
+        <div class="mt-1 sm:mt-2 pt-1 sm:pt-1.5 pb-1 sm:pb-0 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400 shrink-0">
+          <span id="answerLatencyBadge" class="bg-slate-950 border border-slate-800 px-2 py-0.5 rounded-lg font-mono text-[10px] sm:text-[11px] text-emerald-400 font-bold">
+            ⚡ Ultra-Fast (&lt;150ms)
           </span>
           <span class="text-slate-500 text-[10px] sm:text-[11px]">Auto-scroll enabled</span>
         </div>
@@ -1219,8 +1213,8 @@
       // Keep question visible in the box while reading answer; update badge to indicate answered status
       const badge = document.getElementById('speechWordCountBadge');
       if (badge) {
-        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 font-semibold border border-emerald-700/60';
-        badge.textContent = 'Question Answered • Ready for next';
+        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 font-semibold border border-emerald-700/60 truncate';
+        badge.textContent = window.innerWidth < 640 ? 'Ready for next' : 'Question Answered • Ready for next';
       }
 
       answerEmptyState.classList.add('hidden');
@@ -1338,13 +1332,17 @@
         if (phoneStatusDot) phoneStatusDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-ping';
         if (phoneStatusText) phoneStatusText.textContent = '📞 In Call (Active)';
         if (phoneStatusBadge) phoneStatusBadge.className = 'flex items-center gap-1 sm:gap-1.5 bg-rose-950/70 border border-rose-600/60 text-rose-300 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-bold';
-        if (recruiterSpeechLabel) recruiterSpeechLabel.textContent = 'Recruiter Speaking (Live Call)';
+        if (recruiterSpeechLabel) {
+          recruiterSpeechLabel.innerHTML = '<span class="sm:hidden">Speaking</span><span class="hidden sm:inline">Recruiter Speaking (Live Call)</span>';
+        }
       } else {
         if (mobileBottomHangupBtn) mobileBottomHangupBtn.classList.add('hidden');
         if (phoneStatusDot) phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
         if (phoneStatusText) phoneStatusText.textContent = 'Carrier Bridge Ready';
         if (phoneStatusBadge) phoneStatusBadge.className = 'flex items-center gap-1 sm:gap-1.5 bg-slate-900 border border-slate-800 text-slate-300 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-semibold';
-        if (recruiterSpeechLabel) recruiterSpeechLabel.textContent = 'Recruiter Speech (Live Audio)';
+        if (recruiterSpeechLabel) {
+          recruiterSpeechLabel.innerHTML = '<span class="sm:hidden">Speech</span><span class="hidden sm:inline">Recruiter Speech (Live Audio)</span>';
+        }
       }
       if (window.lucide) lucide.createIcons();
     }
