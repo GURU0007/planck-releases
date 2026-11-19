@@ -278,17 +278,16 @@
       if (isFree) {
         if (totalMins > 0) {
           pillHtml = `
-            <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300" title="Free Trial: 30 Mins Total (15m Interview + 15m Recruiter) • Click to Upgrade">
-              <i data-lucide="gift" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300" title="Free Trial: ${totalMins} Mins Remaining • Click to Upgrade">
+              <i data-lucide="clock" class="w-3.5 h-3.5 text-emerald-400"></i>
               <span id="navMinutesDisplay">${totalMins} mins</span>
-              <span class="text-[9px] bg-emerald-700/90 text-white font-extrabold px-1.5 py-0.5 rounded-md uppercase tracking-tight">Free Trial</span>
             </button>
           `;
         } else {
           pillHtml = `
             <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-amber-400 transition cursor-pointer bg-amber-950/80 border-amber-500/50 text-amber-300" title="Trial Expired • Click to Choose a Plan">
-              <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-              <span id="navMinutesDisplay">Trial Expired (0m)</span>
+              <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-400"></i>
+              <span id="navMinutesDisplay">0 mins</span>
               <span class="ml-0.5 text-[9px] bg-indigo-600 text-white font-black px-1.5 py-0.5 rounded-md uppercase tracking-tight">Upgrade</span>
             </button>
           `;
@@ -296,10 +295,9 @@
       } else {
         // Paid subscriber
         pillHtml = `
-          <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Paid Plan: Click to Manage / Upgrade Plan">
+          <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Paid Plan: ${totalMins} Mins Remaining • Click to Manage / Upgrade Plan">
             <i data-lucide="clock" class="w-3.5 h-3.5"></i>
             <span id="navMinutesDisplay">${totalMins} mins</span>
-            <span class="text-[10px] text-indigo-400 uppercase font-bold">${tier.toUpperCase()}</span>
           </button>
         `;
       }
