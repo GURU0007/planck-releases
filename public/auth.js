@@ -292,12 +292,13 @@
       }
 
       let pillHtml = '';
+      const displayMinsText = currentSubscription?.remainingFormatted || `${totalMins} mins`;
       if (isFree) {
         if (totalMins > 0) {
           pillHtml = `
-            <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300" title="Free Trial: ${totalMins} Mins Remaining • Click to Upgrade">
+            <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300" title="Free Trial: ${displayMinsText} Remaining • Click to Upgrade">
               <i data-lucide="clock" class="w-3.5 h-3.5 text-emerald-400"></i>
-              <span id="navMinutesDisplay">${totalMins} mins</span>
+              <span id="navMinutesDisplay">${displayMinsText}</span>
             </button>
           `;
         } else {
@@ -312,9 +313,9 @@
       } else {
         // Paid subscriber
         pillHtml = `
-          <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Paid Plan: ${totalMins} Mins Remaining • Click to Manage / Upgrade Plan">
+          <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Paid Plan: ${displayMinsText} Remaining • Click to Manage / Upgrade Plan">
             <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-            <span id="navMinutesDisplay">${totalMins} mins</span>
+            <span id="navMinutesDisplay">${displayMinsText}</span>
           </button>
         `;
       }
@@ -1185,7 +1186,7 @@
     });
   }
 
-  // Update minute counter in real-time when WebSocket emits quota_update
+  // Update minute counter in real-time when WebSocket emits quota_update or quota_tick
   function updateMinutesBalance(payload) {
     if (!currentSubscription) {
       currentSubscription = { minutesBalance: 30, planTier: 'free' };
@@ -1195,6 +1196,8 @@
       currentSubscription.minutesBalance = payload;
     } else if (payload && typeof payload === 'object') {
       if (payload.minutesBalance !== undefined) currentSubscription.minutesBalance = payload.minutesBalance;
+      if (payload.remainingSeconds !== undefined) currentSubscription.remainingSeconds = payload.remainingSeconds;
+      if (payload.remainingFormatted) currentSubscription.remainingFormatted = payload.remainingFormatted;
       if (payload.categoryBalance !== undefined && payload.category) {
         if (payload.category === 'recruiter') currentSubscription.minutesRecruiter = payload.categoryBalance;
         if (payload.category === 'practice') currentSubscription.minutesPractice = payload.categoryBalance;
@@ -1202,11 +1205,13 @@
       }
     }
 
-    renderNavAuthUI(Boolean(currentUser || getUser()));
-
-    // Flash minute pill with emerald update effect so user visibly sees the counter decrement
     const pill = document.getElementById('navMinutesDisplay');
     if (pill) {
+      if (currentSubscription.remainingFormatted) {
+        pill.textContent = currentSubscription.remainingFormatted;
+      } else if (currentSubscription.minutesBalance !== undefined) {
+        pill.textContent = `${currentSubscription.minutesBalance} mins`;
+      }
       pill.classList.add('text-emerald-300', 'font-black');
       setTimeout(() => pill.classList.remove('text-emerald-300', 'font-black'), 1500);
     }

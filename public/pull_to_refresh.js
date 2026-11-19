@@ -22,39 +22,33 @@
       document.head.appendChild(style);
     }
 
-    // Create pull indicator UI
+    // Create pull indicator UI (Clean native spinner without text or neon glow)
     const indicator = document.createElement('div');
     indicator.id = 'planckPullRefreshIndicator';
     indicator.style.cssText = `
       position: fixed;
-      top: -70px;
+      top: -60px;
       left: 50%;
       transform: translateX(-50%);
       z-index: 999999;
       display: flex;
       align-items: center;
-      gap: 8px;
-      background: rgba(15, 23, 42, 0.95);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border: 1px solid rgba(99, 102, 241, 0.5);
-      color: #f1f5f9;
-      padding: 8px 16px;
+      justify-content: center;
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #94a3b8;
+      width: 38px;
+      height: 38px;
       border-radius: 9999px;
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.7), 0 0 15px rgba(99, 102, 241, 0.35);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
       pointer-events: none;
-      transition: top 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease-out, border-color 0.2s ease;
+      transition: top 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease-out;
       opacity: 0;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     `;
     indicator.innerHTML = `
-      <svg id="planckPullRefreshIcon" style="width: 15px; height: 15px; transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1); stroke: #818cf8; shrink: 0;" viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <svg id="planckPullRefreshIcon" style="width: 18px; height: 18px; transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1); stroke: #94a3b8; shrink: 0;" viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
         <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
       </svg>
-      <span id="planckPullRefreshText">Pull to refresh</span>
     `;
     document.body.appendChild(indicator);
 
@@ -94,26 +88,26 @@
       // Verify user is pulling down from top of scrollable context
       if (deltaY > 15 && deltaY > deltaX * 1.2 && getScrollTop(e.target) <= 2) {
         isPulling = true;
-        // Rubber-band resistance curve
-        pullDistance = Math.min(deltaY * 0.42, 105);
+        pullDistance = Math.min(deltaY * 0.42, 95);
         
         indicator.style.opacity = '1';
-        indicator.style.top = `${Math.max(12, pullDistance - 40)}px`;
+        indicator.style.top = `${Math.max(12, pullDistance - 36)}px`;
 
         const icon = document.getElementById('planckPullRefreshIcon');
-        const text = document.getElementById('planckPullRefreshText');
 
         if (pullDistance >= PULL_THRESHOLD) {
-          if (icon) icon.style.transform = 'rotate(180deg)';
-          if (text) text.textContent = 'Release to refresh';
-          indicator.style.borderColor = 'rgba(52, 211, 153, 0.8)';
-          indicator.style.boxShadow = '0 10px 25px -5px rgba(0, 0, 0, 0.7), 0 0 20px rgba(52, 211, 153, 0.4)';
+          if (icon) {
+            icon.style.transform = 'rotate(180deg)';
+            icon.style.stroke = '#38bdf8';
+          }
+          indicator.style.borderColor = '#38bdf8';
         } else {
           const deg = (pullDistance / PULL_THRESHOLD) * 180;
-          if (icon) icon.style.transform = `rotate(${deg}deg)`;
-          if (text) text.textContent = 'Pull to refresh';
-          indicator.style.borderColor = 'rgba(99, 102, 241, 0.5)';
-          indicator.style.boxShadow = '0 10px 25px -5px rgba(0, 0, 0, 0.7), 0 0 15px rgba(99, 102, 241, 0.35)';
+          if (icon) {
+            icon.style.transform = `rotate(${deg}deg)`;
+            icon.style.stroke = '#94a3b8';
+          }
+          indicator.style.borderColor = '#334155';
         }
       }
     }, { passive: true });
@@ -127,19 +121,17 @@
       startY = 0;
 
       if (pullDistance >= PULL_THRESHOLD) {
-        const text = document.getElementById('planckPullRefreshText');
         const icon = document.getElementById('planckPullRefreshIcon');
-        if (text) text.textContent = 'Refreshing...';
         if (icon) {
           icon.style.animation = 'planckPtrSpin 0.6s linear infinite';
-          icon.style.stroke = '#34d399';
+          icon.style.stroke = '#38bdf8';
         }
         indicator.style.top = '16px';
         setTimeout(() => {
           window.location.reload();
-        }, 280);
+        }, 250);
       } else {
-        indicator.style.top = '-70px';
+        indicator.style.top = '-60px';
         indicator.style.opacity = '0';
       }
     }, { passive: true });

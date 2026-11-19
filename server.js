@@ -323,10 +323,39 @@ async function syncRegisteredPhonesFromSupabase() {
 }
 setTimeout(syncRegisteredPhonesFromSupabase, 1000);
 
+const roomToUserIdMap = new Map();
+
 function getAccountRoomId(userId, prefix = 'user') {
   if (!userId) return `${prefix}_default`;
   const clean = String(userId).replace(/[^a-zA-Z0-9]/g, '').substring(0, 12);
-  return `${prefix}_${clean}`;
+  const roomId = `${prefix}_${clean}`;
+  roomToUserIdMap.set(roomId, userId);
+  return roomId;
+}
+
+// Global helper to end Twilio active calls via Twilio REST API
+async function hangupTwilioCall(callControlId) {
+  if (callControlId && TWILIO_SID && TWILIO_AUTH && !callControlId.startsWith('demo_')) {
+    try {
+      const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
+      const params = new URLSearchParams();
+      params.append('Status', 'completed');
+      const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${callControlId}.json`, {
+        method: 'POST',
+        headers: {
+          'Authorization': authHeader,
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: params.toString()
+      });
+      console.log(`[Twilio Hangup Executed] Call: ${callControlId} (Status: ${res.status})`);
+      return true;
+    } catch (err) {
+      console.error('[Twilio Hangup Error]', err?.message || err);
+      return false;
+    }
+  }
+  return false;
 }
 
 function registerUserPhone(userId, rawPhone, email = '') {
@@ -1475,6 +1504,28 @@ async function getAuthenticatedUser(token, refreshToken = null) {
       }
     }
 
+    const savedUnbilled = user.user_metadata?.unbilled_seconds !== undefined
+      ? Number(user.user_metadata.unbilled_seconds) || 0
+      : 0;
+    if (!userUnbilledSeconds.has(user.id)) {
+      userUnbilledSeconds.set(user.id, savedUnbilled);
+    }
+    const unbilledSec = Math.max(0, Math.min(59, userUnbilledSeconds.get(user.id) ?? savedUnbilled));
+    const isFree = (sub?.plan_tier || 'free') === 'free';
+    const activeMins = isFree
+      ? Math.min(15, sub?.minutes_recruiter ?? 15)
+      : (sub?.minutes_balance || 0);
+    const remSec = Math.max(0, (activeMins * 60) - unbilledSec);
+    const rMins = Math.floor(remSec / 60);
+    const rSecs = remSec % 60;
+    const formatted = `${String(rMins).padStart(2, '0')}:${String(rSecs).padStart(2, '0')}`;
+
+    if (sub) {
+      sub.unbilled_seconds = unbilledSec;
+      sub.remaining_seconds = remSec;
+      sub.remaining_formatted = formatted;
+    }
+
     return {
       user,
       token: freshToken,
@@ -1485,6 +1536,9 @@ async function getAuthenticatedUser(token, refreshToken = null) {
         minutes_interview: 15,
         minutes_recruiter: 15,
         minutes_practice: 15,
+        unbilled_seconds: unbilledSec,
+        remaining_seconds: remSec,
+        remaining_formatted: formatted,
         total_minutes_granted: 30,
         expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
         is_active: true
@@ -1952,6 +2006,9 @@ app.get('/api/auth/me', async (req, res) => {
       minutesPractice: (authData.subscription.plan_tier || 'free') === 'free'
         ? Math.min(15, authData.subscription.minutes_interview ?? 15)
         : (authData.subscription.minutes_balance || 0),
+      unbilledSeconds: authData.subscription.unbilled_seconds || 0,
+      remainingSeconds: authData.subscription.remaining_seconds,
+      remainingFormatted: authData.subscription.remaining_formatted,
       totalMinutesGranted: (authData.subscription.plan_tier || 'free') === 'free' ? 30 : (authData.subscription.total_minutes_granted || 30),
       expiresAt: authData.subscription.expires_at,
       isActive: authData.subscription.is_active ?? true
@@ -2348,23 +2405,8 @@ app.post('/api/telecom/hangup', async (req, res) => {
     callControlId = activeTelecomCalls.keys().next().value;
   }
 
-  if (callControlId && TWILIO_SID && TWILIO_AUTH && !callControlId.startsWith('demo_')) {
-    try {
-      const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
-      const params = new URLSearchParams();
-      params.append('Status', 'completed');
-      await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${callControlId}.json`, {
-        method: 'POST',
-        headers: {
-          'Authorization': authHeader,
-          'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        body: params.toString()
-      });
-      console.log(`[Twilio Hangup Executed] Call: ${callControlId}`);
-    } catch (err) {
-      console.error('[Twilio Hangup Error]', err?.message || err);
-    }
+  if (callControlId) {
+    await hangupTwilioCall(callControlId);
   }
 
   const callData = callControlId ? activeTelecomCalls.get(callControlId) : null;
@@ -2575,6 +2617,51 @@ telecomWss.on('connection', (ws, req) => {
   let isGenerating = false;
   let lastAnsweredQuestion = '';
   let turnDebounceTimer = null;
+  let meterInterval = null;
+  let activeAudioSeconds = 0;
+  let callUserId = null;
+  let targetRoom = null;
+  let hasCallCleanedUp = false;
+
+  function stopCallCleanup() {
+    if (hasCallCleanedUp) return;
+    hasCallCleanedUp = true;
+    if (meterInterval) {
+      clearInterval(meterInterval);
+      meterInterval = null;
+    }
+    const finalCarryover = Math.floor(activeAudioSeconds % 60);
+    if (callUserId) {
+      userUnbilledSeconds.set(callUserId, finalCarryover);
+      if (supabase) {
+        supabase.auth.admin.updateUserById(callUserId, {
+          user_metadata: {
+            ...(targetRoom?.authUser?.user_metadata || {}),
+            unbilled_seconds: finalCarryover
+          }
+        }).catch(e => console.warn('[Unbilled Seconds Persist Warn]:', e.message));
+      }
+    }
+    const isFreeTrial = (targetRoom?.userSub?.plan_tier || 'free') === 'free';
+    const curMins = isFreeTrial
+      ? (targetRoom?.userSub?.minutes_recruiter ?? 15)
+      : (targetRoom?.userSub?.minutes_balance || 0);
+    const finalRemSec = Math.max(0, (curMins * 60) - finalCarryover);
+    const fMins = Math.floor(finalRemSec / 60);
+    const fSecs = finalRemSec % 60;
+    const finalFormatted = `${String(fMins).padStart(2, '0')}:${String(fSecs).padStart(2, '0')}`;
+    console.log(`[Telecom Call Stopped] Stored exact stopping balance: ${finalFormatted} (${finalCarryover}s unbilled carryover) for user ${callUserId || 'guest'}`);
+
+    broadcastToRoom(roomId, {
+      type: 'quota_tick',
+      remainingSeconds: finalRemSec,
+      remainingFormatted: finalFormatted,
+      category: 'recruiter',
+      minutesBalance: targetRoom?.userSub?.minutes_balance || 0,
+      categoryBalance: curMins,
+      isStopped: true
+    });
+  }
 
   let activeRoom = liveRooms.get(roomId);
   if (!activeRoom) {
@@ -2643,12 +2730,199 @@ telecomWss.on('connection', (ws, req) => {
           if (data.start.customParameters?.roomId) roomId = data.start.customParameters.roomId.trim();
         }
         console.log(`[Twilio Stream Started] Call: ${callControlId} -> Room: ${roomId}`);
-        let targetRoom = liveRooms.get(roomId);
+        targetRoom = liveRooms.get(roomId);
         if (!targetRoom) {
           targetRoom = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: 'short' };
           liveRooms.set(roomId, targetRoom);
         }
         targetRoom.telecomUtterances = recruiterTurnUtterances;
+
+        // Resolve authenticated user for this phone call
+        callUserId = targetRoom.authUser?.id || targetRoom.userId || roomToUserIdMap.get(roomId);
+        if (!callUserId && activeTelecomCalls.has(callControlId)) {
+          const cData = activeTelecomCalls.get(callControlId);
+          const matched = phoneToAccountMap.get(normalizePhoneNumber(cData.from)) || phoneToAccountMap.get(normalizePhoneNumber(cData.to));
+          if (matched?.userId) callUserId = matched.userId;
+        }
+
+        (async () => {
+          if (callUserId && supabase) {
+            try {
+              if (!targetRoom.userSub) {
+                const { data: sub } = await supabase.from('user_subscriptions').select('*').eq('user_id', callUserId).maybeSingle();
+                if (sub) targetRoom.userSub = sub;
+              }
+              if (!targetRoom.authUser) {
+                const { data: uData } = await supabase.auth.admin.getUserById(callUserId).catch(() => ({ data: null }));
+                if (uData?.user) targetRoom.authUser = uData.user;
+              }
+            } catch (e) {
+              console.warn('[Telecom Sub Fetch Error]:', e.message);
+            }
+          }
+
+          let carryoverSec = 0;
+          if (callUserId) {
+            if (userUnbilledSeconds.has(callUserId)) {
+              carryoverSec = userUnbilledSeconds.get(callUserId) || 0;
+            } else if (targetRoom?.authUser?.user_metadata?.unbilled_seconds !== undefined) {
+              carryoverSec = Number(targetRoom.authUser.user_metadata.unbilled_seconds) || 0;
+              userUnbilledSeconds.set(callUserId, carryoverSec);
+            }
+          }
+          carryoverSec = Math.max(0, Math.min(59, Math.floor(carryoverSec)));
+          activeAudioSeconds = carryoverSec;
+
+          const isFreeTrial = (targetRoom?.userSub?.plan_tier || 'free') === 'free';
+          const startingCategoryMins = isFreeTrial
+            ? (targetRoom?.userSub?.minutes_recruiter ?? 15)
+            : (targetRoom?.userSub?.minutes_balance || 0);
+          let remainingSeconds = Math.max(0, (startingCategoryMins * 60) - carryoverSec);
+          let remMins = Math.floor(remainingSeconds / 60);
+          let remSecs = remainingSeconds % 60;
+          let formattedTime = `${String(remMins).padStart(2, '0')}:${String(remSecs).padStart(2, '0')}`;
+
+          console.log(`[Telecom Metering Started] User: ${callUserId || 'guest'} | Starting balance: ${formattedTime} (${remainingSeconds}s total, ${carryoverSec}s carryover)`);
+
+          // Depletion pre-check: If balance is 0, auto-reject call!
+          if (remainingSeconds <= 0) {
+            broadcastToRoom(roomId, {
+              type: 'quota_depleted',
+              isFreeTrial,
+              category: 'recruiter',
+              minutesBalance: 0,
+              categoryBalance: 0,
+              redirect: '/#pricing?reason=recruiter_quota_depleted',
+              message: isFreeTrial
+                ? 'You have reached your 15-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro at /#pricing to continue!'
+                : 'Your minutes balance is depleted. Please top up or upgrade at /#pricing to continue!'
+            });
+            await hangupTwilioCall(callControlId);
+            try { ws.close(); } catch(e) {}
+            return;
+          }
+
+          // Broadcast initial starting timestamp to dashboard immediately (e.g. 45:45)
+          broadcastToRoom(roomId, {
+            type: 'quota_tick',
+            remainingSeconds,
+            remainingFormatted: formattedTime,
+            category: 'recruiter',
+            minutesBalance: targetRoom?.userSub?.minutes_balance || startingCategoryMins,
+            categoryBalance: startingCategoryMins
+          });
+
+          // Metering tick every 1 second
+          if (meterInterval) clearInterval(meterInterval);
+          meterInterval = setInterval(async () => {
+            activeAudioSeconds += 1;
+            remainingSeconds = Math.max(0, remainingSeconds - 1);
+            remMins = Math.floor(remainingSeconds / 60);
+            remSecs = remainingSeconds % 60;
+            formattedTime = `${String(remMins).padStart(2, '0')}:${String(remSecs).padStart(2, '0')}`;
+
+            broadcastToRoom(roomId, {
+              type: 'quota_tick',
+              remainingSeconds,
+              remainingFormatted: formattedTime,
+              category: 'recruiter',
+              minutesBalance: targetRoom?.userSub?.minutes_balance || 0,
+              categoryBalance: isFreeTrial ? (targetRoom?.userSub?.minutes_recruiter ?? 0) : (targetRoom?.userSub?.minutes_balance || 0)
+            });
+
+            // 60-second deduction boundary
+            if (activeAudioSeconds >= 60) {
+              activeAudioSeconds = Math.max(0, activeAudioSeconds - 60);
+
+              let newRecruiterBal = targetRoom?.userSub?.minutes_recruiter ?? 15;
+              let newInterviewBal = targetRoom?.userSub?.minutes_interview ?? 15;
+              let newTotalBal = targetRoom?.userSub?.minutes_balance || 0;
+
+              if (isFreeTrial) {
+                newRecruiterBal = Math.max(0, newRecruiterBal - 1);
+                newTotalBal = Math.max(0, newInterviewBal + newRecruiterBal);
+              } else {
+                newTotalBal = Math.max(0, newTotalBal - 1);
+                newRecruiterBal = newTotalBal;
+                newInterviewBal = newTotalBal;
+              }
+
+              if (targetRoom?.userSub) {
+                targetRoom.userSub.minutes_balance = newTotalBal;
+                targetRoom.userSub.minutes_recruiter = newRecruiterBal;
+                targetRoom.userSub.minutes_interview = newInterviewBal;
+              }
+
+              if (callUserId) {
+                userUnbilledSeconds.set(callUserId, activeAudioSeconds);
+              }
+
+              if (supabase && callUserId) {
+                supabase.from('user_subscriptions')
+                  .update({
+                    minutes_balance: newTotalBal,
+                    minutes_recruiter: newRecruiterBal,
+                    minutes_interview: newInterviewBal,
+                    updated_at: new Date().toISOString()
+                  })
+                  .eq('user_id', callUserId)
+                  .then(() => {})
+                  .catch(e => console.warn('[Recruiter Deduct DB Error]:', e.message));
+
+                supabase.from('credit_transactions').insert({
+                  user_id: callUserId,
+                  amount_minutes: -1,
+                  balance_after: newTotalBal,
+                  category: 'recruiter',
+                  transaction_type: 'usage_recruiter',
+                  description: `1 minute live phone audio in Recruiter Copilot (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
+                }).then(() => {}).catch(() => {});
+
+                supabase.auth.admin.updateUserById(callUserId, {
+                  user_metadata: {
+                    ...(targetRoom?.authUser?.user_metadata || {}),
+                    unbilled_seconds: activeAudioSeconds
+                  }
+                }).catch(() => {});
+              }
+
+              broadcastToRoom(roomId, {
+                type: 'quota_update',
+                isFreeTrial,
+                category: 'recruiter',
+                categoryBalance: isFreeTrial ? newRecruiterBal : newTotalBal,
+                minutesBalance: newTotalBal,
+                remainingSeconds,
+                remainingFormatted: formattedTime
+              });
+            }
+
+            // Quota Depletion during call
+            if (remainingSeconds <= 0) {
+              if (meterInterval) {
+                clearInterval(meterInterval);
+                meterInterval = null;
+              }
+              if (callUserId) userUnbilledSeconds.set(callUserId, 0);
+
+              console.log(`[Recruiter Quota Depleted during Call] Disconnecting call ${callControlId} for user ${callUserId}`);
+              broadcastToRoom(roomId, {
+                type: 'quota_depleted',
+                isFreeTrial,
+                category: 'recruiter',
+                categoryBalance: 0,
+                minutesBalance: 0,
+                redirect: '/#pricing?reason=recruiter_quota_depleted',
+                message: isFreeTrial
+                  ? 'You have reached your 15-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro at /#pricing to continue!'
+                  : 'Your minutes balance is depleted. Please top up or upgrade at /#pricing to continue!'
+              });
+
+              await hangupTwilioCall(callControlId);
+              try { ws.close(); } catch(e) {}
+            }
+          }, 1000);
+        })();
       } else if (data.event === 'media' && data.media && data.media.payload) {
         // Base64 mulaw payload from Twilio media stream
         const audioBuffer = Buffer.from(data.media.payload, 'base64');
@@ -2662,6 +2936,7 @@ telecomWss.on('connection', (ws, req) => {
         });
       } else if (data.event === 'stop') {
         console.log(`[Twilio Stream Stopped] Call: ${callControlId}`);
+        stopCallCleanup();
         if (turnDebounceTimer) {
           clearTimeout(turnDebounceTimer);
           turnDebounceTimer = null;
@@ -2682,6 +2957,7 @@ telecomWss.on('connection', (ws, req) => {
 
   ws.on('close', () => {
     console.log(`[Telecom Stream] Carrier disconnected for call: ${callControlId}`);
+    stopCallCleanup();
     try {
       if (turnDebounceTimer) {
         clearTimeout(turnDebounceTimer);

@@ -134,10 +134,10 @@
         <span class="sm:hidden">End</span>
       </button>
 
-      <!-- Upload Resume Button -->
-      <button id="openResumeModalBtn" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 hover:text-white p-1.5 sm:px-3 sm:py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition" title="Upload Resume Context">
+      <!-- Upload Resume Button (Hidden on Mobile because Mobile has bottom action bar) -->
+      <button id="openResumeModalBtn" class="hidden sm:flex bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 hover:text-white sm:px-3 sm:py-1.5 rounded-xl text-xs font-bold items-center gap-1.5 transition" title="Upload Resume Context">
         <i data-lucide="upload" class="w-3.5 h-3.5 text-indigo-400"></i>
-        <span class="hidden sm:inline">Resume Context</span>
+        <span>Resume Context</span>
       </button>
 
       <!-- User Auth & Minutes Ledger -->
@@ -163,8 +163,8 @@
     <!-- LEFT / MAIN PANE: LIVE RECRUITER SPEECH & INSTANT TALKING POINTS (EXPANDED TO MAXIMUM CANVAS) -->
     <section id="recruiterMainPane" class="flex-1 min-h-0 flex flex-col gap-1.5 sm:gap-3 overflow-hidden">
 
-      <!-- CARD 1: RECRUITER'S LIVE SPEECH (Compact on mobile to maximize answer reading area) -->
-      <div class="h-32 sm:h-36 lg:h-auto lg:flex-[1] min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-2.5 sm:p-3.5 backdrop-blur-md shadow-lg shadow-black/20 flex flex-col overflow-hidden shrink-0 lg:shrink">
+      <!-- CARD 1: RECRUITER'S LIVE SPEECH (Expanded by 25% for larger reading and review) -->
+      <div class="h-40 sm:h-44 lg:h-auto lg:flex-[1] min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-2.5 sm:p-3.5 backdrop-blur-md shadow-lg shadow-black/20 flex flex-col overflow-hidden shrink-0 lg:shrink">
         <!-- Header -->
         <div class="flex items-center justify-between mb-1 sm:mb-1.5 pb-1 sm:pb-1.5 border-b border-slate-800/70 shrink-0 gap-1">
           <div class="flex items-center gap-1.5 sm:gap-2 truncate">
@@ -174,7 +174,7 @@
               <span class="hidden sm:inline">Recruiter Speech (Live Audio)</span>
             </span>
             <span id="speechWordCountBadge" class="text-[10px] font-mono px-1.5 sm:px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold border border-slate-700/50 shrink-0">0 words</span>
-            <span id="callTimerDisplay" class="hidden text-emerald-400 font-bold text-xs font-mono ml-1 shrink-0">00:00</span>
+            <span id="callTimerDisplay" class="text-emerald-400 font-bold text-xs font-mono ml-1 shrink-0 px-2 py-0.5 rounded-md bg-emerald-950/60 border border-emerald-500/30">15:00</span>
           </div>
 
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -187,17 +187,17 @@
               <i data-lucide="trash-2" class="w-4 h-4 sm:w-3 sm:h-3 text-slate-300 sm:text-slate-400"></i>
               <span class="inline text-xs font-medium">Clear</span>
             </button>
-            <button id="mainGenerateBtn" onclick="generateAnswerNow()" class="px-3 sm:px-3.5 py-1.5 sm:py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-indigo-600 hover:from-emerald-500 hover:to-indigo-500 active:scale-95 text-white text-xs font-extrabold flex items-center gap-1 sm:gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer min-h-[38px] sm:min-h-0">
-              <i data-lucide="zap" class="w-4 sm:w-3.5 h-4 sm:h-3.5 text-amber-300"></i>
-              <span class="sm:hidden">Answer</span>
-              <span class="hidden sm:inline">Generate Answer <kbd class="ml-1 px-1.5 py-0.5 bg-black/40 rounded text-[10px] font-mono border border-white/20">Space / Enter</kbd></span>
+            <!-- Main Generate Answer Button (Hidden on Mobile because Mobile has bottom action bar) -->
+            <button id="mainGenerateBtn" onclick="generateAnswerNow()" class="hidden sm:flex px-3 sm:px-3.5 py-1.5 sm:py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-indigo-600 hover:from-emerald-500 hover:to-indigo-500 active:scale-95 text-white text-xs font-extrabold items-center gap-1 sm:gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer">
+              <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-300"></i>
+              <span>Generate Answer <kbd class="ml-1 px-1.5 py-0.5 bg-black/40 rounded text-[10px] font-mono border border-white/20">Space / Enter</kbd></span>
             </button>
           </div>
         </div>
 
         <!-- Single Clean Speech Box (Zero inner border/bezel, seamlessly integrated) -->
         <div class="flex-1 min-h-0 relative flex flex-col">
-          <textarea id="recruiterSpeechBox" placeholder="Recruiter's live speech streams here... Tap Answer (or hit Space) for instant talking points." class="w-full h-full bg-transparent border-0 p-1 text-slate-100 text-xs sm:text-base leading-relaxed resize-none focus:outline-none font-sans selection:bg-indigo-500 selection:text-white placeholder:text-slate-500 placeholder:italic"></textarea>
+          <textarea id="recruiterSpeechBox" placeholder="Recruiter's live speech streams here... Tap Generate Answer below for instant talking points." class="w-full h-full bg-transparent border-0 p-1 text-slate-100 text-sm sm:text-base leading-relaxed resize-none focus:outline-none font-sans selection:bg-indigo-500 selection:text-white placeholder:text-slate-500 placeholder:italic"></textarea>
         </div>
 
         <!-- Footer hint -->
@@ -218,8 +218,8 @@
         <!-- Subheader -->
         <div class="flex items-center justify-between mb-1.5 sm:mb-2.5 pb-1.5 sm:pb-2 border-b border-slate-800/80 shrink-0 flex-wrap gap-1.5">
           <div class="flex items-center gap-1.5 sm:gap-2">
-            <div class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.6)]"></div>
-            <h2 class="text-xs sm:text-base font-bold text-white tracking-tight">Lightning Fast Answers</h2>
+            <div class="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-emerald-400"></div>
+            <h2 class="text-xs sm:text-base font-bold text-white tracking-tight">Live Answers</h2>
           </div>
 
           <!-- Answer Mode Tabs: Short & Deep (Default: Short) -->
@@ -474,8 +474,8 @@
         </div>
       </div>
 
-      <!-- PAST QUESTIONS & TALKING POINTS HISTORY -->
-      <div class="flex-1 min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-4 sm:p-5 backdrop-blur-md shadow-lg shadow-black/20 flex flex-col overflow-hidden">
+      <!-- PAST QUESTIONS & TALKING POINTS HISTORY (Hidden on mobile phones; visible on large screens) -->
+      <div class="hidden lg:flex flex-1 min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-4 sm:p-5 backdrop-blur-md shadow-lg shadow-black/20 flex-col overflow-hidden">
         <div class="flex items-center justify-between mb-2.5 pb-2 border-b border-slate-800/80 shrink-0">
           <h3 class="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
             <i data-lucide="history" class="w-4 h-4 text-purple-400"></i>
@@ -570,6 +570,8 @@
     let pastTurns = [];
     let callTimerInterval = null;
     let callSeconds = 0;
+    let currentRemainingFormatted = '15:00';
+    let currentRemainingSeconds = 900;
 
     function updateAccountRoomUI() {
       const roomBadge = document.getElementById('accountRoomBadge');
@@ -995,7 +997,45 @@
     }
 
     function handleMessage(data) {
+      if (data.type === 'session_init') {
+        if (data.remainingFormatted) {
+          currentRemainingFormatted = data.remainingFormatted;
+          if (data.remainingSeconds !== undefined) currentRemainingSeconds = data.remainingSeconds;
+          if (callTimerDisplay) {
+            callTimerDisplay.textContent = currentRemainingFormatted;
+            callTimerDisplay.classList.remove('hidden');
+          }
+        }
+      }
+
+      if (data.type === 'quota_tick') {
+        if (data.remainingFormatted) {
+          currentRemainingFormatted = data.remainingFormatted;
+          if (data.remainingSeconds !== undefined) currentRemainingSeconds = data.remainingSeconds;
+          if (callTimerDisplay) {
+            callTimerDisplay.textContent = currentRemainingFormatted;
+            callTimerDisplay.classList.remove('hidden');
+            if (currentRemainingSeconds <= 60) {
+              callTimerDisplay.className = 'text-rose-400 font-black text-xs font-mono ml-1 shrink-0 px-2 py-0.5 rounded-md bg-rose-950/80 border border-rose-500/50 animate-pulse';
+            } else if (currentRemainingSeconds <= 180) {
+              callTimerDisplay.className = 'text-amber-400 font-bold text-xs font-mono ml-1 shrink-0 px-2 py-0.5 rounded-md bg-amber-950/80 border border-amber-500/50';
+            } else {
+              callTimerDisplay.className = 'text-emerald-400 font-bold text-xs font-mono ml-1 shrink-0 px-2 py-0.5 rounded-md bg-emerald-950/60 border border-emerald-500/30';
+            }
+          }
+        }
+        if (window.PlanckAuth && typeof window.PlanckAuth.updateMinutesBalance === 'function') {
+          window.PlanckAuth.updateMinutesBalance(data);
+        }
+      }
+
       if (data.type === 'quota_update' && window.PlanckAuth) {
+        if (data.remainingFormatted) currentRemainingFormatted = data.remainingFormatted;
+        if (data.remainingSeconds !== undefined) currentRemainingSeconds = data.remainingSeconds;
+        if (callTimerDisplay && currentRemainingFormatted) {
+          callTimerDisplay.textContent = currentRemainingFormatted;
+          callTimerDisplay.classList.remove('hidden');
+        }
         window.PlanckAuth.updateMinutesBalance(data);
       }
 
@@ -1314,7 +1354,11 @@
           mobileBottomHangupBtn.disabled = false;
           mobileBottomHangupBtn.innerHTML = '<i data-lucide="phone-off" class="w-4 h-4 shrink-0"></i><span>End Call</span>';
         }
-        if (callTimerDisplay) callTimerDisplay.classList.remove('hidden');
+        if (callTimerDisplay) {
+          callTimerDisplay.classList.remove('hidden');
+          callTimerDisplay.classList.add('animate-pulse');
+          callTimerDisplay.textContent = currentRemainingFormatted;
+        }
         if (phoneStatusDot) phoneStatusDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-ping';
         if (phoneStatusText) phoneStatusText.textContent = '📞 In Call (Active)';
         if (phoneStatusBadge) phoneStatusBadge.className = 'flex items-center gap-1 sm:gap-1.5 bg-rose-950/70 border border-rose-600/60 text-rose-300 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-bold';
@@ -1323,7 +1367,11 @@
         if (headerHangupBtn) headerHangupBtn.classList.add('hidden');
         if (speechBoxHangupBtn) speechBoxHangupBtn.classList.add('hidden');
         if (mobileBottomHangupBtn) mobileBottomHangupBtn.classList.add('hidden');
-        if (callTimerDisplay) callTimerDisplay.classList.add('hidden');
+        // Do NOT hide callTimerDisplay; preserve exact stopping timestamp
+        if (callTimerDisplay) {
+          callTimerDisplay.classList.remove('hidden', 'animate-pulse');
+          callTimerDisplay.textContent = currentRemainingFormatted;
+        }
         if (phoneStatusDot) phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
         if (phoneStatusText) phoneStatusText.textContent = 'Carrier Bridge Ready';
         if (phoneStatusBadge) phoneStatusBadge.className = 'flex items-center gap-1 sm:gap-1.5 bg-slate-900 border border-slate-800 text-slate-300 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-semibold';
@@ -1371,20 +1419,23 @@
     window.hangupActiveCall = hangupActiveCall;
 
     function startCallTimer() {
-      callSeconds = 0;
-      callTimerDisplay.classList.remove('hidden');
-      if (callTimerInterval) clearInterval(callTimerInterval);
-      callTimerInterval = setInterval(() => {
-        callSeconds++;
-        const mins = String(Math.floor(callSeconds / 60)).padStart(2, '0');
-        const secs = String(callSeconds % 60).padStart(2, '0');
-        callTimerDisplay.textContent = `${mins}:${secs}`;
-      }, 1000);
+      if (callTimerDisplay) {
+        callTimerDisplay.classList.remove('hidden');
+        callTimerDisplay.classList.add('animate-pulse');
+        callTimerDisplay.textContent = currentRemainingFormatted;
+      }
     }
 
     function stopCallTimer() {
-      if (callTimerInterval) clearInterval(callTimerInterval);
-      callTimerDisplay.classList.add('hidden');
+      if (callTimerInterval) {
+        clearInterval(callTimerInterval);
+        callTimerInterval = null;
+      }
+      if (callTimerDisplay) {
+        callTimerDisplay.classList.remove('animate-pulse');
+        callTimerDisplay.classList.remove('hidden');
+        callTimerDisplay.textContent = currentRemainingFormatted;
+      }
     }
 
     // Accept Inbound Call
@@ -1527,6 +1578,15 @@
         const u = window.PlanckAuth.getUser();
         if (u && !urlParams.get('room')) {
           roomId = u.recruiterRoomId || (typeof window.PlanckAuth.getRecruiterRoomId === 'function' ? window.PlanckAuth.getRecruiterRoomId() : roomId);
+        }
+        const sub = typeof window.PlanckAuth.getSubscription === 'function' ? window.PlanckAuth.getSubscription() : null;
+        if (sub && sub.remainingFormatted) {
+          currentRemainingFormatted = sub.remainingFormatted;
+          if (sub.remainingSeconds !== undefined) currentRemainingSeconds = sub.remainingSeconds;
+          if (callTimerDisplay) {
+            callTimerDisplay.textContent = currentRemainingFormatted;
+            callTimerDisplay.classList.remove('hidden');
+          }
         }
       }
       updateAccountRoomUI();
