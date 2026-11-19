@@ -183,12 +183,12 @@
               <i data-lucide="phone-off" class="w-3 h-3"></i>
               <span>End Call</span>
             </button>
-            <button onclick="clearSpeechBox()" class="px-2 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs font-medium transition flex items-center gap-1 cursor-pointer">
-              <i data-lucide="trash-2" class="w-3 h-3"></i>
-              <span class="hidden xs:inline">Clear</span>
+            <button onclick="clearSpeechBox()" class="px-2.5 sm:px-2 py-1.5 sm:py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs font-medium transition flex items-center gap-1 cursor-pointer min-h-[38px] sm:min-h-0" title="Clear recruiter speech box">
+              <i data-lucide="trash-2" class="w-4 h-4 sm:w-3 sm:h-3 text-slate-300 sm:text-slate-400"></i>
+              <span class="inline text-xs font-medium">Clear</span>
             </button>
-            <button id="mainGenerateBtn" onclick="generateAnswerNow()" class="px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-indigo-600 hover:from-emerald-500 hover:to-indigo-500 active:scale-95 text-white text-xs font-extrabold flex items-center gap-1 sm:gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer">
-              <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-300"></i>
+            <button id="mainGenerateBtn" onclick="generateAnswerNow()" class="px-3 sm:px-3.5 py-1.5 sm:py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-indigo-600 hover:from-emerald-500 hover:to-indigo-500 active:scale-95 text-white text-xs font-extrabold flex items-center gap-1 sm:gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer min-h-[38px] sm:min-h-0">
+              <i data-lucide="zap" class="w-4 sm:w-3.5 h-4 sm:h-3.5 text-amber-300"></i>
               <span class="sm:hidden">Answer</span>
               <span class="hidden sm:inline">Generate Answer <kbd class="ml-1 px-1.5 py-0.5 bg-black/40 rounded text-[10px] font-mono border border-white/20">Space / Enter</kbd></span>
             </button>
@@ -223,13 +223,13 @@
           </div>
 
           <!-- Answer Mode Tabs: Short & Deep (Default: Short) -->
-          <div class="flex items-center bg-slate-950 p-0.5 sm:p-1 rounded-xl border border-slate-800 text-[11px] sm:text-xs font-bold">
-            <button id="answerStyleShortBtn" type="button" onclick="switchAnswerStyle('short')" class="px-2.5 sm:px-3 py-1 rounded-lg transition flex items-center gap-1 sm:gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer" title="Concise 1-paragraph elevator answer (<70 words)">
-              <i data-lucide="zap" class="w-3 sm:w-3.5 h-3 sm:h-3.5 text-amber-400"></i>
+          <div class="flex items-center bg-slate-950 p-1 sm:p-0.5 rounded-xl border border-slate-800 text-xs font-bold gap-1 sm:gap-0">
+            <button id="answerStyleShortBtn" type="button" onclick="switchAnswerStyle('short')" class="px-3.5 sm:px-3 py-2 sm:py-1 min-h-[38px] sm:min-h-0 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer" title="Concise 1-paragraph elevator answer (<70 words)">
+              <i data-lucide="zap" class="w-4 sm:w-3.5 h-4 sm:h-3.5 text-amber-400"></i>
               <span>Short</span>
             </button>
-            <button id="answerStyleDeepBtn" type="button" onclick="switchAnswerStyle('deep')" class="px-2.5 sm:px-3 py-1 rounded-lg transition flex items-center gap-1 sm:gap-1.5 text-slate-400 hover:text-white cursor-pointer" title="Detailed 3-paragraph STAR answer (<200 words)">
-              <i data-lucide="layers" class="w-3 sm:w-3.5 h-3 sm:h-3.5 text-indigo-300"></i>
+            <button id="answerStyleDeepBtn" type="button" onclick="switchAnswerStyle('deep')" class="px-3.5 sm:px-3 py-2 sm:py-1 min-h-[38px] sm:min-h-0 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer" title="Detailed 3-paragraph STAR answer (<200 words)">
+              <i data-lucide="layers" class="w-4 sm:w-3.5 h-4 sm:h-3.5 text-indigo-300"></i>
               <span>Deep</span>
             </button>
           </div>
@@ -246,6 +246,28 @@
             </p>
           </div>
           <div id="recruiterAnswerContent" class="text-slate-100 hidden"></div>
+        </div>
+
+        <!-- Mobile Bottom Action Bar: [Resume] + [Generate Answer] + [Decline / End Call] (Only in Mobile) -->
+        <div class="flex sm:hidden items-center gap-1.5 xs:gap-2 mt-2 pt-2 border-t border-slate-800/80 shrink-0">
+          <!-- 1. Upload Resume (Only in Mobile) -->
+          <button type="button" onclick="openResumeModal()" class="py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 active:scale-95 text-indigo-300 hover:text-white border border-indigo-700/60 font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer shrink-0 min-h-[44px]" title="Upload or View Resume Context">
+            <i data-lucide="file-up" class="w-4 h-4 text-indigo-400"></i>
+            <span>Resume</span>
+          </button>
+
+          <!-- 2. Generate Answer (Only in Mobile) -->
+          <button id="mobileAnswerBottomGenerateBtn" type="button" onclick="generateAnswerNow()" class="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 active:scale-[0.98] text-white font-extrabold text-xs xs:text-sm shadow-xl shadow-emerald-500/25 flex items-center justify-center gap-1.5 cursor-pointer transition border border-emerald-400/40 select-none min-h-[44px]">
+            <i data-lucide="zap" class="w-4 h-4 text-amber-300 fill-amber-300 animate-pulse shrink-0"></i>
+            <span class="truncate">Generate Answer</span>
+            <span class="text-[9px] font-mono bg-black/40 px-1.5 py-0.5 rounded-full text-emerald-200 border border-white/20 shrink-0">Fast</span>
+          </button>
+
+          <!-- 3. Decline / Cut Call (Only in Mobile when Call is Lifted/Active) -->
+          <button id="mobileBottomHangupBtn" type="button" onclick="hangupActiveCall()" class="hidden py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/30 transition cursor-pointer shrink-0 min-h-[44px] border border-rose-400/40 animate-pulse" title="Decline / End Phone Call">
+            <i data-lucide="phone-off" class="w-4 h-4 shrink-0"></i>
+            <span>End Call</span>
+          </button>
         </div>
 
         <!-- Footer Status -->
@@ -774,22 +796,33 @@
       };
     }
 
+    // Answer Style Button Styling (Touch-friendly on mobile, sleek on desktop)
+    function updateAnswerStyleBtnClasses(style) {
+      const shortBtn = document.getElementById('answerStyleShortBtn');
+      const deepBtn = document.getElementById('answerStyleDeepBtn');
+      if (!shortBtn || !deepBtn) return;
+      const activeClass = 'px-3.5 sm:px-3 py-2 sm:py-1 min-h-[38px] sm:min-h-0 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer text-xs font-bold';
+      const inactiveClass = 'px-3.5 sm:px-3 py-2 sm:py-1 min-h-[38px] sm:min-h-0 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer text-xs font-bold';
+      if (style === 'short') {
+        shortBtn.className = activeClass;
+        deepBtn.className = inactiveClass;
+      } else {
+        deepBtn.className = activeClass;
+        shortBtn.className = inactiveClass;
+      }
+    }
+
+    function openResumeModal() {
+      const modal = document.getElementById('resumeModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+    window.openResumeModal = openResumeModal;
+
     // Answer Style Switcher: Short (<70 words elevator) & Deep (3-paragraph STAR)
     function switchAnswerStyle(style) {
       if (style !== 'short' && style !== 'deep') return;
       currentStyle = style;
-
-      const shortBtn = document.getElementById('answerStyleShortBtn');
-      const deepBtn = document.getElementById('answerStyleDeepBtn');
-      if (shortBtn && deepBtn) {
-        if (style === 'short') {
-          shortBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer';
-          deepBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer';
-        } else {
-          deepBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer';
-          shortBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer';
-        }
-      }
+      updateAnswerStyleBtnClasses(style);
 
       if (socket && socket.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'set_answer_style', style: currentStyle, roomId }));
@@ -1060,17 +1093,7 @@
         activeAnswerTokens = '';
         if (data.answerStyle) {
           currentStyle = data.answerStyle;
-          const shortBtn = document.getElementById('answerStyleShortBtn');
-          const deepBtn = document.getElementById('answerStyleDeepBtn');
-          if (shortBtn && deepBtn) {
-            if (currentStyle === 'short') {
-              shortBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer';
-              deepBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer';
-            } else {
-              deepBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer';
-              shortBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer';
-            }
-          }
+          updateAnswerStyleBtnClasses(currentStyle);
         }
         answerEmptyState.classList.add('hidden');
         recruiterAnswerContent.classList.remove('hidden');
@@ -1147,17 +1170,7 @@
       currentStyle = styleToUse;
 
       // Update answer tab buttons visual state
-      const shortBtn = document.getElementById('answerStyleShortBtn');
-      const deepBtn = document.getElementById('answerStyleDeepBtn');
-      if (shortBtn && deepBtn) {
-        if (styleToUse === 'short') {
-          shortBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer';
-          deepBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer';
-        } else {
-          deepBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm cursor-pointer';
-          shortBtn.className = 'px-3 py-1 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-white cursor-pointer';
-        }
-      }
+      updateAnswerStyleBtnClasses(styleToUse);
 
       console.log(`[Generate Answer (${styleToUse}) via WebSocket]:`, text.substring(0, 80));
 
@@ -1278,6 +1291,7 @@
     function setCallActiveUI(isActive) {
       const headerHangupBtn = document.getElementById('headerHangupBtn');
       const speechBoxHangupBtn = document.getElementById('speechBoxHangupBtn');
+      const mobileBottomHangupBtn = document.getElementById('mobileBottomHangupBtn');
       const callTimerDisplay = document.getElementById('callTimerDisplay');
       const phoneStatusDot = document.getElementById('phoneStatusDot');
       const phoneStatusText = document.getElementById('phoneStatusText');
@@ -1295,6 +1309,11 @@
           speechBoxHangupBtn.disabled = false;
           speechBoxHangupBtn.innerHTML = '<i data-lucide="phone-off" class="w-3 h-3"></i><span>End Call</span>';
         }
+        if (mobileBottomHangupBtn) {
+          mobileBottomHangupBtn.classList.remove('hidden');
+          mobileBottomHangupBtn.disabled = false;
+          mobileBottomHangupBtn.innerHTML = '<i data-lucide="phone-off" class="w-4 h-4 shrink-0"></i><span>End Call</span>';
+        }
         if (callTimerDisplay) callTimerDisplay.classList.remove('hidden');
         if (phoneStatusDot) phoneStatusDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-ping';
         if (phoneStatusText) phoneStatusText.textContent = '📞 In Call (Active)';
@@ -1303,6 +1322,7 @@
       } else {
         if (headerHangupBtn) headerHangupBtn.classList.add('hidden');
         if (speechBoxHangupBtn) speechBoxHangupBtn.classList.add('hidden');
+        if (mobileBottomHangupBtn) mobileBottomHangupBtn.classList.add('hidden');
         if (callTimerDisplay) callTimerDisplay.classList.add('hidden');
         if (phoneStatusDot) phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
         if (phoneStatusText) phoneStatusText.textContent = 'Carrier Bridge Ready';
@@ -1315,6 +1335,7 @@
     async function hangupActiveCall() {
       const headerHangupBtn = document.getElementById('headerHangupBtn');
       const speechBoxHangupBtn = document.getElementById('speechBoxHangupBtn');
+      const mobileBottomHangupBtn = document.getElementById('mobileBottomHangupBtn');
       if (headerHangupBtn) {
         headerHangupBtn.disabled = true;
         headerHangupBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Ending...';
@@ -1322,6 +1343,10 @@
       if (speechBoxHangupBtn) {
         speechBoxHangupBtn.disabled = true;
         speechBoxHangupBtn.innerHTML = '<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i> Ending...';
+      }
+      if (mobileBottomHangupBtn) {
+        mobileBottomHangupBtn.disabled = true;
+        mobileBottomHangupBtn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin shrink-0"></i><span>Ending...</span>';
       }
       if (window.lucide) lucide.createIcons();
 
