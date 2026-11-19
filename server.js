@@ -667,37 +667,15 @@ setInterval(() => {
 }, 10 * 60 * 1000);
 
 // Comprehensive High-Priority Computer Science & Technical Terms for Deepgram Nova-3 Live Keyterm Prompting
-// Forces Nova-3's acoustic decoder to accurately transcribe engineering vocabulary across noisy environments and heavy accents
+// High-Priority Computer Science & Technical Terms for Deepgram Nova-3 Live Keyterm Prompting (<50 terms for optimal header latency)
 const CS_TECH_KEYTERMS = [
-  // Core Languages & Runtimes
-  'Java', 'Spring Boot', 'Spring Framework', 'Spring Bean', 'Spring Beans', 'Spring Security', 'Hibernate', 'JPA',
-  'JavaScript', 'TypeScript', 'Node.js', 'Express.js', 'NestJS', 'Next.js', 'React', 'Redux', 'Vue.js', 'Angular',
-  'Python', 'FastAPI', 'Django', 'Flask', 'Golang', 'Goroutine', 'Goroutines', 'Rust', 'C++', 'Scala', 'Kotlin',
-  // Data Structures & Algorithms
-  'LeetCode', 'Binary Tree', 'Binary Search Tree', 'BST', 'Trie', 'Graph', 'Breadth-First Search', 'BFS',
-  'Depth-First Search', 'DFS', 'Dynamic Programming', 'Memoization', 'Dijkstra', 'Topological Sort',
-  'Two Pointers', 'Sliding Window', 'Priority Queue', 'Max Heap', 'Min Heap', 'HashMap', 'TreeMap',
-  'Linked List', 'Doubly Linked List', 'Stack', 'Queue', 'Deque', 'Time Complexity', 'Space Complexity', 'Big O',
-  // System Design & Architecture
-  'Microservices', 'Monolith', 'System Design', 'Scalability', 'Load Balancer', 'Reverse Proxy', 'Nginx',
-  'Circuit Breaker', 'Rate Limiting', 'Token Bucket', 'Leaky Bucket', 'Sliding Window Counter',
-  'CAP Theorem', 'PACELC', 'Consistent Hashing', 'Bloom Filter', 'LRU Cache', 'LFU Cache', 'Cache Invalidation',
-  'Idempotent', 'Idempotency', 'Event-Driven', 'CQRS', 'Event Sourcing', 'Two-Phase Commit', 'Saga Pattern',
-  'Raft', 'Paxos', 'Leader Election', 'Sharding', 'Partitioning', 'Replication', 'High Availability',
-  // Databases & Storage
-  'PostgreSQL', 'Postgres', 'MySQL', 'SQLite', 'MongoDB', 'Redis', 'Cassandra', 'DynamoDB',
-  'Elasticsearch', 'B-Tree', 'LSM-Tree', 'Write-Ahead Log', 'WAL', 'ACID', 'BASE', 'Database Indexing',
-  // Messaging & Streaming
-  'Kafka', 'Apache Kafka', 'RabbitMQ', 'ActiveMQ', 'AWS SQS', 'AWS SNS', 'PubSub', 'Consumer Group', 'Partition Offset',
-  // Cloud & DevOps
-  'Kubernetes', 'K8s', 'Docker', 'Containerization', 'Terraform', 'Helm', 'CI/CD', 'Jenkins',
-  'GitHub Actions', 'AWS', 'EC2', 'ECS', 'EKS', 'Lambda', 'S3', 'CloudWatch', 'Azure', 'GCP',
-  // Networking, Security & Protocols
-  'REST API', 'RESTful', 'GraphQL', 'gRPC', 'Protobuf', 'WebSockets', 'WebRTC', 'HTTP/2', 'HTTP/3',
-  'TCP', 'UDP', 'TLS', 'SSL', 'HTTPS', 'DNS', 'CORS', 'OAuth2', 'OAuth', 'JWT', 'mTLS',
-  // OOP & Design Patterns
-  'Object-Oriented Programming', 'Polymorphism', 'Inheritance', 'Encapsulation', 'Abstraction',
-  'SOLID', 'Dependency Injection', 'Inversion of Control', 'IoC', 'Factory Pattern', 'Singleton Pattern'
+  'Java', 'Spring Boot', 'Spring Bean', 'Hibernate', 'JavaScript', 'TypeScript',
+  'Node.js', 'React', 'Python', 'FastAPI', 'Golang', 'Goroutine', 'Rust', 'C++',
+  'LeetCode', 'Binary Tree', 'BST', 'BFS', 'DFS', 'Dynamic Programming',
+  'HashMap', 'Linked List', 'Stack', 'Queue', 'Big O', 'System Design',
+  'Microservices', 'Load Balancer', 'Circuit Breaker', 'Rate Limiting', 'Idempotency',
+  'PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'Kafka', 'Kubernetes', 'Docker',
+  'REST API', 'GraphQL', 'gRPC', 'JWT', 'SOLID'
 ];
 
 // High-Accuracy Phonetic & Software Terminology Corrector
@@ -2098,6 +2076,7 @@ app.post('/api/subscription/upgrade', async (req, res) => {
 // TELECOM SILENT FORKING & PHONE INTERVIEW ENGINE
 // ========================================================
 const activeTelecomCalls = new Map();
+const activeCallMeters = new Map(); // callControlId -> { stop, ws }
 const pendingTwilioWebhookResponses = new Map(); // callSid -> Express res (Answer-on-Click Zero Cost Architecture)
 
 function broadcastToRoom(roomId, payload) {
@@ -2446,6 +2425,11 @@ app.post(['/api/twilio/status', '/api/telecom/twilio/status'], (req, res) => {
   const callStatus = req.body?.CallStatus;
   console.log(`[Twilio Status] Call: ${callSid} | Status: ${callStatus}`);
   if (callStatus === 'completed' || callStatus === 'canceled' || callStatus === 'failed') {
+    const activeMeter = activeCallMeters.get(callSid);
+    if (activeMeter) {
+      try { activeMeter.stop(); } catch (e) {}
+      activeCallMeters.delete(callSid);
+    }
     const pendingWebhookRes = pendingTwilioWebhookResponses.get(callSid);
     if (pendingWebhookRes) {
       pendingTwilioWebhookResponses.delete(callSid);
@@ -2576,6 +2560,14 @@ app.post('/api/telecom/hangup', async (req, res) => {
     } catch (e) {}
   } else if (callControlId) {
     await hangupTwilioCall(callControlId);
+  }
+
+  if (callControlId) {
+    const activeMeter = activeCallMeters.get(callControlId);
+    if (activeMeter) {
+      try { activeMeter.stop(); } catch (e) {}
+      activeCallMeters.delete(callControlId);
+    }
   }
 
   const targetRoom = callData?.roomId || roomId || 'main_room';
@@ -2798,6 +2790,7 @@ telecomWss.on('connection', (ws, req) => {
       clearInterval(meterInterval);
       meterInterval = null;
     }
+    activeCallMeters.delete(callControlId);
     const finalCarryover = Math.floor(activeAudioSeconds % 60);
     if (callUserId) {
       userUnbilledSeconds.set(callUserId, finalCarryover);
@@ -2826,6 +2819,8 @@ telecomWss.on('connection', (ws, req) => {
     });
   }
 
+  activeCallMeters.set(callControlId, { stop: stopCallCleanup, ws });
+
   let activeRoom = liveRooms.get(roomId);
   if (!activeRoom) {
     activeRoom = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: 'short' };
@@ -2833,8 +2828,13 @@ telecomWss.on('connection', (ws, req) => {
   }
   activeRoom.telecomUtterances = recruiterTurnUtterances;
 
+  const pendingAudioQueue = [];
   dgConnection.on(LiveTranscriptionEvents.Open, () => {
     console.log(`[Telecom STT] Deepgram Nova-3 active for phone call ${callControlId} (8000Hz mulaw)`);
+    while (pendingAudioQueue.length > 0) {
+      const chunk = pendingAudioQueue.shift();
+      try { dgConnection.send(chunk); } catch (e) {}
+    }
   });
 
   dgConnection.on(LiveTranscriptionEvents.Error, (err) => {
@@ -2898,12 +2898,17 @@ telecomWss.on('connection', (ws, req) => {
     try {
       const data = JSON.parse(msg.toString());
       if (data.event === 'start') {
+        const prevCallId = callControlId;
         // Twilio Media Stream Start Event
         if (data.start) {
           if (data.start.callSid) callControlId = data.start.callSid;
           if (data.start.customParameters?.callSid) callControlId = data.start.customParameters.callSid;
           if (data.start.customParameters?.roomId) roomId = data.start.customParameters.roomId.trim();
         }
+        if (prevCallId && prevCallId !== callControlId) {
+          activeCallMeters.delete(prevCallId);
+        }
+        activeCallMeters.set(callControlId, { stop: stopCallCleanup, ws });
         console.log(`[Twilio Stream Started] Call: ${callControlId} -> Room: ${roomId}`);
         targetRoom = liveRooms.get(roomId);
         if (!targetRoom) {
@@ -3014,10 +3019,26 @@ telecomWss.on('connection', (ws, req) => {
             remainingFormatted: `${curRecruiterBal} mins`
           });
 
+          // Abort starting meter if call has already ended or WebSocket is closed
+          if (hasCallCleanedUp || ws.readyState !== WebSocket.OPEN) {
+            console.log(`[Telecom Meter Aborted] Call ${callControlId} already ended. No meter started.`);
+            return;
+          }
+
           // Metering tick every 1 second of call elapsed time
           let callElapsedSeconds = 0;
           if (meterInterval) clearInterval(meterInterval);
           meterInterval = setInterval(async () => {
+            // Self-terminating guard: immediately kill timer if call ended or socket disconnected
+            if (hasCallCleanedUp || ws.readyState !== WebSocket.OPEN) {
+              if (meterInterval) {
+                clearInterval(meterInterval);
+                meterInterval = null;
+              }
+              activeCallMeters.delete(callControlId);
+              return;
+            }
+
             callElapsedSeconds += 1;
 
             // Every subsequent 60 seconds (at 60s, 120s, 180s...): deduct another full minute!
@@ -3098,6 +3119,10 @@ telecomWss.on('connection', (ws, req) => {
         const audioBuffer = Buffer.from(data.media.payload, 'base64');
         if (dgConnection && dgConnection.getReadyState() === 1) {
           dgConnection.send(audioBuffer);
+        } else if (dgConnection && dgConnection.getReadyState() === 0) {
+          if (pendingAudioQueue.length < 50) {
+            pendingAudioQueue.push(audioBuffer);
+          }
         }
         // Forward audio chunk to candidate's browser to play caller voice through laptop speakers!
         const chunkPayload = {
@@ -3147,6 +3172,7 @@ telecomWss.on('connection', (ws, req) => {
 
   ws.on('error', (err) => {
     console.warn(`[Telecom Stream WS Error] Call: ${callControlId}:`, err?.message || err);
+    stopCallCleanup();
   });
 });
 
@@ -3181,7 +3207,8 @@ wss.on('connection', async (ws, req) => {
 
   // Strict Account Room Ownership Validation (Prevents IDOR & Eavesdropping)
   // If the room is an account-specific channel ('user_*' or 'recruiter_*'), ONLY the verified account owner may connect!
-  if ((roomId.startsWith('user_') || roomId.startsWith('recruiter_')) && check.user) {
+  const isDefaultOrGuestRoom = ['recruiter_default', 'user_default', 'user_guest', 'main_room', 'session_default'].includes(roomId);
+  if (!isDefaultOrGuestRoom && (roomId.startsWith('user_') || roomId.startsWith('recruiter_')) && check.user) {
     const myUserRoom = getAccountRoomId(check.user.id, 'user');
     const myRecruiterRoom = getAccountRoomId(check.user.id, 'recruiter');
     if (roomId !== myUserRoom && roomId !== myRecruiterRoom) {
