@@ -2266,7 +2266,7 @@ app.get('/api/telecom/config', async (req, res) => {
 });
 
 // Twilio Incoming Call Webhook (Ringing Stage - Waits for candidate to click Answer Call button)
-app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], (req, res) => {
+app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) => {
   const from = req.body?.From || 'Recruiter Call';
   const to = req.body?.To || TWILIO_MASTER_DID;
   const forwardedFrom = req.body?.ForwardedFrom || req.body?.Called || '';
@@ -2295,9 +2295,54 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], (req, res) => {
           break;
         }
       }
-      if (!targetRoomId) {
-        targetRoomId = 'recruiter_default';
+    }
+  }
+
+  // 3. STRICT PRE-ANSWER FILTER: Is candidate ACTIVELY online in recruiter copilot?
+  let isCandidateOnline = false;
+  if (targetRoomId && liveRooms.has(targetRoomId)) {
+    const roomObj = liveRooms.get(targetRoomId);
+    isCandidateOnline = Boolean(
+      (roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) ||
+      (roomObj.spectators && roomObj.spectators.size > 0)
+    );
+  }
+
+  // If candidate is offline (sleeping, away from computer, bot call, wrong number):
+  // REJECT IMMEDIATELY with SIP 486 (Busy).
+  // This sends a busy/decline signal WITHOUT ANSWERING the call.
+  // Result: Carrier drops call / sends to cell voicemail. Twilio cost: $0.00 (Zero billable seconds)!
+  if (!isCandidateOnline) {
+    console.log(`[Twilio Auto-Reject] Candidate is OFFLINE in room "${targetRoomId || 'none'}". Rejecting call ${callSid} with SIP 486 (Busy). Twilio charge: $0.00.`);
+    const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Reject reason="busy"/>
+</Response>`;
+    res.setHeader('Content-Type', 'text/xml');
+    return res.send(rejectTwiml);
+  }
+
+  // 4. STRICT BALANCE FILTER: Reject if user has 0 remaining recruiter minutes
+  if (matchedAccount && matchedAccount.userId && supabaseAdmin) {
+    try {
+      const { data: sub } = await supabaseAdmin
+        .from('subscriptions')
+        .select('plan_tier, minutes_balance, minutes_recruiter')
+        .eq('user_id', matchedAccount.userId)
+        .single();
+      const isFree = (sub?.plan_tier || 'free') === 'free';
+      const remRecruiter = isFree ? (sub?.minutes_recruiter ?? 15) : (sub?.minutes_balance ?? 0);
+      if (remRecruiter <= 0) {
+        console.log(`[Twilio Auto-Reject] Candidate ${matchedAccount.userId} has 0 recruiter minutes. Rejecting call ${callSid} with SIP 486 (Busy). Twilio charge: $0.00.`);
+        const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Reject reason="busy"/>
+</Response>`;
+        res.setHeader('Content-Type', 'text/xml');
+        return res.send(rejectTwiml);
       }
+    } catch (subErr) {
+      console.warn('[Twilio Sub Check Warning]', subErr.message);
     }
   }
 
@@ -2320,11 +2365,23 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], (req, res) => {
     timestamp: new Date().toISOString()
   });
 
-  // Play normal US telephone ringtone to recruiter while waiting for candidate to click "Answer Call"!
+  // Auto-hangup safety timer: If candidate doesn't click "Answer Call" within 18 seconds, drop call on Twilio!
+  setTimeout(async () => {
+    const currentCall = activeTelecomCalls.get(callSid);
+    if (currentCall && currentCall.status === 'ringing') {
+      console.log(`[Twilio Ringing Timeout] Candidate did not answer call ${callSid} within 18s. Terminating carrier leg.`);
+      await hangupTwilioCall(callSid);
+      activeTelecomCalls.delete(callSid);
+      broadcastToRoom(targetRoomId, { type: 'telecom_call_ended', callControlId: callSid });
+    }
+  }, 18000);
+
+  // Play normal US telephone ringtone for up to 3 rings (~12s) while candidate clicks Answer
   const ringUrl = (process.env.PUBLIC_URL || 'https://planck-ai.onrender.com') + '/ringtone.wav';
   const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Play loop="10">${ringUrl}</Play>
+  <Play loop="3">${ringUrl}</Play>
+  <Hangup/>
 </Response>`;
 
   res.setHeader('Content-Type', 'text/xml');
@@ -3145,6 +3202,17 @@ wss.on('connection', async (ws, req) => {
           type: 'spectator_count',
           count: room.spectators.size
         }));
+      }
+
+      // If user closed their recruiter dashboard tab while a call was ringing or active, immediately terminate the carrier call!
+      if (roomId.startsWith('recruiter_') && room.spectators.size === 0) {
+        for (const [cSid, cData] of activeTelecomCalls.entries()) {
+          if (cData.roomId === roomId) {
+            console.log(`[Twilio Tab Closed] Dropping call ${cSid} because candidate closed recruiter prompter tab.`);
+            hangupTwilioCall(cSid);
+            activeTelecomCalls.delete(cSid);
+          }
+        }
       }
     });
 
