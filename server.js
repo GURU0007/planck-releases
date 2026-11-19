@@ -740,6 +740,18 @@ function autocorrectTechTerms(text) {
     { pattern: /\b(dike\s*stra|dijk\s*stra)\b/gi, replacement: 'Dijkstra' },
     { pattern: /\b(fib\s*bonacci|fibo\s*nacci)\b/gi, replacement: 'Fibonacci' },
     { pattern: /\b(component\s+and\s+beam|difference\s+between\s+component\s+and\s+beam)\b/gi, replacement: 'difference between component and bean' },
+
+    // Distributed Caching, Queues & System Design
+    { pattern: /\b(redis\s*cash|distributed\s*cash|in\s*memory\s*cash|cash\s*invalidation|cash\s*aside|cash\s*miss|cash\s*hit)\b/gi, replacement: (m) => m.replace(/cash/gi, 'cache') },
+    { pattern: /\b(priority\s*cue|priority\s*cues|message\s*cue|message\s*cues)\b/gi, replacement: (m) => m.replace(/cue/gi, 'queue') },
+    { pattern: /\b(max\s*hit|min\s*hit)\b/gi, replacement: (m) => m.toLowerCase().includes('max') ? 'max heap' : 'min heap' },
+    { pattern: /\b(try|tray)\s+data\s*structure\b/gi, replacement: 'trie data structure' },
+    { pattern: /\b(breath\s*first\s*search)\b/gi, replacement: 'breadth-first search' },
+    { pattern: /\b(database\s*sharing|table\s*sharing)\b/gi, replacement: (m) => m.replace(/sharing/gi, 'sharding') },
+    { pattern: /\b(ash\s*table|ash\s*tables)\b/gi, replacement: 'hash table' },
+    { pattern: /\b(two\s*face\s*commit|to\s*phase\s*commit)\b/gi, replacement: 'two-phase commit' },
+    { pattern: /\b(c\s*q\s*r\s*s|seek\s*u\s*r\s*s)\b/gi, replacement: 'CQRS' },
+    { pattern: /\b(acid\s*property|acid\s*properties|acid\s*compliance)\b/gi, replacement: 'ACID properties' },
   ];
 
   for (const { pattern, replacement } of replacements) {
