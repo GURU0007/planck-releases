@@ -489,13 +489,16 @@
             <input id="authEmailInput" type="email" placeholder="you@example.com" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
           </div>
 
-          <!-- Mobile Number for Twilio SMS OTP -->
+          <!-- Mobile Number for Twilio SMS OTP (Strict US +1 Nanp) -->
           <div id="authPhoneField">
             <label class="block text-xs font-semibold text-slate-300 mb-1">Mobile Number</label>
             <div class="relative">
-              <input id="authPhoneInput" type="tel" placeholder="+1 (555) 000-0000 or with country code" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
+              <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold">
+                🇺🇸 +1
+              </div>
+              <input id="authPhoneInput" type="tel" placeholder="(555) 000-0000" class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-16 pr-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
             </div>
-            <p class="text-[10px] text-slate-400 mt-1">A 6-digit SMS verification code will be sent to your mobile number.</p>
+            <p class="text-[10px] text-slate-400 mt-1">A 6-digit SMS verification code will be sent. 1 account per mobile number.</p>
           </div>
 
           <div>

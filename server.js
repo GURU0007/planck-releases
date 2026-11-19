@@ -1728,11 +1728,11 @@ app.post('/api/auth/send-signup-otp', async (req, res) => {
     return res.status(400).json({ error: 'Mobile phone number is required for account verification' });
   }
 
-  // 1. Mobile Number Validation & Normalization (US NANP + International E.164)
-  const normalizedPhone = normalizePhoneNumber(phone);
-  if (!normalizedPhone || normalizedPhone.length < 11 || normalizedPhone.length > 17) {
+  // 1. Strict US (+1 NANP) Mobile Number Validation
+  const normalizedPhone = validateAndNormalizeUSPhone(phone);
+  if (!normalizedPhone) {
     return res.status(400).json({
-      error: 'Please enter a valid mobile phone number with country code (e.g. +1 555-000-0000 or +91 98765 43210).'
+      error: 'Only valid 10-digit American mobile phone numbers (+1) are allowed. Example: (555) 000-0000.'
     });
   }
 
@@ -1808,9 +1808,9 @@ app.post('/api/auth/signup', async (req, res) => {
     return res.status(400).json({ error: 'Valid 6-digit verification code (OTP) is required' });
   }
 
-  const normalizedPhone = normalizePhoneNumber(phone);
-  if (!normalizedPhone || normalizedPhone.length < 11 || normalizedPhone.length > 17) {
-    return res.status(400).json({ error: 'Please enter a valid mobile phone number with country code' });
+  const normalizedPhone = validateAndNormalizeUSPhone(phone);
+  if (!normalizedPhone) {
+    return res.status(400).json({ error: 'Only valid 10-digit American mobile phone numbers (+1) are allowed' });
   }
 
   const cleanEmail = email.toLowerCase().trim();
