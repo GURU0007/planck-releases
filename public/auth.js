@@ -503,7 +503,12 @@
 
           <div>
             <label class="block text-xs font-semibold text-slate-300 mb-1">Password</label>
-            <input id="authPasswordInput" type="password" placeholder="••••••••" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
+            <div class="relative">
+              <input id="authPasswordInput" type="password" placeholder="••••••••" class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
+              <button id="authTogglePasswordBtn" type="button" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-200 transition cursor-pointer" title="Toggle password visibility">
+                <i id="authPasswordEyeIcon" data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
           </div>
 
           <!-- Professional AI Teleprompter & Coaching Disclaimer -->
@@ -807,6 +812,47 @@
           showAuthError(e.message);
         }
       };
+    }
+
+    // Toggle Password Visibility Eye Button
+    const togglePasswordBtn = modal.querySelector('#authTogglePasswordBtn');
+    const passwordInput = modal.querySelector('#authPasswordInput');
+    const passwordEyeIcon = modal.querySelector('#authPasswordEyeIcon');
+    if (togglePasswordBtn && passwordInput && passwordEyeIcon) {
+      togglePasswordBtn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const isPassword = passwordInput.type === 'password';
+        passwordInput.type = isPassword ? 'text' : 'password';
+        passwordEyeIcon.setAttribute('data-lucide', isPassword ? 'eye-off' : 'eye');
+        if (window.lucide) window.lucide.createIcons();
+      };
+    }
+
+    // Phone Number Formatter: formats 10-digit US numbers as (XXX) XXX-XXXX
+    const phoneInput = modal.querySelector('#authPhoneInput');
+    if (phoneInput) {
+      phoneInput.addEventListener('input', (e) => {
+        const input = e.target;
+        let numbers = input.value.replace(/\D/g, '');
+        if (numbers.length === 11 && numbers.startsWith('1')) {
+          numbers = numbers.substring(1);
+        }
+        numbers = numbers.substring(0, 10);
+
+        let formatted = '';
+        if (numbers.length === 0) {
+          formatted = '';
+        } else if (numbers.length <= 3) {
+          formatted = `(${numbers}`;
+        } else if (numbers.length <= 6) {
+          formatted = `(${numbers.substring(0, 3)}) ${numbers.substring(3)}`;
+        } else {
+          formatted = `(${numbers.substring(0, 3)}) ${numbers.substring(3, 6)}-${numbers.substring(6, 10)}`;
+        }
+
+        input.value = formatted;
+      });
     }
 
     modal.querySelectorAll('#authEmailInput, #authPasswordInput, #authNameInput, #authPhoneInput').forEach(input => {
