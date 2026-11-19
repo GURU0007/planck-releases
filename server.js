@@ -27,6 +27,7 @@ process.on('unhandledRejection', (reason, promise) => {
 const supabaseUrl = process.env.SUPABASE_URL || 'https://vaygxujyafmbnzsxfbcy.supabase.co';
 const supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '';
 const supabase = (supabaseUrl && supabaseKey) ? createSupabaseClient(supabaseUrl, supabaseKey) : null;
+const supabaseAdmin = supabase;
 if (supabase) {
   console.log('[Supabase] Initialized with URL:', supabaseUrl);
 } else {
@@ -2266,129 +2267,179 @@ app.get('/api/telecom/config', async (req, res) => {
 
 // Twilio Incoming Call Webhook (Ringing Stage - Waits for candidate to click Answer Call button)
 app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) => {
-  const from = req.body?.From || 'Recruiter Call';
-  const to = req.body?.To || TWILIO_MASTER_DID;
-  const forwardedFrom = req.body?.ForwardedFrom || req.body?.Called || '';
-  const callSid = req.body?.CallSid || 'call_' + Date.now();
-  console.log(`[Twilio Voice Webhook] Incoming Call: ${callSid} | From: ${from} | To: ${to} | ForwardedFrom: ${forwardedFrom}`);
+  try {
+    const from = req.body?.From || 'Recruiter Call';
+    const to = req.body?.To || TWILIO_MASTER_DID;
+    // Note: Do not fall back to Called because Called is Twilio's DID, not the candidate's phone
+    const forwardedFrom = req.body?.ForwardedFrom || '';
+    const called = req.body?.Called || '';
+    const callSid = req.body?.CallSid || 'call_' + Date.now();
+    console.log(`[Twilio Voice Webhook] Inbound: CallSid=${callSid} | From=${from} | To=${to} | ForwardedFrom=${forwardedFrom} | Called=${called}`);
 
-  // 1. Account-specific routing: check if caller or forwarded number is tied to a specific account
-  let targetRoomId = null;
-  const normalizedFrom = normalizePhoneNumber(from);
-  const normalizedForward = normalizePhoneNumber(forwardedFrom);
+    let targetRoomId = null;
+    let matchedAccount = null;
 
-  const matchedAccount = phoneToAccountMap.get(normalizedForward) || phoneToAccountMap.get(normalizedFrom);
-  if (matchedAccount) {
-    targetRoomId = matchedAccount.recruiterRoomId || matchedAccount.accountRoomId;
-    console.log(`[Twilio Voice Match] Matched incoming call to user account: ${matchedAccount.userId} -> Room: ${targetRoomId}`);
-  }
+    const normalizedFrom = normalizePhoneNumber(from);
+    const normalizedForward = normalizePhoneNumber(forwardedFrom);
 
-  // 2. Query param fallback or active recruiter room search
-  if (!targetRoomId) {
-    if (req.query.roomId && req.query.roomId !== 'main_room') {
-      targetRoomId = req.query.roomId;
-    } else {
-      for (const [rId, roomObj] of liveRooms.entries()) {
-        if (rId.startsWith('recruiter_') && ((roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) || (roomObj.spectators && roomObj.spectators.size > 0))) {
-          targetRoomId = rId;
-          break;
+    // 1. Account-specific routing: check if forwarded number or caller is tied to a specific account
+    if (normalizedForward) {
+      matchedAccount = phoneToAccountMap.get(normalizedForward);
+    }
+    if (!matchedAccount && normalizedFrom) {
+      matchedAccount = phoneToAccountMap.get(normalizedFrom);
+    }
+
+    // On-demand Supabase lookup if not found in memory (e.g. fresh boot or server restart)
+    if (!matchedAccount && normalizedForward && supabase) {
+      try {
+        const { data: usersData } = await supabase.auth.admin.listUsers({ perPage: 1000 });
+        if (usersData?.users) {
+          for (const u of usersData.users) {
+            const uPhone = u.user_metadata?.candidate_phone || u.phone;
+            if (uPhone && normalizePhoneNumber(uPhone) === normalizedForward) {
+              registerUserPhone(u.id, uPhone, u.email);
+              matchedAccount = phoneToAccountMap.get(normalizedForward);
+              break;
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('[Twilio Supabase Lookup Warn]:', e.message);
+      }
+    }
+
+    if (matchedAccount) {
+      targetRoomId = matchedAccount.recruiterRoomId || matchedAccount.accountRoomId;
+      console.log(`[Twilio Voice Match] Matched incoming call to user account: ${matchedAccount.userId} -> Room: ${targetRoomId}`);
+    }
+
+    // 2. Active recruiter room discovery:
+    // If targetRoomId has no active spectator or host, search liveRooms for ANY active recruiter room!
+    const targetRoomActive = targetRoomId && liveRooms.has(targetRoomId) && Boolean(
+      (liveRooms.get(targetRoomId).hostWs && liveRooms.get(targetRoomId).hostWs.readyState === WebSocket.OPEN) ||
+      (liveRooms.get(targetRoomId).spectators && liveRooms.get(targetRoomId).spectators.size > 0)
+    );
+
+    if (!targetRoomActive) {
+      if (req.query.roomId && req.query.roomId !== 'main_room' && liveRooms.has(req.query.roomId)) {
+        targetRoomId = req.query.roomId;
+      } else {
+        // Find ANY active recruiter room with open browser connection
+        for (const [rId, roomObj] of liveRooms.entries()) {
+          if (rId.startsWith('recruiter_') && ((roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) || (roomObj.spectators && roomObj.spectators.size > 0))) {
+            targetRoomId = rId;
+            console.log(`[Twilio Room Fallback] Routing incoming call ${callSid} to active online recruiter room "${targetRoomId}"`);
+            break;
+          }
         }
       }
     }
-  }
 
-  // 3. STRICT PRE-ANSWER FILTER: Is candidate ACTIVELY online in recruiter copilot?
-  let isCandidateOnline = false;
-  if (targetRoomId && liveRooms.has(targetRoomId)) {
-    const roomObj = liveRooms.get(targetRoomId);
-    isCandidateOnline = Boolean(
-      (roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) ||
-      (roomObj.spectators && roomObj.spectators.size > 0)
-    );
-  }
-
-  // If candidate is offline (sleeping, away from computer, bot call, wrong number):
-  // REJECT IMMEDIATELY with SIP 486 (Busy).
-  // This sends a busy/decline signal WITHOUT ANSWERING the call.
-  // Result: Carrier drops call / sends to cell voicemail. Twilio cost: $0.00 (Zero billable seconds)!
-  if (!isCandidateOnline) {
-    console.log(`[Twilio Auto-Reject] Candidate is OFFLINE in room "${targetRoomId || 'none'}". Rejecting call ${callSid} with SIP 486 (Busy). Twilio charge: $0.00.`);
-    const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Reject reason="busy"/>
-</Response>`;
-    res.setHeader('Content-Type', 'text/xml');
-    return res.send(rejectTwiml);
-  }
-
-  // 4. STRICT BALANCE FILTER: Reject if user has 0 remaining recruiter minutes
-  if (matchedAccount && matchedAccount.userId && supabaseAdmin) {
-    try {
-      const { data: sub } = await supabaseAdmin
-        .from('subscriptions')
-        .select('plan_tier, minutes_balance, minutes_recruiter')
-        .eq('user_id', matchedAccount.userId)
-        .single();
-      const isFree = (sub?.plan_tier || 'free') === 'free';
-      const remRecruiter = isFree ? (sub?.minutes_recruiter ?? 15) : (sub?.minutes_balance ?? 0);
-      if (remRecruiter <= 0) {
-        console.log(`[Twilio Auto-Reject] Candidate ${matchedAccount.userId} has 0 recruiter minutes. Rejecting call ${callSid} with SIP 486 (Busy). Twilio charge: $0.00.`);
-        const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Reject reason="busy"/>
-</Response>`;
-        res.setHeader('Content-Type', 'text/xml');
-        return res.send(rejectTwiml);
-      }
-    } catch (subErr) {
-      console.warn('[Twilio Sub Check Warning]', subErr.message);
+    // 3. STRICT PRE-ANSWER FILTER: Is candidate ACTIVELY online in recruiter copilot?
+    let isCandidateOnline = false;
+    if (targetRoomId && liveRooms.has(targetRoomId)) {
+      const roomObj = liveRooms.get(targetRoomId);
+      isCandidateOnline = Boolean(
+        (roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) ||
+        (roomObj.spectators && roomObj.spectators.size > 0)
+      );
     }
-  }
 
-  // ANSWER-ON-CLICK ARCHITECTURE (Zero charges for unpicked rings)
-  // Hold the HTTP response open. While pending, Twilio plays real carrier network ringing to the caller.
-  // Billing status on Twilio: "ringing" (0 billed seconds, $0.00 cost).
-  pendingTwilioWebhookResponses.set(callSid, res);
-
-  // 12-second ring timeout: If candidate does not click "Answer Call" on dashboard within 12s,
-  // reject the call with SIP 486 (Busy). The call was NEVER picked up. Twilio bills $0.00!
-  const ringTimeoutTimer = setTimeout(() => {
-    const pRes = pendingTwilioWebhookResponses.get(callSid);
-    if (pRes) {
-      pendingTwilioWebhookResponses.delete(callSid);
-      console.log(`[Twilio Ringing Timeout] Candidate did not answer call ${callSid} within 12s. Rejecting with SIP 486 (Busy). Zero charge.`);
+    // If candidate is offline (sleeping, away from computer, bot call, wrong number):
+    // REJECT IMMEDIATELY with SIP 486 (Busy). Twilio cost: $0.00 (Zero billable seconds)!
+    if (!isCandidateOnline) {
+      console.log(`[Twilio Auto-Reject] Candidate is OFFLINE in room "${targetRoomId || 'none'}". Rejecting call ${callSid} with SIP 486 (Busy). Twilio charge: $0.00.`);
       const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Reject reason="busy"/>
 </Response>`;
-      try {
-        pRes.setHeader('Content-Type', 'text/xml');
-        pRes.send(rejectTwiml);
-      } catch (e) {}
+      res.setHeader('Content-Type', 'text/xml');
+      return res.send(rejectTwiml);
     }
-    activeTelecomCalls.delete(callSid);
-    broadcastToRoom(targetRoomId, { type: 'telecom_call_ended', callControlId: callSid });
-  }, 12000);
 
-  activeTelecomCalls.set(callSid, {
-    callControlId: callSid,
-    from,
-    to,
-    roomId: targetRoomId,
-    status: 'ringing',
-    startTime: Date.now(),
-    ringTimeoutTimer
-  });
+    // 4. STRICT BALANCE FILTER: Reject if user has 0 remaining recruiter minutes
+    const effectiveUserId = matchedAccount?.userId || roomToUserIdMap.get(targetRoomId) || liveRooms.get(targetRoomId)?.authUser?.id;
+    if (effectiveUserId && supabase) {
+      try {
+        const { data: sub } = await supabase
+          .from('user_subscriptions')
+          .select('plan_tier, minutes_balance, minutes_recruiter')
+          .eq('user_id', effectiveUserId)
+          .maybeSingle();
+        const isFree = (sub?.plan_tier || 'free') === 'free';
+        const remRecruiter = isFree ? (sub?.minutes_recruiter ?? 15) : (sub?.minutes_balance ?? 0);
+        if (remRecruiter <= 0) {
+          console.log(`[Twilio Auto-Reject] Candidate ${effectiveUserId} has 0 recruiter minutes. Rejecting call ${callSid} with SIP 486 (Busy). Twilio charge: $0.00.`);
+          const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Reject reason="busy"/>
+</Response>`;
+          res.setHeader('Content-Type', 'text/xml');
+          return res.send(rejectTwiml);
+        }
+      } catch (subErr) {
+        console.warn('[Twilio Sub Check Warning]', subErr.message);
+      }
+    }
 
-  // Notify recruiter dashboard with incoming ring alert modal exclusively to that account's room
-  broadcastToRoom(targetRoomId, {
-    type: 'telecom_incoming_call',
-    callControlId: callSid,
-    from,
-    to,
-    roomId: targetRoomId,
-    timestamp: new Date().toISOString()
-  });
+    // ANSWER-ON-CLICK ARCHITECTURE (Zero charges for unpicked rings)
+    // Hold the HTTP response open. While pending, Twilio plays real carrier network ringing to the caller.
+    // Billing status on Twilio: "ringing" (0 billed seconds, $0.00 cost).
+    pendingTwilioWebhookResponses.set(callSid, res);
+
+    // 22-second ring timeout: If candidate does not click "Answer Call" within 22s,
+    // reject the call with SIP 486 (Busy). The call was NEVER picked up. Twilio bills $0.00!
+    const ringTimeoutTimer = setTimeout(() => {
+      const pRes = pendingTwilioWebhookResponses.get(callSid);
+      if (pRes) {
+        pendingTwilioWebhookResponses.delete(callSid);
+        console.log(`[Twilio Ringing Timeout] Candidate did not answer call ${callSid} within 22s. Rejecting with SIP 486 (Busy). Zero charge.`);
+        const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Reject reason="busy"/>
+</Response>`;
+        try {
+          pRes.setHeader('Content-Type', 'text/xml');
+          pRes.send(rejectTwiml);
+        } catch (e) {}
+      }
+      activeTelecomCalls.delete(callSid);
+      broadcastToRoom(targetRoomId, { type: 'telecom_call_ended', callControlId: callSid });
+    }, 22000);
+
+    activeTelecomCalls.set(callSid, {
+      callControlId: callSid,
+      from,
+      to,
+      roomId: targetRoomId,
+      status: 'ringing',
+      startTime: Date.now(),
+      ringTimeoutTimer
+    });
+
+    // Notify recruiter dashboard with incoming ring alert modal
+    const alertPayload = {
+      type: 'telecom_incoming_call',
+      callControlId: callSid,
+      from,
+      to,
+      roomId: targetRoomId,
+      timestamp: new Date().toISOString()
+    };
+    broadcastToRoom(targetRoomId, alertPayload);
+
+    // Extra safety broadcast: If there are other active recruiter rooms (e.g. recruiter_default), broadcast alert so candidate dashboard is 100% notified
+    for (const [rId, rObj] of liveRooms.entries()) {
+      if (rId !== targetRoomId && rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
+        broadcastToRoom(rId, alertPayload);
+      }
+    }
+  } catch (err) {
+    console.error('[Twilio Voice Webhook Fatal Error]', err);
+    res.setHeader('Content-Type', 'text/xml');
+    return res.send(`<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n  <Reject reason="busy"/>\n</Response>`);
+  }
 });
 
 // Twilio Status Callback
