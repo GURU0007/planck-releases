@@ -1703,7 +1703,7 @@ setInterval(() => {
   }
 }, 30 * 60 * 1000);
 
-// POST /api/auth/send-signup-otp - Dispatches SMS OTP to American mobile numbers only
+// POST /api/auth/send-signup-otp - Dispatches SMS OTP for mobile verification
 app.post('/api/auth/send-signup-otp', async (req, res) => {
   const clientIp = getClientIp(req);
 
@@ -1725,14 +1725,14 @@ app.post('/api/auth/send-signup-otp', async (req, res) => {
     return res.status(400).json({ error: 'Password must be at least 6 characters long' });
   }
   if (!phone || !phone.trim()) {
-    return res.status(400).json({ error: 'American mobile phone number is required for account verification' });
+    return res.status(400).json({ error: 'Mobile phone number is required for account verification' });
   }
 
-  // 1. Strict American (+1 NANP) Mobile Number Validation
-  const normalizedPhone = validateAndNormalizeUSPhone(phone);
-  if (!normalizedPhone) {
+  // 1. Mobile Number Validation & Normalization (US NANP + International E.164)
+  const normalizedPhone = normalizePhoneNumber(phone);
+  if (!normalizedPhone || normalizedPhone.length < 11 || normalizedPhone.length > 17) {
     return res.status(400).json({
-      error: 'Only valid 10-digit American mobile phone numbers (+1) are allowed. Example: (555) 000-0000 or +1 555-000-0000.'
+      error: 'Please enter a valid mobile phone number with country code (e.g. +1 555-000-0000 or +91 98765 43210).'
     });
   }
 
@@ -1742,7 +1742,7 @@ app.post('/api/auth/send-signup-otp', async (req, res) => {
   const isPhoneTaken = await isPhoneAlreadyRegistered(normalizedPhone);
   if (isPhoneTaken) {
     return res.status(409).json({
-      error: 'This mobile number is already registered to an existing Planck account. Each account requires a unique American mobile number.'
+      error: 'This mobile number is already registered to an existing Planck account. Each account requires a unique mobile number.'
     });
   }
 
@@ -1794,7 +1794,7 @@ app.post('/api/auth/send-signup-otp', async (req, res) => {
   }
 });
 
-// POST /api/auth/signup - Verifies Twilio OTP & Enforces Unique American Mobile Number
+// POST /api/auth/signup - Verifies Twilio OTP & Enforces Unique Mobile Number
 app.post('/api/auth/signup', async (req, res) => {
   const { email, password, fullName, phone, otp } = req.body;
 
@@ -1802,15 +1802,15 @@ app.post('/api/auth/signup', async (req, res) => {
     return res.status(400).json({ error: 'Email and password are required' });
   }
   if (!phone) {
-    return res.status(400).json({ error: 'American mobile phone number is required' });
+    return res.status(400).json({ error: 'Mobile phone number is required' });
   }
   if (!otp || String(otp).trim().length !== 6) {
     return res.status(400).json({ error: 'Valid 6-digit verification code (OTP) is required' });
   }
 
-  const normalizedPhone = validateAndNormalizeUSPhone(phone);
-  if (!normalizedPhone) {
-    return res.status(400).json({ error: 'Only valid 10-digit American mobile phone numbers (+1) are allowed' });
+  const normalizedPhone = normalizePhoneNumber(phone);
+  if (!normalizedPhone || normalizedPhone.length < 11 || normalizedPhone.length > 17) {
+    return res.status(400).json({ error: 'Please enter a valid mobile phone number with country code' });
   }
 
   const cleanEmail = email.toLowerCase().trim();
@@ -1834,7 +1834,7 @@ app.post('/api/auth/signup', async (req, res) => {
   if (isPhoneTaken) {
     pendingSignupOtps.delete(normalizedPhone);
     return res.status(409).json({
-      error: 'This mobile number is already registered to another account. Each account requires a unique American mobile number.'
+      error: 'This mobile number is already registered to another account. Each account requires a unique mobile number.'
     });
   }
 
