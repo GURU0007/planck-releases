@@ -238,26 +238,27 @@
     const authContainer = document.getElementById('navbarAuthContainer');
     if (!authContainer) return;
 
-    const isLandingPage = window.location.pathname === '/' || 
-                          window.location.pathname === '' || 
-                          window.location.pathname.endsWith('/landing.html') || 
-                          window.location.pathname.endsWith('/index.html');
+    const activeUser = currentUser || getUser();
+    const activeSub = currentSubscription || getSubscription();
+    const isAuthed = (isAuthenticated === true) || (isAuthenticated !== false && Boolean(activeUser));
 
-    const pricingBtnHtml = isLandingPage ? `
-      <!-- Standalone Pricing Link (Landing Page Only) -->
-      <button onclick="window.PlanckAuth.openPricingModal()" class="text-indigo-400 hover:text-indigo-300 font-bold px-2 py-1.5 rounded-xl text-xs flex items-center gap-1 transition cursor-pointer">
+    // Standalone Pricing Link (Available on all pages so users can upgrade / top up anytime)
+    const pricingBtnHtml = `
+      <button onclick="window.PlanckAuth.openPricingModal()" class="text-indigo-400 hover:text-indigo-300 font-bold px-2 py-1.5 rounded-xl text-xs flex items-center gap-1 transition cursor-pointer" title="View Pricing & Plans">
         <i data-lucide="zap" class="w-3.5 h-3.5"></i>
         <span>Pricing</span>
       </button>
-    ` : '';
+    `;
 
-    if (isAuthenticated && currentUser) {
+    if (isAuthed && activeUser) {
+      currentUser = activeUser;
+      if (!currentSubscription && activeSub) currentSubscription = activeSub;
       const isRecruiterPage = window.location.pathname.includes('recruiter');
-      const tier = currentSubscription?.planTier || 'free';
+      const tier = activeSub?.planTier || 'free';
       const isFree = tier === 'free';
-      const rawBalance = currentSubscription?.minutesBalance ?? (isFree ? 30 : 0);
-      const interviewMins = isFree ? Math.min(15, currentSubscription?.minutesInterview ?? 15) : rawBalance;
-      const recruiterMins = isFree ? Math.min(15, currentSubscription?.minutesRecruiter ?? 15) : rawBalance;
+      const rawBalance = activeSub?.minutesBalance ?? (isFree ? 30 : 0);
+      const interviewMins = isFree ? Math.min(15, activeSub?.minutesInterview ?? 15) : rawBalance;
+      const recruiterMins = isFree ? Math.min(15, activeSub?.minutesRecruiter ?? 15) : rawBalance;
       const combinedMins = isFree ? (interviewMins + recruiterMins) : rawBalance;
 
       // On recruiter page, show only recruiter minutes; on home/landing, show combined total (e.g. 30 mins)
@@ -279,7 +280,7 @@
       if (isLow) pillColor = 'bg-amber-950/80 border-amber-500/40 text-amber-300 animate-pulse';
       if (isDepleted) pillColor = 'bg-rose-950/80 border-rose-500/50 text-rose-300';
 
-      const rawEmail = currentUser.email || 'User';
+      const rawEmail = activeUser.email || 'User';
       const shortEmail = escapeHtml(rawEmail.split('@')[0]);
       const safeEmail = escapeHtml(rawEmail);
 
@@ -345,7 +346,7 @@
               <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
                 ${safeEmail}
                 <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">
-                  ${isFree ? (totalMins > 0 ? `Free Trial: ${interviewMins}m Interview / ${recruiterMins}m Recruiter` : 'Free Trial (0m remaining)') : `${tier.toUpperCase()} Plan (${totalMins}m remaining)`}
+                  ${isFree ? (combinedMins > 0 ? `Free Trial: ${interviewMins}m Interview / ${recruiterMins}m Recruiter` : 'Free Trial (0m remaining)') : `${tier.toUpperCase()} Plan (${rawBalance}m remaining)`}
                 </div>
               </div>
               <button onclick="window.PlanckAuth.openPricingModal()" class="w-full text-left px-3 py-2 text-xs text-indigo-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-2 transition font-bold border-b border-slate-800/60 cursor-pointer">
@@ -1325,10 +1326,17 @@
     return true;
   }
 
-  // Auto initialize on DOMContentLoaded + sync every 60s
-  document.addEventListener('DOMContentLoaded', () => {
+  // Auto initialize immediately and on DOMContentLoaded + sync every 60s
+  function initAuthSession() {
+    renderNavAuthUI();
     checkSession();
-  });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAuthSession);
+  } else {
+    initAuthSession();
+  }
 
   // Background timer: sync remaining minutes from server every 60 seconds
   setInterval(() => {
