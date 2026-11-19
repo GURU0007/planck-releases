@@ -18,11 +18,11 @@ CREATE TABLE IF NOT EXISTS public.user_subscriptions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE UNIQUE,
     plan_tier TEXT NOT NULL DEFAULT 'free',             -- 'free', 'starter' (300m), 'pro' (500m), 'elite' (700m)
-    minutes_balance INTEGER NOT NULL DEFAULT 60,          -- 60 Total Free Trial Minutes
-    minutes_interview INTEGER NOT NULL DEFAULT 20,        -- 20 Mins for Video/Stealth Interview Copilot
-    minutes_recruiter INTEGER NOT NULL DEFAULT 20,        -- 20 Mins for Phone Screen Copilot
-    minutes_practice INTEGER NOT NULL DEFAULT 20,         -- 20 Mins for Otter Practice Mode
-    total_minutes_granted INTEGER NOT NULL DEFAULT 60,
+    minutes_balance INTEGER NOT NULL DEFAULT 20,          -- 20 Total Free Trial Minutes
+    minutes_interview INTEGER NOT NULL DEFAULT 10,        -- 10 Mins for Video/Stealth Interview Copilot
+    minutes_recruiter INTEGER NOT NULL DEFAULT 10,        -- 10 Mins for Phone Screen Copilot
+    minutes_practice INTEGER NOT NULL DEFAULT 10,         -- 10 Mins for Otter Practice Mode
+    total_minutes_granted INTEGER NOT NULL DEFAULT 20,
     cycle_start_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '30 days'),
     is_active BOOLEAN NOT NULL DEFAULT true,
@@ -34,17 +34,17 @@ CREATE TABLE IF NOT EXISTS public.user_subscriptions (
 
 -- Add category columns if table already existed
 ALTER TABLE public.user_subscriptions 
-    ADD COLUMN IF NOT EXISTS minutes_interview INTEGER DEFAULT 20,
-    ADD COLUMN IF NOT EXISTS minutes_recruiter INTEGER DEFAULT 20,
-    ADD COLUMN IF NOT EXISTS minutes_practice INTEGER DEFAULT 20;
+    ADD COLUMN IF NOT EXISTS minutes_interview INTEGER DEFAULT 10,
+    ADD COLUMN IF NOT EXISTS minutes_recruiter INTEGER DEFAULT 10,
+    ADD COLUMN IF NOT EXISTS minutes_practice INTEGER DEFAULT 10;
 
--- Update existing free accounts to 60 minutes
+-- Update existing free accounts to 20 minutes
 UPDATE public.user_subscriptions 
-SET minutes_balance = 60,
-    total_minutes_granted = 60,
-    minutes_interview = 20,
-    minutes_recruiter = 20,
-    minutes_practice = 20
+SET minutes_balance = 20,
+    total_minutes_granted = 20,
+    minutes_interview = 10,
+    minutes_recruiter = 10,
+    minutes_practice = 10
 WHERE plan_tier = 'free';
 
 -- 3. Credit Transactions Audit Trail (Usage & Top-Ups)
@@ -87,7 +87,7 @@ GRANT ALL ON TABLE public.profiles TO anon, authenticated, service_role;
 GRANT ALL ON TABLE public.user_subscriptions TO anon, authenticated, service_role;
 GRANT ALL ON TABLE public.credit_transactions TO anon, authenticated, service_role;
 
--- 7. Automatic User Creation Trigger: 60 Free Trial Minutes (20m + 20m + 20m)
+-- 7. Automatic User Creation Trigger: 20 Free Trial Minutes (10m + 10m)
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -106,27 +106,27 @@ BEGIN
     VALUES (
         NEW.id,
         'free',
-        60,
         20,
+        10,
+        10,
+        10,
         20,
-        20,
-        60,
         (NOW() + INTERVAL '30 days')
     )
     ON CONFLICT (user_id) DO UPDATE SET
-        minutes_balance = 60,
-        minutes_interview = 20,
-        minutes_recruiter = 20,
-        minutes_practice = 20,
-        total_minutes_granted = 60;
+        minutes_balance = 20,
+        minutes_interview = 10,
+        minutes_recruiter = 10,
+        minutes_practice = 10,
+        total_minutes_granted = 20;
 
     INSERT INTO public.credit_transactions (user_id, amount_minutes, balance_after, transaction_type, description)
     VALUES (
         NEW.id,
-        60,
-        60,
+        20,
+        20,
         'signup_bonus',
-        'Welcome Free Trial: 60 free minutes (20m Interview + 20m Recruiter + 20m Practice)'
+        'Welcome Free Trial: 20 free minutes (10m Interview + 10m Recruiter)'
     );
 
     RETURN NEW;

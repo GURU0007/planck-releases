@@ -1,7 +1,7 @@
 // =========================================================================
 // PLANCK.AI: Client-Side Auth & Minute Ledger Manager
 // Pure HttpOnly Cookie-Based Security (100% Protected from XSS Script Injection)
-// Free Trial: 30 Free Minutes (10m Interview + 10m Recruiter + 10m Practice)
+// Free Trial: 20 Free Minutes (10m Interview + 10m Recruiter)
 // Paid Subscribers: Unrestricted Usage Across All Categories!
 // =========================================================================
 
@@ -184,7 +184,7 @@
     return data;
   }
 
-  // 3. Sign Up (Auto-grants 30 Free Trial Minutes across all services!)
+  // 3. Sign Up (Auto-grants 20 Free Trial Minutes across all services!)
   async function signup(email, password, fullName) {
     const res = await fetch('/api/auth/signup', {
       method: 'POST',
@@ -256,12 +256,12 @@
       const isRecruiterPage = window.location.pathname.includes('recruiter');
       const tier = activeSub?.planTier || 'free';
       const isFree = tier === 'free';
-      const rawBalance = activeSub?.minutesBalance ?? (isFree ? 30 : 0);
-      const interviewMins = isFree ? Math.min(15, activeSub?.minutesInterview ?? 15) : rawBalance;
-      const recruiterMins = isFree ? Math.min(15, activeSub?.minutesRecruiter ?? 15) : rawBalance;
+      const rawBalance = activeSub?.minutesBalance ?? (isFree ? 20 : 0);
+      const interviewMins = isFree ? Math.min(10, activeSub?.minutesInterview ?? 10) : rawBalance;
+      const recruiterMins = isFree ? Math.min(10, activeSub?.minutesRecruiter ?? 10) : rawBalance;
       const combinedMins = isFree ? (interviewMins + recruiterMins) : rawBalance;
 
-      // On recruiter page, show only recruiter minutes; on home/landing, show combined total (e.g. 30 mins)
+      // On recruiter page, show only recruiter minutes; on home/landing, show combined total (e.g. 20 mins)
       const pageMins = isRecruiterPage ? recruiterMins : combinedMins;
       const isLow = pageMins <= 5;
       const isDepleted = pageMins <= 0;
@@ -385,15 +385,15 @@
     if (isAuthenticated && currentUser) {
       if (heroBtn) heroBtn.textContent = 'Launch Copilot';
       if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
-      if (heroSubBadge) heroSubBadge.innerHTML = 'Trial Active • 30 Minutes Ready';
-      if (heroHeading) heroHeading.innerHTML = 'Free Trial Active — <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">30 Mins Ready</span>';
-      if (heroDesc) heroDesc.textContent = 'Your 30-minute free trial is active. Select your copilot workspace below to launch immediately.';
+      if (heroSubBadge) heroSubBadge.innerHTML = 'Trial Active • 20 Minutes Ready';
+      if (heroHeading) heroHeading.innerHTML = 'Free Trial Active — <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">20 Mins Ready</span>';
+      if (heroDesc) heroDesc.textContent = 'Your 20-minute free trial is active. Select your copilot workspace below to launch immediately.';
       if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
     } else {
-      if (heroBtn) heroBtn.textContent = 'Claim 30 Free Minutes';
-      if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 30m';
+      if (heroBtn) heroBtn.textContent = 'Claim 20 Free Minutes';
+      if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 20m';
       if (heroSubBadge) heroSubBadge.innerHTML = 'Launch Offer <span class="hidden sm:inline">• No Credit Card Required</span>';
-      if (heroHeading) heroHeading.innerHTML = 'Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">30 Mins Free Trial</span><span class="hidden sm:inline"> — Instant Activation</span>';
+      if (heroHeading) heroHeading.innerHTML = 'Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">20 Mins Free Trial</span><span class="hidden sm:inline"> — Instant Activation</span>';
       if (heroDesc) heroDesc.textContent = 'Experience real-time AI spoken answers, 100% invisible stealth HUD, and 1-click LeetCode problem solving with zero commitment.';
       if (heroIcon) heroIcon.setAttribute('data-lucide', 'gift');
     }
@@ -594,7 +594,7 @@
       disclaimerField.classList.remove('hidden');
       resetOtpState();
       submitText.textContent = 'Send SMS Verification Code';
-      subtitle.textContent = 'Create an account to activate your 30-minute free trial';
+      subtitle.textContent = 'Create an account to activate your 20-minute free trial';
       hideAuthError();
     };
 
@@ -1175,7 +1175,7 @@
           </p>
           <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3.5 mb-6 text-xs text-indigo-300 flex items-center justify-center gap-2">
             <span>🎁</span>
-            <span>Your <strong>30-Minute Free Trial</strong> is active and available to use right now.</span>
+            <span>Your <strong>20-Minute Free Trial</strong> is active and available to use right now.</span>
           </div>
           <button onclick="document.getElementById('planckMaintenanceModal').classList.add('hidden')" class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-sm transition shadow-lg shadow-indigo-600/30 cursor-pointer">
             Got it, thanks!
@@ -1212,7 +1212,7 @@
   // Update minute counter in real-time when WebSocket emits quota_update or quota_tick
   function updateMinutesBalance(payload) {
     if (!currentSubscription) {
-      currentSubscription = { minutesBalance: 30, planTier: 'free' };
+      currentSubscription = { minutesBalance: 20, planTier: 'free' };
     }
 
     if (typeof payload === 'number') {
@@ -1235,11 +1235,11 @@
       const isRecruiterPage = window.location.pathname.includes('recruiter');
       const isFree = (currentSubscription.planTier || 'free') === 'free';
       if (isRecruiterPage) {
-        const recMins = isFree ? (currentSubscription.minutesRecruiter ?? 15) : (currentSubscription.minutesBalance ?? 0);
+        const recMins = isFree ? (currentSubscription.minutesRecruiter ?? 10) : (currentSubscription.minutesBalance ?? 0);
         pill.textContent = `${recMins} mins`;
       } else {
         const total = isFree
-          ? ((currentSubscription.minutesInterview ?? 15) + (currentSubscription.minutesRecruiter ?? 15))
+          ? ((currentSubscription.minutesInterview ?? 10) + (currentSubscription.minutesRecruiter ?? 10))
           : (currentSubscription.minutesBalance ?? 0);
         pill.textContent = `${total} mins`;
       }
@@ -1288,16 +1288,16 @@
       return { eligible: false, reason: tier === 'free' ? 'trial_expired' : 'quota_depleted' };
     }
 
-    // Free Trial per-category 15m caps
+    // Free Trial per-category 10m caps
     if (tier === 'free') {
       const activeCat = category || (window.location.pathname.includes('recruiter') ? 'recruiter' : 'interview');
       if (activeCat === 'recruiter') {
-        const recMins = sub?.minutesRecruiter ?? 15;
+        const recMins = sub?.minutesRecruiter ?? 10;
         if (recMins <= 0) {
           return { eligible: false, reason: 'recruiter_trial_depleted' };
         }
       } else if (activeCat === 'interview') {
-        const intMins = sub?.minutesInterview ?? 15;
+        const intMins = sub?.minutesInterview ?? 10;
         if (intMins <= 0) {
           return { eligible: false, reason: 'interview_trial_depleted' };
         }

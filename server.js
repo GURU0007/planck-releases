@@ -420,10 +420,10 @@ async function verifySubscriberEligibility(req) {
     };
   }
 
-  // 15m Category Hard Caps on Free Trial
+  // 10m Category Hard Caps on Free Trial
   if (tier === 'free') {
     const reqPath = (req.path || parsedReqUrl?.pathname || '').toLowerCase();
-    if (reqPath.includes('recruiter') && (sub.minutes_recruiter ?? 15) <= 0) {
+    if (reqPath.includes('recruiter') && (sub.minutes_recruiter ?? 10) <= 0) {
       return {
         ok: false,
         reason: 'recruiter_trial_depleted',
@@ -434,7 +434,7 @@ async function verifySubscriberEligibility(req) {
         refreshToken: authData.refreshToken
       };
     }
-    if ((reqPath.includes('live') || reqPath.includes('stealth')) && (sub.minutes_interview ?? 15) <= 0) {
+    if ((reqPath.includes('live') || reqPath.includes('stealth')) && (sub.minutes_interview ?? 10) <= 0) {
       return {
         ok: false,
         reason: 'interview_trial_depleted',
@@ -1525,7 +1525,7 @@ async function getAuthenticatedUser(token, refreshToken = null) {
       .eq('user_id', user.id)
       .maybeSingle();
 
-    // Auto-create subscription row if missing (30 Mins Free Trial)
+    // Auto-create subscription row if missing (20 Mins Free Trial: 10m Interview + 10m Recruiter)
     if (!sub) {
       const defaultExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       const { data: newSub } = await supabase
@@ -1533,23 +1533,23 @@ async function getAuthenticatedUser(token, refreshToken = null) {
         .insert({
           user_id: user.id,
           plan_tier: 'free',
-          minutes_balance: 30,
-          minutes_interview: 15,
-          minutes_recruiter: 15,
-          minutes_practice: 15,
-          total_minutes_granted: 30,
+          minutes_balance: 20,
+          minutes_interview: 10,
+          minutes_recruiter: 10,
+          minutes_practice: 10,
+          total_minutes_granted: 20,
           expires_at: defaultExp
         })
         .select()
         .single();
       sub = newSub;
     } else if (sub.plan_tier === 'free') {
-      // Free trial is strictly capped at 30m total: 15m Interview + 15m Recruiter
-      const needsSync = sub.minutes_balance > 30 || sub.total_minutes_granted > 30 || sub.minutes_interview > 15 || sub.minutes_recruiter > 15;
+      // Free trial is strictly capped at 20m total: 10m Interview + 10m Recruiter
+      const needsSync = sub.minutes_balance > 20 || sub.total_minutes_granted > 20 || sub.minutes_interview > 10 || sub.minutes_recruiter > 10;
       if (needsSync) {
-        const interviewCap = Math.min(15, sub.minutes_interview ?? 15);
-        const recruiterCap = Math.min(15, sub.minutes_recruiter ?? 15);
-        const totalCap = Math.min(30, interviewCap + recruiterCap);
+        const interviewCap = Math.min(10, sub.minutes_interview ?? 10);
+        const recruiterCap = Math.min(10, sub.minutes_recruiter ?? 10);
+        const totalCap = Math.min(20, interviewCap + recruiterCap);
         const { data: updatedSub } = await supabase
           .from('user_subscriptions')
           .update({
@@ -1557,7 +1557,7 @@ async function getAuthenticatedUser(token, refreshToken = null) {
             minutes_interview: interviewCap,
             minutes_recruiter: recruiterCap,
             minutes_practice: interviewCap,
-            total_minutes_granted: 30
+            total_minutes_granted: 20
           })
           .eq('user_id', user.id)
           .select()
@@ -1574,7 +1574,7 @@ async function getAuthenticatedUser(token, refreshToken = null) {
     }
     const isFree = (sub?.plan_tier || 'free') === 'free';
     const activeMins = isFree
-      ? Math.min(15, sub?.minutes_recruiter ?? 15)
+      ? Math.min(10, sub?.minutes_recruiter ?? 10)
       : (sub?.minutes_balance || 0);
     const formatted = `${activeMins} mins`;
 
@@ -1590,14 +1590,14 @@ async function getAuthenticatedUser(token, refreshToken = null) {
       refreshToken: freshRefreshToken,
       subscription: sub || {
         plan_tier: 'free',
-        minutes_balance: 30,
-        minutes_interview: 15,
-        minutes_recruiter: 15,
-        minutes_practice: 15,
+        minutes_balance: 20,
+        minutes_interview: 10,
+        minutes_recruiter: 10,
+        minutes_practice: 10,
         unbilled_seconds: 0,
-        remaining_seconds: 15 * 60,
-        remaining_formatted: '15 mins',
-        total_minutes_granted: 30,
+        remaining_seconds: 10 * 60,
+        remaining_formatted: '10 mins',
+        total_minutes_granted: 20,
         expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
         is_active: true
       }
@@ -2053,21 +2053,21 @@ app.get('/api/auth/me', async (req, res) => {
     subscription: {
       planTier: authData.subscription.plan_tier || 'free',
       minutesBalance: (authData.subscription.plan_tier || 'free') === 'free'
-        ? Math.min(30, (authData.subscription.minutes_interview ?? 15) + (authData.subscription.minutes_recruiter ?? 15))
+        ? Math.min(20, (authData.subscription.minutes_interview ?? 10) + (authData.subscription.minutes_recruiter ?? 10))
         : (authData.subscription.minutes_balance || 0),
       minutesInterview: (authData.subscription.plan_tier || 'free') === 'free'
-        ? Math.min(15, authData.subscription.minutes_interview ?? 15)
+        ? Math.min(10, authData.subscription.minutes_interview ?? 10)
         : (authData.subscription.minutes_balance || 0),
       minutesRecruiter: (authData.subscription.plan_tier || 'free') === 'free'
-        ? Math.min(15, authData.subscription.minutes_recruiter ?? 15)
+        ? Math.min(10, authData.subscription.minutes_recruiter ?? 10)
         : (authData.subscription.minutes_balance || 0),
       minutesPractice: (authData.subscription.plan_tier || 'free') === 'free'
-        ? Math.min(15, authData.subscription.minutes_interview ?? 15)
+        ? Math.min(10, authData.subscription.minutes_interview ?? 10)
         : (authData.subscription.minutes_balance || 0),
       unbilledSeconds: authData.subscription.unbilled_seconds || 0,
       remainingSeconds: authData.subscription.remaining_seconds,
       remainingFormatted: authData.subscription.remaining_formatted,
-      totalMinutesGranted: (authData.subscription.plan_tier || 'free') === 'free' ? 30 : (authData.subscription.total_minutes_granted || 30),
+      totalMinutesGranted: (authData.subscription.plan_tier || 'free') === 'free' ? 20 : (authData.subscription.total_minutes_granted || 20),
       expiresAt: authData.subscription.expires_at,
       isActive: authData.subscription.is_active ?? true
     }
@@ -2426,7 +2426,7 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) =>
           .eq('user_id', effectiveUserId)
           .maybeSingle();
         const isFree = (sub?.plan_tier || 'free') === 'free';
-        const remRecruiter = isFree ? (sub?.minutes_recruiter ?? 15) : (sub?.minutes_balance ?? 0);
+        const remRecruiter = isFree ? (sub?.minutes_recruiter ?? 10) : (sub?.minutes_balance ?? 0);
         if (remRecruiter <= 0) {
           console.log(`[Twilio Auto-Reject] Candidate ${effectiveUserId} has 0 recruiter minutes. Rejecting call ${callSid} with SIP 486 (Busy). Twilio charge: $0.00.`);
           const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -2720,10 +2720,10 @@ app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
     }
   }
 
-  // 2. Free Trial Category Limit Enforcement (15-min recruiter cap)
-  if (req.subscription?.plan_tier === 'free' && (req.subscription?.minutes_recruiter ?? 15) <= 0) {
+  // 2. Free Trial Category Limit Enforcement (10-min recruiter cap)
+  if (req.subscription?.plan_tier === 'free' && (req.subscription?.minutes_recruiter ?? 10) <= 0) {
     return res.status(403).json({
-      error: 'You have completed your 15-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro to continue.'
+      error: 'You have completed your 10-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro to continue.'
     });
   }
 
@@ -2886,7 +2886,7 @@ telecomWss.on('connection', (ws, req) => {
     }
     const isFreeTrial = (targetRoom?.userSub?.plan_tier || 'free') === 'free';
     const curMins = isFreeTrial
-      ? (targetRoom?.userSub?.minutes_recruiter ?? 15)
+      ? (targetRoom?.userSub?.minutes_recruiter ?? 10)
       : (targetRoom?.userSub?.minutes_balance || 0);
     console.log(`[Telecom Call Stopped] Final balance: ${curMins} mins for user ${callUserId || 'guest'}`);
 
@@ -3024,10 +3024,10 @@ telecomWss.on('connection', (ws, req) => {
 
           const isFreeTrial = (targetRoom?.userSub?.plan_tier || 'free') === 'free';
           let curRecruiterBal = isFreeTrial
-            ? (targetRoom?.userSub?.minutes_recruiter ?? 15)
+            ? (targetRoom?.userSub?.minutes_recruiter ?? 10)
             : (targetRoom?.userSub?.minutes_balance || 0);
           let curInterviewBal = isFreeTrial
-            ? (targetRoom?.userSub?.minutes_interview ?? 15)
+            ? (targetRoom?.userSub?.minutes_interview ?? 10)
             : curRecruiterBal;
           let curTotalBal = targetRoom?.userSub?.minutes_balance || (isFreeTrial ? (curRecruiterBal + curInterviewBal) : curRecruiterBal);
 
@@ -3043,7 +3043,7 @@ telecomWss.on('connection', (ws, req) => {
               categoryBalance: 0,
               redirect: '/#pricing?reason=recruiter_quota_depleted',
               message: isFreeTrial
-                ? 'You have reached your 15-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro at /#pricing to continue!'
+                ? 'You have reached your 10-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro at /#pricing to continue!'
                 : 'Your minutes balance is depleted. Please top up or upgrade at /#pricing to continue!'
             });
             await hangupTwilioCall(callControlId);
@@ -3051,7 +3051,7 @@ telecomWss.on('connection', (ws, req) => {
             return;
           }
 
-          // Broadcast initial connected balance to dashboard (e.g. "15 mins")
+          // Broadcast initial connected balance to dashboard (e.g. "10 mins")
           broadcastToRoom(roomId, {
             type: 'quota_update',
             isFreeTrial,
@@ -3105,7 +3105,7 @@ telecomWss.on('connection', (ws, req) => {
                   minutesBalance: 0,
                   redirect: '/#pricing?reason=recruiter_quota_depleted',
                   message: isFreeTrial
-                    ? 'You have reached your 15-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro at /#pricing to continue!'
+                    ? 'You have reached your 10-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro at /#pricing to continue!'
                     : 'Your minutes balance is depleted. Please top up or upgrade at /#pricing to continue!'
                 });
                 await hangupTwilioCall(callControlId);
@@ -3338,7 +3338,7 @@ wss.on('connection', async (ws, req) => {
             ws.send(JSON.stringify({
               type: 'quota_depleted',
               minutesBalance: 0,
-              message: 'Your 30 free trial minutes have expired. Please upgrade your subscription.'
+              message: 'Your 20 free trial minutes have expired. Please upgrade your subscription.'
             }));
             return;
           }
@@ -3355,7 +3355,7 @@ wss.on('connection', async (ws, req) => {
             ws.send(JSON.stringify({
               type: 'quota_depleted',
               minutesBalance: 0,
-              message: 'Your 30 free trial minutes have expired. Please upgrade your subscription.'
+              message: 'Your 20 free trial minutes have expired. Please upgrade your subscription.'
             }));
             return;
           }
@@ -3445,7 +3445,7 @@ wss.on('connection', async (ws, req) => {
           activeAudioSeconds = userUnbilledSeconds.get(authUser.id) || 0;
           console.log(`[Audio Ledger] Resumed with ${Math.round(activeAudioSeconds)}s carryover for user ${authUser.email}`);
         }
-        const currentBal = userSub.minutes_balance ?? 30;
+        const currentBal = userSub.minutes_balance ?? 20;
 
         console.log(`[WS Host Authenticated] User: ${authUser.email} | Mode: ${currentCategory} (${currentBal}m left)`);
         
@@ -3461,7 +3461,7 @@ wss.on('connection', async (ws, req) => {
               type: 'quota_depleted',
               isFreeTrial: (userSub.plan_tier || 'free') === 'free',
               minutesBalance: 0,
-              message: 'You have used your 30 free trial minutes across all services. Please upgrade to a monthly plan to continue!'
+              message: 'You have used your 20 free trial minutes across all services. Please upgrade to a monthly plan to continue!'
             }));
           }
         }
@@ -3874,10 +3874,10 @@ wss.on('connection', async (ws, req) => {
       if (authUser && userSub) {
         const isFreeTrial = (userSub.plan_tier || 'free') === 'free';
         const totalBal = userSub.minutes_balance || 0;
-        const interviewBal = userSub.minutes_interview ?? 15;
-        const recruiterBal = userSub.minutes_recruiter ?? 15;
+        const interviewBal = userSub.minutes_interview ?? 10;
+        const recruiterBal = userSub.minutes_recruiter ?? 10;
 
-        // 1. Quota Pre-Check: Total minute balance & 15m per-category hard cap on Free Trial
+        // 1. Quota Pre-Check: Total minute balance & 10m per-category hard cap on Free Trial
         if (totalBal <= 0) {
           ws.send(JSON.stringify({
             type: 'quota_depleted',
@@ -3885,7 +3885,7 @@ wss.on('connection', async (ws, req) => {
             minutesBalance: 0,
             isFreeTrial: isFreeTrial,
             message: isFreeTrial
-              ? 'Your 30-minute free trial has ended. Please upgrade to a paid plan at /#pricing to continue using Planck Copilot.'
+              ? 'Your 20-minute free trial has ended. Please upgrade to a paid plan at /#pricing to continue using Planck Copilot.'
               : 'Your minutes balance is depleted. Please top up or upgrade at /#pricing to continue!'
           }));
           return;
@@ -3899,7 +3899,7 @@ wss.on('connection', async (ws, req) => {
               minutesBalance: totalBal,
               categoryBalance: 0,
               isFreeTrial: true,
-              message: 'You have reached your 15-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro for unlimited minutes or switch to Interview Copilot.'
+              message: 'You have reached your 10-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro for unlimited minutes or switch to Interview Copilot.'
             }));
             return;
           }
@@ -3910,7 +3910,7 @@ wss.on('connection', async (ws, req) => {
               minutesBalance: totalBal,
               categoryBalance: 0,
               isFreeTrial: true,
-              message: 'You have reached your 15-minute free trial limit for Interview Copilot. Please upgrade to Pro for unlimited minutes or switch to Recruiter Phone Copilot.'
+              message: 'You have reached your 10-minute free trial limit for Interview Copilot. Please upgrade to Pro for unlimited minutes or switch to Recruiter Phone Copilot.'
             }));
             return;
           }
@@ -3925,12 +3925,12 @@ wss.on('connection', async (ws, req) => {
         }
         lastAudioTickTime = now;
 
-        // 2. Real-time live minute deduction at each 60s boundary (15m Interview / 15m Recruiter Caps)
+        // 2. Real-time live minute deduction at each 60s boundary (10m Interview / 10m Recruiter Caps)
         if (activeAudioSeconds >= 60) {
           activeAudioSeconds = Math.max(0, activeAudioSeconds - 60);
 
-          let newInterviewBal = userSub.minutes_interview ?? 15;
-          let newRecruiterBal = userSub.minutes_recruiter ?? 15;
+          let newInterviewBal = userSub.minutes_interview ?? 10;
+          let newRecruiterBal = userSub.minutes_recruiter ?? 10;
           let newTotalBal = userSub.minutes_balance || 0;
 
           if (isFreeTrial) {
@@ -3982,7 +3982,7 @@ wss.on('connection', async (ws, req) => {
               balance_after: newTotalBal,
               category: currentCategory,
               transaction_type: `usage_${currentCategory}`,
-              description: `1 minute live audio in ${currentCategory} (${isFreeTrial ? 'Free Trial (15m cap)' : 'Paid Plan'})`
+              description: `1 minute live audio in ${currentCategory} (${isFreeTrial ? 'Free Trial (10m cap)' : 'Paid Plan'})`
             }).then(() => {}).catch(() => {});
           }
 
@@ -4004,7 +4004,7 @@ wss.on('connection', async (ws, req) => {
               category: currentCategory,
               categoryBalance: 0,
               minutesBalance: newTotalBal,
-              message: `You have completed your 15-minute free trial limit for ${currentCategory === 'recruiter' ? 'Recruiter Phone Copilot' : 'Interview Copilot'}. Please upgrade to Pro to continue!`
+              message: `You have completed your 10-minute free trial limit for ${currentCategory === 'recruiter' ? 'Recruiter Phone Copilot' : 'Interview Copilot'}. Please upgrade to Pro to continue!`
             }));
           } else if (newTotalBal <= 0) {
             ws.send(JSON.stringify({
@@ -4014,7 +4014,7 @@ wss.on('connection', async (ws, req) => {
               categoryBalance: 0,
               minutesBalance: 0,
               message: isFreeTrial
-                ? `You have used your 30 free trial minutes across all services. Please upgrade to a monthly plan to continue!`
+                ? `You have used your 20 free trial minutes across all services. Please upgrade to a monthly plan to continue!`
                 : `Your monthly minute balance has reached 0. Please top up to continue.`
             }));
           }
@@ -4072,7 +4072,7 @@ wss.on('connection', async (ws, req) => {
             ws.send(JSON.stringify({
               type: 'quota_depleted',
               minutesBalance: 0,
-              message: 'Your 30 free trial minutes have expired. Please upgrade your subscription.'
+              message: 'Your 20 free trial minutes have expired. Please upgrade your subscription.'
             }));
             return;
           }
@@ -4094,7 +4094,7 @@ wss.on('connection', async (ws, req) => {
             ws.send(JSON.stringify({
               type: 'quota_depleted',
               minutesBalance: 0,
-              message: 'Your 30 free trial minutes have expired. Please upgrade your subscription.'
+              message: 'Your 20 free trial minutes have expired. Please upgrade your subscription.'
             }));
             return;
           }
@@ -4212,7 +4212,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
       type: 'quota_depleted',
       isFreeTrial: (room.userSub.plan_tier || 'free') === 'free',
       minutesBalance: 0,
-      message: 'Your 30-minute free trial has ended. Please upgrade your subscription to continue generating answers.'
+      message: 'Your 20-minute free trial has ended. Please upgrade your subscription to continue generating answers.'
     });
     return;
   }
