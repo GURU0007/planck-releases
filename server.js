@@ -2116,15 +2116,38 @@ app.get('/api/telecom/config', async (req, res) => {
     }
   } catch (e) {}
 
+  const cleanDigits = TWILIO_MASTER_DID.replace(/[^0-9]/g, '');
+  const tenDigitNumber = cleanDigits.length === 11 && cleanDigits.startsWith('1') ? cleanDigits.slice(1) : cleanDigits;
+
   res.json({
     configured: true,
     bridgeNumber: TWILIO_MASTER_DID,
     candidatePhone,
     accountRoomId,
     recruiterRoomId,
-    carrierForwardCode: `*67*${TWILIO_MASTER_DID.replace(/[^0-9+]/g, '')}#`,
-    carrierDeactivateCode: '##67#',
-    instructions: 'Dial *67*' + TWILIO_MASTER_DID + '# on your cell phone to stealth forward recruiter calls directly into your private recruiter room.'
+    carriers: {
+      verizon: {
+        name: 'Verizon / Visible',
+        activate: `*71${tenDigitNumber}`,
+        deactivate: '*73',
+        instructions: `Dial *71${tenDigitNumber} and tap Call. Listen for the confirmation beeps/tone and hang up.`
+      },
+      tmobile: {
+        name: 'T-Mobile / Mint',
+        activate: `*67*1${tenDigitNumber}#`,
+        deactivate: '##67#',
+        instructions: `Dial *67*1${tenDigitNumber}# and tap Call. You will see a carrier confirmation message.`
+      },
+      att: {
+        name: 'AT&T / Cricket',
+        activate: `*67*1${tenDigitNumber}#`,
+        deactivate: '##67#',
+        instructions: `Dial *67*1${tenDigitNumber}# and tap Call. You will see a carrier confirmation message.`
+      }
+    },
+    carrierForwardCode: `*71${tenDigitNumber}`,
+    carrierDeactivateCode: '*73',
+    instructions: 'Select your carrier to get the exact one-touch forwarding code.'
   });
 });
 
