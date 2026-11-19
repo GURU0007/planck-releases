@@ -841,11 +841,26 @@
           <span id="pricingAlertText"></span>
         </div>
 
+        <!-- Mobile Plan Selector Tabs (Single-card view on mobile) -->
+        <div class="md:hidden flex items-center justify-center mb-4">
+          <div class="inline-flex p-1 bg-slate-950 border border-slate-800 rounded-xl shadow-lg w-full max-w-xs">
+            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('starter')" id="modalPlanTab_starter" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
+              Starter
+            </button>
+            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('pro')" id="modalPlanTab_pro" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow">
+              Pro 🔥
+            </button>
+            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('elite')" id="modalPlanTab_elite" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
+              Elite
+            </button>
+          </div>
+        </div>
+
         <!-- 3-Tier Grid -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
           
           <!-- TIER 1: STARTER SPRINT -->
-          <div class="bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-2xl p-5 flex flex-col justify-between transition hover:shadow-lg">
+          <div id="modalCard_starter" class="hidden md:flex bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-2xl p-5 flex-col justify-between transition hover:shadow-lg">
             <div>
               <div class="flex items-center justify-between mb-2">
                 <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Starter Sprint</span>
@@ -895,7 +910,7 @@
           </div>
 
           <!-- TIER 2: PRO JOB HUNTER (MOST POPULAR) -->
-          <div class="bg-gradient-to-b from-indigo-950/60 to-slate-900/90 border-2 border-indigo-500 shadow-xl shadow-indigo-600/20 rounded-2xl p-5 flex flex-col justify-between relative transform md:-translate-y-1 transition">
+          <div id="modalCard_pro" class="flex bg-gradient-to-b from-indigo-950/60 to-slate-900/90 border-2 border-indigo-500 shadow-xl shadow-indigo-600/20 rounded-2xl p-5 flex-col justify-between relative transform md:-translate-y-1 transition">
             <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-[10px] font-black uppercase tracking-wider px-3 py-0.5 rounded-full shadow-md">
               🔥 Most Popular • 67% Off
             </div>
@@ -953,7 +968,7 @@
           </div>
 
           <!-- TIER 3: ELITE CAREER PASS -->
-          <div class="bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-2xl p-5 flex flex-col justify-between transition hover:shadow-lg">
+          <div id="modalCard_elite" class="hidden md:flex bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-2xl p-5 flex-col justify-between transition hover:shadow-lg">
             <div>
               <div class="flex items-center justify-between mb-2">
                 <span class="text-xs font-extrabold uppercase tracking-wider text-purple-400">Elite Career Pass</span>
@@ -1148,6 +1163,24 @@
     showMaintenanceModal();
   }
 
+  function switchModalMobilePlan(plan) {
+    const plans = ['starter', 'pro', 'elite'];
+    plans.forEach(p => {
+      const card = document.getElementById(`modalCard_${p}`);
+      const tab = document.getElementById(`modalPlanTab_${p}`);
+      if (!card || !tab) return;
+      if (p === plan) {
+        card.classList.remove('hidden');
+        card.classList.add('flex');
+        tab.className = 'flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow';
+      } else {
+        card.classList.add('hidden');
+        card.classList.remove('flex');
+        tab.className = 'flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white';
+      }
+    });
+  }
+
   // Update minute counter in real-time when WebSocket emits quota_update
   function updateMinutesBalance(payload) {
     if (!currentSubscription) {
@@ -1315,6 +1348,7 @@
     openPricingModal,
     closePricingModal,
     upgradePlan,
+    switchModalMobilePlan,
     onAuthStateChanged,
     updateMinutesBalance,
     isEligible,

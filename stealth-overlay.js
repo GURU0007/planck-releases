@@ -23,7 +23,7 @@ function createStealthWindow() {
     width: winWidth,
     height: winHeight,
     x: Math.floor((width - winWidth) / 2),
-    y: 40,
+    y: 0,
     alwaysOnTop: true,
     transparent: false,
     opacity: 1.0, // Solid opaque stealth window

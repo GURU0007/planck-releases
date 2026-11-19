@@ -39,6 +39,8 @@
   </script>
   <!-- Planck Auth & Subscription Manager -->
   <script src="/auth.js?v=4.9"></script>
+  <!-- Mobile Pull-To-Refresh -->
+  <script src="/pull_to_refresh.js"></script>
   <style>
     * {
       -webkit-font-smoothing: antialiased;
@@ -71,9 +73,14 @@
     }
     html, body {
       height: 100%;
-      overscroll-behavior: none;
+      overscroll-behavior-y: auto;
       padding-top: env(safe-area-inset-top, 0px);
       padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    @media (min-width: 1024px) {
+      html, body {
+        overscroll-behavior: none;
+      }
     }
     /* Liquid Silk Word Flow */
     @keyframes butterSilk {
@@ -972,17 +979,25 @@
           sub = session?.subscription;
         }
         if (!user) {
-          window.location.replace('/#pricing?reason=auth_required');
+          if (typeof window.PlanckAuth.openAuthModal === 'function') {
+            window.PlanckAuth.openAuthModal('signin');
+          } else {
+            window.location.replace('/#pricing?reason=auth_required');
+          }
           return false;
         }
-        const tier = sub?.planTier || 'free';
-        if (tier === 'free') {
-          window.location.replace('/#pricing?reason=subscription_required');
-          return false;
-        }
-        const mins = sub ? (sub.minutesBalance ?? 0) : 0;
-        if (mins <= 0) {
-          window.location.replace('/#pricing?reason=quota_depleted');
+
+        // Check quota eligibility for interview copilot (Supports both 30m Free Trial & Paid Plans)
+        const check = typeof window.PlanckAuth.isEligible === 'function' 
+          ? window.PlanckAuth.isEligible('interview') 
+          : { eligible: ((sub?.minutesBalance ?? 0) > 0) };
+
+        if (!check.eligible) {
+          if (typeof window.PlanckAuth.openPricingModal === 'function') {
+            window.PlanckAuth.openPricingModal();
+          } else {
+            window.location.replace(`/#pricing?reason=${encodeURIComponent(check.reason || 'quota_depleted')}`);
+          }
           return false;
         }
       }
@@ -1486,12 +1501,17 @@
       }, 1800);
     }
 
-    // Auto-highlight pin button on copilot load
+    // Auto-highlight and pin under webcam on copilot load
     const initSnapBtn = document.getElementById('snapCameraBtn');
     if (initSnapBtn) {
       initSnapBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-500');
       initSnapBtn.title = 'Pinned Under Webcam (Eye-Line Mode)';
     }
+    window.addEventListener('DOMContentLoaded', () => {
+      setTimeout(() => {
+        try { snapWindowToWebcam(); } catch(e) {}
+      }, 200);
+    });
 
     // Gap D: Brevity Toggle (Concise vs Detailed Answer Re-Generation)
     let activeBrevity = 'detailed';

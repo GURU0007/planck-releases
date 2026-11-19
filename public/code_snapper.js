@@ -398,8 +398,8 @@
           </div>
 
           <!-- Controls: Language Selector, Copy & Close -->
-          <div class="flex items-center gap-2">
-            <select id="codeLangSelect" class="bg-slate-950 border border-slate-800 text-slate-200 text-xs font-semibold rounded-lg px-2.5 py-1 focus:outline-none focus:border-indigo-500 cursor-pointer">
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <select id="codeLangSelect" class="bg-slate-950 border border-slate-800 text-slate-200 text-xs font-semibold rounded-lg px-2 sm:px-2.5 py-1 focus:outline-none focus:border-indigo-500 cursor-pointer">
               <option value="Python">Python</option>
               <option value="Java">Java</option>
               <option value="C++">C++</option>
@@ -408,13 +408,15 @@
               <option value="SQL">SQL</option>
             </select>
 
-            <button id="copyCodeSolutionBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-sm transition cursor-pointer" title="Copy clean code to clipboard">
+            <button id="copyCodeSolutionBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-sm transition cursor-pointer" title="Copy clean code to clipboard">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-              <span id="copyBtnText">Copy</span>
+              <span id="copyBtnText" class="hidden xs:inline">Copy</span>
             </button>
 
-            <button onclick="window.PlanckCodeSnapper.close()" class="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition cursor-pointer" title="Close Modal (Esc)">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            <!-- Prominent Touch-Friendly Cancel Button -->
+            <button onclick="window.PlanckCodeSnapper.close()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg transition cursor-pointer flex items-center gap-1 font-bold text-xs shrink-0" title="Cancel & Close">
+              <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              <span>Cancel</span>
             </button>
           </div>
         </div>
@@ -460,11 +462,16 @@
                 </span>
               </div>
 
-              <!-- Solve All Button -->
-              <button id="solveAllScreenshotsBtn" type="button" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-4 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer">
-                <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                <span id="solveAllBtnText">⚡ Solve All Screenshots</span>
-              </button>
+              <div class="flex items-center gap-2">
+                <button onclick="window.PlanckCodeSnapper.close()" type="button" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-white font-bold px-3 py-1.5 rounded-xl text-xs transition cursor-pointer">
+                  Cancel
+                </button>
+                <!-- Solve All Button -->
+                <button id="solveAllScreenshotsBtn" type="button" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-4 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer">
+                  <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                  <span id="solveAllBtnText">⚡ Solve All Screenshots</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -532,6 +539,13 @@
     `;
 
     document.body.appendChild(modal);
+
+    // Clicking modal backdrop cancels and closes
+    modal.onclick = (e) => {
+      if (e.target === modal) {
+        closeCodeModal();
+      }
+    };
 
     // Language change re-solves
     const langSelect = modal.querySelector('#codeLangSelect');
