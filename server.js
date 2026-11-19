@@ -667,17 +667,31 @@ setInterval(() => {
 }, 10 * 60 * 1000);
 
 // Comprehensive High-Priority Computer Science & Technical Terms for Deepgram Nova-3 Live Keyterm Prompting
-// High-Priority Computer Science & Technical Terms for Deepgram Nova-3 Live Keyterm Prompting (<55 terms for optimal header latency)
+// High-Priority Computer Science & Technical Terms for Deepgram Nova-3 Live Keyterm Prompting
 const CS_TECH_KEYTERMS = [
+  // Core Languages & Runtimes
   'Java', 'Spring Boot', 'Spring Bean', 'Hibernate', 'JavaScript', 'TypeScript',
-  'Node.js', 'React', 'Next.js', 'Python', 'FastAPI', 'Golang', 'Goroutine', 'Goroutines', 'Rust', 'C++',
-  'Threads', 'Thread', 'Multithreading', 'Thread Pool', 'Thread Safety', 'Concurrency',
-  'Deadlock', 'Race Condition', 'Mutex', 'Semaphore', 'Virtual Threads',
-  'LeetCode', 'Binary Tree', 'BST', 'BFS', 'DFS', 'Dynamic Programming',
-  'HashMap', 'Linked List', 'Stack', 'Queue', 'Big O', 'System Design',
-  'Microservices', 'Micro-frontends', 'Load Balancer', 'Circuit Breaker', 'Rate Limiting', 'Idempotency',
-  'PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'Kafka', 'Kubernetes', 'Docker',
-  'REST API', 'GraphQL', 'gRPC', 'JWT', 'SOLID'
+  'Node.js', 'React', 'Next.js', 'Python', 'FastAPI', 'Django', 'Flask', 'Golang', 'Goroutines', 'Rust', 'C++',
+  // Concurrency, Threads & OS
+  'Threads', 'Thread', 'Multithreading', 'Thread Safety', 'Thread Pool', 'Concurrency',
+  'Deadlock', 'Race Condition', 'Mutex', 'Semaphore', 'Virtual Threads', 'Event Loop', 'Garbage Collection',
+  // Data Structures & Algorithms
+  'LeetCode', 'Binary Tree', 'BST', 'BFS', 'DFS', 'Dynamic Programming', 'Memoization',
+  'HashMap', 'Linked List', 'Stack', 'Queue', 'Priority Queue', 'Max Heap', 'Min Heap',
+  'Trie', 'Graph', 'Big O', 'Time Complexity', 'Space Complexity', 'Sliding Window', 'Two Pointers', 'Binary Search',
+  // System Design, Architecture & Distributed Systems
+  'System Design', 'Microservices', 'Micro-frontends', 'Load Balancer', 'Reverse Proxy',
+  'Circuit Breaker', 'Rate Limiting', 'Idempotency', 'CAP Theorem', 'Sharding', 'Partitioning',
+  'Replication', 'High Availability', 'Fault Tolerance', 'CQRS', 'Event Sourcing', 'Saga Pattern',
+  // Caching & Messaging
+  'Cache', 'Caching', 'Redis', 'Memcached', 'Kafka', 'RabbitMQ', 'PubSub',
+  'Message Queue', 'Bloom Filter', 'LRU Cache', 'Consistent Hashing',
+  // Databases & Storage
+  'PostgreSQL', 'MySQL', 'MongoDB', 'NoSQL', 'SQL', 'DynamoDB', 'Cassandra', 'Elasticsearch', 'ACID',
+  // Cloud & DevOps
+  'Kubernetes', 'K8s', 'Docker', 'Terraform', 'CI/CD', 'AWS', 'Lambda', 'EC2', 'S3', 'SOLID',
+  // Networking, APIs & Protocols
+  'REST API', 'GraphQL', 'gRPC', 'JWT', 'OAuth', 'WebSockets', 'WebRTC', 'Protobuf'
 ];
 
 // High-Accuracy Phonetic & Software Terminology Corrector
@@ -697,61 +711,95 @@ function autocorrectTechTerms(text) {
     { pattern: /\b(race\s*conditions?|raise\s*condition)\b/gi, replacement: 'race condition' },
     { pattern: /\b(new\s*text|mew\s*tex)\b/gi, replacement: 'mutex' },
     { pattern: /\b(summer\s*for|sema\s*four)\b/gi, replacement: 'semaphore' },
+    { pattern: /\b(thread\s*pool\s*executor)\b/gi, replacement: 'ThreadPoolExecutor' },
+    { pattern: /\b(completable\s*future)\b/gi, replacement: 'CompletableFuture' },
+    { pattern: /\b(async\s*await|eight\s*sync\s*await)\b/gi, replacement: 'async/await' },
+    { pattern: /\b(compare\s*and\s*swap|c\s*a\s*s)\b/gi, replacement: 'compare-and-swap' },
+    { pattern: /\b(volatile\s*keyword)\b/gi, replacement: 'volatile keyword' },
+
+    // Architecture & Distributed Systems
     { pattern: /\b(micro\s*frontend|micro\s*frontends|micro\s*front\s*end|micro\s*front\s*ends)\b/gi, replacement: 'micro-frontends' },
-
-    // Frameworks & Libraries
-    { pattern: /\b(screen\s*book|spring\s*book|string\s*boot|spring\s*board|spring\s*boat)\b/gi, replacement: 'Spring Boot' },
-    { pattern: /\b(spring\s*beam)\b/gi, replacement: 'Spring Bean' },
-    { pattern: /\b(spring\s*beans)\b/gi, replacement: 'Spring Beans' },
-    { pattern: /\b(cube\s*net|cue\s*burn\s*80s|coobernettes|cooper\s*net|coober\s*net|k\s*eight\s*s)\b/gi, replacement: 'Kubernetes' },
-    { pattern: /\b(post\s*grass|post\s*gray|post\s*grid)\b/gi, replacement: 'PostgreSQL' },
-    { pattern: /\b(my\s*sequel)\b/gi, replacement: 'MySQL' },
-    { pattern: /\b(no\s*sequel|know\s*sequel|no\s*equal)\b/gi, replacement: 'NoSQL' },
-    { pattern: /\b(seek\s*well|sick\s*will|sea\s*quell)\b/gi, replacement: 'SQL' },
-    { pattern: /\b(lead\s*code|late\s*code|leak\s*code|leed\s*code)\b/gi, replacement: 'LeetCode' },
     { pattern: /\b(micro\s*service|micro\s*services)\b/gi, replacement: 'microservices' },
-    { pattern: /\b(rest\s*api|restful\s*api)\b/gi, replacement: 'REST API' },
-    { pattern: /\b(graph\s*ql)\b/gi, replacement: 'GraphQL' },
-    { pattern: /\b(terra\s*form)\b/gi, replacement: 'Terraform' },
-    { pattern: /\b(note\s*js|no\s*js)\b/gi, replacement: 'Node.js' },
-    { pattern: /\b(next\s*js)\b/gi, replacement: 'Next.js' },
-    { pattern: /\b(g\s*rpc)\b/gi, replacement: 'gRPC' },
-    { pattern: /\b(proto\s*buf|protocol\s*buffers)\b/gi, replacement: 'Protobuf' },
-    { pattern: /\b(j\s*w\s*t|jay\s*dub|jot)\b/gi, replacement: 'JWT' },
-    { pattern: /\b(o\s*auth|open\s*auth)\b/gi, replacement: 'OAuth' },
-    { pattern: /\b(elastic\s*search)\b/gi, replacement: 'Elasticsearch' },
-    { pattern: /\b(web\s*socket|web\s*sockets)\b/gi, replacement: 'WebSockets' },
-    { pattern: /\b(web\s*r\s*t\s*c)\b/gi, replacement: 'WebRTC' },
-    { pattern: /\b(cop\s*ka|cough\s*car|cop\s*car)\b/gi, replacement: 'Kafka' },
-    { pattern: /\b(dock\s*or|dark\s*er)\b/gi, replacement: 'Docker' },
-    { pattern: /\b(cas\s*sandra|cassan\s*dra)\b/gi, replacement: 'Cassandra' },
-    { pattern: /\b(reddish|red\s*is)\b/gi, replacement: 'Redis' },
-    { pattern: /\b(dynamo\s*db|dinamo\s*db)\b/gi, replacement: 'DynamoDB' },
-    { pattern: /\b(blue\s*filter|bull\s*filter)\b/gi, replacement: 'Bloom filter' },
-    { pattern: /\b(car\s*theorem|gap\s*theorem)\b/gi, replacement: 'CAP theorem' },
-    { pattern: /\b(hash\s*map|ash\s*map)\b/gi, replacement: 'HashMap' },
-    { pattern: /\b(tree\s*map)\b/gi, replacement: 'TreeMap' },
-    { pattern: /\b(link\s*list|link\s*lists)\b/gi, replacement: 'linked list' },
-    { pattern: /\b(b\s*s\s*t)\b/gi, replacement: 'BST' },
-    { pattern: /\b(l\s*r\s*u\s*cash|l\s*r\s*u\s*cache|el\s*are\s*you\s*cache)\b/gi, replacement: 'LRU cache' },
-    { pattern: /\b(go\s*routine|go\s*routines)\b/gi, replacement: 'goroutines' },
+    { pattern: /\b(two\s*face\s*commit|to\s*phase\s*commit)\b/gi, replacement: 'two-phase commit' },
+    { pattern: /\b(c\s*q\s*r\s*s|seek\s*u\s*r\s*s)\b/gi, replacement: 'CQRS' },
+    { pattern: /\b(saga\s*pattern)\b/gi, replacement: 'Saga pattern' },
+    { pattern: /\b(event\s*sourcing)\b/gi, replacement: 'event sourcing' },
+    { pattern: /\b(event\s*driven)\b/gi, replacement: 'event-driven' },
+    { pattern: /\b(pub\s*sub|publish\s*subscribe)\b/gi, replacement: 'Pub/Sub' },
+    { pattern: /\b(reverse\s*proxy)\b/gi, replacement: 'reverse proxy' },
+    { pattern: /\b(load\s*balancer|load\s*balancing)\b/gi, replacement: 'load balancing' },
+    { pattern: /\b(circuit\s*breaker)\b/gi, replacement: 'circuit breaker' },
+    { pattern: /\b(token\s*bucket|leaky\s*bucket)\b/gi, replacement: 'rate limiting' },
     { pattern: /\b(item\s*potent|eye\s*dem\s*potent|idem\s*potency)\b/gi, replacement: 'idempotency' },
-    { pattern: /\b(c\s*i\s*c\s*d|see\s*eye\s*see\s*dee)\b/gi, replacement: 'CI/CD' },
-    { pattern: /\b(dike\s*stra|dijk\s*stra)\b/gi, replacement: 'Dijkstra' },
-    { pattern: /\b(fib\s*bonacci|fibo\s*nacci)\b/gi, replacement: 'Fibonacci' },
-    { pattern: /\b(component\s+and\s+beam|difference\s+between\s+component\s+and\s+beam)\b/gi, replacement: 'difference between component and bean' },
+    { pattern: /\b(car\s*theorem|gap\s*theorem)\b/gi, replacement: 'CAP theorem' },
+    { pattern: /\b(database\s*sharing|table\s*sharing)\b/gi, replacement: (m) => m.replace(/sharing/gi, 'sharding') },
 
-    // Distributed Caching, Queues & System Design
-    { pattern: /\b(redis\s*cash|distributed\s*cash|in\s*memory\s*cash|cash\s*invalidation|cash\s*aside|cash\s*miss|cash\s*hit)\b/gi, replacement: (m) => m.replace(/cash/gi, 'cache') },
+    // Data Structures & Algorithms
     { pattern: /\b(priority\s*cue|priority\s*cues|message\s*cue|message\s*cues)\b/gi, replacement: (m) => m.replace(/cue/gi, 'queue') },
     { pattern: /\b(max\s*hit|min\s*hit)\b/gi, replacement: (m) => m.toLowerCase().includes('max') ? 'max heap' : 'min heap' },
     { pattern: /\b(try|tray)\s+data\s*structure\b/gi, replacement: 'trie data structure' },
     { pattern: /\b(breath\s*first\s*search)\b/gi, replacement: 'breadth-first search' },
-    { pattern: /\b(database\s*sharing|table\s*sharing)\b/gi, replacement: (m) => m.replace(/sharing/gi, 'sharding') },
     { pattern: /\b(ash\s*table|ash\s*tables)\b/gi, replacement: 'hash table' },
-    { pattern: /\b(two\s*face\s*commit|to\s*phase\s*commit)\b/gi, replacement: 'two-phase commit' },
-    { pattern: /\b(c\s*q\s*r\s*s|seek\s*u\s*r\s*s)\b/gi, replacement: 'CQRS' },
+    { pattern: /\b(hash\s*map|ash\s*map)\b/gi, replacement: 'HashMap' },
+    { pattern: /\b(tree\s*map)\b/gi, replacement: 'TreeMap' },
+    { pattern: /\b(link\s*list|link\s*lists)\b/gi, replacement: 'linked list' },
+    { pattern: /\b(b\s*s\s*t)\b/gi, replacement: 'BST' },
+    { pattern: /\b(two\s*pointer|two\s*pointers)\b/gi, replacement: 'two pointers' },
+    { pattern: /\b(sliding\s*window)\b/gi, replacement: 'sliding window' },
+    { pattern: /\b(memory\s*ization)\b/gi, replacement: 'memoization' },
+    { pattern: /\b(topological\s*sort)\b/gi, replacement: 'topological sort' },
+    { pattern: /\b(dike\s*stra|dijk\s*stra)\b/gi, replacement: 'Dijkstra' },
+    { pattern: /\b(fib\s*bonacci|fibo\s*nacci)\b/gi, replacement: 'Fibonacci' },
+
+    // Caching & Memory
+    { pattern: /\b(redis\s*cash|distributed\s*cash|in\s*memory\s*cash|cash\s*invalidation|cash\s*aside|cash\s*miss|cash\s*hit)\b/gi, replacement: (m) => m.replace(/cash/gi, 'cache') },
+    { pattern: /\b(l\s*r\s*u\s*cash|l\s*r\s*u\s*cache|el\s*are\s*you\s*cache)\b/gi, replacement: 'LRU cache' },
+    { pattern: /\b(mem\s*cached|mem\s*cache)\b/gi, replacement: 'Memcached' },
+    { pattern: /\b(write\s*through\s*cash|write\s*back\s*cash)\b/gi, replacement: (m) => m.replace(/cash/gi, 'cache') },
+    { pattern: /\b(blue\s*filter|bull\s*filter)\b/gi, replacement: 'Bloom filter' },
+
+    // OOP, Design Patterns & Java
+    { pattern: /\b(poly\s*morphism)\b/gi, replacement: 'polymorphism' },
+    { pattern: /\b(dependency\s*injection|d\s*i)\b/gi, replacement: 'dependency injection' },
+    { pattern: /\b(inversion\s*of\s*control|i\s*o\s*c)\b/gi, replacement: 'Inversion of Control' },
+    { pattern: /\b(solid\s*principle|solid\s*principles)\b/gi, replacement: 'SOLID principles' },
+    { pattern: /\b(garbage\s*collector|garbage\s*collection|g\s*c\s*pause)\b/gi, replacement: 'garbage collection' },
+    { pattern: /\b(screen\s*book|spring\s*book|string\s*boot|spring\s*board|spring\s*boat)\b/gi, replacement: 'Spring Boot' },
+    { pattern: /\b(spring\s*beam)\b/gi, replacement: 'Spring Bean' },
+    { pattern: /\b(spring\s*beans)\b/gi, replacement: 'Spring Beans' },
+    { pattern: /\b(component\s+and\s+beam|difference\s+between\s+component\s+and\s+beam)\b/gi, replacement: 'difference between component and bean' },
+
+    // Databases & Transactions
     { pattern: /\b(acid\s*property|acid\s*properties|acid\s*compliance)\b/gi, replacement: 'ACID properties' },
+    { pattern: /\b(post\s*grass|post\s*gray|post\s*grid)\b/gi, replacement: 'PostgreSQL' },
+    { pattern: /\b(my\s*sequel)\b/gi, replacement: 'MySQL' },
+    { pattern: /\b(no\s*sequel|know\s*sequel|no\s*equal)\b/gi, replacement: 'NoSQL' },
+    { pattern: /\b(seek\s*well|sick\s*will|sea\s*quell)\b/gi, replacement: 'SQL' },
+    { pattern: /\b(cas\s*sandra|cassan\s*dra)\b/gi, replacement: 'Cassandra' },
+    { pattern: /\b(dynamo\s*db|dinamo\s*db)\b/gi, replacement: 'DynamoDB' },
+    { pattern: /\b(elastic\s*search)\b/gi, replacement: 'Elasticsearch' },
+
+    // DevOps, Messaging & Protocols
+    { pattern: /\b(cube\s*net|cue\s*burn\s*80s|coobernettes|cooper\s*net|coober\s*net|k\s*eight\s*s)\b/gi, replacement: 'Kubernetes' },
+    { pattern: /\b(cop\s*ka|cough\s*car|cop\s*car)\b/gi, replacement: 'Kafka' },
+    { pattern: /\b(rabbit\s*m\s*q|rabbit\s*mq)\b/gi, replacement: 'RabbitMQ' },
+    { pattern: /\b(active\s*m\s*q)\b/gi, replacement: 'ActiveMQ' },
+    { pattern: /\b(dock\s*or|dark\s*er)\b/gi, replacement: 'Docker' },
+    { pattern: /\b(terra\s*form)\b/gi, replacement: 'Terraform' },
+    { pattern: /\b(c\s*i\s*c\s*d|see\s*eye\s*see\s*dee)\b/gi, replacement: 'CI/CD' },
+    { pattern: /\b(lead\s*code|late\s*code|leak\s*code|leed\s*code)\b/gi, replacement: 'LeetCode' },
+    { pattern: /\b(rest\s*api|restful\s*api)\b/gi, replacement: 'REST API' },
+    { pattern: /\b(graph\s*ql)\b/gi, replacement: 'GraphQL' },
+    { pattern: /\b(g\s*rpc)\b/gi, replacement: 'gRPC' },
+    { pattern: /\b(proto\s*buf|protocol\s*buffers)\b/gi, replacement: 'Protobuf' },
+    { pattern: /\b(j\s*w\s*t|jay\s*dub|jot)\b/gi, replacement: 'JWT' },
+    { pattern: /\b(o\s*auth|open\s*auth)\b/gi, replacement: 'OAuth' },
+    { pattern: /\b(web\s*socket|web\s*sockets)\b/gi, replacement: 'WebSockets' },
+    { pattern: /\b(web\s*r\s*t\s*c)\b/gi, replacement: 'WebRTC' },
+    { pattern: /\b(note\s*js|no\s*js)\b/gi, replacement: 'Node.js' },
+    { pattern: /\b(next\s*js)\b/gi, replacement: 'Next.js' },
+    { pattern: /\b(reddish|red\s*is)\b/gi, replacement: 'Redis' },
+    { pattern: /\b(go\s*routine|go\s*routines)\b/gi, replacement: 'goroutines' },
   ];
 
   for (const { pattern, replacement } of replacements) {
@@ -4304,6 +4352,13 @@ SPOKEN CADENCE RULES:
 - STRICTLY ZERO bullet points, ZERO asterisks, and ZERO section titles.
 - Output ONLY pure, clean conversational text ready to be spoken smoothly to the interviewer.
 - If the interviewer's question contains a 1-3 minute monologue, absorb all context, ignore greetings/filler, and answer the core question directly.
+
+TECHNICAL INTERVIEW & SPEECH-TO-TEXT RESILIENCE DIRECTIVE:
+- The question is transcribed in real-time from an 8kHz narrowband telephone call with varying accents.
+- If any word is phonetically ambiguous or misrecognized due to telecom compression (e.g., "threats" -> "threads", "beam" -> "bean", "cash" -> "cache", "hit" -> "heap", "cue" -> "queue", "sharing" -> "sharding", "sink" -> "sync", "lead code" -> "LeetCode", "no sequel" -> "NoSQL", "new text" -> "mutex", "summer for" -> "semaphore"):
+  ALWAYS interpret the question in its Senior Computer Science, Software Engineering, and Distributed Systems context.
+- Never interpret technical questions as non-technical or cybersecurity threats unless explicitly asked about offensive security/penetration testing.
+- Directly deliver high-impact, production-tested talking points answering the true technical concept.
 ${steeringPrompt}
 ${narrativeContext}
 Candidate Profile:
