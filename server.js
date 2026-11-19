@@ -2102,7 +2102,17 @@ const activeTelecomCalls = new Map();
 
 function broadcastToRoom(roomId, payload) {
   try {
-    const room = liveRooms.get(roomId);
+    let room = liveRooms.get(roomId);
+    if (!room || (room.spectators.size === 0 && !room.hostWs)) {
+      if (roomId === 'recruiter_default' || roomId === 'main_room') {
+        for (const [rId, rObj] of liveRooms.entries()) {
+          if (rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
+            room = rObj;
+            break;
+          }
+        }
+      }
+    }
     if (!room) return;
     const msg = JSON.stringify(payload);
     if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
@@ -2280,7 +2290,7 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], (req, res) => {
       targetRoomId = req.query.roomId;
     } else {
       for (const [rId, roomObj] of liveRooms.entries()) {
-        if (rId.startsWith('recruiter_') && roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) {
+        if (rId.startsWith('recruiter_') && ((roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) || (roomObj.spectators && roomObj.spectators.size > 0))) {
           targetRoomId = rId;
           break;
         }
@@ -2338,11 +2348,12 @@ app.post(['/api/twilio/status', '/api/telecom/twilio/status'], (req, res) => {
 
 // UI Action: Accept Incoming Call (Manual Answer Button on Dashboard)
 app.post('/api/telecom/answer', async (req, res) => {
-  const { callControlId } = req.body;
+  const { callControlId, roomId } = req.body;
   if (!callControlId) return res.status(400).json({ error: 'callControlId is required' });
 
   const callData = activeTelecomCalls.get(callControlId);
-  const targetRoomId = callData?.roomId || 'main_room';
+  const targetRoomId = (roomId && roomId !== 'main_room') ? roomId.trim() : (callData?.roomId || 'main_room');
+  if (callData) callData.roomId = targetRoomId;
 
   // Twilio Call: Transition from Ringing to Live Inbound Media Stream
   try {

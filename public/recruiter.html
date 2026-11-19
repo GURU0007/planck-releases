@@ -163,8 +163,8 @@
     <!-- LEFT / MAIN PANE: LIVE RECRUITER SPEECH & INSTANT TALKING POINTS (EXPANDED TO MAXIMUM CANVAS) -->
     <section id="recruiterMainPane" class="flex-1 min-h-0 flex flex-col gap-1.5 sm:gap-3 overflow-hidden">
 
-      <!-- CARD 1: RECRUITER'S LIVE SPEECH (Expanded by 25% for larger reading and review) -->
-      <div class="h-40 sm:h-44 lg:h-auto lg:flex-[1] min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-2.5 sm:p-3.5 backdrop-blur-md shadow-lg shadow-black/20 flex flex-col overflow-hidden shrink-0 lg:shrink">
+      <!-- CARD 1: RECRUITER'S LIVE SPEECH (Roomy on mobile h-40; compact on web lg:h-32 to maximize answer area) -->
+      <div class="h-40 sm:h-44 lg:h-32 lg:flex-none min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-2.5 sm:p-3.5 backdrop-blur-md shadow-lg shadow-black/20 flex flex-col overflow-hidden shrink-0">
         <!-- Header -->
         <div class="flex items-center justify-between mb-1 sm:mb-1.5 pb-1 sm:pb-1.5 border-b border-slate-800/70 shrink-0 gap-1">
           <div class="flex items-center gap-1.5 sm:gap-2 truncate">
@@ -935,7 +935,7 @@
       }
     }
 
-    // G.711 Mu-law to Float32 audio playback for laptop speakers (8kHz)
+    // G.711 Mu-law to Float32 audio playback for earphones / laptop speakers (8kHz to hardware output)
     let livePlaybackAudioCtx = null;
     let nextAudioPlaybackTime = 0;
     const muLawTable = new Float32Array(256);
@@ -949,11 +949,27 @@
       muLawTable[i] = (sign * sample) / 32768.0;
     }
 
+    function initAudioContext() {
+      try {
+        if (!livePlaybackAudioCtx) {
+          livePlaybackAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (livePlaybackAudioCtx.state === 'suspended') {
+          livePlaybackAudioCtx.resume();
+        }
+      } catch (e) {
+        console.warn('[AudioContext Init Warning]:', e);
+      }
+    }
+    window.addEventListener('click', initAudioContext, { passive: true });
+    window.addEventListener('touchstart', initAudioContext, { passive: true });
+
     function playTelecomAudioChunk(base64Payload) {
       try {
         if (!livePlaybackAudioCtx) {
-          livePlaybackAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 8000 });
+          initAudioContext();
         }
+        if (!livePlaybackAudioCtx) return;
         if (livePlaybackAudioCtx.state === 'suspended') {
           livePlaybackAudioCtx.resume();
         }
@@ -973,10 +989,14 @@
         source.connect(livePlaybackAudioCtx.destination);
 
         const now = livePlaybackAudioCtx.currentTime;
-        const playTime = Math.max(now, nextAudioPlaybackTime);
-        source.start(playTime);
-        nextAudioPlaybackTime = playTime + audioBuffer.duration;
-      } catch (e) {}
+        if (nextAudioPlaybackTime < now || nextAudioPlaybackTime > now + 0.3) {
+          nextAudioPlaybackTime = now;
+        }
+        source.start(nextAudioPlaybackTime);
+        nextAudioPlaybackTime += audioBuffer.duration;
+      } catch (e) {
+        console.warn('[Audio Playback Error]:', e);
+      }
     }
 
     let activeAnswerTokens = '';
@@ -1441,6 +1461,7 @@
     // Accept Inbound Call
     if (acceptCallBtn) {
       acceptCallBtn.onclick = async () => {
+        initAudioContext();
         stopRingtoneLoop();
         incomingCallModal.classList.add('hidden');
         setCallActiveUI(true);
@@ -1450,7 +1471,7 @@
             await fetch('/api/telecom/answer', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ callControlId: activeCallControlId })
+              body: JSON.stringify({ callControlId: activeCallControlId, roomId })
             });
           } catch (e) {
             console.error('[Answer Call Error]', e);
