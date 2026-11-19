@@ -166,33 +166,59 @@
     <!-- 2 PROMINENT FEATURE CARDS & ENGINE PERFORMANCE BANNER -->
     <div id="copilot-feature-cards" class="w-full max-w-5xl mx-auto space-y-6 mb-12 scroll-mt-24">
 
-      <!-- TECH ARCHITECTURE BANNER (ABOVE FEATURE CARDS) -->
-      <div class="w-full bg-gradient-to-r from-slate-900 via-indigo-950/60 to-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-7 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl">
-        <div class="space-y-1.5 text-center md:text-left max-w-lg">
-          <div class="flex items-center justify-center md:justify-start gap-2">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-            <span class="text-xs font-bold text-emerald-400 uppercase tracking-wider">Engine Performance</span>
+      <!-- TECH ARCHITECTURE BANNER (MATCHES FREE TRIAL FORM FACTOR: SLEEK & COMPACT) -->
+      <div class="w-full bg-gradient-to-r from-slate-900 via-indigo-950/60 to-slate-900 border border-slate-800 hover:border-amber-500/40 rounded-xl sm:rounded-2xl p-2.5 sm:p-5 flex flex-row items-center justify-between gap-2.5 sm:gap-6 shadow-xl transition-colors">
+        
+        <div class="flex items-center gap-2.5 sm:gap-4 min-w-0">
+          <!-- Glowing Zap Icon Box -->
+          <div class="w-7 h-7 sm:w-11 sm:h-11 rounded-lg sm:rounded-2xl bg-gradient-to-tr from-amber-400 via-amber-500 to-indigo-600 flex items-center justify-center text-slate-950 shadow-md sm:shadow-lg shadow-amber-500/25 shrink-0">
+            <i data-lucide="zap" class="w-3.5 h-3.5 sm:w-5 sm:h-5 fill-slate-950 stroke-[2.2]"></i>
           </div>
-          <h3 class="text-lg sm:text-xl font-bold text-white">Engineered for Blazing, Lightning-Fast Answers ⚡</h3>
-          <p class="text-xs text-slate-400 leading-relaxed">
-            Low-latency streaming architecture with instant pause detection and zero cut-offs.
-          </p>
+
+          <!-- Text Content -->
+          <div class="space-y-0.5 sm:space-y-1 text-left min-w-0">
+            <div class="flex items-center gap-1.5 sm:gap-2">
+              <span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+              <span class="text-[9px] sm:text-xs font-bold text-amber-400 uppercase tracking-wider truncate">Engine Performance</span>
+            </div>
+            <h3 class="text-xs sm:text-base font-bold text-white tracking-tight truncate sm:whitespace-normal">
+              Engineered for <span class="bg-gradient-to-r from-amber-300 via-amber-200 to-indigo-300 bg-clip-text text-transparent">Blazing, Lightning-Fast Answers</span> ⚡
+            </h3>
+            <p class="hidden sm:block text-xs text-slate-400 leading-relaxed">
+              Low-latency streaming architecture with instant pause detection and zero cut-offs.
+            </p>
+          </div>
         </div>
 
-        <!-- Live Engine Telemetry Stats (Fills right side cleanly) -->
-        <div class="flex items-center gap-2.5 sm:gap-3 shrink-0 flex-wrap justify-center">
-          <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl px-3.5 py-2 text-center min-w-[96px]">
-            <div class="text-base sm:text-lg font-black text-emerald-400 font-mono">&lt; 150ms</div>
-            <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Latency</div>
+        <!-- Telemetry Stats (Compact Horizontal Row on Both Mobile & Desktop) -->
+        <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 text-center min-w-[54px] sm:min-w-[76px]">
+            <div class="text-[11px] sm:text-sm font-black text-emerald-400 font-mono">&lt;150ms</div>
+            <div class="text-[8px] sm:text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Latency</div>
           </div>
-          <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl px-3.5 py-2 text-center min-w-[96px]">
-            <div class="text-base sm:text-lg font-black text-indigo-400 font-mono">100%</div>
-            <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Stealth</div>
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 text-center min-w-[50px] sm:min-w-[72px]">
+            <div class="text-[11px] sm:text-sm font-black text-indigo-400 font-mono">100%</div>
+            <div class="text-[8px] sm:text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Stealth</div>
           </div>
-          <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl px-3.5 py-2 text-center min-w-[96px]">
-            <div class="text-base sm:text-lg font-black text-purple-400 font-mono">0ms</div>
-            <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Mic Echo</div>
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 text-center min-w-[50px] sm:min-w-[72px]">
+            <div class="text-[11px] sm:text-sm font-black text-purple-400 font-mono">0ms</div>
+            <div class="text-[8px] sm:text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Echo</div>
           </div>
+        </div>
+
+      </div>
+
+      <!-- Mobile Copilot Mode Switcher Tabs (Single-card view on mobile, just like billing) -->
+      <div class="md:hidden flex items-center justify-center my-2">
+        <div class="inline-flex p-1 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-xl w-full max-w-sm">
+          <button type="button" onclick="switchCopilotMobileCard('recruiter')" id="mobileCopilotTab_recruiter" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30 flex items-center justify-center gap-1.5">
+            <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
+            <span>Phone Copilot</span>
+          </button>
+          <button type="button" onclick="switchCopilotMobileCard('interview')" id="mobileCopilotTab_interview" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white flex items-center justify-center gap-1.5">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+            <span>Interview Copilot</span>
+          </button>
         </div>
       </div>
 
@@ -200,7 +226,7 @@
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8 items-stretch">
 
         <!-- CARD 1: AI ASSISTED RECRUITER PHONE COPILOT -->
-        <div class="bg-slate-900/90 border border-slate-800 hover:border-indigo-500/60 rounded-2xl p-6 sm:p-7 flex flex-col justify-between transition-all duration-200 hover:shadow-xl hover:shadow-indigo-500/10 group relative">
+        <div id="landingCard_recruiter" class="flex md:flex bg-slate-900/90 border border-slate-800 hover:border-indigo-500/60 rounded-2xl p-5 sm:p-7 flex-col justify-between transition-all duration-200 hover:shadow-xl hover:shadow-indigo-500/10 group relative">
           <div>
             <!-- Icon & Header -->
             <div class="w-12 h-12 rounded-xl bg-indigo-950 border border-indigo-700/50 flex items-center justify-center text-indigo-400 mb-4 group-hover:scale-110 group-hover:bg-indigo-900/60 transition-all">
@@ -257,7 +283,7 @@
         </div>
 
         <!-- CARD 2: INTERVIEW COPILOT -->
-        <div class="bg-slate-900/90 border border-slate-800 hover:border-emerald-500/60 rounded-2xl p-6 sm:p-7 flex flex-col justify-between transition-all duration-200 hover:shadow-xl hover:shadow-emerald-500/10 group relative">
+        <div id="landingCard_interview" class="hidden md:flex bg-slate-900/90 border border-slate-800 hover:border-emerald-500/60 rounded-2xl p-5 sm:p-7 flex flex-col justify-between transition-all duration-200 hover:shadow-xl hover:shadow-emerald-500/10 group relative">
           <div>
             <!-- Icon & Header -->
             <div class="w-12 h-12 rounded-xl bg-emerald-950 border border-emerald-700/50 flex items-center justify-center text-emerald-400 mb-4 group-hover:scale-110 group-hover:bg-emerald-900/60 transition-all">
@@ -890,6 +916,27 @@
           featureCards.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
       }
+    }
+
+    function switchCopilotMobileCard(mode) {
+      const modes = ['recruiter', 'interview'];
+      modes.forEach(m => {
+        const card = document.getElementById(`landingCard_${m}`);
+        const tab = document.getElementById(`mobileCopilotTab_${m}`);
+        if (!card || !tab) return;
+        if (m === mode) {
+          card.classList.remove('hidden');
+          card.classList.add('flex');
+          tab.className = m === 'recruiter'
+            ? 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30 flex items-center justify-center gap-1.5'
+            : 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/30 flex items-center justify-center gap-1.5';
+        } else {
+          card.classList.add('hidden');
+          card.classList.remove('flex');
+          tab.className = 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white flex items-center justify-center gap-1.5';
+        }
+      });
+      if (window.lucide) window.lucide.createIcons();
     }
 
     function switchLandingMobilePlan(plan) {
