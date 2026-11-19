@@ -127,6 +127,13 @@
         <span class="inline sm:hidden text-[11px]">Ready</span>
       </div>
 
+      <!-- Prominent End Call Button (Active during phone calls) -->
+      <button id="headerHangupBtn" onclick="hangupActiveCall()" class="hidden bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/30 transition cursor-pointer animate-pulse shrink-0" title="End / Cut Active Call">
+        <i data-lucide="phone-off" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">End Call</span>
+        <span class="sm:hidden">End</span>
+      </button>
+
       <!-- Upload Resume Button -->
       <button id="openResumeModalBtn" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 hover:text-white p-1.5 sm:px-3 sm:py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition" title="Upload Resume Context">
         <i data-lucide="upload" class="w-3.5 h-3.5 text-indigo-400"></i>
@@ -171,6 +178,11 @@
           </div>
 
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <!-- Cut / End Call Button (Active in Prompter toolbar during calls) -->
+            <button id="speechBoxHangupBtn" onclick="hangupActiveCall()" class="hidden px-2 sm:px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 active:scale-95 text-white text-xs font-bold flex items-center gap-1 shadow-md shadow-rose-600/30 transition cursor-pointer" title="Cut / End Phone Call">
+              <i data-lucide="phone-off" class="w-3 h-3"></i>
+              <span>End Call</span>
+            </button>
             <button onclick="clearSpeechBox()" class="px-2 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs font-medium transition flex items-center gap-1 cursor-pointer">
               <i data-lucide="trash-2" class="w-3 h-3"></i>
               <span class="hidden xs:inline">Clear</span>
@@ -860,9 +872,8 @@
       if (data.type === 'telecom_call_answered') {
         stopRingtoneLoop();
         incomingCallModal.classList.add('hidden');
-        phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
-        phoneStatusText.textContent = '📞 Call in Progress (Inbound Only)';
-        recruiterSpeechLabel.textContent = 'Recruiter Speaking (Live Call)';
+        if (data.callControlId) activeCallControlId = data.callControlId;
+        setCallActiveUI(true);
         startCallTimer();
       }
 
@@ -871,9 +882,7 @@
         stopRingtoneLoop();
         incomingCallModal.classList.add('hidden');
         activeCallControlId = null;
-        phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        phoneStatusText.textContent = 'Carrier Bridge Ready';
-        recruiterSpeechLabel.textContent = 'Call Ended';
+        setCallActiveUI(false);
         stopCallTimer();
       }
 
@@ -1139,6 +1148,76 @@
       historyListContainer.innerHTML = html;
     }
 
+    function setCallActiveUI(isActive) {
+      const headerHangupBtn = document.getElementById('headerHangupBtn');
+      const speechBoxHangupBtn = document.getElementById('speechBoxHangupBtn');
+      const callTimerDisplay = document.getElementById('callTimerDisplay');
+      const phoneStatusDot = document.getElementById('phoneStatusDot');
+      const phoneStatusText = document.getElementById('phoneStatusText');
+      const phoneStatusBadge = document.getElementById('phoneStatusBadge');
+      const recruiterSpeechLabel = document.getElementById('recruiterSpeechLabel');
+
+      if (isActive) {
+        if (headerHangupBtn) {
+          headerHangupBtn.classList.remove('hidden');
+          headerHangupBtn.disabled = false;
+          headerHangupBtn.innerHTML = '<i data-lucide="phone-off" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">End Call</span><span class="sm:hidden">End</span>';
+        }
+        if (speechBoxHangupBtn) {
+          speechBoxHangupBtn.classList.remove('hidden');
+          speechBoxHangupBtn.disabled = false;
+          speechBoxHangupBtn.innerHTML = '<i data-lucide="phone-off" class="w-3 h-3"></i><span>End Call</span>';
+        }
+        if (callTimerDisplay) callTimerDisplay.classList.remove('hidden');
+        if (phoneStatusDot) phoneStatusDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-ping';
+        if (phoneStatusText) phoneStatusText.textContent = '📞 In Call (Active)';
+        if (phoneStatusBadge) phoneStatusBadge.className = 'flex items-center gap-1 sm:gap-1.5 bg-rose-950/70 border border-rose-600/60 text-rose-300 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-bold';
+        if (recruiterSpeechLabel) recruiterSpeechLabel.textContent = 'Recruiter Speaking (Live Call)';
+      } else {
+        if (headerHangupBtn) headerHangupBtn.classList.add('hidden');
+        if (speechBoxHangupBtn) speechBoxHangupBtn.classList.add('hidden');
+        if (callTimerDisplay) callTimerDisplay.classList.add('hidden');
+        if (phoneStatusDot) phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        if (phoneStatusText) phoneStatusText.textContent = 'Carrier Bridge Ready';
+        if (phoneStatusBadge) phoneStatusBadge.className = 'flex items-center gap-1 sm:gap-1.5 bg-slate-900 border border-slate-800 text-slate-300 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-semibold';
+        if (recruiterSpeechLabel) recruiterSpeechLabel.textContent = 'Recruiter Speech (Live Audio)';
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    async function hangupActiveCall() {
+      const headerHangupBtn = document.getElementById('headerHangupBtn');
+      const speechBoxHangupBtn = document.getElementById('speechBoxHangupBtn');
+      if (headerHangupBtn) {
+        headerHangupBtn.disabled = true;
+        headerHangupBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Ending...';
+      }
+      if (speechBoxHangupBtn) {
+        speechBoxHangupBtn.disabled = true;
+        speechBoxHangupBtn.innerHTML = '<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i> Ending...';
+      }
+      if (window.lucide) lucide.createIcons();
+
+      try {
+        await fetch('/api/telecom/hangup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            callControlId: activeCallControlId,
+            roomId: roomId 
+          })
+        });
+      } catch (err) {
+        console.warn('[Hangup Call Error]:', err);
+      }
+
+      activeCallControlId = null;
+      stopRingtoneLoop();
+      stopCallTimer();
+      setCallActiveUI(false);
+    }
+    window.hangupActiveCall = hangupActiveCall;
+
     function startCallTimer() {
       callSeconds = 0;
       callTimerDisplay.classList.remove('hidden');
@@ -1161,6 +1240,8 @@
       acceptCallBtn.onclick = async () => {
         stopRingtoneLoop();
         incomingCallModal.classList.add('hidden');
+        setCallActiveUI(true);
+        startCallTimer();
         if (activeCallControlId) {
           try {
             await fetch('/api/telecom/answer', {
@@ -1180,6 +1261,8 @@
       declineCallBtn.onclick = async () => {
         stopRingtoneLoop();
         incomingCallModal.classList.add('hidden');
+        setCallActiveUI(false);
+        stopCallTimer();
         if (activeCallControlId) {
           try {
             await fetch('/api/telecom/hangup', {
@@ -1214,6 +1297,9 @@
           });
           const d = await res.json();
           if (d.ok) {
+            if (d.data?.sid) activeCallControlId = d.data.sid;
+            setCallActiveUI(true);
+            startCallTimer();
             if (d.mode === 'bridge') {
               phoneStatusText.textContent = `📞 Ringing ${candidatePhone}... Answer your phone!`;
               alert(`Planck is ringing your cell phone (${candidatePhone}).\n\nPick up your phone — you will hear "Connecting you to recruiter", and you will be connected directly to the recruiter!`);

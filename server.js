@@ -2259,34 +2259,52 @@ app.post('/api/telecom/answer', async (req, res) => {
   }
 });
 
-// UI Action: Hangup Call
+// UI Action: Hangup Call (Cuts active call on Twilio & broadcasts call end)
 app.post('/api/telecom/hangup', async (req, res) => {
-  const { callControlId } = req.body;
-  if (!callControlId) return res.status(400).json({ error: 'callControlId is required' });
+  let { callControlId, roomId } = req.body;
 
-  try {
-    const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
-    const params = new URLSearchParams();
-    params.append('Status', 'completed');
-    await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${callControlId}.json`, {
-      method: 'POST',
-      headers: {
-        'Authorization': authHeader,
-        'Content-Type': 'application/x-www-form-urlencoded'
-      },
-      body: params.toString()
-    });
-  } catch (err) {
-    console.error('[Twilio Hangup Error]', err);
+  // If no explicit callControlId provided, match active call in room
+  if (!callControlId && roomId) {
+    for (const [id, call] of activeTelecomCalls.entries()) {
+      if (call.roomId === roomId) {
+        callControlId = id;
+        break;
+      }
+    }
   }
 
-  const callData = activeTelecomCalls.get(callControlId);
-  if (callData) {
-    broadcastToRoom(callData.roomId, { type: 'telecom_call_ended', callControlId });
+  // Fallback to latest active telecom call
+  if (!callControlId && activeTelecomCalls.size > 0) {
+    callControlId = activeTelecomCalls.keys().next().value;
+  }
+
+  if (callControlId && TWILIO_SID && TWILIO_AUTH && !callControlId.startsWith('demo_')) {
+    try {
+      const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
+      const params = new URLSearchParams();
+      params.append('Status', 'completed');
+      await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${callControlId}.json`, {
+        method: 'POST',
+        headers: {
+          'Authorization': authHeader,
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: params.toString()
+      });
+      console.log(`[Twilio Hangup Executed] Call: ${callControlId}`);
+    } catch (err) {
+      console.error('[Twilio Hangup Error]', err?.message || err);
+    }
+  }
+
+  const callData = callControlId ? activeTelecomCalls.get(callControlId) : null;
+  const targetRoom = callData?.roomId || roomId || 'main_room';
+  broadcastToRoom(targetRoom, { type: 'telecom_call_ended', callControlId: callControlId || 'call_ended' });
+  if (callControlId) {
     activeTelecomCalls.delete(callControlId);
   }
 
-  return res.json({ ok: true, message: 'Call hung up' });
+  return res.json({ ok: true, message: 'Call hung up successfully' });
 });
 
 // Twilio Bridge TwiML (Candidate picks up phone -> Connects to Recruiter while streaming audio to Planck)
