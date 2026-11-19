@@ -498,7 +498,7 @@
               </div>
               <input id="authPhoneInput" type="tel" placeholder="(555) 000-0000" class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-16 pr-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
             </div>
-            <p class="text-[10px] text-slate-400 mt-1">A 6-digit SMS verification code will be sent. 1 account per mobile number.</p>
+            <p class="text-[10px] text-slate-400 mt-1">A 6-digit SMS verification code will be sent.</p>
           </div>
 
           <div>
@@ -576,7 +576,6 @@
 
     let pendingSignupPayload = null;
     let resendTimerInterval = null;
-    let hasExplicitlyAgreedToTerms = false;
 
     function resetOtpState() {
       if (resendTimerInterval) clearInterval(resendTimerInterval);
@@ -584,7 +583,6 @@
       otpContainer.classList.add('hidden');
       authForm.classList.remove('hidden');
       pendingSignupPayload = null;
-      hasExplicitlyAgreedToTerms = false;
     }
 
     function startResendCountdown() {
@@ -1225,8 +1223,6 @@
   // -------------------------------------------------------------------------
   // Terms of Service & User Liability Agreement Modal (Compact Mock-Only Disclaimer)
   // -------------------------------------------------------------------------
-  let termsOnAgreeCallback = null;
-
   function ensureTermsModal() {
     let modal = document.getElementById('planckTermsModal');
     if (modal) return modal;
@@ -1284,55 +1280,21 @@
           </div>
         </div>
 
-        <!-- Agreement Action Area (Fast Acceptance) -->
-        <div class="mt-3.5 pt-3 border-t border-slate-800/80 shrink-0 space-y-2.5">
-          <label class="flex items-start gap-2 cursor-pointer text-[10.5px] sm:text-[11px] text-slate-300 select-none">
-            <input id="termsModalCheckbox" type="checkbox" class="mt-0.5 rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950 cursor-pointer">
-            <span>I confirm I understand this is for <strong>mock practice only</strong>, assume 100% personal risk, and hold Planck.ai completely harmless.</span>
-          </label>
-
-          <button id="termsModalAgreeBtn" type="button" class="w-full py-2.5 sm:py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 hover:from-emerald-400 hover:to-indigo-500 active:scale-98 text-slate-950 font-black text-xs transition shadow-lg shadow-emerald-500/20 cursor-pointer flex items-center justify-center gap-1.5">
-            <span>I Agree &amp; Accept Terms</span>
-            <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
+        <!-- Action Area (View Only - Acceptance is on Sign Up Form) -->
+        <div class="mt-3.5 pt-3 border-t border-slate-800/80 shrink-0 flex items-center justify-end">
+          <button type="button" onclick="window.PlanckAuth.closeTermsModal()" class="w-full sm:w-auto py-2.5 px-6 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-98 text-white font-bold text-xs transition cursor-pointer">
+            Close
           </button>
-
-          <div class="text-center">
-            <button type="button" onclick="window.PlanckAuth.closeTermsModal()" class="text-[11px] text-slate-400 hover:text-slate-200 transition cursor-pointer">
-              Decline &amp; Close
-            </button>
-          </div>
         </div>
       </div>
     `;
 
     document.body.appendChild(modal);
-
-    const agreeBtn = modal.querySelector('#termsModalAgreeBtn');
-    const checkbox = modal.querySelector('#termsModalCheckbox');
-
-    agreeBtn.onclick = () => {
-      if (checkbox && !checkbox.checked) {
-        alert('Please check the agreement box to accept the terms.');
-        return;
-      }
-      modal.classList.add('hidden');
-      const authCheckbox = document.getElementById('authTermsCheckbox');
-      if (authCheckbox) authCheckbox.checked = true;
-      if (typeof termsOnAgreeCallback === 'function') {
-        const cb = termsOnAgreeCallback;
-        termsOnAgreeCallback = null;
-        cb();
-      }
-    };
-
     return modal;
   }
 
-  function openTermsModal(onAgree) {
-    termsOnAgreeCallback = typeof onAgree === 'function' ? onAgree : null;
+  function openTermsModal() {
     const modal = ensureTermsModal();
-    const checkbox = modal.querySelector('#termsModalCheckbox');
-    if (checkbox) checkbox.checked = false;
     modal.classList.remove('hidden');
     if (window.lucide) window.lucide.createIcons();
   }
@@ -1340,7 +1302,6 @@
   function closeTermsModal() {
     const modal = document.getElementById('planckTermsModal');
     if (modal) modal.classList.add('hidden');
-    termsOnAgreeCallback = null;
   }
 
   function upgradePlan(planId) {
