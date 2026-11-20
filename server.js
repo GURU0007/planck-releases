@@ -486,7 +486,12 @@ async function requirePaidSubscriber(req, res, next) {
 }
 
 // 1. First Landing Page (Product Overview & Features)
+// Electron Stealth Desktop App automatically opens the direct Interview Copilot HUD!
 app.get('/', (req, res) => {
+  const isElectron = req.headers['user-agent'] && req.headers['user-agent'].includes('Electron');
+  if (isElectron || req.query.stealth === 'true') {
+    return res.sendFile(path.join(__dirname, 'public', 'live.html'));
+  }
   res.sendFile(path.join(__dirname, 'public', 'landing.html'));
 });
 
@@ -500,13 +505,13 @@ app.get('/pricing', (req, res) => {
   res.redirect('/#pricing');
 });
 
-// Dedicated Recruiter Phone Call Copilot (Paid subscribers with minutes only)
-app.get(['/recruiter', '/recruiter.html'], requirePaidSubscriber, (req, res) => {
+// Dedicated Recruiter Phone Call Copilot
+app.get(['/recruiter', '/recruiter.html'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'recruiter.html'));
 });
 
-// 2. Main Copilot Workspace Application (Paid subscribers with minutes only)
-app.get(['/app', '/index.html'], requirePaidSubscriber, (req, res) => {
+// 2. Main Copilot Workspace Application
+app.get(['/app', '/index.html'], (req, res) => {
   // If user requests recruiter mode directly, route to dedicated recruiter space
   if (req.query.mode === 'recruiter') {
     return res.sendFile(path.join(__dirname, 'public', 'recruiter.html'));
@@ -514,8 +519,8 @@ app.get(['/app', '/index.html'], requirePaidSubscriber, (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-// Spectator Teleprompter / Interview Copilot HUD Route (Paid subscribers with minutes only)
-app.get(['/live', '/live.html'], requirePaidSubscriber, (req, res) => {
+// Spectator Teleprompter / Interview Copilot HUD Route (Direct Stealth Mode Workspace)
+app.get(['/live', '/live.html'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'live.html'));
 });
 
