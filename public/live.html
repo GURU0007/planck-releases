@@ -38,7 +38,7 @@
     }
   </script>
   <!-- Planck Auth & Subscription Manager -->
-  <script src="/auth.js?v=4.9"></script>
+  <script src="/auth.js?v=5.0"></script>
   <!-- Mobile Pull-To-Refresh -->
   <script src="/pull_to_refresh.js"></script>
   <style>
@@ -876,8 +876,18 @@
     function connectSpectator() {
       if (isHostCapturing) return; // Do not connect spectator if this client is actively capturing audio as host
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      // Do not attempt spectator connection if user is not authenticated
+      const user = window.PlanckAuth && typeof window.PlanckAuth.getUser === 'function' ? window.PlanckAuth.getUser() : null;
       const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+      if (!user && !token) {
+        console.log('[Spectator] Suppressed connection: user is not signed in yet.');
+        if (hostStatusBadge) hostStatusBadge.className = 'flex items-center gap-1.5 bg-slate-900 border border-slate-800 text-slate-400 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0';
+        if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-slate-500 shrink-0'; hostStatusDot.title = 'Sign in required'; }
+        if (hostStatusText) hostStatusText.textContent = 'Sign In to Connect';
+        return;
+      }
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
       let wsUrl = `${protocol}//${window.location.host}/ws?spectator=true&roomId=${encodeURIComponent(roomId)}`;
       if (roomPin) wsUrl += `&pin=${encodeURIComponent(roomPin)}`;
@@ -962,8 +972,6 @@
         if (!user) {
           if (typeof window.PlanckAuth.openAuthModal === 'function') {
             window.PlanckAuth.openAuthModal('signin');
-          } else {
-            window.location.replace('/#pricing?reason=auth_required');
           }
           return false;
         }
@@ -976,8 +984,6 @@
         if (!check.eligible) {
           if (typeof window.PlanckAuth.openPricingModal === 'function') {
             window.PlanckAuth.openPricingModal();
-          } else {
-            window.location.replace(`/#pricing?reason=${encodeURIComponent(check.reason || 'quota_depleted')}`);
           }
           return false;
         }
@@ -995,7 +1001,9 @@
 
       if (data.type === 'subscription_required') {
         console.warn('[Live Copilot] Subscription required signal from server');
-        window.location.replace(data.redirect || '/#pricing?reason=subscription_required');
+        if (window.PlanckAuth && typeof window.PlanckAuth.openPricingModal === 'function') {
+          window.PlanckAuth.openPricingModal();
+        }
         return;
       }
 
@@ -1007,7 +1015,9 @@
         if (window.PlanckAuth && typeof window.PlanckAuth.updateMinutesBalance === 'function') {
           window.PlanckAuth.updateMinutesBalance(0);
         }
-        window.location.replace(data.redirect || '/#pricing?reason=quota_depleted');
+        if (window.PlanckAuth && typeof window.PlanckAuth.openPricingModal === 'function') {
+          window.PlanckAuth.openPricingModal();
+        }
         return;
       }
 
@@ -1026,7 +1036,9 @@
           }
         }
 
-        window.location.replace(data.redirect || '/#pricing?reason=auth_required');
+        if (window.PlanckAuth && typeof window.PlanckAuth.openAuthModal === 'function') {
+          window.PlanckAuth.openAuthModal('signin');
+        }
         return;
       }
 
@@ -1972,7 +1984,12 @@
 
       const isAllowed = await checkAuthAndQuota();
       if (!isAllowed) {
-        stopLiveCapture();
+        if (liveCaptureMeetBtn) {
+          liveCaptureMeetBtn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0';
+          if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Listen Live';
+          const liveCaptureBtnTextShort = document.getElementById('liveCaptureBtnTextShort');
+          if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Listen';
+        }
         return;
       }
       await startLiveCapture();
@@ -2287,7 +2304,10 @@
       }
 
       // 6. Reconnect spectator WS cleanly after host capture stops
-      setTimeout(connectSpectator, 150);
+      setTimeout(() => {
+        const u = window.PlanckAuth && typeof window.PlanckAuth.getUser === 'function' ? window.PlanckAuth.getUser() : null;
+        if (u) connectSpectator();
+      }, 150);
       if (window.lucide) lucide.createIcons();
     }
 
@@ -2462,14 +2482,27 @@
     window.addEventListener('load', renderAllIcons);
     [80, 250, 600, 1500, 3000].forEach(delay => setTimeout(renderAllIcons, delay));
 
-    // Auto-connect with strict eligibility guard
+    // Auto-connect with strict eligibility guard (Stay on live.html, do NOT force redirect on load)
     (async () => {
       if (window.PlanckAuth && typeof window.PlanckAuth.requireEligibility === 'function') {
-        const ok = await window.PlanckAuth.requireEligibility();
+        const ok = await window.PlanckAuth.requireEligibility({
+          onIneligible: (reason) => {
+            console.log('[Live] Unauthenticated or ineligible on initial load:', reason);
+          }
+        });
         if (!ok) return;
       }
       connectSpectator();
     })();
+
+    // Listen for auth state change so spectator connects cleanly once signed in
+    if (window.PlanckAuth && typeof window.PlanckAuth.onAuthStateChanged === 'function') {
+      window.PlanckAuth.onAuthStateChanged((user) => {
+        if (user && !isHostCapturing && (!specWs || specWs.readyState !== WebSocket.OPEN)) {
+          connectSpectator();
+        }
+      });
+    }
   </script>
 </body>
 </html>

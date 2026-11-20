@@ -531,7 +531,7 @@
 
     modal = document.createElement('div');
     modal.id = 'planckAuthModal';
-    modal.className = 'fixed inset-0 z-50 hidden flex items-center justify-center bg-black/80 backdrop-blur-sm p-4';
+    modal.className = 'fixed inset-0 z-[9999] hidden flex items-center justify-center bg-black/80 backdrop-blur-sm p-4';
     modal.innerHTML = `
       <div class="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl overflow-hidden font-sans">
         <!-- Ambient Glow -->
@@ -1004,7 +1004,7 @@
 
     modal = document.createElement('div');
     modal.id = 'planckPricingModal';
-    modal.className = 'fixed inset-0 z-50 hidden flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 overflow-y-auto';
+    modal.className = 'fixed inset-0 z-[9999] hidden flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 overflow-y-auto';
     modal.innerHTML = `
       <div class="relative w-full max-w-4xl bg-slate-950 border border-slate-800 rounded-3xl p-5 sm:p-8 shadow-2xl my-auto overflow-hidden font-sans">
         <!-- Ambient Glows -->
