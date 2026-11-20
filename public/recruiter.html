@@ -90,6 +90,30 @@
     .glow-bg {
       animation: pulseGlow 6s ease-in-out infinite;
     }
+    /* Animated Phone Simulator Keyframes */
+    @keyframes fingerTapRipple {
+      0% { transform: scale(0.8); opacity: 1; }
+      50% { transform: scale(1.4); opacity: 0.6; }
+      100% { transform: scale(1.9); opacity: 0; }
+    }
+    .anim-tap-ripple {
+      animation: fingerTapRipple 1.4s ease-out infinite;
+    }
+    @keyframes phoneRingShake {
+      0%, 100% { transform: rotate(0deg); }
+      20%, 60% { transform: rotate(-3deg); }
+      40%, 80% { transform: rotate(3deg); }
+    }
+    .anim-ring-shake {
+      animation: phoneRingShake 0.7s ease-in-out infinite;
+    }
+    @keyframes signalPulse {
+      0%, 100% { opacity: 0.4; transform: scale(0.97); }
+      50% { opacity: 1; transform: scale(1.03); }
+    }
+    .anim-signal-pulse {
+      animation: signalPulse 1.6s ease-in-out infinite;
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans h-screen h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden selection:bg-indigo-500 selection:text-white">
@@ -114,6 +138,13 @@
 
     <!-- Active Call / Connection Status & Quick Controls -->
     <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
+      <!-- Animated Setup Guide Trigger Button -->
+      <button type="button" onclick="openSetupAnimationModal(1)" class="flex items-center gap-1.5 bg-gradient-to-r from-emerald-500/20 via-teal-500/15 to-indigo-500/20 hover:from-emerald-500/30 hover:to-indigo-500/30 border border-emerald-500/50 hover:border-emerald-400 text-emerald-300 hover:text-white px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer active:scale-95" title="Watch How Phone Setup Works">
+        <i data-lucide="play-circle" class="w-3.5 h-3.5 text-emerald-400 animate-pulse"></i>
+        <span class="hidden sm:inline">Setup Guide (3 Steps)</span>
+        <span class="sm:hidden text-[11px]">How it Works</span>
+      </button>
+
       <!-- Status Badge -->
       <div id="phoneStatusBadge" class="flex items-center gap-1 sm:gap-1.5 bg-slate-900 border border-slate-800 text-slate-300 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-semibold">
         <span id="phoneStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -285,6 +316,23 @@
           <p class="text-xs text-slate-300 leading-relaxed">
             Dial your carrier's forward code once. When a recruiter calls, tap <strong class="text-rose-400">Decline (Red button)</strong>. The call instantly routes here with live AI answers!
           </p>
+
+          <!-- Interactive Animation Launcher Card -->
+          <button type="button" onclick="openSetupAnimationModal(1)" class="w-full bg-gradient-to-r from-emerald-950/70 via-teal-950/40 to-indigo-950/70 border border-emerald-500/40 hover:border-emerald-400 rounded-xl p-2.5 flex items-center justify-between text-left transition group cursor-pointer shadow-md active:scale-98">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <i data-lucide="play" class="w-4 h-4 fill-emerald-400"></i>
+              </div>
+              <div>
+                <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                  <span>Interactive 3-Step Setup Animation</span>
+                  <span class="text-[9px] bg-emerald-500/30 text-emerald-300 px-1.5 py-0.2 rounded font-mono">Simulated</span>
+                </div>
+                <div class="text-[10px] text-slate-400">See keypad dialing, call decline &amp; deactivation</div>
+              </div>
+            </div>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-emerald-400 group-hover:translate-x-1 transition-transform"></i>
+          </button>
 
           <!-- CARRIER CARDS WITH DEDICATED COPY BUTTONS -->
           <div class="space-y-2">
@@ -536,6 +584,196 @@
     </div>
   </div>
 
+  <!-- INTERACTIVE ANIMATED PHONE SETUP GUIDE MODAL (FOR MOBILE ONBOARDING) -->
+  <div id="recruiterSetupAnimationModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[100] flex items-center justify-center p-3 sm:p-4 hidden font-sans select-none">
+    <div class="bg-slate-900 border border-slate-700/80 rounded-3xl w-full max-w-sm sm:max-w-md shadow-2xl p-4 sm:p-5 flex flex-col max-h-[94vh] overflow-y-auto text-left relative space-y-3.5">
+      
+      <!-- Top Close Button -->
+      <button type="button" onclick="closeSetupAnimationModal()" class="absolute top-3.5 right-3.5 text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800 transition cursor-pointer z-10" title="Close Setup Guide">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+
+      <!-- Header -->
+      <div class="flex items-center gap-2.5 pr-8">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/20 shrink-0">
+          <i data-lucide="smartphone" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-white tracking-tight leading-snug">How Phone Setup Works</h3>
+          <p class="text-[10px] sm:text-[11px] text-slate-400">3 simple steps • Works on any iPhone &amp; Android</p>
+        </div>
+      </div>
+
+      <!-- Carrier Switcher Tabs inside Guide -->
+      <div class="space-y-1">
+        <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Select Your Phone Carrier:</span>
+        <div class="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-[11px] font-bold">
+          <button type="button" onclick="selectCarrierInAnim('verizon')" id="animCarrierTab_verizon" class="py-1.5 px-1 rounded-lg text-center transition bg-indigo-600 text-white shadow-sm cursor-pointer">
+            Verizon
+          </button>
+          <button type="button" onclick="selectCarrierInAnim('gsm')" id="animCarrierTab_gsm" class="py-1.5 px-1 rounded-lg text-center transition text-slate-400 hover:text-white cursor-pointer">
+            T-Mobile/AT&amp;T
+          </button>
+          <button type="button" onclick="selectCarrierInAnim('fi')" id="animCarrierTab_fi" class="py-1.5 px-1 rounded-lg text-center transition text-slate-400 hover:text-white cursor-pointer">
+            Google Fi
+          </button>
+        </div>
+      </div>
+
+      <!-- Step Navigation Pills -->
+      <div class="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-slate-800/80 text-[10.5px] font-bold text-center">
+        <button type="button" onclick="setSetupAnimStep(1)" id="animStepPill_1" class="flex-1 py-1 rounded-lg transition bg-gradient-to-r from-emerald-500 to-teal-600 text-slate-950 font-black shadow cursor-pointer">
+          1. Enable
+        </button>
+        <button type="button" onclick="setSetupAnimStep(2)" id="animStepPill_2" class="flex-1 py-1 rounded-lg transition text-slate-400 hover:text-white cursor-pointer">
+          2. Decline
+        </button>
+        <button type="button" onclick="setSetupAnimStep(3)" id="animStepPill_3" class="flex-1 py-1 rounded-lg transition text-slate-400 hover:text-white cursor-pointer">
+          3. Turn Off
+        </button>
+      </div>
+
+      <!-- ANIMATED PHONE SIMULATOR CANVAS -->
+      <div class="w-full bg-slate-950 border border-slate-800 rounded-2xl p-3 relative overflow-hidden flex flex-col justify-between shadow-inner min-h-[220px]">
+        
+        <!-- STEP 1 SLIDE: ENABLE FORWARDING ON KEYPAD -->
+        <div id="animSlideStep1" class="space-y-2.5">
+          <!-- Dialed Number Display with Blinking Cursor -->
+          <div class="bg-slate-900/90 border border-indigo-900/50 rounded-xl py-1.5 px-2.5 text-center font-mono">
+            <span id="animSimulatedCodeDisplay" class="text-emerald-300 font-extrabold text-sm sm:text-base tracking-wider">*712543904880</span>
+            <span class="text-emerald-400 animate-pulse font-bold">|</span>
+          </div>
+
+          <!-- Simulated Phone Keypad Grid -->
+          <div class="grid grid-cols-3 gap-1 max-w-[190px] mx-auto text-center font-bold text-xs text-slate-300 select-none">
+            <div class="py-1 bg-slate-900/70 border border-slate-800/70 rounded-lg">1</div>
+            <div class="py-1 bg-slate-900/70 border border-slate-800/70 rounded-lg">2</div>
+            <div class="py-1 bg-slate-900/70 border border-slate-800/70 rounded-lg">3</div>
+            <div class="py-1 bg-slate-900/70 border border-slate-800/70 rounded-lg">4</div>
+            <div class="py-1 bg-slate-900/70 border border-slate-800/70 rounded-lg">5</div>
+            <div class="py-1 bg-slate-900/70 border border-slate-800/70 rounded-lg">6</div>
+            <div class="py-1 bg-slate-900/70 border border-slate-800/70 rounded-lg">7</div>
+            <div class="py-1 bg-slate-900/70 border border-slate-800/70 rounded-lg">8</div>
+            <div class="py-1 bg-slate-900/70 border border-slate-800/70 rounded-lg">9</div>
+            <div class="py-1 bg-slate-900/70 border border-slate-800/70 rounded-lg text-emerald-400">*</div>
+            <div class="py-1 bg-slate-900/70 border border-slate-800/70 rounded-lg">0</div>
+            <div class="py-1 bg-slate-900/70 border border-slate-800/70 rounded-lg text-emerald-400">#</div>
+          </div>
+
+          <!-- Pulsing Call Button with Animated Tap Indicator -->
+          <div class="relative flex items-center justify-center pt-1">
+            <div class="absolute w-12 h-12 rounded-full bg-emerald-500/20 anim-tap-ripple"></div>
+            <div class="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-600/40">
+              <i data-lucide="phone" class="w-4 h-4 fill-white"></i>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 2 SLIDE: RECRUITER CALLS & DECLINE TO ROUTE -->
+        <div id="animSlideStep2" class="hidden space-y-3 py-1">
+          <!-- Ringing Header -->
+          <div class="text-center space-y-1">
+            <div class="w-10 h-10 rounded-full bg-slate-900 border border-indigo-500/40 text-indigo-300 flex items-center justify-center mx-auto anim-ring-shake">
+              <i data-lucide="phone-incoming" class="w-5 h-5 text-indigo-400"></i>
+            </div>
+            <div class="text-xs font-bold text-white">Google / Recruiter</div>
+            <div class="text-[10px] text-slate-400 font-mono">+1 (415) 555-0199</div>
+          </div>
+
+          <!-- Decline vs Answer Buttons on Phone Screen -->
+          <div class="grid grid-cols-2 gap-3 max-w-[200px] mx-auto text-center text-[11px] font-bold">
+            <!-- Red Decline Button (Highlighted / Tapped) -->
+            <div class="relative flex flex-col items-center">
+              <div class="absolute -inset-1 rounded-full bg-rose-500/30 anim-tap-ripple"></div>
+              <div class="w-10 h-10 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-lg shadow-rose-600/40">
+                <i data-lucide="phone-off" class="w-4 h-4 fill-white"></i>
+              </div>
+              <span class="text-[10px] text-rose-300 font-extrabold mt-1">Tap Decline 👈</span>
+            </div>
+
+            <!-- Green Answer Button -->
+            <div class="flex flex-col items-center opacity-40">
+              <div class="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center">
+                <i data-lucide="phone" class="w-4 h-4"></i>
+              </div>
+              <span class="text-[10px] text-slate-400 mt-1">Do Not Pick</span>
+            </div>
+          </div>
+
+          <!-- Diverting Signal Beam -->
+          <div class="p-1.5 rounded-lg bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold text-center flex items-center justify-center gap-1.5 anim-signal-pulse">
+            <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-300 fill-amber-300"></i>
+            <span>Call silently diverts into Planck Workspace!</span>
+          </div>
+        </div>
+
+        <!-- STEP 3 SLIDE: TURN OFF FORWARDING -->
+        <div id="animSlideStep3" class="hidden space-y-3 py-1">
+          <!-- Keypad Display -->
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-2.5 text-center font-mono">
+            <span id="animSimulatedDeactDisplay" class="text-slate-200 font-extrabold text-sm sm:text-base tracking-wider">*73</span>
+            <span class="text-indigo-400 animate-pulse font-bold">|</span>
+          </div>
+
+          <!-- Success Shield -->
+          <div class="p-3 bg-emerald-950/70 border border-emerald-500/40 rounded-xl text-center space-y-1">
+            <div class="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto">
+              <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
+            </div>
+            <div class="text-xs font-bold text-white">Call Forwarding Disabled</div>
+            <div class="text-[10.5px] text-slate-300 leading-tight">Regular incoming phone calls ring your handheld device normally again.</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- DYNAMIC STEP EXPLANATION & ACTION BUTTON -->
+      <div id="animStepTextContainer" class="space-y-2">
+        <div class="flex items-center justify-between text-[10.5px]">
+          <span id="animStepBadge" class="bg-emerald-950 border border-emerald-700/80 text-emerald-300 font-extrabold px-2 py-0.5 rounded uppercase tracking-wider">
+            Step 1 of 3
+          </span>
+          <span class="text-slate-400 font-mono text-[10px]">10-sec setup</span>
+        </div>
+
+        <h4 id="animStepTitle" class="text-xs sm:text-sm font-bold text-white leading-snug">
+          1. Dial your carrier code once before your call
+        </h4>
+        <p id="animStepDesc" class="text-[11px] text-slate-400 leading-relaxed">
+          Open your phone keypad and dial the code above. This activates conditional forwarding so when you decline a recruiter call, the audio routes directly to Planck.
+        </p>
+
+        <!-- Direct One-Click Dial Link (Opens native iPhone / Android dialer) -->
+        <div id="animActionBtnContainer" class="pt-1">
+          <a id="animDirectDialLink" href="tel:*712543904880" class="w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 active:scale-98 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20 transition cursor-pointer">
+            <i data-lucide="phone-outgoing" class="w-4 h-4 stroke-[2.5]"></i>
+            <span id="animDirectDialBtnText">Tap to Open Dialer (*712543904880)</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- FOOTER CONTROLS: PREV, DOTS, NEXT -->
+      <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 shrink-0">
+        <button type="button" onclick="prevSetupAnimStep()" id="animPrevBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer disabled:opacity-40 disabled:pointer-events-none" disabled>
+          Back
+        </button>
+
+        <!-- Step Dots -->
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="setSetupAnimStep(1)" id="animDot_1" class="w-2.5 h-2.5 rounded-full bg-emerald-400 transition-all"></button>
+          <button type="button" onclick="setSetupAnimStep(2)" id="animDot_2" class="w-2 h-2 rounded-full bg-slate-700 transition-all"></button>
+          <button type="button" onclick="setSetupAnimStep(3)" id="animDot_3" class="w-2 h-2 rounded-full bg-slate-700 transition-all"></button>
+        </div>
+
+        <button type="button" onclick="nextSetupAnimStep()" id="animNextBtn" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1 shadow-md shadow-indigo-600/30">
+          <span id="animNextBtnText">Next Step</span>
+          <i id="animNextBtnIcon" data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
   <!-- SCRIPT LOGIC -->
   <script>
     // State (Account-Specific Channel)
@@ -590,6 +828,185 @@
 
     // Outbound Dialer
     const outboundNumberInput = document.getElementById('outboundNumberInput');
+
+    // -------------------------------------------------------------------------
+    // Mobile Interactive Phone Setup Guide Modal Logic
+    // -------------------------------------------------------------------------
+    let currentAnimStep = 1;
+    let selectedCarrier = 'verizon'; // 'verizon', 'gsm', 'fi'
+
+    const carrierConfigs = {
+      verizon: {
+        name: 'Verizon / Visible',
+        actCode: '*712543904880',
+        deactCode: '*73',
+        actDisplay: '*712543904880',
+        deactDisplay: '*73',
+        actNote: 'Dial *71 followed by Planck phone number. Press call.',
+        deactNote: 'Dial *73 once to disable call forwarding.'
+      },
+      gsm: {
+        name: 'T-Mobile / AT&T / Mint',
+        actCode: '*67*12543904880#',
+        deactCode: '##67#',
+        actDisplay: '*67*12543904880#',
+        deactDisplay: '##67#',
+        actNote: 'Dial *67*12543904880# and press call.',
+        deactNote: 'Dial ##67# once to turn off forwarding.'
+      },
+      fi: {
+        name: 'Google Fi',
+        actCode: '+12543904880',
+        deactCode: '',
+        actDisplay: '+12543904880',
+        deactDisplay: 'Turn off in Fi App',
+        actNote: 'Add +12543904880 in Google Fi App > Call Forwarding.',
+        deactNote: 'Remove number in Google Fi App > Call Forwarding.'
+      }
+    };
+
+    function selectCarrierInAnim(carrier) {
+      if (!carrierConfigs[carrier]) return;
+      selectedCarrier = carrier;
+
+      ['verizon', 'gsm', 'fi'].forEach(c => {
+        const tab = document.getElementById(`animCarrierTab_${c}`);
+        if (!tab) return;
+        if (c === carrier) {
+          tab.className = 'py-1.5 px-1 rounded-lg text-center transition bg-indigo-600 text-white shadow-sm cursor-pointer';
+        } else {
+          tab.className = 'py-1.5 px-1 rounded-lg text-center transition text-slate-400 hover:text-white cursor-pointer';
+        }
+      });
+
+      updateAnimStepUI();
+    }
+    window.selectCarrierInAnim = selectCarrierInAnim;
+
+    function setSetupAnimStep(step) {
+      currentAnimStep = Math.max(1, Math.min(3, step));
+      updateAnimStepUI();
+    }
+    window.setSetupAnimStep = setSetupAnimStep;
+
+    function nextSetupAnimStep() {
+      if (currentAnimStep < 3) {
+        setSetupAnimStep(currentAnimStep + 1);
+      } else {
+        closeSetupAnimationModal();
+      }
+    }
+    window.nextSetupAnimStep = nextSetupAnimStep;
+
+    function prevSetupAnimStep() {
+      if (currentAnimStep > 1) {
+        setSetupAnimStep(currentAnimStep - 1);
+      }
+    }
+    window.prevSetupAnimStep = prevSetupAnimStep;
+
+    function updateAnimStepUI() {
+      const cfg = carrierConfigs[selectedCarrier] || carrierConfigs.verizon;
+
+      // Update Slides
+      for (let i = 1; i <= 3; i++) {
+        const slide = document.getElementById(`animSlideStep${i}`);
+        const pill = document.getElementById(`animStepPill_${i}`);
+        const dot = document.getElementById(`animDot_${i}`);
+        if (slide) {
+          if (i === currentAnimStep) {
+            slide.classList.remove('hidden');
+          } else {
+            slide.classList.add('hidden');
+          }
+        }
+        if (pill) {
+          pill.className = (i === currentAnimStep)
+            ? 'flex-1 py-1 rounded-lg transition bg-gradient-to-r from-emerald-500 to-teal-600 text-slate-950 font-black shadow cursor-pointer'
+            : 'flex-1 py-1 rounded-lg transition text-slate-400 hover:text-white cursor-pointer';
+        }
+        if (dot) {
+          dot.className = (i === currentAnimStep)
+            ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 transition-all'
+            : 'w-2 h-2 rounded-full bg-slate-700 transition-all';
+        }
+      }
+
+      // Update text based on step
+      const badge = document.getElementById('animStepBadge');
+      const title = document.getElementById('animStepTitle');
+      const desc = document.getElementById('animStepDesc');
+      const directDialLink = document.getElementById('animDirectDialLink');
+      const directDialBtnText = document.getElementById('animDirectDialBtnText');
+      const prevBtn = document.getElementById('animPrevBtn');
+      const nextBtnText = document.getElementById('animNextBtnText');
+      const codeDisplay = document.getElementById('animSimulatedCodeDisplay');
+      const deactDisplay = document.getElementById('animSimulatedDeactDisplay');
+
+      if (codeDisplay) codeDisplay.textContent = cfg.actDisplay;
+      if (deactDisplay) deactDisplay.textContent = cfg.deactDisplay;
+
+      if (prevBtn) prevBtn.disabled = (currentAnimStep === 1);
+
+      if (currentAnimStep === 1) {
+        if (badge) badge.textContent = 'Step 1 of 3';
+        if (title) title.textContent = `1. Dial ${cfg.name} activation code once`;
+        if (desc) desc.textContent = cfg.actNote;
+        if (directDialLink) {
+          directDialLink.href = cfg.actCode ? `tel:${cfg.actCode}` : '#';
+          directDialLink.className = 'w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 active:scale-98 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20 transition cursor-pointer';
+        }
+        if (directDialBtnText) directDialBtnText.textContent = `Tap to Open Real Dialer (${cfg.actDisplay})`;
+        if (nextBtnText) nextBtnText.textContent = 'Next Step';
+      } else if (currentAnimStep === 2) {
+        if (badge) badge.textContent = 'Step 2 of 3';
+        if (title) title.textContent = '2. When Recruiter Calls: Tap Red Decline Button';
+        if (desc) desc.textContent = 'Do not answer on your phone! Tapping Decline automatically transfers the call audio into Planck while your phone stays 100% free.';
+        if (directDialLink) {
+          directDialLink.href = '#';
+          directDialLink.className = 'w-full py-2 px-3 rounded-xl bg-slate-950 border border-slate-800 text-indigo-300 font-semibold text-[11px] flex items-center justify-center gap-1.5 cursor-default';
+        }
+        if (directDialBtnText) directDialBtnText.textContent = 'Audio Streams to Live Answers Workspace';
+        if (nextBtnText) nextBtnText.textContent = 'Next Step';
+      } else if (currentAnimStep === 3) {
+        if (badge) badge.textContent = 'Step 3 of 3';
+        if (title) title.textContent = `3. After call: Dial ${cfg.deactDisplay} to turn off`;
+        if (desc) desc.textContent = cfg.deactNote;
+        if (directDialLink) {
+          directDialLink.href = cfg.deactCode ? `tel:${cfg.deactCode}` : '#';
+          directDialLink.className = 'w-full py-2.5 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-98 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
+        }
+        if (directDialBtnText) directDialBtnText.textContent = cfg.deactCode ? `Tap to Dial Turn Off (${cfg.deactDisplay})` : 'Turn Off in App';
+        if (nextBtnText) nextBtnText.textContent = 'Done! Enter Workspace';
+      }
+
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function openSetupAnimationModal(step = 1) {
+      const modal = document.getElementById('recruiterSetupAnimationModal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        setSetupAnimStep(step);
+      }
+    }
+    window.openSetupAnimationModal = openSetupAnimationModal;
+
+    function closeSetupAnimationModal() {
+      const modal = document.getElementById('recruiterSetupAnimationModal');
+      if (modal) modal.classList.add('hidden');
+      sessionStorage.setItem('planck_setup_anim_viewed', 'true');
+    }
+    window.closeSetupAnimationModal = closeSetupAnimationModal;
+
+    // Auto-launch guide on first mobile visit
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.innerWidth < 1024 && !sessionStorage.getItem('planck_setup_anim_viewed')) {
+        setTimeout(() => {
+          openSetupAnimationModal(1);
+        }, 400);
+      }
+    });
     const startOutboundCallBtn = document.getElementById('startOutboundCallBtn');
 
     // Tabs for Carrier Forwarding & Call Recruiter
