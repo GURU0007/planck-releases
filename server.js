@@ -1967,11 +1967,99 @@ app.post('/api/auth/session', async (req, res) => {
   }
 });
 
-// POST /api/auth/logout
-app.post('/api/auth/logout', (req, res) => {
-  res.clearCookie('auth_token', getAuthCookieOptions(req));
-  res.clearCookie('refresh_token', getAuthCookieOptions(req));
-  return res.json({ ok: true, message: 'Logged out successfully' });
+// POST /api/auth/logout - Comprehensive Session & Active Call Killer
+app.post('/api/auth/logout', async (req, res) => {
+  const authHeader = req.headers?.authorization;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const token = req.cookies?.auth_token || bearerToken;
+  const refreshToken = req.cookies?.refresh_token || req.headers?.['x-refresh-token'];
+
+  let userId = null;
+  if (token || refreshToken) {
+    try {
+      const authData = await getAuthenticatedUser(token, refreshToken);
+      if (authData?.user) {
+        userId = authData.user.id;
+      }
+    } catch (e) {}
+  }
+
+  // If user was resolved, immediately kill any active telecom calls, meters, and WebSockets
+  if (userId) {
+    console.log(`[Auth Logout] User ${userId} signing out - immediately terminating active calls, rooms, and meters.`);
+    const userPhone = userPhoneMap.get(userId);
+    const userAccountRoom = getAccountRoomId(userId, 'user');
+    const userRecruiterRoom = getAccountRoomId(userId, 'recruiter');
+
+    // 1. Terminate all active telecom phone calls for this user
+    for (const [callSid, callData] of activeTelecomCalls.entries()) {
+      const isUserCall = callData.userId === userId ||
+        callData.roomId === userAccountRoom ||
+        callData.roomId === userRecruiterRoom ||
+        (userPhone && (callData.from === userPhone || callData.to === userPhone));
+
+      if (isUserCall) {
+        console.log(`[Logout Force Hangup] Ending Twilio call ${callSid} for user ${userId}`);
+        if (callData.ringTimeoutTimer) clearTimeout(callData.ringTimeoutTimer);
+
+        const pendingRes = pendingTwilioWebhookResponses.get(callSid);
+        if (pendingRes) {
+          try {
+            pendingTwilioWebhookResponses.delete(callSid);
+            pendingRes.setHeader('Content-Type', 'text/xml');
+            pendingRes.send('<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
+          } catch (e) {}
+        }
+        await hangupTwilioCall(callSid);
+        activeTelecomCalls.delete(callSid);
+      }
+    }
+
+    // 2. Stop all active billing meters for this user's calls
+    for (const [callId, meter] of activeCallMeters.entries()) {
+      if (meter && typeof meter.stop === 'function') {
+        try { meter.stop(); } catch (e) {}
+      }
+      activeCallMeters.delete(callId);
+    }
+
+    // 3. Close all active WebSockets for this user's rooms
+    [userAccountRoom, userRecruiterRoom].forEach(rId => {
+      const r = liveRooms.get(rId);
+      if (r) {
+        if (r.hostWs && r.hostWs.readyState === WebSocket.OPEN) {
+          try {
+            r.hostWs.send(JSON.stringify({ type: 'auth_required', message: 'You have signed out. Call & session terminated.' }));
+            r.hostWs.close();
+          } catch (e) {}
+        }
+        r.spectators.forEach(s => {
+          if (s.readyState === WebSocket.OPEN) {
+            try {
+              s.send(JSON.stringify({ type: 'auth_required', message: 'You have signed out. Call & session terminated.' }));
+              s.close();
+            } catch (e) {}
+          }
+        });
+        liveRooms.delete(rId);
+      }
+    });
+  }
+
+  // 4. Properly clear HttpOnly cookies with NO maxAge so browser immediately deletes them
+  const isHttps = req
+    ? (req.secure || req.headers?.['x-forwarded-proto'] === 'https')
+    : (process.env.NODE_ENV === 'production' || process.env.RENDER === 'true');
+  const clearCookieOpts = {
+    path: '/',
+    httpOnly: true,
+    secure: Boolean(isHttps),
+    sameSite: 'lax'
+  };
+  res.clearCookie('auth_token', clearCookieOpts);
+  res.clearCookie('refresh_token', clearCookieOpts);
+
+  return res.json({ ok: true, message: 'Logged out and terminated active calls' });
 });
 
 // POST /api/auth/refresh (Secure server-side token rotation via HttpOnly refresh_token cookie, body, or header)
@@ -3285,7 +3373,7 @@ wss.on('connection', async (ws, req) => {
     console.log(`[Spectator WS] Connected to room: "${roomId}"`);
     let room = liveRooms.get(roomId);
     if (!room) {
-      room = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: roomId === 'main_room' ? 'deep' : 'bullets' };
+      room = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: roomId.startsWith('recruiter_') ? 'short' : (roomId === 'main_room' ? 'deep' : 'bullets') };
       liveRooms.set(roomId, room);
     }
 
@@ -4255,7 +4343,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
       }
     }
     broadcast({ type: 'answer_token', token: quickResponse, answerId });
-    broadcast({ type: 'answer_done', answerId });
+    broadcast({ type: 'answer_done', answerId, question, answerStyle: isConcise ? 'short' : 'deep' });
     return;
   }
 
@@ -4432,7 +4520,7 @@ ${optimizedContext}`
         });
       }
 
-      broadcast({ type: 'answer_done', answerId });
+      broadcast({ type: 'answer_done', answerId, question, answerStyle: isConcise ? 'short' : 'deep' });
       streamSuccess = true;
       break; // Successfully completed!
     } catch (err) {

@@ -247,24 +247,92 @@
     return data;
   }
 
-  // 4. Sign Out
+  // 4. Sign Out - Immediately Stops All Phone Calls, Media Capture, and Sessions
   async function logout() {
+    console.log('[PlanckAuth] Signing out user: terminating active calls, audio recording, screen captures, and WebSockets...');
+
+    // 1. Immediately stop any active telecom phone calls in the browser
+    if (typeof window.hangupActiveCall === 'function') {
+      try { window.hangupActiveCall(); } catch (e) {}
+    }
+    try {
+      fetch('/api/telecom/hangup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId: 'all' })
+      }).catch(() => {});
+    } catch (e) {}
+
+    // 2. Immediately stop any live screen capture & audio recording
+    if (typeof window.stopLiveCapture === 'function') {
+      try { window.stopLiveCapture(); } catch (e) {}
+    }
+    if (typeof window.stopRecording === 'function') {
+      try { window.stopRecording(); } catch (e) {}
+    }
+    if (window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.close === 'function') {
+      try { window.PlanckCodeSnapper.close(); } catch (e) {}
+    }
+
+    // 3. Force stop any lingering MediaStream tracks (microphone, tab audio, display media)
+    try {
+      if (window.liveAudioStream && typeof window.liveAudioStream.getTracks === 'function') {
+        window.liveAudioStream.getTracks().forEach(t => { try { t.stop(); } catch(e){} });
+      }
+      if (window.audioStream && typeof window.audioStream.getTracks === 'function') {
+        window.audioStream.getTracks().forEach(t => { try { t.stop(); } catch(e){} });
+      }
+    } catch (e) {}
+
+    // 4. Force disconnect any open WebSockets immediately
+    try {
+      if (window.socket && window.socket.readyState === WebSocket.OPEN) {
+        window.socket.close();
+      }
+      if (window.liveHostWs && window.liveHostWs.readyState === WebSocket.OPEN) {
+        window.liveHostWs.close();
+      }
+      if (window.specWs && window.specWs.readyState === WebSocket.OPEN) {
+        window.specWs.close();
+      }
+    } catch (e) {}
+
+    // 5. Send server logout request to cut carrier calls, meters & clear cookies
+    const currentToken = localStorage.getItem('planck_auth_token') || '';
+    const currentRefreshToken = localStorage.getItem('planck_refresh_token') || '';
     try {
       await fetch('/api/auth/logout', {
         method: 'POST',
-        credentials: 'same-origin'
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': currentToken ? `Bearer ${currentToken}` : '',
+          'x-refresh-token': currentRefreshToken
+        }
       });
     } catch (e) {
       console.warn('[PlanckAuth] Logout network error:', e);
     }
+
+    // 6. Clear all client cookies and storage
+    try {
+      document.cookie = 'auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
+      document.cookie = 'refresh_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
+    } catch (e) {}
+
     currentUser = null;
     currentSubscription = null;
     localStorage.removeItem('planck_auth_token');
     localStorage.removeItem('planck_refresh_token');
     localStorage.removeItem('planck_user');
     localStorage.removeItem('planck_subscription');
+    try { sessionStorage.clear(); } catch (e) {}
+
     renderNavAuthUI(false);
     notifyListeners();
+
+    // 7. Hard redirect to landing page to completely purge JS execution state
+    window.location.href = '/';
   }
 
   // 5. Update UI Navigation Controls

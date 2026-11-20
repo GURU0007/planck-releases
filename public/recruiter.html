@@ -860,10 +860,21 @@
     let activeCallControlId = null;
     let currentStyle = 'short';
     let cachedAnswersByQuestion = {};
+    let currentTurnAnswers = {
+      question: '',
+      short: '',
+      deep: ''
+    };
+    let activeGeneratingStyle = null;
     let pastTurns = [];
     let callTimerInterval = null;
     let callSeconds = 0;
     let currentRemainingMinutes = 10;
+
+    function normalizeQuestionKey(text) {
+      if (!text) return '';
+      return String(text).trim().toLowerCase().replace(/[^\w\s]/g, '').replace(/\s+/g, ' ');
+    }
 
     function updateAccountRoomUI() {
       const roomBadge = document.getElementById('accountRoomBadge');
@@ -1334,21 +1345,35 @@
         socket.send(JSON.stringify({ type: 'set_answer_style', style: currentStyle, roomId }));
       }
 
+      // 1. Instant switch: check active current turn answers
+      if (currentTurnAnswers[style]) {
+        answerEmptyState.classList.add('hidden');
+        recruiterAnswerContent.classList.remove('hidden');
+        renderAnswer(currentTurnAnswers[style]);
+        const answerContainer = document.getElementById('recruiterAnswerContainer');
+        if (answerContainer) answerContainer.scrollTop = 0;
+        return;
+      }
+
+      // 2. Next check cached questions by normalized key
       const speechBox = document.getElementById('recruiterSpeechBox');
-      const q = currentQuestionText || (speechBox ? speechBox.value.trim() : '');
+      const q = currentQuestionText || (speechBox ? speechBox.value.trim() : '') || currentTurnAnswers.question;
+      const normQ = normalizeQuestionKey(q);
+
+      if (normQ && cachedAnswersByQuestion[normQ] && cachedAnswersByQuestion[normQ][style]) {
+        currentTurnAnswers[style] = cachedAnswersByQuestion[normQ][style];
+        currentTurnAnswers.question = q;
+        answerEmptyState.classList.add('hidden');
+        recruiterAnswerContent.classList.remove('hidden');
+        renderAnswer(cachedAnswersByQuestion[normQ][style]);
+        const answerContainer = document.getElementById('recruiterAnswerContainer');
+        if (answerContainer) answerContainer.scrollTop = 0;
+        return;
+      }
+
+      // 3. If style is not in cache, immediately generate it for the active question
       if (q) {
-        const cached = cachedAnswersByQuestion[q];
-        if (cached && cached[style]) {
-          // Instantly switch between short and deep with identical question intact
-          answerEmptyState.classList.add('hidden');
-          recruiterAnswerContent.classList.remove('hidden');
-          renderAnswer(cached[style]);
-          const answerContainer = document.getElementById('recruiterAnswerContainer');
-          if (answerContainer) answerContainer.scrollTop = 0;
-        } else if (questionAnsweredPendingNextTurn || (speechBox && speechBox.value.trim())) {
-          // Generate this style while question stays completely the same
-          generateAnswerNow(style);
-        }
+        generateAnswerNow(style, q);
       }
     }
     window.switchAnswerStyle = switchAnswerStyle;
@@ -1611,6 +1636,7 @@
           // If previous question was answered, clear it as soon as the recruiter begins speaking the next question
           if (questionAnsweredPendingNextTurn) {
             questionAnsweredPendingNextTurn = false;
+            currentTurnAnswers = { question: '', short: '', deep: '' };
             speechBox.value = '';
           }
 
@@ -1643,11 +1669,13 @@
           setMobilePane('prompter');
         }
         currentQuestionText = data.question;
+        currentTurnAnswers.question = data.question;
         activeAnswerTokens = '';
-        if (data.answerStyle) {
-          currentStyle = data.answerStyle;
-          updateAnswerStyleBtnClasses(currentStyle);
-        }
+        const incomingStyle = data.answerStyle || activeGeneratingStyle || currentStyle;
+        activeGeneratingStyle = incomingStyle;
+        currentStyle = incomingStyle;
+        updateAnswerStyleBtnClasses(currentStyle);
+
         answerEmptyState.classList.add('hidden');
         recruiterAnswerContent.classList.remove('hidden');
         recruiterAnswerContent.innerHTML = '';
@@ -1659,20 +1687,38 @@
       // 6. Answer Streaming Token (Lock view to top so 1st paragraph is immediately readable)
       if (data.type === 'answer_token') {
         activeAnswerTokens += data.token;
-        renderAnswer(activeAnswerTokens);
+        if (!activeGeneratingStyle || activeGeneratingStyle === currentStyle) {
+          renderAnswer(activeAnswerTokens);
+        }
       }
 
       // 7. Answer Done
       if (data.type === 'answer_done') {
-        if (!cachedAnswersByQuestion[currentQuestionText]) {
-          cachedAnswersByQuestion[currentQuestionText] = {};
+        const finishedStyle = data.answerStyle || activeGeneratingStyle || currentStyle;
+        const q = data.question || currentQuestionText || currentTurnAnswers.question;
+        const normQ = normalizeQuestionKey(q);
+
+        if (normQ) {
+          if (!cachedAnswersByQuestion[normQ]) {
+            cachedAnswersByQuestion[normQ] = {};
+          }
+          cachedAnswersByQuestion[normQ][finishedStyle] = activeAnswerTokens;
         }
-        cachedAnswersByQuestion[currentQuestionText][currentStyle] = activeAnswerTokens;
+
+        currentTurnAnswers[finishedStyle] = activeAnswerTokens;
+        currentTurnAnswers.question = q;
+
+        // If user is currently looking at this style, ensure clean finalized rendering
+        if (finishedStyle === currentStyle) {
+          renderAnswer(activeAnswerTokens);
+        }
+
+        activeGeneratingStyle = null;
 
         pastTurns.unshift({
-          question: currentQuestionText,
+          question: q,
           answer: activeAnswerTokens,
-          style: currentStyle,
+          style: finishedStyle,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         });
         renderHistory();
@@ -1682,6 +1728,7 @@
 
       // 8. Answer Error
       if (data.type === 'answer_error') {
+        activeGeneratingStyle = null;
         recruiterAnswerContent.classList.remove('hidden');
         recruiterAnswerContent.innerHTML = `
           <div class="bg-red-950/40 border border-red-700/60 rounded-2xl p-4 text-red-300 text-sm flex items-center justify-between">
@@ -1695,6 +1742,7 @@
     // Clean Live Speech & Instant Manual Answer Generator
     function clearSpeechBox(sendWs = true) {
       questionAnsweredPendingNextTurn = false;
+      currentTurnAnswers = { question: '', short: '', deep: '' };
       const speechBox = document.getElementById('recruiterSpeechBox');
       if (speechBox) speechBox.value = '';
       const badge = document.getElementById('speechWordCountBadge');
@@ -1707,20 +1755,26 @@
       }
     }
 
-    function generateAnswerNow(explicitStyle) {
+    function generateAnswerNow(explicitStyle, overrideText) {
       if (window.innerWidth < 1024 && typeof setMobilePane === 'function') {
         setMobilePane('prompter');
       }
       const speechBox = document.getElementById('recruiterSpeechBox');
-      const text = speechBox ? speechBox.value.trim() : '';
+      const text = (overrideText || (speechBox ? speechBox.value.trim() : '') || currentQuestionText || currentTurnAnswers.question || '').trim();
 
       if (!text) {
         alert('Please wait for the recruiter to speak or type a question into the box first.');
         return;
       }
 
-      const styleToUse = explicitStyle || currentStyle || 'deep';
+      // Restore speechBox value if empty so user can reference it
+      if (speechBox && !speechBox.value.trim()) {
+        speechBox.value = text;
+      }
+
+      const styleToUse = explicitStyle || currentStyle || 'short';
       currentStyle = styleToUse;
+      activeGeneratingStyle = styleToUse;
 
       // Update answer tab buttons visual state
       updateAnswerStyleBtnClasses(styleToUse);
@@ -1728,11 +1782,13 @@
       console.log(`[Generate Answer (${styleToUse}) via WebSocket]:`, text.substring(0, 80));
 
       currentQuestionText = text;
+      currentTurnAnswers.question = text;
       activeAnswerTokens = '';
       questionAnsweredPendingNextTurn = true;
 
-      if (!cachedAnswersByQuestion[text]) {
-        cachedAnswersByQuestion[text] = {};
+      const normQ = normalizeQuestionKey(text);
+      if (!cachedAnswersByQuestion[normQ]) {
+        cachedAnswersByQuestion[normQ] = {};
       }
 
       // Keep question visible in the box while reading answer; update badge to indicate answered status
