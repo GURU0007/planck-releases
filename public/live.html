@@ -135,25 +135,6 @@
       cursor: pointer;
       box-shadow: 0 0 8px rgba(99, 102, 241, 0.7);
     }
-    /* Anti-Cheat Ghost Mouse Pass-Through Shield (Active by Default) */
-    body.ghost-shield-active #qaViewContainer {
-      pointer-events: none !important;
-    }
-    body.ghost-shield-active #qaAnswerContent,
-    body.ghost-shield-active #interviewerQuestionCard,
-    body.ghost-shield-active #continuousTextFlow,
-    body.ghost-shield-active #liveAuthGateModal,
-    body.ghost-shield-active #audioHelpModal,
-    body.ghost-shield-active #pinModal,
-    body.ghost-shield-active #planckCodeModal,
-    body.ghost-shield-active button,
-    body.ghost-shield-active input,
-    body.ghost-shield-active textarea,
-    body.ghost-shield-active a,
-    body.ghost-shield-active [role="button"],
-    body.ghost-shield-active .interactive-ctrl {
-      pointer-events: auto !important;
-    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans h-screen h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden selection:bg-indigo-500 selection:text-white">
@@ -1439,40 +1420,6 @@
       .catch(err => console.warn('[Steer REST error]:', err));
     }
 
-    // Anti-Cheat Ghost Mouse Pass-Through Shield (Active by default in stealth)
-    // Makes the floating overlay transparent to mouse events (pointer-events: none)
-    // All mouse movements, clicks, and scrolls pass straight through to HackerRank / IDE beneath,
-    // completely preventing 'window.onblur' and 'document.onmouseleave' from ever firing!
-    let isGhostShieldActive = false;
-    function toggleGhostShield(forceState) {
-      isGhostShieldActive = forceState !== undefined ? forceState : !isGhostShieldActive;
-
-      if (isGhostShieldActive) {
-        document.body.classList.add('ghost-shield-active');
-        qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/90 border border-emerald-600 text-emerald-200 font-bold px-2.5 py-0.5 rounded-full';
-        qaAnswerStatusBadge.textContent = '🛡️ Ghost Shield Active (Alt+G)';
-        setTimeout(() => {
-          qaAnswerStatusBadge.textContent = 'Ready';
-        }, 1800);
-      } else {
-        document.body.classList.remove('ghost-shield-active');
-        qaAnswerStatusBadge.textContent = 'Normal Mode';
-        setTimeout(() => {
-          qaAnswerStatusBadge.textContent = 'Ready';
-        }, 1200);
-      }
-    }
-
-    // Activate Ghost Mouse Shield by default on stealth copilot load!
-    toggleGhostShield(true);
-
-    // Global Hotkey: Alt+G toggles Ghost Mouse Shield anytime
-    window.addEventListener('keydown', (e) => {
-      if (e.altKey && e.key.toLowerCase() === 'g') {
-        e.preventDefault();
-        toggleGhostShield();
-      }
-    });
 
     // Gap A: Pin Window Directly Below Webcam (Top-Center Eye-Line Pin Mode)
     function snapWindowToWebcam() {

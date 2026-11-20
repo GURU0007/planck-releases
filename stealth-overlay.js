@@ -64,10 +64,6 @@ function createStealthWindow() {
       window._electronSetWindowOpacity = function(val) {
         document.title = "__OPACITY__:" + val;
       };
-      // Auto-enable Ghost Shield pass-through in stealth overlay to prevent focus stealing (window.onblur)
-      if (typeof toggleGhostShield === 'function') {
-        toggleGhostShield(true);
-      }
     `);
   });
 
