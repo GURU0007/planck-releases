@@ -609,14 +609,18 @@
 
     // Spectator Client Logic (Account-Specific Channel)
     const urlParams = new URLSearchParams(window.location.search);
-    let roomId = urlParams.get('room');
-    if (!roomId || roomId === 'main_room') {
+    function getLiveRoomId() {
+      const urlRoom = urlParams.get('room');
+      if (urlRoom && urlRoom !== 'main_room' && urlRoom !== 'user_stealth' && urlRoom !== 'user_guest') {
+        return urlRoom.trim();
+      }
       const u = window.PlanckAuth ? window.PlanckAuth.getUser() : null;
       if (u) {
-        roomId = u.accountRoomId || (typeof window.PlanckAuth.getAccountRoomId === 'function' ? window.PlanckAuth.getAccountRoomId() : `user_${u.id.replace(/[^a-zA-Z0-9]/g, '').substring(0, 12)}`);
+        return u.accountRoomId || (typeof window.PlanckAuth.getAccountRoomId === 'function' ? window.PlanckAuth.getAccountRoomId() : `user_${u.id.replace(/[^a-zA-Z0-9]/g, '').substring(0, 12)}`);
       }
+      return localStorage.getItem('planck_room_id') || 'user_stealth';
     }
-    if (!roomId) roomId = localStorage.getItem('planck_room_id') || 'user_stealth';
+    let roomId = getLiveRoomId();
     let roomPin = urlParams.get('pin') || '';
     const modeParam = urlParams.get('mode') || urlParams.get('view');
 
@@ -887,6 +891,9 @@
         return;
       }
 
+      roomId = getLiveRoomId();
+      if (roomIdDisplay) roomIdDisplay.textContent = roomId;
+
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
       let wsUrl = `${protocol}//${window.location.host}/ws?spectator=true&roomId=${encodeURIComponent(roomId)}`;
@@ -1039,6 +1046,22 @@
         if (window.PlanckAuth && typeof window.PlanckAuth.openAuthModal === 'function') {
           window.PlanckAuth.openAuthModal('signin');
         }
+        return;
+      }
+
+      if (data.type === 'unauthorized_room') {
+        console.warn('[Live Copilot] Unauthorized room signal:', data.message);
+        roomId = getLiveRoomId();
+        if (roomIdDisplay) roomIdDisplay.textContent = roomId;
+        return;
+      }
+
+      if (data.type === 'concurrent_session_kicked') {
+        console.warn('[Live Copilot] Concurrent session kick:', data.message);
+        if (isCapturingAudio && typeof stopLiveCapture === 'function') {
+          stopLiveCapture();
+        }
+        alert(data.message || 'Session disconnected: your account was opened in another window.');
         return;
       }
 
@@ -2085,7 +2108,10 @@
         }
 
         // Connect as Host WS to stream audio directly
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        roomId = getLiveRoomId();
+      if (roomIdDisplay) roomIdDisplay.textContent = roomId;
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
         const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
         let wsUrl = `${protocol}//${window.location.host}/ws?sampleRate=${sampleRate}&roomId=${encodeURIComponent(roomId)}`;
@@ -2151,8 +2177,12 @@
           }
         };
 
-        liveHostWs.onclose = () => {
+        liveHostWs.onclose = (event) => {
+          console.warn('[Live Capture] Host WebSocket closed. Code:', event?.code, 'Reason:', event?.reason);
           if (isCapturingAudio) stopLiveCapture();
+        };
+        liveHostWs.onerror = (err) => {
+          console.error('[Live Capture] Host WebSocket error:', err);
         };
 
         audioTracks[0].onended = () => {
@@ -2498,8 +2528,12 @@
     // Listen for auth state change so spectator connects cleanly once signed in
     if (window.PlanckAuth && typeof window.PlanckAuth.onAuthStateChanged === 'function') {
       window.PlanckAuth.onAuthStateChanged((user) => {
-        if (user && !isHostCapturing && (!specWs || specWs.readyState !== WebSocket.OPEN)) {
-          connectSpectator();
+        if (user) {
+          roomId = getLiveRoomId();
+          if (roomIdDisplay) roomIdDisplay.textContent = roomId;
+          if (!isHostCapturing && (!specWs || specWs.readyState !== WebSocket.OPEN)) {
+            connectSpectator();
+          }
         }
       });
     }

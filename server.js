@@ -3544,7 +3544,7 @@ wss.on('connection', async (ws, req) => {
   const parsedUrl = url.parse(req.url, true);
   const clientSampleRate = parseInt(parsedUrl.query.sampleRate, 10) || 48000;
   const isSpectator = parsedUrl.query.spectator === 'true';
-  const roomId = (parsedUrl.query.roomId || 'session_default').trim();
+  let roomId = (parsedUrl.query.roomId || 'session_default').trim();
   const providedPin = (parsedUrl.query.pin || '').trim();
 
   // Strict Authentication & Paid Subscription Verification
@@ -3566,9 +3566,14 @@ wss.on('connection', async (ws, req) => {
     return;
   }
 
+  // Auto-bind authenticated user connecting to a fallback room into their actual account room
+  const isDefaultOrGuestRoom = ['recruiter_default', 'user_default', 'user_guest', 'user_stealth', 'main_room', 'session_default'].includes(roomId);
+  if (check.user && isDefaultOrGuestRoom && !roomId.startsWith('recruiter_')) {
+    roomId = getAccountRoomId(check.user.id, 'user');
+  }
+
   // Strict Account Room Ownership Validation (Prevents IDOR & Eavesdropping)
   // If the room is an account-specific channel ('user_*' or 'recruiter_*'), ONLY the verified account owner may connect!
-  const isDefaultOrGuestRoom = ['recruiter_default', 'user_default', 'user_guest', 'main_room', 'session_default'].includes(roomId);
   if (!isDefaultOrGuestRoom && (roomId.startsWith('user_') || roomId.startsWith('recruiter_')) && check.user) {
     const myUserRoom = getAccountRoomId(check.user.id, 'user');
     const myRecruiterRoom = getAccountRoomId(check.user.id, 'recruiter');
