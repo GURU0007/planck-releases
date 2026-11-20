@@ -348,11 +348,11 @@
     const activeSub = currentSubscription || getSubscription();
     const isAuthed = (isAuthenticated === true) || (isAuthenticated !== false && Boolean(activeUser));
 
-    // Standalone Pricing Link (Available on all pages so users can upgrade / top up anytime; hidden on mobile to maximize room for balance & avatar)
+    // Standalone Pricing Button (Available on mobile and web with white text)
     const pricingBtnHtml = `
-      <button onclick="window.PlanckAuth.openPricingModal()" class="hidden sm:flex text-indigo-400 hover:text-indigo-300 font-bold px-2 py-1.5 rounded-xl text-xs items-center gap-1 transition cursor-pointer" title="View Pricing & Plans">
-        <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-        <span>Pricing</span>
+      <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-white border border-slate-700/80 hover:border-slate-500 font-semibold text-xs shadow-sm transition active:scale-95 cursor-pointer shrink-0" title="View Pricing & Plans">
+        <i data-lucide="zap" class="w-3.5 h-3.5 text-cyan-400"></i>
+        <span class="text-white font-semibold">Pricing</span>
       </button>
     `;
 
@@ -1308,6 +1308,11 @@
   }
 
   function openPricingModal() {
+    const pricingSection = document.getElementById('pricing');
+    if (pricingSection && (window.location.pathname === '/' || window.location.pathname === '/landing' || window.location.pathname === '/landing.html')) {
+      pricingSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     const modal = ensurePricingModal();
     hidePricingBanner();
     updatePricingCardsUI();
