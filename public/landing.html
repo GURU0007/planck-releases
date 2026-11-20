@@ -57,74 +57,6 @@
     .glow-bg {
       animation: pulseGlow 6s ease-in-out infinite;
     }
-
-    /* Parakeet-style Sheen & Breathing Aura Animation */
-    @keyframes pkSheen {
-      0% { transform: translateX(-120%); }
-      100% { transform: translateX(280%); }
-    }
-    .btn-sheen {
-      position: relative;
-      overflow: hidden;
-    }
-    .btn-sheen::after {
-      content: '';
-      position: absolute;
-      top: 0;
-      left: 0;
-      bottom: 0;
-      width: 45%;
-      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
-      animation: pkSheen 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-      pointer-events: none;
-    }
-
-    @keyframes pkBreathe {
-      0% { transform: scale(0.96); opacity: 0.45; }
-      100% { transform: scale(1.05); opacity: 0.85; }
-    }
-    .btn-breathe-glow {
-      animation: pkBreathe 3.2s ease-in-out infinite alternate;
-    }
-
-    /* Floating Integration Badges */
-    @keyframes pkFloatA {
-      0%, 100% { transform: translateY(0px) rotate(-3deg); }
-      50% { transform: translateY(-10px) rotate(1deg); }
-    }
-    @keyframes pkFloatB {
-      0%, 100% { transform: translateY(0px) rotate(3deg); }
-      50% { transform: translateY(-12px) rotate(-2deg); }
-    }
-    .float-badge-a { animation: pkFloatA 7s ease-in-out infinite; }
-    .float-badge-b { animation: pkFloatB 8s ease-in-out 1s infinite; }
-
-    /* Live Equalizer Soundwave */
-    @keyframes waveBounce {
-      0%, 100% { height: 4px; opacity: 0.4; }
-      50% { height: 20px; opacity: 1; }
-    }
-    .wave-bar {
-      width: 3px;
-      border-radius: 9999px;
-      background: linear-gradient(to top, #06b6d4, #818cf8);
-      animation: waveBounce 1.2s ease-in-out infinite alternate;
-    }
-
-    /* Glassmorphic Bento Cards */
-    .bento-card {
-      background: rgba(15, 23, 42, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    .bento-card:hover {
-      border-color: rgba(99, 102, 241, 0.4);
-      transform: translateY(-2px);
-      box-shadow: 0 20px 40px -15px rgba(99, 102, 241, 0.15);
-    }
-
     /* Custom scrollbars */
     ::-webkit-scrollbar {
       width: 6px;
@@ -153,29 +85,17 @@
 
   <!-- TOP NAVIGATION BAR -->
   <header class="relative z-20 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md sticky top-0 px-4 sm:px-8 py-3.5 flex items-center justify-between">
-    <div class="flex items-center gap-6">
+    <div class="flex items-center gap-3">
       <a href="/" class="flex items-center gap-2.5 group">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 via-indigo-600 to-purple-600 flex items-center justify-center shadow-lg shadow-cyan-500/25 group-hover:scale-105 transition-transform">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-500 flex items-center justify-center shadow-lg shadow-indigo-500/25 group-hover:scale-105 transition-transform">
           <i data-lucide="zap" class="w-5 h-5 text-white fill-white"></i>
         </div>
         <div class="flex items-center">
           <span class="text-lg font-black tracking-tight text-white">
-            planck<span class="text-cyan-400">.ai</span>
+            planck<span class="text-indigo-400">.ai</span>
           </span>
         </div>
       </a>
-
-      <!-- Desktop Nav Links (Recruiter Copilot Highlighted First) -->
-      <nav class="hidden lg:flex items-center gap-6 text-xs font-semibold text-slate-300">
-        <a href="#landingCard_recruiter" class="text-cyan-400 hover:text-cyan-300 transition flex items-center gap-1.5">
-          <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
-          <span>Recruiter Phone Copilot</span>
-        </a>
-        <a href="#hero-mockup-section" class="hover:text-cyan-400 transition">Live Teleprompter</a>
-        <a href="#copilot-feature-cards" class="hover:text-cyan-400 transition">Interview Assistant</a>
-        <a href="#privacy-section" class="hover:text-cyan-400 transition">Privacy &amp; Compliance</a>
-        <a href="#pricing" class="hover:text-cyan-400 transition">Pricing</a>
-      </nav>
     </div>
 
     <!-- Right-Side Auth & User Minute Ledger -->
@@ -183,457 +103,154 @@
   </header>
 
   <!-- MAIN HERO SECTION -->
-  <main class="relative z-10 flex-1 w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-12 py-8 sm:py-14 flex flex-col justify-center items-center">
+  <main class="relative z-10 flex-1 w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-12 py-8 sm:py-12 flex flex-col justify-center">
 
-    <!-- HERO HEADER: RECRUITER & INTERVIEW PERFORMANCE COPILOT -->
-    <div class="text-center max-w-4xl mx-auto mb-8 sm:mb-12 flex flex-col items-center">
-      
-      <!-- Social Proof Top Ribbon -->
-      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/90 border border-slate-800 shadow-xl mb-6 text-xs font-medium text-slate-300 backdrop-blur-md">
-        <span class="flex items-center text-amber-400 gap-0.5 text-xs font-bold">
-          <i data-lucide="star" class="w-3.5 h-3.5 fill-amber-400 text-amber-400"></i>
-          <span>4.92</span>
-        </span>
-        <span class="text-slate-600">•</span>
-        <span>Trusted across 15,000+ Recruiter Calls &amp; Technical Interviews</span>
-        <span class="text-slate-600 hidden sm:inline">•</span>
-        <span class="text-cyan-400 font-semibold hidden sm:inline">Executive Performance Copilot</span>
-      </div>
-
-      <!-- Main Headline (Balanced & Professional) -->
-      <h1 class="text-3xl sm:text-6xl lg:text-7xl font-black tracking-tight text-white leading-[1.08] mb-5">
-        Your Real-Time <span class="bg-gradient-to-r from-cyan-400 via-sky-300 to-indigo-400 bg-clip-text text-transparent">Career &amp; Interview</span> Copilot
-      </h1>
-
-      <!-- Subtitle -->
-      <p class="text-sm sm:text-lg text-slate-400 max-w-3xl mx-auto leading-relaxed mb-8">
-        Never freeze under pressure. From unexpected recruiter screening calls to deep technical rounds, Planck silently streams structured STAR talking points, salary negotiation leverage, and live recall right when you need them.
-      </p>
-
-      <!-- Hero Action CTAs -->
-      <div class="flex flex-col sm:flex-row items-center justify-center gap-3 w-full sm:w-auto mb-10">
-        <!-- Primary Claim Button with Breathing Glow & Sheen -->
-        <div class="relative w-full sm:w-auto flex items-center justify-center">
-          <div class="btn-breathe-glow absolute -inset-1 rounded-2xl bg-gradient-to-r from-cyan-500 to-indigo-600 blur-md opacity-75"></div>
-          <button id="heroTrialCtaBtn" onclick="handleHeroTrialClick()" class="btn-sheen relative w-full sm:w-auto px-7 py-3.5 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-500 hover:from-cyan-300 hover:to-indigo-400 active:scale-95 text-slate-950 font-black text-sm transition-all shadow-xl shadow-cyan-500/25 flex items-center justify-center gap-2.5 cursor-pointer group">
-            <i id="heroBannerIcon" data-lucide="gift" class="w-4 h-4 text-slate-950 stroke-[2.5]"></i>
-            <span id="heroBannerBtnText" class="hidden sm:inline">Try 20 Minutes Free</span>
-            <span id="heroBannerBtnTextMobile" class="sm:hidden font-bold">Try 20 Mins Free</span>
-            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition-transform stroke-[2.5]"></i>
-          </button>
-        </div>
-
-        <!-- Secondary: Focus on Recruiter Copilot -->
-        <a href="#landingCard_recruiter" class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-800 hover:border-slate-700 font-bold text-sm transition flex items-center justify-center gap-2">
-          <i data-lucide="phone-call" class="w-3.5 h-3.5 text-indigo-400"></i>
-          <span>Explore Recruiter Phone Screen</span>
-        </a>
-      </div>
-
-      <!-- Compact Trial Banner (Keeps Dynamic Quota Handlers Functional) -->
-      <div class="w-full max-w-4xl mx-auto p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800/80 flex items-center justify-between gap-3 text-left">
-        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
-          <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0"></span>
-          <div class="min-w-0">
-            <div id="heroBannerHeading" class="text-xs sm:text-sm font-bold text-white truncate">
-              Instant Activation: <span class="text-cyan-400">20 Minutes Free Trial</span>
-            </div>
-            <p id="heroBannerDesc" class="text-[11px] sm:text-xs text-slate-400 hidden sm:block truncate">
-              Includes full phone screening copilot, desktop interview teleprompter, and zero credit card required.
-            </p>
-          </div>
-        </div>
-        <span id="heroBannerSubBadge" class="text-[10px] sm:text-xs font-bold text-emerald-400 uppercase tracking-wider px-2 py-1 bg-emerald-950/80 border border-emerald-800/60 rounded-lg shrink-0">
-          No Card Needed
-        </span>
-      </div>
-
-    </div>
-
-    <!-- THE CENTERPIECE: DUAL-MODE PRODUCT MOCKUP (RECRUITER COPILOT + INTERVIEW TELEPROMPTER) -->
-    <div id="hero-mockup-section" class="w-full max-w-5xl mx-auto mb-16 relative scroll-mt-24">
-      
-      <!-- Floating Platform Integration Badges -->
-      <div class="hidden md:flex float-badge-a absolute -left-7 top-1/4 z-20 items-center gap-2 px-3 py-2 rounded-xl bg-slate-900/95 border border-slate-800 shadow-2xl backdrop-blur-md">
-        <div class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold text-xs">
-          <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
-        </div>
-        <div class="text-left">
-          <div class="text-[11px] font-bold text-white leading-tight">Phone Screen Copilot</div>
-          <div class="text-[9px] text-cyan-400 font-mono">iOS &amp; Android Native</div>
-        </div>
-      </div>
-
-      <div class="hidden md:flex float-badge-b absolute -left-5 bottom-1/4 z-20 items-center gap-2 px-3 py-2 rounded-xl bg-slate-900/95 border border-slate-800 shadow-2xl backdrop-blur-md">
-        <div class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs">
-          <i data-lucide="dollar-sign" class="w-3.5 h-3.5"></i>
-        </div>
-        <div class="text-left">
-          <div class="text-[11px] font-bold text-white leading-tight">Salary Intelligence</div>
-          <div class="text-[9px] text-emerald-400 font-mono">Live Compensation Tips</div>
-        </div>
-      </div>
-
-      <div class="hidden md:flex float-badge-b absolute -right-7 top-1/4 z-20 items-center gap-2 px-3 py-2 rounded-xl bg-slate-900/95 border border-slate-800 shadow-2xl backdrop-blur-md">
-        <div class="w-6 h-6 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center font-bold text-xs">
-          <i data-lucide="video" class="w-3.5 h-3.5"></i>
-        </div>
-        <div class="text-left">
-          <div class="text-[11px] font-bold text-white leading-tight">Video Teleprompter</div>
-          <div class="text-[9px] text-sky-400 font-mono">Natural Eye Contact</div>
-        </div>
-      </div>
-
-      <div class="hidden md:flex float-badge-a absolute -right-5 bottom-1/4 z-20 items-center gap-2 px-3 py-2 rounded-xl bg-slate-900/95 border border-slate-800 shadow-2xl backdrop-blur-md">
-        <div class="w-6 h-6 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-xs">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-        </div>
-        <div class="text-left">
-          <div class="text-[11px] font-bold text-white leading-tight">STAR Recall</div>
-          <div class="text-[9px] text-purple-300 font-mono">Bulletproof Structure</div>
-        </div>
-      </div>
-
-      <!-- The Simulated Performance Workspace Frame -->
-      <div class="relative z-10 w-full rounded-2xl bg-slate-950/90 border border-slate-800 shadow-2xl shadow-cyan-950/20 backdrop-blur-2xl overflow-hidden">
+    <!-- COMPACT HERO BANNER: 20-MINUTE FREE TRIAL (SUPER COMPACT ON MOBILE) -->
+    <div class="w-full max-w-5xl mx-auto mb-4 sm:mb-12">
+      <div class="w-full bg-gradient-to-r from-slate-900 via-indigo-950/60 to-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-xl sm:rounded-2xl p-2.5 sm:p-7 flex flex-row items-center justify-between gap-2.5 sm:gap-6 shadow-xl transition-colors">
         
-        <!-- Window Title Bar with Tab Switcher -->
-        <div class="flex flex-wrap items-center justify-between px-4 sm:px-5 py-3 border-b border-slate-800/80 bg-slate-900/90 gap-2">
-          
-          <div class="flex items-center gap-3">
-            <div class="flex items-center gap-1.5">
-              <span class="w-3 h-3 rounded-full bg-red-500/80"></span>
-              <span class="w-3 h-3 rounded-full bg-amber-500/80"></span>
-              <span class="w-3 h-3 rounded-full bg-emerald-500/80"></span>
-            </div>
-            
-            <!-- Interactive Workspace Mode Switcher -->
-            <div class="inline-flex p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs">
-              <button type="button" onclick="switchMockupTab('recruiter')" id="mockupTab_recruiter" class="px-3 py-1 rounded-md font-bold transition-all bg-indigo-600 text-white shadow-sm flex items-center gap-1.5 cursor-pointer">
-                <i data-lucide="phone-call" class="w-3 h-3"></i>
-                <span>Recruiter Phone Screen</span>
-              </button>
-              <button type="button" onclick="switchMockupTab('interview')" id="mockupTab_interview" class="px-3 py-1 rounded-md font-semibold transition-all text-slate-400 hover:text-white flex items-center gap-1.5 cursor-pointer">
-                <i data-lucide="monitor" class="w-3 h-3"></i>
-                <span>Technical Interview Teleprompter</span>
-              </button>
-            </div>
+        <div class="flex items-center gap-2.5 sm:gap-5 min-w-0">
+          <!-- Glowing Gift Icon Box -->
+          <div class="w-7 h-7 sm:w-12 sm:h-12 rounded-lg sm:rounded-2xl bg-gradient-to-tr from-emerald-400 via-teal-400 to-indigo-600 flex items-center justify-center text-white shadow-md sm:shadow-lg shadow-emerald-500/25 shrink-0">
+            <i id="heroBannerIcon" data-lucide="gift" class="w-3.5 h-3.5 sm:w-6 sm:h-6 stroke-[2.2]"></i>
           </div>
-
-          <div class="flex items-center gap-2">
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-600/40 text-[10px] font-mono text-emerald-300">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-              <span>&lt;120ms Real-Time Stream</span>
-            </span>
-            <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 text-[10px] font-mono text-slate-300">
-              Private Teleprompter
-            </span>
-          </div>
-
-        </div>
-
-        <!-- MOCKUP VIEW 1: RECRUITER PHONE SCREEN COPILOT (ANIMATED DUAL PHONE + WORKSPACE PREVIEW) -->
-        <div id="mockupView_recruiter" class="p-4 sm:p-7 space-y-6">
-          
-          <!-- Scenario Quick Toggles -->
-          <div class="flex flex-wrap items-center justify-between gap-2.5 pb-2 border-b border-slate-800/80">
-            <span class="text-xs font-bold text-slate-400 flex items-center gap-1.5">
-              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i>
-              <span>Live Phone Screening Scenarios:</span>
-            </span>
-            <div class="flex flex-wrap items-center gap-1.5 text-xs">
-              <button type="button" onclick="selectRecruiterScenario(0)" id="recScenBtn_0" class="px-2.5 py-1 rounded-lg font-bold transition-all bg-indigo-600 text-white shadow-xs cursor-pointer">
-                1. Salary &amp; Comp
-              </button>
-              <button type="button" onclick="selectRecruiterScenario(1)" id="recScenBtn_1" class="px-2.5 py-1 rounded-lg font-semibold transition-all text-slate-400 hover:text-white bg-slate-900 border border-slate-800 cursor-pointer">
-                2. Why Leaving
-              </button>
-              <button type="button" onclick="selectRecruiterScenario(2)" id="recScenBtn_2" class="px-2.5 py-1 rounded-lg font-semibold transition-all text-slate-400 hover:text-white bg-slate-900 border border-slate-800 cursor-pointer">
-                3. Production Outage
-              </button>
+          <!-- Text Content -->
+          <div class="space-y-0.5 sm:space-y-1 text-left min-w-0">
+            <div class="flex items-center gap-1.5 sm:gap-2">
+              <span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+              <span id="heroBannerSubBadge" class="text-[9px] sm:text-xs font-bold text-emerald-400 uppercase tracking-wider truncate">Launch Offer <span class="hidden sm:inline">• No Credit Card Required</span></span>
             </div>
-          </div>
-
-          <!-- Split Screen: Animated Smartphone Call on Left, Live Copilot Intelligence on Right -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            
-            <!-- Left: Stylized Smartphone Active Call Simulation -->
-            <div class="lg:col-span-4 rounded-2xl bg-slate-900/90 border-2 border-slate-800 p-4 flex flex-col justify-between shadow-xl relative overflow-hidden">
-              <div class="absolute -top-12 -left-12 w-32 h-32 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none"></div>
-
-              <div>
-                <!-- Phone Top Bar -->
-                <div class="flex items-center justify-between text-[11px] font-mono text-slate-400 mb-4 pb-2 border-b border-slate-800/80">
-                  <span class="flex items-center gap-1">
-                    <i data-lucide="signal" class="w-3 h-3 text-emerald-400"></i>
-                    <span>5G Carrier</span>
-                  </span>
-                  <span class="text-emerald-400 font-bold">HD Voice</span>
-                </div>
-
-                <!-- Active Phone Call Info -->
-                <div class="text-center py-2">
-                  <div class="w-14 h-14 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 mx-auto flex items-center justify-center text-white shadow-lg shadow-indigo-600/30 mb-2.5 relative">
-                    <i data-lucide="phone-call" class="w-6 h-6 animate-pulse"></i>
-                    <span class="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 border-2 border-slate-900 rounded-full"></span>
-                  </div>
-                  <h4 id="phoneMockupCaller" class="text-sm font-bold text-white tracking-tight">Tier-1 Talent Lead</h4>
-                  <div class="text-xs text-indigo-400 font-mono mt-0.5">Cellular Call in Progress</div>
-                  <div id="phoneCallTimer" class="text-lg font-mono font-black text-emerald-400 mt-1">02:47</div>
-                </div>
-
-                <!-- Live Soundwave Animation inside Phone -->
-                <div class="mt-4 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800/80 flex items-center justify-center gap-1.5 h-10">
-                  <div class="wave-bar" style="animation-delay: 0.1s; height: 10px;"></div>
-                  <div class="wave-bar" style="animation-delay: 0.3s; height: 22px;"></div>
-                  <div class="wave-bar" style="animation-delay: 0.15s; height: 14px;"></div>
-                  <div class="wave-bar" style="animation-delay: 0.45s; height: 24px;"></div>
-                  <div class="wave-bar" style="animation-delay: 0.2s; height: 16px;"></div>
-                  <div class="wave-bar" style="animation-delay: 0.35s; height: 20px;"></div>
-                  <div class="wave-bar" style="animation-delay: 0.25s; height: 12px;"></div>
-                </div>
-              </div>
-
-              <!-- Phone Bottom Audio Verification Badge -->
-              <div class="mt-4 pt-3 border-t border-slate-800/80 text-center">
-                <span class="inline-flex items-center gap-1.5 text-[10px] font-mono text-emerald-400 bg-emerald-950/80 border border-emerald-800/50 px-2 py-1 rounded-full">
-                  <i data-lucide="check" class="w-3 h-3"></i>
-                  <span>Zero App Downloaded on Phone</span>
-                </span>
-              </div>
-            </div>
-
-            <!-- Right: Real-Time Web Workspace Intelligence Stream -->
-            <div class="lg:col-span-8 space-y-4 text-left">
-              
-              <!-- Detected Recruiter Audio Box -->
-              <div class="rounded-xl p-3.5 sm:p-4 bg-slate-900/90 border border-slate-800">
-                <div class="flex items-center justify-between mb-2">
-                  <div class="flex items-center gap-2 text-xs font-bold text-slate-300">
-                    <i data-lucide="volume-2" class="w-4 h-4 text-cyan-400"></i>
-                    <span>Recruiter Question (Live Transcribed)</span>
-                  </div>
-                  <span class="text-[10px] font-mono text-slate-400">Real-Time Cellular Intercept</span>
-                </div>
-                <p id="recScenQuestion" class="text-xs sm:text-sm text-slate-200 font-medium leading-relaxed">
-                  "We love your profile! What are your current salary expectations for this Staff role, and are you open to relocation?"
-                </p>
-              </div>
-
-              <!-- Instant Talking Points & Salary Strategy -->
-              <div class="rounded-xl p-4 sm:p-5 bg-gradient-to-b from-slate-900/90 to-slate-950 border border-indigo-500/40 shadow-lg space-y-3.5">
-                
-                <!-- Dynamic Insight Badge -->
-                <div id="recScenInsightBox" class="p-3 rounded-lg bg-emerald-950/30 border border-emerald-700/40 text-xs">
-                  <div class="flex items-center gap-1.5 font-bold text-emerald-400 mb-1">
-                    <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
-                    <span id="recScenInsightTitle">Live Compensation Intelligence (Tier-1 Market Benchmark: $185,000 - $210,000)</span>
-                  </div>
-                  <p id="recScenInsightDesc" class="text-slate-300 leading-relaxed text-[11px] sm:text-xs">
-                    <strong>Recommended Response:</strong> "Based on current market data for senior distributed systems roles, I'm targeting <span class="text-emerald-300 font-bold">$185k - $205k base</span>, but I evaluate overall compensation, team leadership scope, and equity upside holistically."
-                  </p>
-                </div>
-
-                <!-- Structured STAR Talking Points -->
-                <div>
-                  <div class="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-2 flex items-center gap-1.5">
-                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
-                    <span id="recScenTalkingPointsTitle">Executive Talking Points &amp; Leverage</span>
-                  </div>
-                  <div id="recScenTalkingPointsList" class="space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
-                    <div class="flex items-start gap-2">
-                      <span class="text-indigo-400 font-bold shrink-0">1.</span>
-                      <p><strong>Anchor at Market Top:</strong> Establish high perceived value without cornering yourself into a single fixed number.</p>
-                    </div>
-                    <div class="flex items-start gap-2">
-                      <span class="text-indigo-400 font-bold shrink-0">2.</span>
-                      <p><strong>Deflect to Value:</strong> Pivot to organizational impact: <em>"My priority is finding a team where my experience scaling cloud infrastructure can generate $1M+ in efficiency."</em></p>
-                    </div>
-                  </div>
-                </div>
-
-              </div>
-
-            </div>
-
-          </div>
-
-          <!-- Bottom Telemetry Bar -->
-          <div class="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-slate-400 border-t border-slate-800/80">
-            <div class="flex items-center gap-3">
-              <span class="font-medium text-slate-300">Live Cellular Audio Intercepted • Candidate Microphone Private</span>
-            </div>
-            <div class="text-[11px] font-mono text-slate-400 flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">Personal Outbound Web Dialer</span>
-              <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">Verified Caller ID</span>
-            </div>
-          </div>
-
-        </div>
-
-        <!-- MOCKUP VIEW 2: TECHNICAL INTERVIEW TELEPROMPTER (COLLAPSED BY DEFAULT, TOGGLED VIA TAB) -->
-        <div id="mockupView_interview" class="hidden p-4 sm:p-7 space-y-5">
-          
-          <!-- Detected Question Box -->
-          <div class="rounded-xl p-3.5 sm:p-4 bg-slate-900/90 border border-slate-800 text-left">
-            <div class="flex items-center justify-between mb-2">
-              <div class="flex items-center gap-2 text-xs font-bold text-slate-300">
-                <i data-lucide="video" class="w-4 h-4 text-cyan-400"></i>
-                <span>Detected Technical Interview Question</span>
-              </div>
-              <span class="text-[10px] font-mono text-slate-400">Google Meet Audio</span>
-            </div>
-            <p class="text-xs sm:text-sm text-slate-200 font-medium leading-relaxed">
-              "How would you design an idempotent payment processing API to safely handle network timeouts without double charging?"
+            <h3 id="heroBannerHeading" class="text-xs sm:text-xl font-bold text-white tracking-tight truncate sm:whitespace-normal">
+              Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">20 Mins Free Trial</span><span class="hidden sm:inline"> — Instant Activation</span>
+            </h3>
+            <p id="heroBannerDesc" class="hidden sm:block text-xs text-slate-400 leading-relaxed">
+              Experience real-time AI spoken answers, 100% invisible stealth HUD, and 1-click LeetCode problem solving with zero commitment.
             </p>
           </div>
-
-          <!-- Instant Streaming AI Talking Points & Code Answer -->
-          <div class="rounded-xl p-4 sm:p-5 bg-gradient-to-b from-slate-900/90 to-slate-950 border border-cyan-500/30 text-left shadow-lg">
-            
-            <div class="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-2.5">
-              <div class="flex items-center gap-2">
-                <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-                <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">Executive Talking Points &amp; Code Solution</span>
-              </div>
-              <span class="text-[10px] font-mono text-slate-400 bg-slate-800/70 px-2 py-0.5 rounded">Eye-Line Teleprompter</span>
-            </div>
-
-            <div class="space-y-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed mb-4">
-              <div class="flex items-start gap-2">
-                <span class="text-cyan-400 font-bold shrink-0">1.</span>
-                <p><strong>Idempotency-Key Header:</strong> Client provides a unique transaction UUID. Cache in Redis with distributed lock (<code class="text-cyan-300 font-mono text-xs">SET NX PX 30000</code>).</p>
-              </div>
-              <div class="flex items-start gap-2">
-                <span class="text-cyan-400 font-bold shrink-0">2.</span>
-                <p><strong>Transactional Outbox &amp; State Machine:</strong> Reject duplicate concurrent requests while status is <code class="text-emerald-300 font-mono text-xs">PROCESSING</code>. Return cached receipt once <code class="text-emerald-300 font-mono text-xs">SUCCESS</code>.</p>
-              </div>
-              <div class="flex items-start gap-2">
-                <span class="text-cyan-400 font-bold shrink-0">3.</span>
-                <p><strong>Gateway Reconciliation:</strong> Reconcile token with Stripe/processor before triggering automated retry.</p>
-              </div>
-            </div>
-
-            <!-- Code Snippet -->
-            <div class="rounded-lg bg-slate-950 p-3 border border-slate-800/90 font-mono text-[11px] sm:text-xs text-slate-300 overflow-x-auto">
-              <div class="text-slate-400 mb-1">// Python FastAPI / Redis Distributed Idempotency Lock</div>
-              <div><span class="text-purple-400">async def</span> <span class="text-cyan-300">process_payment</span>(idempotency_key: str, amount: int):</div>
-              <div class="pl-4"><span class="text-purple-400">with</span> redis_lock(f<span class="text-emerald-300">"lock:{idempotency_key}"</span>):</div>
-              <div class="pl-8">record = <span class="text-purple-400">await</span> db.get_transaction(idempotency_key)</div>
-              <div class="pl-8"><span class="text-purple-400">if</span> record: <span class="text-purple-400">return</span> record.receipt  <span class="text-slate-400"># Deduplicate</span></div>
-              <div class="pl-8"><span class="text-purple-400">return await</span> stripe_gateway.charge(idempotency_key, amount)</div>
-            </div>
-
-          </div>
-
-          <div class="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-slate-400 border-t border-slate-800/80">
-            <span class="font-medium text-slate-300">Pinned directly beneath camera to maintain natural eye contact</span>
-            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">Ctrl+Shift+S (Snap Screen)</span>
-          </div>
-
         </div>
 
+        <!-- CTA Button -->
+        <button id="heroTrialCtaBtn" onclick="handleHeroTrialClick()" class="px-3 sm:px-6 py-1.5 sm:py-3.5 rounded-lg sm:rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-400 hover:from-emerald-300 hover:to-teal-300 active:scale-95 text-slate-950 font-extrabold sm:font-black text-[11px] sm:text-sm transition-all shadow-md sm:shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-1 sm:gap-2 cursor-pointer group shrink-0">
+          <span id="heroBannerBtnText" class="hidden sm:inline">Claim 20 Free Minutes</span>
+          <span id="heroBannerBtnTextMobile" class="sm:hidden font-bold">Claim 20m</span>
+          <i data-lucide="arrow-right" class="w-3 h-3 sm:w-4 sm:h-4 group-hover:translate-x-1 transition-transform stroke-[2.5]"></i>
+        </button>
       </div>
-
     </div>
 
-    <!-- CANDIDATE PRIVACY & SEAMLESS COMPATIBILITY SECTION -->
-    <section id="privacy-section" class="w-full max-w-5xl mx-auto mb-16 text-center">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-600/30 text-emerald-400 text-xs font-bold uppercase tracking-wider mb-3">
-        <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
-        <span>Privacy-First Architecture</span>
-      </div>
-      <h2 class="text-2xl sm:text-4xl font-black text-white tracking-tight mb-3">
-        Zero Meeting Bots. Total Candidate Privacy.
-      </h2>
-      <p class="text-xs sm:text-sm text-slate-400 max-w-2xl mx-auto leading-relaxed mb-8">
-        Planck operates strictly as your private local teleprompter and recall assistant. It never joins meetings as an intrusive participant bot, never records other people, and never alters candidate microphone feeds.
+    <div class="text-center max-w-4xl mx-auto mb-8 sm:mb-12">
+      <h1 class="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-tight sm:leading-none mb-4">
+        What <span class="bg-gradient-to-r from-indigo-400 via-purple-300 to-emerald-400 bg-clip-text text-transparent">Planck.ai</span> Actually Does.
+      </h1>
+      <p class="text-sm sm:text-base lg:text-lg text-slate-400 max-w-3xl mx-auto leading-relaxed">
+        Planck.ai listens in real-time to interview questions, transcribes speech with ultra-low latency, and streams bulletproof talking points instantly. Choose your dedicated mode below to get started:
       </p>
 
-      <!-- Platform Compatibility Grid -->
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-        <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-center gap-2.5">
-          <i data-lucide="phone-call" class="w-4 h-4 text-indigo-400"></i>
-          <span class="text-xs font-bold text-white">iPhone &amp; Android</span>
-        </div>
-        <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-center gap-2.5">
-          <i data-lucide="video" class="w-4 h-4 text-cyan-400"></i>
-          <span class="text-xs font-bold text-white">Google Meet</span>
-        </div>
-        <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-center gap-2.5">
-          <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
-          <span class="text-xs font-bold text-white">Zoom Video</span>
-        </div>
-        <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-center gap-2.5">
-          <i data-lucide="users" class="w-4 h-4 text-sky-400"></i>
-          <span class="text-xs font-bold text-white">MS Teams</span>
-        </div>
-        <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-center gap-2.5 col-span-2 sm:col-span-1">
-          <i data-lucide="monitor" class="w-4 h-4 text-purple-400"></i>
-          <span class="text-xs font-bold text-white">Cisco Webex</span>
-        </div>
+      <!-- Latency & Architecture Badges -->
+      <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-6">
+        <span class="inline-flex items-center gap-1.5 bg-emerald-950/70 border border-emerald-600/50 text-emerald-300 px-3 py-1 rounded-lg text-xs font-bold">
+          <i data-lucide="gift" class="w-3.5 h-3.5 text-emerald-400"></i> 20 Mins Free Trial
+        </span>
+        <span class="inline-flex items-center gap-1.5 bg-slate-900 border border-slate-800 text-slate-300 px-3 py-1 rounded-lg text-xs font-medium">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i> 100% Invisible to Zoom / Meet
+        </span>
+        <span class="inline-flex items-center gap-1.5 bg-slate-900 border border-slate-800 text-slate-300 px-3 py-1 rounded-lg text-xs font-medium">
+          <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i> Lightning-Fast Live Answers
+        </span>
+        <span class="inline-flex items-center gap-1.5 bg-slate-900 border border-slate-800 text-slate-300 px-3 py-1 rounded-lg text-xs font-medium">
+          <i data-lucide="camera" class="w-3.5 h-3.5 text-indigo-400"></i> Instant LeetCode &amp; Code Snapper
+        </span>
       </div>
-    </section>
+    </div>
 
-    <!-- 2 PROMINENT FEATURE CARDS (RECRUITER PHONE COPILOT ELEVATED FIRST) -->
-    <div id="copilot-feature-cards" class="w-full max-w-5xl mx-auto space-y-6 mb-16 scroll-mt-24">
+    <!-- 2 PROMINENT FEATURE CARDS & ENGINE PERFORMANCE BANNER -->
+    <div id="copilot-feature-cards" class="w-full max-w-5xl mx-auto space-y-6 mb-12 scroll-mt-24">
 
-      <div class="text-center max-w-2xl mx-auto mb-6">
-        <h2 class="text-2xl sm:text-4xl font-black text-white tracking-tight">
-          Everything You Need, Mid-Conversation
-        </h2>
-        <p class="text-xs sm:text-sm text-slate-400 mt-2">
-          From the first recruiter phone screening to final technical architecture loops:
-        </p>
+      <!-- TECH ARCHITECTURE BANNER (MATCHES FREE TRIAL FORM FACTOR: SLEEK & COMPACT) -->
+      <div class="w-full bg-gradient-to-r from-slate-900 via-indigo-950/60 to-slate-900 border border-slate-800 hover:border-cyan-500/40 rounded-xl sm:rounded-2xl p-2.5 sm:p-5 flex flex-row items-center justify-between gap-2.5 sm:gap-6 shadow-xl transition-colors">
+        
+        <div class="flex items-center gap-2.5 sm:gap-4 min-w-0">
+          <!-- Glowing Zap Icon Box (Electric Blue) -->
+          <div class="w-7 h-7 sm:w-11 sm:h-11 rounded-lg sm:rounded-2xl bg-gradient-to-tr from-cyan-400 via-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-md sm:shadow-lg shadow-cyan-500/30 shrink-0">
+            <i data-lucide="zap" class="w-3.5 h-3.5 sm:w-5 sm:h-5 fill-cyan-100 text-white stroke-[2.2]"></i>
+          </div>
+
+          <!-- Text Content -->
+          <div class="space-y-0.5 sm:space-y-1 text-left min-w-0">
+            <div class="flex items-center gap-1.5 sm:gap-2">
+              <span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-cyan-400 animate-pulse shrink-0"></span>
+              <span class="text-[9px] sm:text-xs font-bold text-cyan-400 uppercase tracking-wider truncate">Engine Performance</span>
+            </div>
+            <h3 class="text-xs sm:text-base font-bold text-white tracking-tight truncate sm:whitespace-normal">
+              Engineered for <span class="bg-gradient-to-r from-cyan-300 via-sky-200 to-indigo-300 bg-clip-text text-transparent">Blazing, Lightning-Fast Answers</span> ⚡
+            </h3>
+            <p class="hidden sm:block text-xs text-slate-400 leading-relaxed">
+              Low-latency streaming architecture with instant pause detection and zero cut-offs.
+            </p>
+          </div>
+        </div>
+
+        <!-- Telemetry Stats (Compact Horizontal Row on Both Mobile & Desktop) -->
+        <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 text-center min-w-[54px] sm:min-w-[76px]">
+            <div class="text-[11px] sm:text-sm font-black text-emerald-400 font-mono">&lt;150ms</div>
+            <div class="text-[8px] sm:text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Latency</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 text-center min-w-[50px] sm:min-w-[72px]">
+            <div class="text-[11px] sm:text-sm font-black text-indigo-400 font-mono">100%</div>
+            <div class="text-[8px] sm:text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Stealth</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 text-center min-w-[50px] sm:min-w-[72px]">
+            <div class="text-[11px] sm:text-sm font-black text-purple-400 font-mono">0ms</div>
+            <div class="text-[8px] sm:text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Echo</div>
+          </div>
+        </div>
+
       </div>
 
-      <!-- Mobile Copilot Mode Switcher Tabs (Single-card view on mobile) -->
+      <!-- Mobile Copilot Mode Switcher Tabs (Single-card view on mobile, just like billing) -->
       <div class="md:hidden flex items-center justify-center my-2">
         <div class="inline-flex p-1 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-xl w-full max-w-sm">
           <button type="button" onclick="switchCopilotMobileCard('recruiter')" id="mobileCopilotTab_recruiter" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30 flex items-center justify-center gap-1.5">
             <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
-            <span>Phone Screen Copilot</span>
+            <span>Phone Copilot</span>
           </button>
           <button type="button" onclick="switchCopilotMobileCard('interview')" id="mobileCopilotTab_interview" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white flex items-center justify-center gap-1.5">
-            <i data-lucide="monitor" class="w-3.5 h-3.5"></i>
-            <span>Interview Teleprompter</span>
+            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+            <span>Interview Copilot</span>
           </button>
         </div>
       </div>
 
-      <!-- 2 PROMINENT FEATURE CARDS (RECRUITER COPILOT AS PRIMARY FIRST CARD) -->
+      <!-- 2 PROMINENT FEATURE CARDS -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8 items-stretch">
 
-        <!-- CARD 1: AI ASSISTED RECRUITER PHONE COPILOT (PRIMARY HIGHLIGHT) -->
-        <div id="landingCard_recruiter" class="bento-card flex md:flex rounded-2xl p-6 sm:p-7 flex-col justify-between group relative border-indigo-500/30 shadow-xl shadow-indigo-950/20">
+        <!-- CARD 1: AI ASSISTED RECRUITER PHONE COPILOT -->
+        <div id="landingCard_recruiter" class="flex md:flex bg-slate-900/90 border border-slate-800 hover:border-indigo-500/60 rounded-2xl p-5 sm:p-7 flex-col justify-between transition-all duration-200 hover:shadow-xl hover:shadow-indigo-500/10 group relative">
           <div>
             <!-- Icon & Header -->
             <div class="w-12 h-12 rounded-xl bg-indigo-950 border border-indigo-700/50 flex items-center justify-center text-indigo-400 mb-4 group-hover:scale-110 group-hover:bg-indigo-900/60 transition-all">
               <i data-lucide="phone-call" class="w-6 h-6"></i>
             </div>
-            <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-400">Step 1: Recruiter Screening &bull; Native on Any Phone</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-400">Live Phone Assistant &bull; No App Needed</span>
             <h2 class="text-xl sm:text-2xl font-bold text-white mt-1 mb-2">Recruiter Phone Screen Copilot</h2>
             <p class="text-xs sm:text-sm text-slate-400 leading-relaxed mb-4">
-              Never get caught off-guard on recruiter calls. Talk naturally on your mobile phone while Planck delivers real-time salary benchmarks, STAR behavioral responses, and background talking points right on your screen.
+              Never get caught unprepared on recruiter calls. Talk on your phone normally while Planck gives you instant answers, talking points, and salary tips right on your screen.
             </p>
 
             <!-- Core Capability Bullets -->
             <ul class="space-y-2 text-xs text-slate-300 mb-5">
               <li class="flex items-start gap-2">
-                <i data-lucide="check-circle-2" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span><strong>100% Native on iOS &amp; Android:</strong> Zero apps to install on your mobile device. Links in 30 seconds to your regular phone number.</span>
+                <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                <span><strong>Works on Any Phone:</strong> 100% native on iOS (iPhone) &amp; Android. Zero apps or downloads needed on your phone.</span>
               </li>
               <li class="flex items-start gap-2">
                 <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                <span><strong>Live Compensation Intelligence:</strong> Real-time salary ranges for your role and level to avoid lowballing yourself.</span>
+                <span><strong>Confidential Audio Isolation:</strong> Captures recruiter questions only. Your voice is completely excluded.</span>
               </li>
               <li class="flex items-start gap-2">
-                <i data-lucide="check-circle-2" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span><strong>Confidential Audio Isolation:</strong> Captures recruiter questions only. Your candidate microphone is completely excluded.</span>
-              </li>
-              <li class="flex items-start gap-2">
-                <i data-lucide="check-circle-2" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span><strong>Direct Outbound Web Dialer:</strong> Call recruiters back straight from your browser with your verified personal caller ID.</span>
+                <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                <span><strong>Direct Outbound Web Dialer:</strong> Call recruiters back right from your browser with your verified personal caller ID.</span>
               </li>
             </ul>
 
@@ -641,13 +258,13 @@
             <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 mb-5">
               <button onclick="toggleCardGuide('guide-recruiter')" class="w-full flex items-center justify-between text-xs font-semibold text-slate-300 hover:text-white transition">
                 <span class="flex items-center gap-1.5">
-                  <i data-lucide="info" class="w-3.5 h-3.5 text-indigo-400"></i> How Phone Screen Copilot Works
+                  <i data-lucide="info" class="w-3.5 h-3.5 text-indigo-400"></i> How Phone Copilot Works
                 </span>
                 <i id="icon-recruiter" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform"></i>
               </button>
               <div id="guide-recruiter" class="hidden mt-3 pt-3 border-t border-slate-800/80 text-[11px] text-slate-400 space-y-2">
-                <p><strong>1. Quick Link:</strong> Connect your personal mobile number in 30 seconds via secure SMS verification.</p>
-                <p><strong>2. Take Recruiter Calls:</strong> Recruiter calls your regular phone number. Planck silently processes the audio in your web workspace.</p>
+                <p><strong>1. Quick Link:</strong> Complete a simple 30-second one-time connection to your mobile number.</p>
+                <p><strong>2. Take Recruiter Calls:</strong> Recruiter calls your regular number. Planck silently syncs the call audio to your web workspace.</p>
                 <p><strong>3. Instant Talking Points:</strong> Structured STAR answers, compensation insights, and executive summaries stream live as the recruiter speaks.</p>
               </div>
             </div>
@@ -656,42 +273,38 @@
           <!-- Action Buttons -->
           <div class="space-y-2 pt-2 border-t border-slate-800/80">
             <a href="/recruiter" onclick="return handleFeatureAccess(event, '/recruiter')" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition active:scale-98 shadow-md shadow-indigo-600/20">
-              <span>Launch Recruiter Phone Screen Copilot</span>
+              <span>Launch Recruiter Phone Copilot</span>
               <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
             </a>
           </div>
         </div>
 
-        <!-- CARD 2: INTERVIEW COPILOT (TELEPROMPTER & CODE INSIGHTS) -->
-        <div id="landingCard_interview" class="bento-card hidden md:flex rounded-2xl p-6 sm:p-7 flex flex-col justify-between group relative">
+        <!-- CARD 2: INTERVIEW COPILOT -->
+        <div id="landingCard_interview" class="hidden md:flex bg-slate-900/90 border border-slate-800 hover:border-emerald-500/60 rounded-2xl p-5 sm:p-7 flex flex-col justify-between transition-all duration-200 hover:shadow-xl hover:shadow-emerald-500/10 group relative">
           <div>
             <!-- Icon & Header -->
-            <div class="w-12 h-12 rounded-xl bg-cyan-950 border border-cyan-700/50 flex items-center justify-center text-cyan-400 mb-4 group-hover:scale-110 group-hover:bg-cyan-900/60 transition-all">
-              <i data-lucide="monitor" class="w-6 h-6"></i>
+            <div class="w-12 h-12 rounded-xl bg-emerald-950 border border-emerald-700/50 flex items-center justify-center text-emerald-400 mb-4 group-hover:scale-110 group-hover:bg-emerald-900/60 transition-all">
+              <i data-lucide="shield-check" class="w-6 h-6"></i>
             </div>
-            <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-400">Step 2: Technical Rounds &bull; Live Teleprompter</span>
-            <h2 class="text-xl sm:text-2xl font-bold text-white mt-1 mb-2">Technical Interview Teleprompter</h2>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400">100% Invisible &bull; Instant Answer Speed</span>
+            <h2 class="text-xl sm:text-2xl font-bold text-white mt-1 mb-2">Interview Copilot</h2>
             <p class="text-xs sm:text-sm text-slate-400 leading-relaxed mb-4">
-              Get instant architectural insights, algorithmic trade-offs, and live code suggestions the moment your interviewer finishes speaking. Runs in a floating teleprompter pinned at your eye-line.
+              Get instant technical answers and code solutions the moment your interviewer asks a question. Runs inside a floating stealth overlay that is 100% invisible to Zoom, Teams, Google Meet, and full-screen shares.
             </p>
 
             <!-- Core Capability Bullets -->
             <ul class="space-y-2 text-xs text-slate-300 mb-5">
               <li class="flex items-start gap-2">
-                <i data-lucide="check-circle-2" class="w-4 h-4 text-cyan-400 shrink-0 mt-0.5"></i>
-                <span><strong>Camera Eye-Line Teleprompter:</strong> Positions talking points right below your webcam to maintain natural eye contact while speaking.</span>
+                <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                <span><strong>Problem Screenshot Solver:</strong> Snap any LeetCode or coding problem to get optimal code and complexity instantly.</span>
               </li>
               <li class="flex items-start gap-2">
-                <i data-lucide="check-circle-2" class="w-4 h-4 text-cyan-400 shrink-0 mt-0.5"></i>
-                <span><strong>Problem Vision Solver:</strong> Press <code class="text-cyan-300 font-mono text-[11px]">Ctrl+Shift+S</code> to snap any LeetCode or diagram for instant optimal code &amp; complexity analysis.</span>
+                <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                <span><strong>Camera Eye-Line Pin:</strong> Pins answers right below your webcam to maintain natural eye contact while reading.</span>
               </li>
               <li class="flex items-start gap-2">
-                <i data-lucide="check-circle-2" class="w-4 h-4 text-cyan-400 shrink-0 mt-0.5"></i>
-                <span><strong>Speaking-Pace Stream:</strong> Bullet points stream and scroll at comfortable spoken pace with silent hotkey controls.</span>
-              </li>
-              <li class="flex items-start gap-2">
-                <i data-lucide="check-circle-2" class="w-4 h-4 text-cyan-400 shrink-0 mt-0.5"></i>
-                <span><strong>Browser &amp; Desktop Mode:</strong> Launch directly in your browser or run as a standalone Windows desktop app.</span>
+                <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                <span><strong>Speed &amp; Auto-Scroll:</strong> Answers stream and scroll at speaking pace with silent hotkeys, so you never click away.</span>
               </li>
             </ul>
 
@@ -699,13 +312,13 @@
             <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 mb-5">
               <button onclick="toggleCardGuide('guide-stealth')" class="w-full flex items-center justify-between text-xs font-semibold text-slate-300 hover:text-white transition">
                 <span class="flex items-center gap-1.5">
-                  <i data-lucide="info" class="w-3.5 h-3.5 text-cyan-400"></i> How the Interview Teleprompter Works
+                  <i data-lucide="info" class="w-3.5 h-3.5 text-emerald-400"></i> How to Use Inside
                 </span>
                 <i id="icon-stealth" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform"></i>
               </button>
               <div id="guide-stealth" class="hidden mt-3 pt-3 border-t border-slate-800/80 text-[11px] text-slate-400 space-y-2">
-                <p><strong>1. Position Teleprompter:</strong> Open the floating window directly below your webcam for natural eye contact.</p>
-                <p><strong>2. Intercept Meeting Audio:</strong> Select your Google Meet or Zoom tab to capture questions with zero candidate mic feedback.</p>
+                <p><strong>1. Launch Stealth Window:</strong> Open the invisible floating HUD or launch via browser in 1 click.</p>
+                <p><strong>2. Intercept Meeting Audio:</strong> Select your interview tab to capture questions with zero candidate mic feedback.</p>
                 <p><strong>3. Instant Coding Solutions:</strong> Press Ctrl+Shift+S on any problem on your screen for instant, optimal code!</p>
               </div>
             </div>
@@ -713,13 +326,13 @@
 
           <!-- Action Buttons -->
           <div class="space-y-2.5 pt-2 border-t border-slate-800/80">
-            <a href="/live" target="_blank" onclick="return handleFeatureAccess(event, '/live')" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition active:scale-98 shadow-md shadow-cyan-600/20">
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-              <span>Launch Web Teleprompter in Browser</span>
+            <a href="/download/stealth-zip" onclick="return handleFeatureAccess(event, '/download/stealth-zip')" download="Planck-Stealth-Windows.zip" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition active:scale-98 shadow-md shadow-emerald-600/20">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>Download Stealth App (Windows .zip)</span>
             </a>
-            <a href="/download/stealth-zip" onclick="return handleFeatureAccess(event, '/download/stealth-zip')" download="Planck-Stealth-Windows.zip" class="w-full bg-slate-800/80 hover:bg-slate-800 text-slate-200 py-2 px-3 rounded-xl text-xs font-semibold text-center transition flex items-center justify-center gap-1.5 border border-slate-700/60 shadow-xs">
-              <i data-lucide="download" class="w-3 h-3 text-slate-400"></i>
-              <span>Download Windows Desktop Teleprompter (.zip)</span>
+            <a href="/live" target="_blank" onclick="return handleFeatureAccess(event, '/live')" class="w-full bg-slate-800/80 hover:bg-slate-800 text-slate-200 py-2 px-3 rounded-xl text-xs font-semibold text-center transition flex items-center justify-center gap-1.5 border border-slate-700/60 shadow-xs">
+              <span>Open Web HUD in Browser</span>
+              <i data-lucide="external-link" class="w-3 h-3 text-slate-400"></i>
             </a>
           </div>
         </div>
@@ -1376,106 +989,7 @@
       scrollToPricing(reason);
     }
 
-    // --- Mockup Mode Switcher (Recruiter Phone vs Technical Interview) ---
-    function switchMockupTab(tab) {
-      const recView = document.getElementById('mockupView_recruiter');
-      const intView = document.getElementById('mockupView_interview');
-      const recTab = document.getElementById('mockupTab_recruiter');
-      const intTab = document.getElementById('mockupTab_interview');
-
-      if (tab === 'recruiter') {
-        recView?.classList.remove('hidden');
-        intView?.classList.add('hidden');
-        if (recTab) recTab.className = 'px-3 py-1 rounded-md font-bold transition-all bg-indigo-600 text-white shadow-sm flex items-center gap-1.5 cursor-pointer';
-        if (intTab) intTab.className = 'px-3 py-1 rounded-md font-semibold transition-all text-slate-400 hover:text-white flex items-center gap-1.5 cursor-pointer';
-      } else {
-        intView?.classList.remove('hidden');
-        recView?.classList.add('hidden');
-        if (intTab) intTab.className = 'px-3 py-1 rounded-md font-bold transition-all bg-cyan-600 text-white shadow-sm flex items-center gap-1.5 cursor-pointer';
-        if (recTab) recTab.className = 'px-3 py-1 rounded-md font-semibold transition-all text-slate-400 hover:text-white flex items-center gap-1.5 cursor-pointer';
-      }
-      if (window.lucide) window.lucide.createIcons();
-    }
-
-    // --- Recruiter Phone Screen Scenarios ---
-    const RECRUITER_SCENARIOS = [
-      {
-        question: `"We love your profile! What are your current salary expectations for this Staff role, and are you open to relocation?"`,
-        insightTitle: `Live Compensation Intelligence (Tier-1 Market Benchmark: $185,000 - $210,000)`,
-        insightDesc: `<strong>Recommended Response:</strong> "Based on current market data for senior distributed systems roles, I'm targeting <span class="text-emerald-300 font-bold">$185k - $205k base</span>, but I evaluate overall compensation, team leadership scope, and equity upside holistically."`,
-        bullets: [
-          `<strong>Anchor at Market Top:</strong> Establish high perceived value without cornering yourself into a single fixed number.`,
-          `<strong>Deflect to Value:</strong> Pivot to organizational impact: <em>"My priority is finding a team where my experience scaling cloud infrastructure can generate $1M+ in efficiency."</em>`
-        ]
-      },
-      {
-        question: `"Why are you looking to leave your current company after only 11 months, and what are you looking for next?"`,
-        insightTitle: `Career Trajectory Framing (Constructive Growth Narrative)`,
-        insightDesc: `<strong>Recommended Response:</strong> "I accomplished our core mandate of migrating our data ingestion pipeline ahead of schedule. While I loved the team, I'm looking for a higher scale engineering culture with deeper ownership over distributed architecture."`,
-        bullets: [
-          `<strong>Never Criticize:</strong> Frame past company positively; focus on outgrowing scope rather than dissatisfaction.`,
-          `<strong>Quantify Achievements:</strong> Mention 1-2 major technical deliveries completed before looking outward.`
-        ]
-      },
-      {
-        question: `"Tell me about a high-pressure production incident you resolved, and how you communicated with executive stakeholders."`,
-        insightTitle: `STAR Incident Response & Executive Presence Framework`,
-        insightDesc: `<strong>Recommended Response:</strong> "During Black Friday load spikes, our checkout service degraded. I immediately initiated the incident command, rolled back the culprit build within 6 minutes, and sent status updates to VP leadership every 15 minutes."`,
-        bullets: [
-          `<strong>SLA First, Debug Second:</strong> Explain that customer restoration and rollback take precedence over root-cause investigation.`,
-          `<strong>Executive Transparency:</strong> Clear, jargon-free communication builds massive leadership trust.`
-        ]
-      }
-    ];
-
-    function selectRecruiterScenario(idx) {
-      const scen = RECRUITER_SCENARIOS[idx];
-      if (!scen) return;
-
-      [0, 1, 2].forEach(i => {
-        const btn = document.getElementById(`recScenBtn_${i}`);
-        if (!btn) return;
-        if (i === idx) {
-          btn.className = 'px-2.5 py-1 rounded-lg font-bold transition-all bg-indigo-600 text-white shadow-xs cursor-pointer';
-        } else {
-          btn.className = 'px-2.5 py-1 rounded-lg font-semibold transition-all text-slate-400 hover:text-white bg-slate-900 border border-slate-800 cursor-pointer';
-        }
-      });
-
-      const qEl = document.getElementById('recScenQuestion');
-      const inTitle = document.getElementById('recScenInsightTitle');
-      const inDesc = document.getElementById('recScenInsightDesc');
-      const listEl = document.getElementById('recScenTalkingPointsList');
-
-      if (qEl) qEl.innerHTML = scen.question;
-      if (inTitle) inTitle.innerHTML = scen.insightTitle;
-      if (inDesc) inDesc.innerHTML = scen.insightDesc;
-      if (listEl) {
-        listEl.innerHTML = scen.bullets.map((b, i) => `
-          <div class="flex items-start gap-2">
-            <span class="text-indigo-400 font-bold shrink-0">${i + 1}.</span>
-            <p>${b}</p>
-          </div>
-        `).join('');
-      }
-    }
-
-    // --- Phone Call Timer Animation ---
-    function initPhoneCallTimer() {
-      let seconds = 167; // 02:47
-      const timerEl = document.getElementById('phoneCallTimer');
-      if (!timerEl) return;
-
-      setInterval(() => {
-        seconds++;
-        const mins = String(Math.floor(seconds / 60)).padStart(2, '0');
-        const secs = String(seconds % 60).padStart(2, '0');
-        timerEl.textContent = `${mins}:${secs}`;
-      }, 1000);
-    }
-
     document.addEventListener('DOMContentLoaded', () => {
-      initPhoneCallTimer();
       setTimeout(checkUrlParamsAndEligibility, 250);
     });
   </script>
