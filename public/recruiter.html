@@ -607,13 +607,13 @@
       <div class="space-y-1">
         <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Select Your Phone Carrier:</span>
         <div class="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-[11px] font-bold">
-          <button type="button" onclick="selectCarrierInAnim('verizon')" id="animCarrierTab_verizon" class="py-1.5 px-1 rounded-lg text-center transition bg-indigo-600 text-white shadow-sm cursor-pointer">
+          <button type="button" onclick="selectCarrierInAnim('verizon')" id="animCarrierTab_verizon" class="py-1.5 px-1 rounded-lg text-center transition bg-indigo-600 text-white shadow-sm cursor-pointer truncate" title="Verizon & Visible">
             Verizon
           </button>
-          <button type="button" onclick="selectCarrierInAnim('gsm')" id="animCarrierTab_gsm" class="py-1.5 px-1 rounded-lg text-center transition text-slate-400 hover:text-white cursor-pointer">
-            T-Mobile/AT&amp;T
+          <button type="button" onclick="selectCarrierInAnim('gsm')" id="animCarrierTab_gsm" class="py-1.5 px-1 rounded-lg text-center transition text-slate-400 hover:text-white cursor-pointer truncate" title="T-Mobile, AT&T, Mint Mobile, Cricket">
+            T-Mobile / AT&amp;T / Mint / Cricket
           </button>
-          <button type="button" onclick="selectCarrierInAnim('fi')" id="animCarrierTab_fi" class="py-1.5 px-1 rounded-lg text-center transition text-slate-400 hover:text-white cursor-pointer">
+          <button type="button" onclick="selectCarrierInAnim('fi')" id="animCarrierTab_fi" class="py-1.5 px-1 rounded-lg text-center transition text-slate-400 hover:text-white cursor-pointer truncate" title="Google Fi">
             Google Fi
           </button>
         </div>
@@ -845,7 +845,7 @@
         deactNote: 'Dial *73 once to disable call forwarding.'
       },
       gsm: {
-        name: 'T-Mobile / AT&T / Mint',
+        name: 'T-Mobile / AT&T / Mint / Cricket',
         actCode: '*67*12543904880#',
         deactCode: '##67#',
         actDisplay: '*67*12543904880#',
