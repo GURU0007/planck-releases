@@ -138,11 +138,10 @@
 
     <!-- Active Call / Connection Status & Quick Controls -->
     <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
-      <!-- Animated Setup Guide Trigger Button -->
-      <button type="button" onclick="openSetupAnimationModal(1)" class="flex items-center gap-1.5 bg-gradient-to-r from-emerald-500/20 via-teal-500/15 to-indigo-500/20 hover:from-emerald-500/30 hover:to-indigo-500/30 border border-emerald-500/50 hover:border-emerald-400 text-emerald-300 hover:text-white px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer active:scale-95" title="Watch How Phone Setup Works">
+      <!-- Animated Setup Guide Trigger Button (Hidden on Mobile, Visible on Desktop) -->
+      <button type="button" onclick="openSetupAnimationModal(1)" class="hidden sm:flex items-center gap-1.5 bg-gradient-to-r from-emerald-500/20 via-teal-500/15 to-indigo-500/20 hover:from-emerald-500/30 hover:to-indigo-500/30 border border-emerald-500/50 hover:border-emerald-400 text-emerald-300 hover:text-white px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer active:scale-95" title="Watch How Phone Setup Works">
         <i data-lucide="play-circle" class="w-3.5 h-3.5 text-emerald-400 animate-pulse"></i>
-        <span class="hidden sm:inline">Setup Guide (3 Steps)</span>
-        <span class="sm:hidden text-[11px]">How it Works</span>
+        <span>Setup Guide (4 Steps)</span>
       </button>
 
       <!-- Status Badge -->
@@ -656,8 +655,8 @@
         </div>
       </div>
 
-      <!-- Step Navigation Pills -->
-      <div class="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-slate-800/80 text-[10.5px] font-bold text-center">
+      <!-- Step Navigation Pills (4 Clear Steps) -->
+      <div class="flex items-center gap-1 bg-slate-950/80 p-1 rounded-xl border border-slate-800/80 text-[10px] font-bold text-center">
         <button type="button" onclick="setSetupAnimStep(1)" id="animStepPill_1" class="flex-1 py-1 rounded-lg transition bg-gradient-to-r from-emerald-500 to-teal-600 text-slate-950 font-black shadow cursor-pointer">
           1. Enable
         </button>
@@ -665,7 +664,10 @@
           2. Decline
         </button>
         <button type="button" onclick="setSetupAnimStep(3)" id="animStepPill_3" class="flex-1 py-1 rounded-lg transition text-slate-400 hover:text-white cursor-pointer">
-          3. Turn Off
+          3. Open Planck
+        </button>
+        <button type="button" onclick="setSetupAnimStep(4)" id="animStepPill_4" class="flex-1 py-1 rounded-lg transition text-slate-400 hover:text-white cursor-pointer">
+          4. Turn Off
         </button>
       </div>
 
@@ -743,8 +745,46 @@
           </div>
         </div>
 
-        <!-- STEP 3 SLIDE: TURN OFF FORWARDING -->
-        <div id="animSlideStep3" class="hidden space-y-3 py-1">
+        <!-- STEP 3 SLIDE: OPEN PLANCK IN BROWSER & LIVE TELEPROMPTER -->
+        <div id="animSlideStep3" class="hidden space-y-2 py-0.5">
+          <!-- Simulated Planck Browser Window -->
+          <div class="bg-slate-900/95 border border-indigo-500/50 rounded-xl p-2 shadow-xl space-y-1.5 text-left">
+            <!-- Simulated Browser URL Bar -->
+            <div class="flex items-center justify-between pb-1 border-b border-slate-800 text-[9px] text-slate-400 font-mono">
+              <span class="flex items-center gap-1 text-emerald-400 font-bold truncate">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                planck-ai.onrender.com/recruiter
+              </span>
+              <span class="text-indigo-300 font-semibold shrink-0">&lt;150ms Speed</span>
+            </div>
+
+            <!-- Live Speech Card -->
+            <div class="bg-slate-950/90 rounded-lg p-1.5 border border-slate-800/80 space-y-0.5">
+              <div class="text-[8.5px] uppercase font-bold text-indigo-400 flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-ping"></span>
+                Recruiter Live Audio:
+              </div>
+              <div class="text-[10.5px] text-slate-200 font-medium italic leading-tight">
+                "Can you tell me about your microservices experience?"
+              </div>
+            </div>
+
+            <!-- Live Answer Card -->
+            <div class="bg-gradient-to-br from-emerald-950/40 via-slate-950 to-indigo-950/40 rounded-lg p-1.5 border border-emerald-500/50 space-y-0.5">
+              <div class="text-[8.5px] uppercase font-bold text-emerald-300 flex items-center gap-1">
+                <i data-lucide="sparkles" class="w-2.5 h-2.5 text-emerald-400"></i>
+                Instant AI Talking Points (STAR):
+              </div>
+              <div class="text-[10px] text-slate-100 font-medium leading-snug space-y-0.5">
+                <p>• <strong>Architecture:</strong> Scaled 4 Go microservices to 25k RPS.</p>
+                <p>• <strong>Impact:</strong> Kafka pipelines reduced p99 latency to 85ms.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 4 SLIDE: TURN OFF FORWARDING (*73) -->
+        <div id="animSlideStep4" class="hidden space-y-3 py-1">
           <!-- Keypad Display -->
           <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-2.5 text-center font-mono">
             <span id="animSimulatedDeactDisplay" class="text-slate-200 font-extrabold text-sm sm:text-base tracking-wider">*73</span>
@@ -767,9 +807,9 @@
       <div id="animStepTextContainer" class="space-y-2">
         <div class="flex items-center justify-between text-[10.5px]">
           <span id="animStepBadge" class="bg-emerald-950 border border-emerald-700/80 text-emerald-300 font-extrabold px-2 py-0.5 rounded uppercase tracking-wider">
-            Step 1 of 3
+            Step 1 of 4
           </span>
-          <span class="text-slate-400 font-mono text-[10px]">10-sec setup</span>
+          <span class="text-slate-400 font-mono text-[10px]">30-sec total</span>
         </div>
 
         <h4 id="animStepTitle" class="text-xs sm:text-sm font-bold text-white leading-snug">
@@ -794,12 +834,19 @@
           Back
         </button>
 
-        <!-- Step Dots -->
+        <!-- Step Dots (4 Steps) -->
         <div class="flex items-center gap-1.5">
           <button type="button" onclick="setSetupAnimStep(1)" id="animDot_1" class="w-2.5 h-2.5 rounded-full bg-emerald-400 transition-all"></button>
           <button type="button" onclick="setSetupAnimStep(2)" id="animDot_2" class="w-2 h-2 rounded-full bg-slate-700 transition-all"></button>
           <button type="button" onclick="setSetupAnimStep(3)" id="animDot_3" class="w-2 h-2 rounded-full bg-slate-700 transition-all"></button>
+          <button type="button" onclick="setSetupAnimStep(4)" id="animDot_4" class="w-2 h-2 rounded-full bg-slate-700 transition-all"></button>
         </div>
+
+        <button type="button" onclick="nextSetupAnimStep()" id="animNextBtn" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1 shadow-md shadow-indigo-600/30">
+          <span id="animNextBtnText">Next Step</span>
+          <i id="animNextBtnIcon" data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
 
         <button type="button" onclick="nextSetupAnimStep()" id="animNextBtn" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1 shadow-md shadow-indigo-600/30">
           <span id="animNextBtnText">Next Step</span>
@@ -938,13 +985,13 @@
     window.selectCarrierInAnim = selectCarrierInAnim;
 
     function setSetupAnimStep(step) {
-      currentAnimStep = Math.max(1, Math.min(3, step));
+      currentAnimStep = Math.max(1, Math.min(4, step));
       updateAnimStepUI();
     }
     window.setSetupAnimStep = setSetupAnimStep;
 
     function nextSetupAnimStep() {
-      if (currentAnimStep < 3) {
+      if (currentAnimStep < 4) {
         setSetupAnimStep(currentAnimStep + 1);
       } else {
         closeSetupAnimationModal();
@@ -962,8 +1009,8 @@
     function updateAnimStepUI() {
       const cfg = carrierConfigs[selectedCarrier] || carrierConfigs.verizon;
 
-      // Update Slides
-      for (let i = 1; i <= 3; i++) {
+      // Update 4 Slides
+      for (let i = 1; i <= 4; i++) {
         const slide = document.getElementById(`animSlideStep${i}`);
         const pill = document.getElementById(`animStepPill_${i}`);
         const dot = document.getElementById(`animDot_${i}`);
@@ -1003,7 +1050,7 @@
       if (prevBtn) prevBtn.disabled = (currentAnimStep === 1);
 
       if (currentAnimStep === 1) {
-        if (badge) badge.textContent = 'Step 1 of 3';
+        if (badge) badge.textContent = 'Step 1 of 4';
         if (title) title.textContent = `1. Dial ${cfg.name} activation code once`;
         if (desc) desc.textContent = cfg.actNote;
         if (directDialLink) {
@@ -1013,20 +1060,32 @@
         if (directDialBtnText) directDialBtnText.textContent = `Tap to Open Real Dialer (${cfg.actDisplay})`;
         if (nextBtnText) nextBtnText.textContent = 'Next Step';
       } else if (currentAnimStep === 2) {
-        if (badge) badge.textContent = 'Step 2 of 3';
+        if (badge) badge.textContent = 'Step 2 of 4';
         if (title) title.textContent = '2. When Recruiter Calls: Tap Red Decline Button';
         if (desc) desc.textContent = 'Do not answer on your phone! Tapping Decline automatically transfers the call audio into Planck while your phone stays 100% free.';
         if (directDialLink) {
           directDialLink.href = '#';
           directDialLink.className = 'w-full py-2 px-3 rounded-xl bg-slate-950 border border-slate-800 text-indigo-300 font-semibold text-[11px] flex items-center justify-center gap-1.5 cursor-default';
         }
-        if (directDialBtnText) directDialBtnText.textContent = 'Audio Streams to Live Answers Workspace';
+        if (directDialBtnText) directDialBtnText.textContent = 'Call Silently Diverts to Planck Workspace';
         if (nextBtnText) nextBtnText.textContent = 'Next Step';
       } else if (currentAnimStep === 3) {
-        if (badge) badge.textContent = 'Step 3 of 3';
-        if (title) title.textContent = `3. After call: Dial ${cfg.deactDisplay} to turn off`;
+        if (badge) badge.textContent = 'Step 3 of 4';
+        if (title) title.textContent = '3. Open Planck in Browser & Read Live Answers';
+        if (desc) desc.textContent = 'Keep Planck open on your screen. The moment the recruiter speaks, technical talking points and STAR answers stream live in <150ms!';
+        if (directDialLink) {
+          directDialLink.href = 'javascript:void(0)';
+          directDialLink.onclick = () => setSetupAnimStep(4);
+          directDialLink.className = 'w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-500 hover:to-emerald-500 active:scale-98 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/20 transition cursor-pointer';
+        }
+        if (directDialBtnText) directDialBtnText.textContent = 'Next: How to Turn Off Forwarding (*73) →';
+        if (nextBtnText) nextBtnText.textContent = 'Next Step';
+      } else if (currentAnimStep === 4) {
+        if (badge) badge.textContent = 'Step 4 of 4';
+        if (title) title.textContent = `4. After interview: Dial ${cfg.deactDisplay} to turn off`;
         if (desc) desc.textContent = cfg.deactNote;
         if (directDialLink) {
+          directDialLink.onclick = null;
           directDialLink.href = cfg.deactCode ? `tel:${cfg.deactCode}` : '#';
           directDialLink.className = 'w-full py-2.5 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-98 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
         }
