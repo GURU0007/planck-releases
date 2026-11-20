@@ -21,6 +21,7 @@ Thumbs.db
 .idea/
 
 # Scratch & Temporary test scripts
+scratch/
 debug_*.js
 test_*.js
 list_*.js
