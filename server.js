@@ -3762,15 +3762,20 @@ wss.on('connection', async (ws, req) => {
           activeAudioSeconds = userUnbilledSeconds.get(authUser.id) || 0;
           console.log(`[Audio Ledger] Resumed with ${Math.round(activeAudioSeconds)}s carryover for user ${authUser.email}`);
         }
+        const isFreeTrial = (userSub.plan_tier || 'free') === 'free';
         const currentBal = userSub.minutes_balance ?? 20;
+        const currentCatBal = isFreeTrial
+          ? (currentCategory === 'recruiter' ? Math.min(10, userSub.minutes_recruiter ?? 10) : Math.min(10, userSub.minutes_interview ?? 10))
+          : currentBal;
 
-        console.log(`[WS Host Authenticated] User: ${authUser.email} | Mode: ${currentCategory} (${currentBal}m left)`);
+        console.log(`[WS Host Authenticated] User: ${authUser.email} | Mode: ${currentCategory} (${currentBal}m left, catBal: ${currentCatBal}m)`);
         
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({
             type: 'quota_update',
+            isFreeTrial,
             category: currentCategory,
-            categoryBalance: currentBal,
+            categoryBalance: currentCatBal,
             minutesBalance: currentBal
           }));
           if (userSub.minutes_balance <= 0) {
@@ -4148,19 +4153,24 @@ wss.on('connection', async (ws, req) => {
               room.authUser = authUser;
               room.userSub = userSub;
             }
-            console.log(`[WS Host Re-authenticated via token] User: ${authUser.email} (${userSub.minutes_balance}m left)`);
+            const isFree = (userSub.plan_tier || 'free') === 'free';
+            const catBal = isFree
+              ? (currentCategory === 'recruiter' ? Math.min(10, userSub.minutes_recruiter ?? 10) : Math.min(10, userSub.minutes_interview ?? 10))
+              : userSub.minutes_balance;
+            console.log(`[WS Host Re-authenticated via token] User: ${authUser.email} (${userSub.minutes_balance}m left, catBal: ${catBal}m)`);
             ws.send(JSON.stringify({
               type: 'quota_update',
+              isFreeTrial: isFree,
               category: currentCategory,
-              categoryBalance: userSub.minutes_balance,
+              categoryBalance: catBal,
               minutesBalance: userSub.minutes_balance
             }));
             if (userSub.minutes_balance <= 0) {
               ws.send(JSON.stringify({
                 type: 'quota_depleted',
-                isFreeTrial: (userSub.plan_tier || 'free') === 'free',
+                isFreeTrial: isFree,
                 minutesBalance: 0,
-                message: 'You have used your 30 free trial minutes across all services. Please upgrade to a monthly plan to continue!'
+                message: 'You have used your 20 free trial minutes across all services. Please upgrade to a monthly plan to continue!'
               }));
             }
           }

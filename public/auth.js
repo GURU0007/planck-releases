@@ -1751,9 +1751,11 @@
         currentSubscription.remainingFormatted = payload.remainingFormatted;
       }
       if (payload.categoryBalance !== undefined && payload.category) {
-        if (payload.category === 'recruiter') currentSubscription.minutesRecruiter = payload.categoryBalance;
-        if (payload.category === 'practice') currentSubscription.minutesPractice = payload.categoryBalance;
-        if (payload.category === 'interview') currentSubscription.minutesInterview = payload.categoryBalance;
+        const isFree = (currentSubscription.planTier || 'free') === 'free';
+        const val = isFree ? Math.min(10, payload.categoryBalance) : payload.categoryBalance;
+        if (payload.category === 'recruiter') currentSubscription.minutesRecruiter = val;
+        if (payload.category === 'practice') currentSubscription.minutesPractice = val;
+        if (payload.category === 'interview') currentSubscription.minutesInterview = val;
       }
     }
 
@@ -1762,11 +1764,13 @@
       const isRecruiterPage = window.location.pathname.includes('recruiter');
       const isFree = (currentSubscription.planTier || 'free') === 'free';
       if (isRecruiterPage) {
-        const recMins = isFree ? (currentSubscription.minutesRecruiter ?? 10) : (currentSubscription.minutesBalance ?? 0);
+        const recMins = isFree ? Math.min(10, currentSubscription.minutesRecruiter ?? 10) : (currentSubscription.minutesBalance ?? 0);
         pill.textContent = `${recMins} mins`;
       } else {
+        const intMins = isFree ? Math.min(10, currentSubscription.minutesInterview ?? 10) : (currentSubscription.minutesBalance ?? 0);
+        const recMins = isFree ? Math.min(10, currentSubscription.minutesRecruiter ?? 10) : (currentSubscription.minutesBalance ?? 0);
         const total = isFree
-          ? ((currentSubscription.minutesInterview ?? 10) + (currentSubscription.minutesRecruiter ?? 10))
+          ? Math.min(currentSubscription.minutesBalance ?? 20, intMins + recMins)
           : (currentSubscription.minutesBalance ?? 0);
         pill.textContent = `${total} mins`;
       }
