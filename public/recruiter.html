@@ -481,8 +481,22 @@
 
           <div class="space-y-2">
             <div>
-              <label class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block mb-1">Your Cell Phone (Tied to Account)</label>
-              <input type="tel" id="candidatePhoneInput" placeholder="Your cell: +1 (555) 000-0000" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <div class="flex items-center justify-between mb-1">
+                <label class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Your Cell Phone (Tied to Account)</label>
+                <button type="button" onclick="if(window.PlanckAuth)window.PlanckAuth.openPhoneUpdateModal()" class="text-[10px] text-cyan-400 hover:text-cyan-300 font-bold flex items-center gap-1 cursor-pointer">
+                  <i data-lucide="lock" class="w-2.5 h-2.5"></i> Update
+                </button>
+              </div>
+              <div class="relative">
+                <input type="tel" id="candidatePhoneInput" readonly placeholder="Your cell: +1 (555) 000-0000" class="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-8 pr-3 py-2 text-base sm:text-xs text-slate-300 font-mono cursor-not-allowed focus:outline-none select-none" />
+                <div class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none">
+                  <i data-lucide="lock" class="w-3.5 h-3.5 text-slate-500"></i>
+                </div>
+              </div>
+              <p class="text-[9.5px] text-slate-400 mt-1 flex items-center gap-1">
+                <i data-lucide="shield-check" class="w-2.5 h-2.5 text-emerald-400 shrink-0"></i>
+                <span>Locked to your account • 1 update / month</span>
+              </p>
             </div>
 
             <div>
@@ -1577,6 +1591,12 @@
         }
       }
 
+      if (data.type === 'concurrent_session_kicked') {
+        alert(data.message || 'Session disconnected: your account was opened on another device.');
+        window.location.replace('/?reason=concurrent_session_kicked');
+        return;
+      }
+
       if (data.type === 'subscription_required') {
         window.location.replace(data.redirect || '/#pricing?reason=subscription_required');
         return;
@@ -2100,17 +2120,10 @@
       }
     }
 
-    // Auto-save candidate phone to account profile
+    // Candidate phone is strictly verified via SMS OTP and locked to account (1 update per 30-day billing cycle)
     const candPhoneInput = document.getElementById('candidatePhoneInput');
     if (candPhoneInput) {
-      const savePhone = async () => {
-        const val = candPhoneInput.value.trim();
-        if (val && window.PlanckAuth && typeof window.PlanckAuth.setCandidatePhone === 'function') {
-          await window.PlanckAuth.setCandidatePhone(val);
-        }
-      };
-      candPhoneInput.addEventListener('change', savePhone);
-      candPhoneInput.addEventListener('blur', savePhone);
+      candPhoneInput.readOnly = true;
     }
 
     // Auto-connect with strict eligibility guard and account room discovery

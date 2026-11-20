@@ -965,6 +965,13 @@ let activeBubble = null;
 function handleWebSocketMessage(event) {
   const data = JSON.parse(event.data);
 
+  if (data.type === 'concurrent_session_kicked') {
+    if (typeof stopRecording === 'function') stopRecording();
+    alert(data.message || 'Session disconnected: your account was opened on another device.');
+    window.location.replace('/?reason=concurrent_session_kicked');
+    return;
+  }
+
   if (data.type === 'quota_update' && window.PlanckAuth) {
     window.PlanckAuth.updateMinutesBalance(data);
   }

@@ -179,6 +179,9 @@ const userPhoneMap = new Map();      // userId -> normalized phone
 // Pending signup OTP store: normalizedPhone -> { otp, email, fullName, password, expiresAt, attempts, lastSentAt }
 const pendingSignupOtps = new Map();
 
+// Pending phone update OTP store: userId -> { newPhone, requestedAt }
+const pendingPhoneUpdateRequests = new Map();
+
 // Twilio Master Integration (Outbound US SMS, Twilio Verify API & Recruiter Phone Bridge)
 const TWILIO_MASTER_DID = process.env.TWILIO_PHONE_NUMBER || '+12543904880';
 const TWILIO_SID = process.env.TWILIO_ACCOUNT_SID || '';
@@ -1198,51 +1201,218 @@ app.get('/api/user/phone', async (req, res) => {
   });
 });
 
-// POST /api/user/phone - Tie phone number to specific user account & recruiter room
+// GET /api/user/phone-status - Check current registered phone & monthly update cooldown
+app.get('/api/user/phone-status', async (req, res) => {
+  const check = await verifySubscriberEligibility(req);
+  if (!check.ok || !check.user) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  const u = check.user;
+  const sub = check.subscription;
+  const planTier = sub?.plan_tier || 'free';
+  const isFreeTrial = planTier === 'free';
+  const currentPhone = u.user_metadata?.candidate_phone || userPhoneMap.get(u.id) || '';
+  const lastUpdate = u.user_metadata?.last_phone_update_at;
+
+  const COOLDOWN_DAYS = 30;
+  const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+
+  let canUpdate = false;
+  let reason = '';
+  let daysLeft = 0;
+  let nextAvailableDate = null;
+
+  if (isFreeTrial) {
+    canUpdate = false;
+    reason = 'Registered mobile number is locked on Free Trial accounts. Upgrade to a paid plan to enable phone updates.';
+  } else if (lastUpdate) {
+    const elapsed = Date.now() - new Date(lastUpdate).getTime();
+    if (elapsed < COOLDOWN_MS) {
+      canUpdate = false;
+      daysLeft = Math.ceil((COOLDOWN_MS - elapsed) / (24 * 60 * 60 * 1000));
+      nextAvailableDate = new Date(new Date(lastUpdate).getTime() + COOLDOWN_MS).toISOString();
+      reason = `Phone number was recently updated. Planck enforces 1 update per 30-day billing cycle to prevent account sharing (next available in ${daysLeft} days).`;
+    } else {
+      canUpdate = true;
+      reason = 'You are eligible to update your registered phone number.';
+    }
+  } else {
+    canUpdate = true;
+    reason = 'You are eligible to update your registered phone number (1 update per 30-day billing cycle).';
+  }
+
+  return res.json({
+    ok: true,
+    currentPhone,
+    planTier,
+    isFreeTrial,
+    canUpdate,
+    reason,
+    daysLeft,
+    nextAvailableDate,
+    lastUpdate: lastUpdate || null
+  });
+});
+
+// POST /api/user/request-phone-update-otp - Request SMS verification code for new phone (Paid subscribers only, 30-day cooldown)
+app.post('/api/user/request-phone-update-otp', async (req, res) => {
+  const check = await verifySubscriberEligibility(req);
+  if (!check.ok || !check.user) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  const u = check.user;
+  const sub = check.subscription;
+  const planTier = sub?.plan_tier || 'free';
+  if (planTier === 'free') {
+    return res.status(403).json({
+      error: 'Registered phone numbers cannot be changed on Free Trial accounts. Please upgrade to a paid plan to update your number.'
+    });
+  }
+
+  const lastUpdate = u.user_metadata?.last_phone_update_at;
+  const COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
+  if (lastUpdate) {
+    const elapsed = Date.now() - new Date(lastUpdate).getTime();
+    if (elapsed < COOLDOWN_MS) {
+      const daysLeft = Math.ceil((COOLDOWN_MS - elapsed) / (24 * 60 * 60 * 1000));
+      return res.status(429).json({
+        error: `Your phone number was recently updated. Planck enforces a 1-update-per-month limit to prevent account sharing. Next update available in ${daysLeft} days.`
+      });
+    }
+  }
+
+  const { newPhone } = req.body;
+  if (!newPhone) {
+    return res.status(400).json({ error: 'New mobile phone number is required' });
+  }
+
+  const normalized = validateAndNormalizeUSPhone(newPhone);
+  if (!normalized) {
+    return res.status(400).json({ error: 'Only valid 10-digit American mobile phone numbers (+1) are allowed' });
+  }
+
+  const currentPhone = u.user_metadata?.candidate_phone || userPhoneMap.get(u.id) || '';
+  if (normalized === currentPhone) {
+    return res.status(400).json({ error: 'This is already your registered mobile phone number.' });
+  }
+
+  // Check if claimed by another active user
+  const isTaken = await isPhoneAlreadyRegistered(normalized);
+  if (isTaken) {
+    return res.status(409).json({ error: 'This mobile number is already registered to another Planck account.' });
+  }
+
+  try {
+    const verifyRes = await sendVerificationOtpViaTwilio(normalized);
+    console.log(`[Twilio Phone Update OTP Dispatched] User ${u.id} -> ${normalized} (SID: ${verifyRes.sid})`);
+    pendingPhoneUpdateRequests.set(u.id, {
+      newPhone: normalized,
+      requestedAt: Date.now()
+    });
+    return res.json({
+      ok: true,
+      phone: normalized,
+      message: `A 6-digit verification code has been dispatched via SMS to ${normalized}`
+    });
+  } catch (smsErr) {
+    return res.status(502).json({
+      error: `Twilio SMS dispatch failed: ${smsErr.message}. Please verify the mobile number is active and capable of receiving SMS.`
+    });
+  }
+});
+
+// POST /api/user/verify-phone-update-otp - Finalize phone update with SMS OTP verification
+app.post('/api/user/verify-phone-update-otp', async (req, res) => {
+  const check = await verifySubscriberEligibility(req);
+  if (!check.ok || !check.user) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  const u = check.user;
+  const pending = pendingPhoneUpdateRequests.get(u.id);
+  if (!pending) {
+    return res.status(400).json({ error: 'No phone update request found. Please request a verification code first.' });
+  }
+
+  if (Date.now() - pending.requestedAt > 10 * 60 * 1000) {
+    pendingPhoneUpdateRequests.delete(u.id);
+    return res.status(400).json({ error: 'Verification code expired. Please request a new code.' });
+  }
+
+  const { otp } = req.body;
+  if (!otp || String(otp).trim().length !== 6) {
+    return res.status(400).json({ error: 'A valid 6-digit verification code is required' });
+  }
+
+  try {
+    const isApproved = await checkVerificationOtpViaTwilio(pending.newPhone, otp);
+    if (!isApproved) {
+      return res.status(400).json({ error: 'Invalid verification code. Please check your SMS and try again.' });
+    }
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Verification check failed.' });
+  }
+
+  // Remove old phone mapping
+  const oldPhone = userPhoneMap.get(u.id) || u.user_metadata?.candidate_phone;
+  if (oldPhone) {
+    phoneToAccountMap.delete(oldPhone);
+  }
+
+  const newPhone = pending.newPhone;
+  pendingPhoneUpdateRequests.delete(u.id);
+
+  // Register new phone mapping in memory
+  registerUserPhone(u.id, newPhone, u.email);
+
+  const nowIso = new Date().toISOString();
+  if (supabase) {
+    try {
+      await supabase.auth.admin.updateUserById(u.id, {
+        user_metadata: {
+          ...(u.user_metadata || {}),
+          candidate_phone: newPhone,
+          last_phone_update_at: nowIso,
+          phone_verified: true,
+          phone_verified_at: nowIso
+        }
+      });
+    } catch (dbErr) {
+      console.warn('[Phone Update DB Error]:', dbErr.message);
+    }
+  }
+
+  return res.json({
+    ok: true,
+    phone: newPhone,
+    message: 'Registered phone number successfully updated! It is now locked for the next 30 days.'
+  });
+});
+
+// POST /api/user/phone - Sync / retrieve registered phone (Prevents arbitrary unverified phone changes)
 app.post('/api/user/phone', async (req, res) => {
   const check = await verifySubscriberEligibility(req);
   if (!check.ok || !check.user) {
     return res.status(401).json({ error: 'Authentication required' });
   }
 
-  const { phone } = req.body;
-  if (!phone || !phone.trim()) {
-    return res.status(400).json({ error: 'Phone number is required' });
-  }
-
   const uId = check.user.id;
+  const currentPhone = check.user.user_metadata?.candidate_phone || userPhoneMap.get(uId) || '';
+
+  const { phone } = req.body;
   const normalized = normalizePhoneNumber(phone);
-  if (!normalized) {
-    return res.status(400).json({ error: 'Invalid phone number format' });
+
+  // If no change or syncing existing phone, allow sync
+  if (normalized && normalized === currentPhone) {
+    registerUserPhone(uId, normalized, check.user.email);
+    return res.json({ ok: true, phone: normalized, message: 'Phone verified' });
   }
 
-  // Prevent Phone Hijacking: Check if claimed by another active user
-  const existingClaim = phoneToAccountMap.get(normalized);
-  if (existingClaim && existingClaim.userId !== uId) {
-    return res.status(409).json({ error: 'This phone number is already registered to another Planck account.' });
-  }
-
-  registerUserPhone(uId, normalized, check.user.email);
-
-  if (supabase) {
-    try {
-      await supabase.auth.admin.updateUserById(uId, {
-        user_metadata: {
-          ...(check.user.user_metadata || {}),
-          candidate_phone: normalized
-        }
-      });
-    } catch (e) {
-      console.warn('[Update User Metadata Phone Warn]:', e.message);
-    }
-  }
-
-  return res.json({
-    ok: true,
-    phone: normalized,
-    accountRoomId: getAccountRoomId(uId, 'user'),
-    recruiterRoomId: getAccountRoomId(uId, 'recruiter'),
-    message: 'Phone number successfully tied to your Planck account'
+  // If attempting to change phone number directly without OTP, disallow
+  return res.status(403).json({
+    error: 'Direct phone modification is disabled to prevent account sharing. Please click [Update Phone] to verify your new number via SMS.'
   });
 });
 
@@ -3624,6 +3794,17 @@ wss.on('connection', async (ws, req) => {
     room = { hostWs: ws, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: providedPin || null, answerStyle: 'bullets' };
     liveRooms.set(roomId, room);
   } else {
+    // Single Concurrent Session Lock: Kick any existing host connection for this account room
+    if (room.hostWs && room.hostWs !== ws && room.hostWs.readyState === WebSocket.OPEN) {
+      console.log(`[Concurrent Session Kick] Terminating previous host session for room ${roomId}`);
+      try {
+        room.hostWs.send(JSON.stringify({
+          type: 'concurrent_session_kicked',
+          message: 'Your Planck session was disconnected because your account started a session on another device or browser tab.'
+        }));
+        room.hostWs.close();
+      } catch (e) {}
+    }
     room.hostWs = ws;
     if (providedPin) room.pin = providedPin;
     if (!room.answerStyle) room.answerStyle = 'bullets';

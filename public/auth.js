@@ -455,6 +455,21 @@
                   ${isFree ? (combinedMins > 0 ? `Free Trial: ${interviewMins}m Interview / ${recruiterMins}m Recruiter` : 'Free Trial (0m remaining)') : `${tier.toUpperCase()} Plan (${rawBalance}m remaining)`}
                 </div>
               </div>
+
+              <!-- Registered Phone Section (1 update per 30-day billing cycle) -->
+              <div class="px-3 py-2 border-b border-slate-800 text-[11px] text-slate-300">
+                <div class="flex items-center justify-between text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">
+                  <span class="flex items-center gap-1"><i data-lucide="phone" class="w-3 h-3 text-cyan-400"></i> Registered Phone</span>
+                  <span class="text-emerald-400 font-mono text-[9px] flex items-center gap-0.5"><i data-lucide="shield-check" class="w-2.5 h-2.5"></i> 1/month</span>
+                </div>
+                <div class="flex items-center justify-between gap-1.5 mt-0.5">
+                  <span class="font-mono text-white text-xs font-semibold truncate" id="navRegisteredPhoneText">${escapeHtml(activeUser.candidatePhone || localStorage.getItem('planck_candidate_phone') || 'Not Set')}</span>
+                  <button type="button" onclick="window.PlanckAuth.openPhoneUpdateModal()" class="text-[10px] text-indigo-400 hover:text-indigo-300 font-bold px-2 py-0.5 rounded-md bg-indigo-950/80 border border-indigo-700/50 hover:bg-indigo-900 transition shrink-0 cursor-pointer">
+                    Update
+                  </button>
+                </div>
+              </div>
+
               <button onclick="window.PlanckAuth.openPricingModal()" class="w-full text-left px-3 py-2 text-xs text-indigo-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-2 transition font-bold border-b border-slate-800/60 cursor-pointer">
                 <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-400"></i>
                 <span id="navDropdownUpgradeLabel">${upgradeLabel}</span>
@@ -1422,6 +1437,283 @@
     if (modal) modal.classList.add('hidden');
   }
 
+  // ========================================================
+  // 9. Registered Phone Update Modal (1 Update per 30 Days Cooldown)
+  // ========================================================
+  function ensurePhoneUpdateModal() {
+    let modal = document.getElementById('planckPhoneUpdateModal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'planckPhoneUpdateModal';
+    modal.className = 'fixed inset-0 z-50 hidden flex items-center justify-center bg-black/85 backdrop-blur-md p-4';
+    modal.innerHTML = `
+      <div class="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl overflow-hidden font-sans">
+        <!-- Ambient Glow -->
+        <div class="absolute -top-20 -right-20 w-48 h-48 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-20 -left-20 w-48 h-48 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
+
+        <!-- Close Button -->
+        <button type="button" onclick="window.PlanckAuth.closePhoneUpdateModal()" class="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Brand Header -->
+        <div class="text-center mb-5">
+          <div class="inline-flex w-12 h-12 rounded-2xl bg-gradient-to-tr from-cyan-500 via-sky-500 to-indigo-600 items-center justify-center text-white shadow-lg shadow-cyan-500/30 mb-3">
+            <i data-lucide="phone-call" class="w-6 h-6"></i>
+          </div>
+          <h2 class="text-xl font-black text-white tracking-tight">Registered Mobile Phone</h2>
+          <p class="text-xs text-slate-400 mt-1">Planck enforces 1 phone update per 30-day billing cycle to protect account security.</p>
+        </div>
+
+        <!-- Current Phone & Cooldown Status Card -->
+        <div id="phoneStatusCard" class="mb-4 p-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl text-xs space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">Current Phone:</span>
+            <span id="phoneStatusCurrentVal" class="font-mono font-bold text-white text-sm">--</span>
+          </div>
+          <div class="flex items-center justify-between border-t border-slate-800/80 pt-2">
+            <span class="text-slate-400">Monthly Update Status:</span>
+            <span id="phoneStatusEligibilityBadge" class="font-bold text-[11px] px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">Checking...</span>
+          </div>
+          <p id="phoneStatusReasonText" class="text-[11px] text-slate-400 leading-relaxed"></p>
+        </div>
+
+        <!-- Alert / Error Banner -->
+        <div id="phoneUpdateAlertBanner" class="hidden mb-4 p-3 bg-rose-950/80 border border-rose-800/80 rounded-xl text-xs text-rose-300 flex items-center gap-2">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 text-rose-400"></i>
+          <span id="phoneUpdateAlertText"></span>
+        </div>
+
+        <!-- Step 1: Input New Phone Form -->
+        <form id="phoneUpdateStep1Form" class="space-y-4">
+          <div>
+            <label class="text-xs font-semibold text-slate-300 block mb-1.5">New US Mobile Phone Number</label>
+            <div class="relative">
+              <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <span class="text-slate-400 font-bold text-xs">🇺🇸 +1</span>
+              </div>
+              <input id="newPhoneInput" type="tel" placeholder="(555) 000-0000" class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-16 pr-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition font-mono">
+            </div>
+            <p class="text-[10px] text-slate-400 mt-1">A 6-digit SMS verification code will be sent to confirm ownership.</p>
+          </div>
+
+          <button id="sendPhoneOtpBtn" type="submit" class="w-full py-2.5 px-4 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 active:scale-98 text-white font-bold text-xs rounded-xl shadow-lg shadow-cyan-500/25 transition cursor-pointer flex items-center justify-center gap-2">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+            <span id="sendPhoneOtpBtnText">Send SMS Verification Code</span>
+          </button>
+        </form>
+
+        <!-- Step 2: OTP Verification Container (Hidden by default) -->
+        <div id="phoneUpdateOtpContainer" class="hidden space-y-4">
+          <div class="p-3 bg-cyan-950/40 border border-cyan-800/50 rounded-xl text-center">
+            <p class="text-xs text-cyan-300 font-medium">Enter 6-digit SMS code dispatched to:</p>
+            <p id="phoneUpdateTargetDisplay" class="font-mono font-bold text-white text-sm mt-0.5">--</p>
+          </div>
+
+          <div>
+            <input id="phoneUpdateOtpCodeInput" type="text" maxlength="6" placeholder="• • • • • •" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-center text-lg tracking-[0.5em] font-mono text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition">
+          </div>
+
+          <button id="verifyPhoneOtpBtn" type="button" class="w-full py-2.5 px-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 active:scale-98 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-500/25 transition cursor-pointer flex items-center justify-center gap-2">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+            <span id="verifyPhoneOtpBtnText">Verify &amp; Lock for 30 Days</span>
+          </button>
+
+          <button id="phoneUpdateBackBtn" type="button" class="w-full text-center text-[11px] text-slate-400 hover:text-white transition py-1 cursor-pointer">
+            ← Change phone number
+          </button>
+        </div>
+
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    // Format (XXX) XXX-XXXX on input
+    const pInput = modal.querySelector('#newPhoneInput');
+    if (pInput) {
+      pInput.addEventListener('input', (e) => {
+        let numbers = e.target.value.replace(/\D/g, '');
+        if (numbers.length === 11 && numbers.startsWith('1')) numbers = numbers.substring(1);
+        numbers = numbers.substring(0, 10);
+        let formatted = '';
+        if (numbers.length > 0) formatted += '(' + numbers.substring(0, 3);
+        if (numbers.length >= 4) formatted += ') ' + numbers.substring(3, 6);
+        if (numbers.length >= 7) formatted += '-' + numbers.substring(6, 10);
+        e.target.value = formatted || numbers;
+      });
+    }
+
+    let pendingTargetPhone = '';
+
+    const step1Form = modal.querySelector('#phoneUpdateStep1Form');
+    const otpContainer = modal.querySelector('#phoneUpdateOtpContainer');
+    const alertBanner = modal.querySelector('#phoneUpdateAlertBanner');
+    const alertText = modal.querySelector('#phoneUpdateAlertText');
+    const sendOtpBtn = modal.querySelector('#sendPhoneOtpBtn');
+    const sendOtpBtnText = modal.querySelector('#sendPhoneOtpBtnText');
+    const verifyBtn = modal.querySelector('#verifyPhoneOtpBtn');
+    const verifyBtnText = modal.querySelector('#verifyPhoneOtpBtnText');
+    const otpInput = modal.querySelector('#phoneUpdateOtpCodeInput');
+    const backBtn = modal.querySelector('#phoneUpdateBackBtn');
+
+    function showError(msg) {
+      alertText.textContent = msg;
+      alertBanner.classList.remove('hidden');
+    }
+    function hideError() {
+      alertBanner.classList.add('hidden');
+    }
+
+    backBtn.addEventListener('click', () => {
+      hideError();
+      otpContainer.classList.add('hidden');
+      step1Form.classList.remove('hidden');
+      pendingTargetPhone = '';
+    });
+
+    step1Form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideError();
+      const raw = pInput.value.trim();
+      if (!raw) return showError('Please enter your new 10-digit mobile phone number.');
+
+      sendOtpBtn.disabled = true;
+      sendOtpBtnText.textContent = 'Dispatching SMS Code...';
+
+      try {
+        const token = getToken();
+        const res = await fetch('/api/user/request-phone-update-otp', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': token ? `Bearer ${token}` : ''
+          },
+          credentials: 'same-origin',
+          body: JSON.stringify({ newPhone: raw })
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || 'Failed to dispatch verification code.');
+
+        pendingTargetPhone = data.phone;
+        modal.querySelector('#phoneUpdateTargetDisplay').textContent = data.phone;
+        step1Form.classList.add('hidden');
+        otpContainer.classList.remove('hidden');
+        otpInput.value = '';
+        otpInput.focus();
+        if (window.lucide) window.lucide.createIcons();
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        sendOtpBtn.disabled = false;
+        sendOtpBtnText.textContent = 'Send SMS Verification Code';
+      }
+    });
+
+    verifyBtn.addEventListener('click', async () => {
+      hideError();
+      const code = otpInput.value.trim();
+      if (!code || code.length !== 6) return showError('Please enter the 6-digit code received via SMS.');
+
+      verifyBtn.disabled = true;
+      verifyBtnText.textContent = 'Verifying & Updating...';
+
+      try {
+        const token = getToken();
+        const res = await fetch('/api/user/verify-phone-update-otp', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': token ? `Bearer ${token}` : ''
+          },
+          credentials: 'same-origin',
+          body: JSON.stringify({ otp: code })
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || 'Verification failed.');
+
+        localStorage.setItem('planck_candidate_phone', data.phone);
+        if (currentUser) currentUser.candidatePhone = data.phone;
+
+        // Sync UI across navbar and recruiter page
+        const navPhoneEl = document.getElementById('navRegisteredPhoneText');
+        if (navPhoneEl) navPhoneEl.textContent = data.phone;
+        const candInput = document.getElementById('candidatePhoneInput');
+        if (candInput) candInput.value = data.phone;
+
+        alert(`✅ Phone Updated!\n\nYour registered phone is now set to ${data.phone}.\n\nIt is now locked for the next 30 days.`);
+        closePhoneUpdateModal();
+        await checkSession();
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        verifyBtn.disabled = false;
+        verifyBtnText.textContent = 'Verify & Lock for 30 Days';
+      }
+    });
+
+    return modal;
+  }
+
+  async function openPhoneUpdateModal() {
+    const modal = ensurePhoneUpdateModal();
+    const alertBanner = modal.querySelector('#phoneUpdateAlertBanner');
+    if (alertBanner) alertBanner.classList.add('hidden');
+
+    const step1Form = modal.querySelector('#phoneUpdateStep1Form');
+    const otpContainer = modal.querySelector('#phoneUpdateOtpContainer');
+    if (step1Form) step1Form.classList.remove('hidden');
+    if (otpContainer) otpContainer.classList.add('hidden');
+
+    modal.classList.remove('hidden');
+    if (window.lucide) window.lucide.createIcons();
+
+    // Query live phone status from backend
+    try {
+      const token = getToken();
+      const res = await fetch('/api/user/phone-status', {
+        headers: { 'Authorization': token ? `Bearer ${token}` : '' },
+        credentials: 'same-origin'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const phoneVal = modal.querySelector('#phoneStatusCurrentVal');
+        const badge = modal.querySelector('#phoneStatusEligibilityBadge');
+        const reason = modal.querySelector('#phoneStatusReasonText');
+        const sendBtn = modal.querySelector('#sendPhoneOtpBtn');
+        const newPhoneInp = modal.querySelector('#newPhoneInput');
+
+        if (phoneVal) phoneVal.textContent = data.currentPhone || 'Not Registered';
+        if (reason) reason.textContent = data.reason || '';
+
+        if (data.canUpdate) {
+          if (badge) {
+            badge.className = 'font-bold text-[11px] px-2 py-0.5 rounded-md bg-emerald-950 border border-emerald-700/60 text-emerald-300';
+            badge.textContent = 'Eligible (1 Available)';
+          }
+          if (sendBtn) sendBtn.disabled = false;
+          if (newPhoneInp) newPhoneInp.disabled = false;
+        } else {
+          if (badge) {
+            badge.className = 'font-bold text-[11px] px-2 py-0.5 rounded-md bg-rose-950 border border-rose-800/60 text-rose-300';
+            badge.textContent = data.isFreeTrial ? 'Locked (Free Trial)' : `Locked (${data.daysLeft}d left)`;
+          }
+          if (sendBtn) sendBtn.disabled = true;
+          if (newPhoneInp) newPhoneInp.disabled = true;
+        }
+      }
+    } catch (e) {
+      console.warn('[Phone Status Fetch Error]:', e);
+    }
+  }
+
+  function closePhoneUpdateModal() {
+    const modal = document.getElementById('planckPhoneUpdateModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
   function upgradePlan(planId) {
     showMaintenanceModal();
   }
@@ -1646,7 +1938,9 @@
     getAccountRoomId,
     getRecruiterRoomId,
     getCandidatePhone,
-    setCandidatePhone
+    setCandidatePhone,
+    openPhoneUpdateModal,
+    closePhoneUpdateModal
   };
 
 })(window);
