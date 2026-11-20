@@ -174,6 +174,8 @@
         localStorage.removeItem('planck_refresh_token');
         localStorage.removeItem('planck_user');
         localStorage.removeItem('planck_subscription');
+        localStorage.removeItem('planck_candidate_phone');
+        localStorage.removeItem('planck_room_id');
         renderNavAuthUI(false);
       }
       notifyListeners();
@@ -326,6 +328,8 @@
     localStorage.removeItem('planck_refresh_token');
     localStorage.removeItem('planck_user');
     localStorage.removeItem('planck_subscription');
+    localStorage.removeItem('planck_candidate_phone');
+    localStorage.removeItem('planck_room_id');
     try { sessionStorage.clear(); } catch (e) {}
 
     renderNavAuthUI(false);

@@ -277,29 +277,33 @@ async function checkVerificationOtpViaTwilio(toPhone, code) {
 // Check if a phone number is already registered across memory and Supabase
 async function isPhoneAlreadyRegistered(normalizedPhone) {
   if (!normalizedPhone) return false;
-  if (phoneToAccountMap.has(normalizedPhone)) return true;
 
   if (supabase) {
     try {
       const { data, error } = await supabase.auth.admin.listUsers({ perPage: 1000 });
       if (!error && data?.users) {
+        // Rebuild in-memory phone maps from live Supabase so deleted users are immediately purged
+        phoneToAccountMap.clear();
+        userPhoneMap.clear();
+        let isTaken = false;
         for (const u of data.users) {
           const uPhone = u.user_metadata?.candidate_phone || u.phone;
           if (uPhone) {
             const norm = normalizePhoneNumber(uPhone);
             if (norm) {
-              phoneToAccountMap.set(norm, { userId: u.id, email: u.email });
-              userPhoneMap.set(u.id, norm);
-              if (norm === normalizedPhone) return true;
+              registerUserPhone(u.id, norm, u.email);
+              if (norm === normalizedPhone) isTaken = true;
             }
           }
         }
+        return isTaken;
       }
     } catch (e) {
       console.warn('[Check Phone Registry Warn]:', e.message);
     }
   }
-  return false;
+
+  return phoneToAccountMap.has(normalizedPhone);
 }
 
 // Pre-sync registered phones on boot
