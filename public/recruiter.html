@@ -603,18 +603,55 @@
         </div>
       </div>
 
-      <!-- Carrier Switcher Tabs inside Guide -->
-      <div class="space-y-1">
-        <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Select Your Phone Carrier:</span>
-        <div class="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-[11px] font-bold">
-          <button type="button" onclick="selectCarrierInAnim('verizon')" id="animCarrierTab_verizon" class="py-1.5 px-1 rounded-lg text-center transition bg-indigo-600 text-white shadow-sm cursor-pointer truncate" title="Verizon & Visible">
-            Verizon
+      <!-- Carrier Switcher Grid (All carriers visible and readable) -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Select Your Phone Carrier:</span>
+          <span class="text-[9.5px] text-emerald-400 font-mono font-bold bg-emerald-950/80 border border-emerald-500/40 px-1.5 py-0.5 rounded">All Carriers Supported</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <!-- Verizon / Visible -->
+          <button type="button" onclick="selectCarrierInAnim('verizon')" id="animCarrierTab_verizon" class="p-2 rounded-xl text-left transition border bg-indigo-600/20 border-indigo-500 text-white shadow-sm cursor-pointer flex items-center justify-between gap-1.5">
+            <div class="min-w-0">
+              <div class="text-[11px] font-bold text-white truncate">Verizon / Visible</div>
+              <div class="text-[9px] text-slate-400 font-mono">*71 code</div>
+            </div>
+            <div id="animCarrierRadio_verizon" class="w-3.5 h-3.5 rounded-full border border-indigo-400 bg-indigo-500 flex items-center justify-center shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+            </div>
           </button>
-          <button type="button" onclick="selectCarrierInAnim('gsm')" id="animCarrierTab_gsm" class="py-1.5 px-1 rounded-lg text-center transition text-slate-400 hover:text-white cursor-pointer truncate" title="T-Mobile, AT&T, Mint Mobile, Cricket">
-            T-Mobile / AT&amp;T / Mint / Cricket
+
+          <!-- T-Mobile / AT&T / Mint / Cricket -->
+          <button type="button" onclick="selectCarrierInAnim('gsm')" id="animCarrierTab_gsm" class="p-2 rounded-xl text-left transition border bg-slate-950/80 border-slate-800 text-slate-300 hover:text-white cursor-pointer flex items-center justify-between gap-1.5">
+            <div class="min-w-0">
+              <div class="text-[11px] font-bold text-slate-200 truncate">T-Mobile / AT&amp;T</div>
+              <div class="text-[9px] text-slate-400 font-mono">Mint / Cricket (*67*)</div>
+            </div>
+            <div id="animCarrierRadio_gsm" class="w-3.5 h-3.5 rounded-full border border-slate-700 bg-transparent flex items-center justify-center shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-transparent"></span>
+            </div>
           </button>
-          <button type="button" onclick="selectCarrierInAnim('fi')" id="animCarrierTab_fi" class="py-1.5 px-1 rounded-lg text-center transition text-slate-400 hover:text-white cursor-pointer truncate" title="Google Fi">
-            Google Fi
+
+          <!-- Google Fi -->
+          <button type="button" onclick="selectCarrierInAnim('fi')" id="animCarrierTab_fi" class="p-2 rounded-xl text-left transition border bg-slate-950/80 border-slate-800 text-slate-300 hover:text-white cursor-pointer flex items-center justify-between gap-1.5">
+            <div class="min-w-0">
+              <div class="text-[11px] font-bold text-slate-200 truncate">Google Fi</div>
+              <div class="text-[9px] text-slate-400 font-mono">Fi App Forwarding</div>
+            </div>
+            <div id="animCarrierRadio_fi" class="w-3.5 h-3.5 rounded-full border border-slate-700 bg-transparent flex items-center justify-center shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-transparent"></span>
+            </div>
+          </button>
+
+          <!-- Google Voice / Other VoIP -->
+          <button type="button" onclick="selectCarrierInAnim('voice')" id="animCarrierTab_voice" class="p-2 rounded-xl text-left transition border bg-slate-950/80 border-slate-800 text-slate-300 hover:text-white cursor-pointer flex items-center justify-between gap-1.5">
+            <div class="min-w-0">
+              <div class="text-[11px] font-bold text-slate-200 truncate">Google Voice / VoIP</div>
+              <div class="text-[9px] text-slate-400 font-mono">Voice Call Settings</div>
+            </div>
+            <div id="animCarrierRadio_voice" class="w-3.5 h-3.5 rounded-full border border-slate-700 bg-transparent flex items-center justify-center shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-transparent"></span>
+            </div>
           </button>
         </div>
       </div>
@@ -861,6 +898,15 @@
         deactDisplay: 'Turn off in Fi App',
         actNote: 'Add +12543904880 in Google Fi App > Call Forwarding.',
         deactNote: 'Remove number in Google Fi App > Call Forwarding.'
+      },
+      voice: {
+        name: 'Google Voice / VoIP',
+        actCode: '+12543904880',
+        deactCode: '',
+        actDisplay: '+12543904880',
+        deactDisplay: 'Voice Settings',
+        actNote: 'Google Voice Settings > Calls > Forward to: Add +1 (254) 390-4880.',
+        deactNote: 'Turn off forwarding toggle in Google Voice Settings.'
       }
     };
 
@@ -868,13 +914,22 @@
       if (!carrierConfigs[carrier]) return;
       selectedCarrier = carrier;
 
-      ['verizon', 'gsm', 'fi'].forEach(c => {
+      ['verizon', 'gsm', 'fi', 'voice'].forEach(c => {
         const tab = document.getElementById(`animCarrierTab_${c}`);
+        const radio = document.getElementById(`animCarrierRadio_${c}`);
         if (!tab) return;
         if (c === carrier) {
-          tab.className = 'py-1.5 px-1 rounded-lg text-center transition bg-indigo-600 text-white shadow-sm cursor-pointer';
+          tab.className = 'p-2 rounded-xl text-left transition border bg-indigo-600/20 border-indigo-500 text-white shadow-sm cursor-pointer flex items-center justify-between gap-1.5';
+          if (radio) {
+            radio.className = 'w-3.5 h-3.5 rounded-full border border-indigo-400 bg-indigo-500 flex items-center justify-center shrink-0';
+            radio.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-white"></span>';
+          }
         } else {
-          tab.className = 'py-1.5 px-1 rounded-lg text-center transition text-slate-400 hover:text-white cursor-pointer';
+          tab.className = 'p-2 rounded-xl text-left transition border bg-slate-950/80 border-slate-800 text-slate-300 hover:text-white cursor-pointer flex items-center justify-between gap-1.5';
+          if (radio) {
+            radio.className = 'w-3.5 h-3.5 rounded-full border border-slate-700 bg-transparent flex items-center justify-center shrink-0';
+            radio.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-transparent"></span>';
+          }
         }
       });
 
