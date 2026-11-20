@@ -512,7 +512,7 @@
       if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
     } else {
       if (heroBtn) heroBtn.textContent = 'Claim 20 Free Minutes';
-      if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 20m';
+      if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 20 Free Minutes';
       if (heroSubBadge) heroSubBadge.innerHTML = 'Launch Offer <span class="hidden sm:inline">• No Credit Card Required</span>';
       if (heroHeading) heroHeading.innerHTML = 'Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">20 Mins Free Trial</span><span class="hidden sm:inline"> — Instant Activation</span>';
       if (heroDesc) heroDesc.textContent = 'Experience real-time AI spoken answers, 100% invisible stealth HUD, and 1-click LeetCode problem solving with zero commitment.';
