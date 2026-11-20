@@ -516,151 +516,272 @@
             </div>
           </div>
 
-          <!-- Split Screen: Interviewer Loopback Intercept + Executive Teleprompter HUD -->
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-5 items-stretch">
+          <!-- Split Screen: Simulated White Desktop Screen (Left) + Feature Capabilities (Right) -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-6 items-stretch">
             
-            <!-- Mobile-Only Compact Meeting Bar (Saves 250px vertical scroll on mobile) -->
-            <div class="md:hidden flex items-center justify-between p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
-              <div class="flex items-center gap-2 min-w-0">
-                <div class="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-200 text-xs font-bold shrink-0">SA</div>
-                <div class="min-w-0">
-                  <div class="text-xs font-bold text-white truncate">Staff Architect (Google Meet)</div>
-                  <div class="text-[10px] text-emerald-400 font-mono">&lt;120ms Audio &bull; Private Stream</div>
-                </div>
-              </div>
-              <div class="flex items-center gap-1 h-6 shrink-0">
-                <div class="wave-bar" style="animation-delay: 0.1s; height: 8px;"></div>
-                <div class="wave-bar" style="animation-delay: 0.35s; height: 16px;"></div>
-                <div class="wave-bar" style="animation-delay: 0.2s; height: 11px;"></div>
-              </div>
-            </div>
-
-            <!-- Left: Audio Intercept Monitor (Desktop / Tablet view) -->
-            <div class="hidden md:flex md:col-span-4 rounded-2xl bg-slate-900/90 border-2 border-slate-800 p-3 sm:p-4 flex-col justify-between shadow-xl relative overflow-hidden">
-              <div class="absolute -top-12 -left-12 w-32 h-32 bg-cyan-500/10 rounded-full blur-2xl pointer-events-none"></div>
-
-              <div>
-                <div class="flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-slate-400 mb-3 pb-2 border-b border-slate-800/80">
-                  <span class="flex items-center gap-1.5">
-                    <i data-lucide="volume-2" class="w-3.5 h-3.5 text-cyan-400"></i>
-                    <span>Audio Intercept</span>
-                  </span>
-                  <span class="text-emerald-400 font-bold">&lt;120ms Latency</span>
+            <!-- LEFT: DESKTOP SCREEN MOCKUP WITH LIGHT/WHITE BACKGROUND & PINNED FLOATING STEALTH APP -->
+            <div class="md:col-span-5 flex flex-col items-center">
+              <div class="w-full max-w-md rounded-2xl bg-slate-900 border-2 border-slate-700/80 p-2 sm:p-2.5 shadow-2xl relative overflow-hidden flex flex-col text-left">
+                
+                <!-- Laptop Top Bar with Webcam Lens -->
+                <div class="flex items-center justify-between pb-1.5 px-2 text-[10px] text-slate-400 font-mono border-b border-slate-800 mb-1.5">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-slate-700 flex items-center justify-center">
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    </span>
+                    <span class="text-[9px] text-slate-300 font-medium">HD Webcam Active</span>
+                  </div>
+                  <div class="text-[9px] text-emerald-400 font-mono font-medium">&bull; Camera Eye-Line Pinned</div>
                 </div>
 
-                <div class="space-y-3">
-                  <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-200 shrink-0 font-bold text-xs">
-                      SA
+                <!-- Screen Area: Light / White Background (Simulating Desktop Interview / YouTube prep context) -->
+                <div class="relative w-full rounded-xl bg-slate-100 border border-slate-300 overflow-hidden shadow-inner min-h-[460px] sm:min-h-[490px] flex flex-col justify-between">
+                  
+                  <!-- Browser Top Navigation Bar (Light/White Theme) -->
+                  <div class="bg-slate-200/90 border-b border-slate-300 px-2 py-1 flex items-center justify-between text-[9px] text-slate-600 select-none">
+                    <!-- Browser Tabs -->
+                    <div class="flex items-center gap-1">
+                      <span class="px-2 py-0.5 rounded-t bg-slate-300/70 text-slate-700 font-medium truncate max-w-[70px]">LinkedIn</span>
+                      <span class="px-2 py-0.5 rounded-t bg-white text-slate-800 font-bold border-t-2 border-indigo-500 shadow-sm flex items-center gap-1 truncate max-w-[120px]">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        <span>planck.ai &bull; Live</span>
+                      </span>
+                      <span class="px-2 py-0.5 rounded-t bg-slate-300/70 text-slate-700 truncate max-w-[80px]">YouTube</span>
+                      <span class="text-slate-400 px-1">+</span>
                     </div>
-                    <div>
-                      <div class="text-xs font-bold text-white">Staff Systems Architect</div>
-                      <div class="text-[10px] text-slate-400 font-mono">Google Meet Active Session</div>
+                    <div class="flex items-center gap-1 text-[10px] text-slate-500 font-mono">
+                      <span>&minus;</span>
+                      <span>&square;</span>
+                      <span>&times;</span>
                     </div>
                   </div>
 
-                  <div class="p-2.5 sm:p-3 rounded-xl bg-slate-950/80 border border-slate-800/80 text-left">
-                    <div class="text-[10px] font-mono text-cyan-400 uppercase tracking-wider mb-1 font-bold">Detected Question:</div>
-                    <p class="text-xs text-slate-200 leading-relaxed font-medium">
-                      "How would you design a distributed transaction workflow across microservices without relying on blocking two-phase commits, and how do you guarantee idempotency?"
+                  <!-- Browser URL Bar -->
+                  <div class="bg-white px-2 py-1 border-b border-slate-200 flex items-center gap-1.5 text-[9px] text-slate-500">
+                    <span>&larr;</span>
+                    <span>&rarr;</span>
+                    <span>&#8635;</span>
+                    <div class="flex-1 bg-slate-100 rounded px-2 py-0.5 text-slate-600 truncate border border-slate-200 font-mono text-[8px]">
+                      https://youtube.com/watch?v=interview_prep_live
+                    </div>
+                  </div>
+
+                  <!-- Background Video / Meeting Context on the white page (Matches photo behind stealth app!) -->
+                  <div class="p-2 sm:p-2.5 flex-1 relative flex flex-col justify-between select-none opacity-40 pointer-events-none">
+                    <div>
+                      <div class="text-[11px] font-bold text-slate-800 truncate mb-1">
+                        Ace Your Java Programming Interviews #java #interview
+                      </div>
+                      <div class="w-full h-20 bg-gradient-to-tr from-slate-800 via-slate-700 to-slate-900 rounded-lg flex items-center justify-center text-white text-xs relative overflow-hidden">
+                        <div class="w-8 h-8 rounded-full bg-red-600/90 flex items-center justify-center shadow-md">
+                          <span class="text-white text-[10px]">&#9658;</span>
+                        </div>
+                        <div class="absolute bottom-1 left-2 right-2 flex items-center gap-1">
+                          <div class="h-1 bg-red-600 rounded-full flex-1"></div>
+                          <span class="text-[7px] text-slate-300 font-mono">11:15 / 45:00</span>
+                        </div>
+                      </div>
+                      <div class="mt-2 space-y-1">
+                        <div class="flex items-center gap-2 bg-white/90 p-1 rounded border border-slate-200">
+                          <div class="w-8 h-5 bg-slate-300 rounded shrink-0"></div>
+                          <div class="text-[8px] text-slate-600 truncate font-medium">Top 50 Spring Boot Interview Ques &amp; Ans</div>
+                        </div>
+                        <div class="flex items-center gap-2 bg-white/90 p-1 rounded border border-slate-200">
+                          <div class="w-8 h-5 bg-slate-300 rounded shrink-0"></div>
+                          <div class="text-[8px] text-slate-600 truncate font-medium">System Design Microservices Deep Dive</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- FLOATING STEALTH WINDOW (DIRECTLY PINNED IN CENTER OVER THE WHITE DESKTOP) -->
+                  <!-- Matches user photo uploaded_media_1795195167729.jpg EXACTLY -->
+                  <div class="absolute inset-x-2 sm:inset-x-2.5 top-9 sm:top-10 z-20 rounded-xl bg-slate-950/98 border border-slate-700/90 shadow-2xl shadow-slate-950/80 p-2 sm:p-2.5 space-y-2 backdrop-blur-md">
+                    
+                    <!-- Window Title Bar -->
+                    <div class="flex items-center justify-between pb-1 border-b border-slate-800/80 text-[9px] font-mono select-none">
+                      <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
+                        <span class="font-bold text-white tracking-wide truncate">planck.ai &mdash; Interview Copilot</span>
+                      </div>
+                      <div class="hidden sm:flex items-center gap-2 text-slate-400 text-[8px]">
+                        <span>File</span>
+                        <span>Edit</span>
+                        <span>View</span>
+                        <span>Window</span>
+                      </div>
+                      <div class="flex items-center gap-1.5 text-slate-400 text-[9px]">
+                        <span>&minus;</span>
+                        <span>&square;</span>
+                        <span class="text-rose-400">&times;</span>
+                      </div>
+                    </div>
+
+                    <!-- In-App Top Toolbar -->
+                    <div class="flex items-center justify-between gap-1 text-[9px] font-mono bg-slate-900/90 rounded-lg px-2 py-1 border border-slate-800">
+                      <div class="flex items-center gap-1.5">
+                        <span class="text-slate-400">&larr;</span>
+                        <span class="text-slate-400">&rarr;</span>
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                      </div>
+                      <div class="flex items-center gap-1.5">
+                        <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-400 font-bold text-[8px] border border-slate-700 flex items-center gap-1">
+                          <span>&#9201;</span>
+                          <span>20 mins</span>
+                        </span>
+                        <span class="px-1.5 py-0.5 rounded bg-indigo-900/80 text-indigo-300 font-bold text-[8px] border border-indigo-700/60">
+                          R &or;
+                        </span>
+                      </div>
+                      <div class="flex items-center gap-1.5 text-slate-400 text-[9px]">
+                        <span title="OCR Camera">&#128247;</span>
+                        <span title="Audio Headphone">&#127911;</span>
+                        <span title="Pin Window" class="text-indigo-400">&#128204;</span>
+                        <span title="Share">&#128228;</span>
+                        <span title="Settings">&#9881;</span>
+                      </div>
+                    </div>
+
+                    <!-- Card 1: DETECTED INTERVIEWER QUESTION -->
+                    <div class="p-2 rounded-lg bg-slate-900/95 border border-indigo-900/50 space-y-1 text-left">
+                      <div class="flex items-center justify-between text-[8px] font-mono">
+                        <div class="flex items-center gap-1 text-cyan-400 font-bold uppercase tracking-wider">
+                          <span>&#128309;</span>
+                          <span>DETECTED INTERVIEWER QUESTION</span>
+                        </div>
+                        <div class="flex items-center gap-1 text-[8px]">
+                          <span class="text-emerald-400 flex items-center gap-0.5">
+                            <span id="interviewSpeechDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <span>Inbound &bull; -100dB</span>
+                          </span>
+                          <span class="text-slate-500">&bull;</span>
+                          <span class="px-1 rounded bg-indigo-950 text-indigo-300 border border-indigo-800/40 text-[7px] font-bold">Live</span>
+                        </div>
+                      </div>
+                      <p id="stealthDetectedQuestion" class="text-[10px] sm:text-[11px] text-white font-medium leading-snug transition-opacity duration-300">
+                        "What is the difference between abstract classes and interfaces in Java?"
+                      </p>
+                    </div>
+
+                    <!-- Card 2: PROMPTER ANSWER BOX -->
+                    <div class="p-2 sm:p-2.5 rounded-lg bg-slate-900/95 border border-slate-800 space-y-1.5 text-left">
+                      <div class="flex items-center justify-between pb-1 border-b border-slate-800 text-[8px] font-mono">
+                        <div class="flex items-center gap-1 text-emerald-400 font-bold">
+                          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                          <span>&#10003; Ready to Speak</span>
+                        </div>
+                        <div class="flex items-center gap-1 text-[8px]">
+                          <span class="px-1.5 py-0.5 rounded text-slate-400 flex items-center gap-0.5">
+                            <span>&#9889;</span> Concise
+                          </span>
+                          <span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white font-bold flex items-center gap-0.5 shadow-sm">
+                            <span>&#128218;</span> Detailed
+                          </span>
+                          <span class="px-1 py-0.5 rounded bg-slate-800 text-slate-400 font-mono text-[7px] hidden sm:inline">
+                            Ctrl+K
+                          </span>
+                        </div>
+                      </div>
+                      
+                      <div id="stealthAnswerContainer" class="text-[9px] sm:text-[10px] text-slate-200 leading-relaxed space-y-1 max-h-36 sm:max-h-40 overflow-y-auto pr-0.5 transition-opacity duration-300">
+                        <p>Interfaces define a contract and decouple implementation from consumption, enabling multiple inheritance and loose coupling across Spring Boot microservices.</p>
+                        <p class="text-slate-300">Abstract classes provide base code reuse with mutable state, but create rigid inheritance hierarchies. By defaulting to interfaces, we maintain loose coupling and painless mocking during integration tests.</p>
+                      </div>
+                    </div>
+
+                    <!-- Bottom Status Line inside Stealth Window -->
+                    <div class="pt-1 border-t border-slate-800/80 flex items-center justify-between text-[8px] font-mono text-slate-400">
+                      <div class="flex items-center gap-1 truncate max-w-[200px]">
+                        <span>&#9201;</span>
+                        <span id="stealthHistoryText" class="truncate">History: "What is the difference between abstract classes and interfa..."</span>
+                      </div>
+                      <span class="text-indigo-400 font-bold shrink-0">Turns (3)</span>
+                    </div>
+
+                  </div>
+
+                  <!-- Windows Taskbar at Bottom (Like in the photo) -->
+                  <div class="bg-slate-200/90 border-t border-slate-300 px-3 py-1 flex items-center justify-between text-[9px] text-slate-600 select-none z-10">
+                    <div class="flex items-center gap-2">
+                      <span class="text-indigo-600 font-bold text-xs">&#8862;</span>
+                      <span class="bg-white px-2 py-0.5 rounded text-[8px] border border-slate-300 text-slate-500">Search</span>
+                      <span class="text-[10px]">&#128193;</span>
+                      <span class="text-[10px]">&#127760;</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-[8px] font-mono text-slate-600">
+                      <span>&lt;120ms</span>
+                      <span>11:15 AM</span>
+                    </div>
+                  </div>
+
+                </div>
+
+                <!-- Hardware screen share exclusion note -->
+                <div class="text-[9px] font-mono text-center text-slate-400 mt-2">
+                  <span class="text-emerald-400">&bull;</span> Hardware-Level Window Invisible to Zoom, Teams &amp; Meet
+                </div>
+
+              </div>
+            </div>
+
+            <!-- RIGHT: FEATURE CAPABILITIES EXPLAINING OUR STEALTH INTERVIEW COPILOT -->
+            <div class="md:col-span-7 space-y-3 sm:space-y-4 text-left">
+              
+              <div>
+                <span class="px-2 py-0.5 rounded bg-cyan-950 border border-cyan-700/60 text-cyan-300 font-mono font-bold text-[10px] uppercase tracking-wider">
+                  100% Invisible &bull; Instant Answer Speed
+                </span>
+                <h3 class="text-lg sm:text-2xl font-bold text-white tracking-tight mt-1 mb-1.5">
+                  How the Stealth Interview Copilot Works
+                </h3>
+                <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                  Get instant technical answers and code solutions the moment your interviewer asks a question. Runs inside a floating stealth overlay that is 100% invisible to Zoom, Teams, Google Meet, and full-screen shares.
+                </p>
+              </div>
+
+              <!-- 3 Core Capability Callouts -->
+              <div class="space-y-2.5">
+                
+                <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex items-start gap-3">
+                  <div class="w-8 h-8 rounded-lg bg-cyan-950 border border-cyan-700/50 flex items-center justify-center text-cyan-400 shrink-0 mt-0.5">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                  </div>
+                  <div class="text-xs">
+                    <div class="font-bold text-white mb-0.5">1. Hardware Screen Exclusion (Zero Detection)</div>
+                    <p class="text-slate-400 leading-relaxed">
+                      DirectX and macOS Quartz window-capture exclusion. Even when sharing your entire desktop on Zoom or Google Meet, the prompter is 100% invisible to interviewers.
                     </p>
                   </div>
                 </div>
 
-                <!-- Soundwave Intercept Activity -->
-                <div class="mt-3 p-2 rounded-xl bg-slate-950/80 border border-slate-800/80 flex items-center justify-center gap-1.5 h-8 sm:h-9">
-                  <div class="wave-bar" style="animation-delay: 0.15s; height: 8px;"></div>
-                  <div class="wave-bar" style="animation-delay: 0.4s; height: 18px;"></div>
-                  <div class="wave-bar" style="animation-delay: 0.1s; height: 12px;"></div>
-                  <div class="wave-bar" style="animation-delay: 0.3s; height: 22px;"></div>
-                  <div class="wave-bar" style="animation-delay: 0.2s; height: 14px;"></div>
-                  <div class="wave-bar" style="animation-delay: 0.35s; height: 16px;"></div>
-                  <div class="wave-bar" style="animation-delay: 0.25s; height: 10px;"></div>
-                </div>
-              </div>
-
-              <div class="mt-4 pt-3 border-t border-slate-800/80 text-center">
-                <span class="inline-flex items-center gap-1.5 text-[10px] font-mono text-emerald-400 bg-emerald-950/80 border border-emerald-800/50 px-2 py-1 rounded-full">
-                  <i data-lucide="mic-off" class="w-3 h-3"></i>
-                  <span>Zero Injected Voice • Tab Loopback Only</span>
-                </span>
-              </div>
-            </div>
-
-            <!-- Right: Executive Eye-Line Teleprompter HUD -->
-            <div class="md:col-span-8 space-y-3 sm:space-y-4 text-left">
-              
-              <!-- Mobile Question Pill (Shows detected question above teleprompter on mobile) -->
-              <div class="md:hidden p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 text-left">
-                <div class="text-[9px] font-mono text-cyan-400 uppercase tracking-wider font-bold mb-1">Detected Interviewer Question:</div>
-                <p class="text-xs text-slate-200 leading-relaxed font-medium">
-                  "Design a distributed transaction workflow across microservices without 2PC, guaranteeing idempotency."
-                </p>
-              </div>
-
-              <!-- HUD Overlay Frame -->
-              <div class="rounded-xl p-3 sm:p-5 bg-gradient-to-b from-slate-900/95 to-slate-950 border border-cyan-500/40 shadow-xl shadow-cyan-950/20 space-y-2.5 sm:space-y-3.5 relative">
-                
-                <!-- HUD Top Eye-Line Header -->
-                <div class="flex items-center justify-between pb-2 border-b border-slate-800 text-xs gap-2">
-                  <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                    <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0"></span>
-                    <span class="font-bold text-cyan-300 font-mono tracking-wider text-[10px] sm:text-[11px] uppercase truncate">Executive Teleprompter HUD</span>
-                    <span class="hidden md:inline text-slate-500 text-[10px]">• Pinned below webcam</span>
+                <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex items-start gap-3">
+                  <div class="w-8 h-8 rounded-lg bg-cyan-950 border border-cyan-700/50 flex items-center justify-center text-indigo-400 shrink-0 mt-0.5">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
                   </div>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <span class="px-1.5 sm:px-2 py-0.5 rounded bg-slate-900 border border-cyan-800/50 text-cyan-300 font-mono text-[9px] sm:text-[10px]">Ctrl+Shift+H</span>
-                    <span class="text-slate-400 text-[10px] font-mono hidden md:inline">Pacing: ~135 WPM</span>
+                  <div class="text-xs">
+                    <div class="font-bold text-white mb-0.5">2. Camera Eye-Line Pinning</div>
+                    <p class="text-slate-400 leading-relaxed">
+                      The HUD floats directly beneath your webcam lens. Read architecture talking points and live code naturally without breaking eye contact with the interviewer.
+                    </p>
                   </div>
                 </div>
 
-                <!-- Fast Executive Opening Statement (First 10s) -->
-                <div class="p-2.5 sm:p-3 rounded-lg bg-cyan-950/30 border border-cyan-700/40 text-xs">
-                  <div class="flex items-center gap-1.5 font-bold text-cyan-300 mb-1 text-[11px] sm:text-xs">
-                    <i data-lucide="zap" class="w-3.5 h-3.5 text-cyan-400"></i>
-                    <span>Opening Statement (Natural Cadence)</span>
+                <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex items-start gap-3">
+                  <div class="w-8 h-8 rounded-lg bg-cyan-950 border border-cyan-700/50 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
+                    <i data-lucide="camera" class="w-4 h-4"></i>
                   </div>
-                  <p class="text-slate-200 leading-relaxed text-[10px] sm:text-xs font-medium">
-                    "I would implement an <span class="text-cyan-300 font-bold">asynchronous Saga pattern</span> paired with <span class="text-cyan-300 font-bold">Transactional Outbox</span> rather than 2PC, avoiding blocking distributed locks while guaranteeing eventual consistency."
-                  </p>
-                </div>
-
-                <!-- Structured Technical STAR Breakdown -->
-                <div>
-                  <div class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5 sm:mb-2 flex items-center gap-1.5">
-                    <i data-lucide="list-ordered" class="w-3.5 h-3.5 text-cyan-400"></i>
-                    <span>Structured Architecture Points</span>
+                  <div class="text-xs">
+                    <div class="font-bold text-white mb-0.5">3. Problem Screenshot Solver (OCR &bull; Ctrl+Shift+S)</div>
+                    <p class="text-slate-400 leading-relaxed">
+                      Snap any LeetCode coding problem, system diagram, or HackerRank screen to extract optimal time/space complexity and working code in &lt;1.2 seconds.
+                    </p>
                   </div>
-                  <div class="space-y-1.5 sm:space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
-                    <div class="flex items-start gap-2">
-                      <span class="text-cyan-400 font-bold shrink-0">1.</span>
-                      <p><strong>Transactional Outbox:</strong> Persist state mutations and event payloads within the same local PostgreSQL ACID transaction.</p>
-                    </div>
-                    <div class="flex items-start gap-2">
-                      <span class="text-cyan-400 font-bold shrink-0">2.</span>
-                      <p><strong>CDC Event Dispatch:</strong> Debezium tails PostgreSQL WAL logs to stream events directly into Kafka.</p>
-                    </div>
-                    <div class="flex items-start gap-2">
-                      <span class="text-cyan-400 font-bold shrink-0">3.</span>
-                      <p><strong>Compensating Sagas:</strong> Orchestrator executes automated compensating rollbacks if downstream payment fails.</p>
-                    </div>
-                    <div class="flex items-start gap-2">
-                      <span class="text-cyan-400 font-bold shrink-0">4.</span>
-                      <p><strong>Consumer Idempotency:</strong> Guard downstream consumers with unique message UUIDs cached in Redis with TTL.</p>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Staff-Level Trade-off Pro-Tip -->
-                <div class="p-2 sm:p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 text-[10px] sm:text-[11px] text-slate-300 flex items-start gap-1.5 sm:gap-2">
-                  <i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5"></i>
-                  <span><strong class="text-indigo-300 font-bold">Staff Pro-Tip:</strong> Mention eventual consistency UX trade-off: clients receive 202 Accepted and track progress via WebSockets.</span>
                 </div>
 
               </div>
 
               <!-- Direct Action Buttons: Download Stealth App (.zip) & Web HUD -->
-              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-2">
                 <a href="/download/stealth-zip" onclick="return handleFeatureAccess(event, '/download/stealth-zip')" download="Planck-Stealth-Windows.zip" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/25 transition active:scale-95">
                   <i data-lucide="download" class="w-4 h-4 text-emerald-100"></i>
                   <span>Download Stealth App (Windows .zip)</span>
@@ -1542,10 +1663,81 @@
       setInterval(cycleRecruiterSimulation, 5000);
     }
 
+    // Live Interview Stealth Screen Question & Answer Simulation (Rotates every 5s)
+    const INTERVIEW_SIM_QUESTIONS = [
+      {
+        question: "What is the difference between abstract classes and interfaces in Java?",
+        answerHtml: `
+          <p>Interfaces define a contract and decouple implementation from consumption, enabling multiple inheritance and loose coupling across Spring Boot microservices.</p>
+          <p class="text-slate-300">Abstract classes provide base code reuse with mutable state, but create rigid inheritance hierarchies. By defaulting to interfaces, we maintain loose coupling and painless mocking during integration tests.</p>
+        `,
+        history: 'History: "What is the difference between abstract classes and interfa..."'
+      },
+      {
+        question: "How would you design a distributed transaction workflow across microservices without 2PC?",
+        answerHtml: `
+          <p>I would implement an <strong>asynchronous Saga pattern</strong> paired with a <strong>Transactional Outbox</strong> rather than 2PC, avoiding blocking distributed locks while guaranteeing eventual consistency.</p>
+          <p class="text-slate-300">Persistence: Debezium CDC tails PostgreSQL WAL logs into Kafka. Consumer idempotency is enforced via Redis key locks with TTL.</p>
+        `,
+        history: 'History: "How would you design a distributed transaction workflow across..."'
+      },
+      {
+        question: "Explain how Kafka guarantees message ordering and what happens during partition rebalance.",
+        answerHtml: `
+          <p>Kafka guarantees strict FIFO ordering <strong>within individual partitions</strong> by hashing the message key. Cross-partition ordering is not guaranteed across partitions.</p>
+          <p class="text-slate-300">Rebalance: With the Cooperative Sticky Assignor, only reassigned partitions are paused while unaffected consumers continue streaming without global stop-the-world pauses.</p>
+        `,
+        history: 'History: "Explain how Kafka guarantees message ordering and what happens..."'
+      },
+      {
+        question: "How do you solve the LRU Cache problem with O(1) get and put time complexity?",
+        answerHtml: `
+          <p>Combine a <strong>Hash Map</strong> with a <strong>Doubly Linked List</strong>. The Hash Map maps keys to list nodes for O(1) lookups; the Doubly Linked List maintains access recency for O(1) eviction and node movement.</p>
+          <p class="text-slate-300">Concurrency: Wrap operations with a ReadWriteLock or Java ConcurrentHashMap paired with atomic pointer updates.</p>
+        `,
+        history: 'History: "How do you solve the LRU Cache problem with O(1) get and put..."'
+      }
+    ];
+
+    let interviewSimIndex = 0;
+    function cycleInterviewSimulation() {
+      const qEl = document.getElementById('stealthDetectedQuestion');
+      const aEl = document.getElementById('stealthAnswerContainer');
+      const dotEl = document.getElementById('interviewSpeechDot');
+      const histEl = document.getElementById('stealthHistoryText');
+      if (!qEl || !aEl) return;
+
+      interviewSimIndex = (interviewSimIndex + 1) % INTERVIEW_SIM_QUESTIONS.length;
+      const cur = INTERVIEW_SIM_QUESTIONS[interviewSimIndex];
+
+      qEl.style.opacity = '0.2';
+      if (dotEl) dotEl.className = 'w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping';
+
+      setTimeout(() => {
+        qEl.textContent = `"${cur.question}"`;
+        qEl.style.opacity = '1';
+        if (dotEl) dotEl.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+        if (histEl) histEl.textContent = cur.history;
+
+        setTimeout(() => {
+          aEl.style.opacity = '0.2';
+          setTimeout(() => {
+            aEl.innerHTML = cur.answerHtml;
+            aEl.style.opacity = '1';
+          }, 120);
+        }, 300);
+      }, 250);
+    }
+
+    function initInterviewLiveSimulation() {
+      setInterval(cycleInterviewSimulation, 5000);
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
       initPhoneCallTimer();
       initRandomRecruiterRoom();
       initRecruiterLiveSimulation();
+      initInterviewLiveSimulation();
       setTimeout(checkUrlParamsAndEligibility, 250);
     });
   </script>
