@@ -189,12 +189,242 @@
         <span class="hidden sm:inline text-xs font-semibold">Resume</span>
       </button>
 
+      <!-- 🚀 Quick Tour (3 Steps) -->
+      <button id="openInterviewTourBtn" onclick="openInterviewTourModal(1)" class="px-2 sm:px-2.5 py-1 rounded-lg bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-700/60 text-indigo-300 hover:text-white font-bold text-xs flex items-center gap-1 transition shrink-0 cursor-pointer" title="Quick Tour: Setup & Stealth App Guide">
+        <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span class="hidden sm:inline">Quick Tour</span>
+      </button>
+
+      <!-- 💾 Download Stealth App (.zip) - Desktop only -->
+      <a href="/download/stealth-zip" download="Planck-Stealth-Windows.zip" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-600/60 text-emerald-300 hover:text-white font-bold text-xs transition shrink-0" title="Download Standalone Stealth App for Windows (.zip) • 100% Screen-Share Invisible">
+        <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Stealth .zip</span>
+      </a>
+
       <!-- 🧹 Clear Screen -->
       <button id="clearScreenBtn" onclick="clearActiveTurn()" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-rose-400 transition shrink-0 cursor-pointer" title="Clear Screen Buffer">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
       </button>
     </div>
   </header>
+
+  <!-- PRACTICE NOTICE & STEALTH APP PROMPT BANNER -->
+  <div id="mockPracticeNoticeBanner" class="bg-gradient-to-r from-cyan-950/90 via-slate-900/95 to-indigo-950/90 border-b border-cyan-800/40 px-3 py-2 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 z-10 shrink-0">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="px-2 py-0.5 rounded-md bg-cyan-900/80 border border-cyan-600/60 text-cyan-200 font-mono text-[10px] font-bold uppercase tracking-wider shrink-0">
+        Mock Practice HUD
+      </span>
+      <span class="text-slate-300 text-[11px] sm:text-xs">
+        This browser HUD is for <strong>mock interview practice only</strong>. For actual live technical rounds on Zoom, Teams &amp; Meet, use the <strong>Stealth Desktop App (.zip)</strong> for 100% hardware-level screen share exclusion.
+      </span>
+    </div>
+    <div class="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+      <button onclick="openInterviewTourModal(1)" class="text-cyan-400 hover:text-cyan-300 font-bold text-[11px] underline flex items-center gap-1 cursor-pointer">
+        <svg class="w-3 h-3 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span>Quick Tour</span>
+      </button>
+      <a href="/download/stealth-zip" download="Planck-Stealth-Windows.zip" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-sm transition active:scale-95">
+        <svg class="w-3 h-3 text-emerald-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Download Stealth .zip</span>
+      </a>
+      <button onclick="document.getElementById('mockPracticeNoticeBanner').style.display='none'" class="text-slate-400 hover:text-white p-0.5 rounded cursor-pointer" title="Dismiss Notice">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- INTERACTIVE ANIMATED STEALTH INTERVIEW SETUP & QUICK TOUR MODAL -->
+  <div id="interviewTourModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-4 hidden font-sans">
+    <div class="relative w-full max-w-xl bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-2xl overflow-hidden text-left space-y-4">
+      
+      <!-- Ambient Glow Behind Modal -->
+      <div class="absolute -top-24 -right-24 w-56 h-56 bg-cyan-600/15 rounded-full blur-3xl pointer-events-none"></div>
+      <div class="absolute -bottom-24 -left-24 w-56 h-56 bg-indigo-600/15 rounded-full blur-3xl pointer-events-none"></div>
+
+      <!-- Close Button -->
+      <button type="button" onclick="closeInterviewTourModal()" class="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition z-10 cursor-pointer">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <!-- Modal Header -->
+      <div class="space-y-1 pr-8">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-700/60 text-cyan-300 font-mono text-[9px] sm:text-[10px] font-bold uppercase tracking-wider">
+          <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+          <span>100% Invisible &bull; Fully Secure &bull; Quick Tour</span>
+        </div>
+        <h3 class="text-base sm:text-lg font-black text-white tracking-tight">
+          How Stealth Interview Copilot Works
+        </h3>
+        <p class="text-xs text-slate-400">
+          Follow 3 simple steps to launch your invisible eye-line teleprompter on your laptop.
+        </p>
+      </div>
+
+      <!-- Step Navigation Pills (3 Clear Steps) -->
+      <div class="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950/90 border border-slate-800 text-xs">
+        <button type="button" onclick="setInterviewTourStep(1)" id="tourStepPill_1" class="flex-1 py-1.5 rounded-lg font-bold text-[11px] sm:text-xs transition-all flex items-center justify-center gap-1 bg-cyan-600 text-white shadow-sm cursor-pointer">
+          <span>1. Download .zip</span>
+        </button>
+        <button type="button" onclick="setInterviewTourStep(2)" id="tourStepPill_2" class="flex-1 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white cursor-pointer">
+          <span>2. Extract All</span>
+        </button>
+        <button type="button" onclick="setInterviewTourStep(3)" id="tourStepPill_3" class="flex-1 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white cursor-pointer">
+          <span>3. Run Planck</span>
+        </button>
+      </div>
+
+      <!-- SLIDE 1: DOWNLOAD .ZIP ON LAPTOP -->
+      <div id="tourSlide_1" class="space-y-3">
+        <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-950/80 border border-emerald-700/60 text-emerald-400 flex items-center justify-center shrink-0 shadow-sm">
+              <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            </div>
+            <div>
+              <div class="font-bold text-white text-xs sm:text-sm">Download Portable Stealth .zip Package</div>
+              <div class="text-[11px] text-slate-400">Windows 10 &amp; 11 (64-bit) &bull; Standalone Portable Executable</div>
+            </div>
+          </div>
+
+          <p class="text-xs text-slate-300 leading-relaxed">
+            Download <strong class="text-white font-mono">Planck-Stealth-Windows.zip</strong> to your laptop or PC. It is 100% portable with zero setup wizards.
+          </p>
+
+          <a href="/download/stealth-zip" download="Planck-Stealth-Windows.zip" class="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-600/30 transition active:scale-95 cursor-pointer">
+            <svg class="w-4 h-4 text-emerald-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Download Planck-Stealth-Windows.zip (150 MB)</span>
+          </a>
+
+          <!-- Fully Secure & Clean Verification Box -->
+          <div class="p-2.5 rounded-xl bg-slate-900/90 border border-emerald-900/50 space-y-1.5 text-[11px]">
+            <div class="flex items-center gap-1.5 text-emerald-400 font-bold">
+              <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+              <span>100% Fully Secure, Clean &amp; Private</span>
+            </div>
+            <ul class="text-slate-400 space-y-1 pl-4 list-disc text-[10.5px]">
+              <li><strong class="text-slate-200">Zero Administrative Rights Required:</strong> Runs completely within user space.</li>
+              <li><strong class="text-slate-200">Zero Kernel Drivers / Hooks:</strong> Safe to run without triggering IT detection tools.</li>
+              <li><strong class="text-slate-200">DirectX Hardware Exclusion:</strong> Windows Desktop Window Manager automatically hides the app from video call captures.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- SLIDE 2: UNZIP / EXTRACT ALL -->
+      <div id="tourSlide_2" class="hidden space-y-3">
+        <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-cyan-950/80 border border-cyan-700/60 text-cyan-400 flex items-center justify-center shrink-0 shadow-sm">
+              <svg class="w-5 h-5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div>
+              <div class="font-bold text-white text-xs sm:text-sm">Unpack Archive via "Extract All..."</div>
+              <div class="text-[11px] text-slate-400">Right-Click &bull; Extract All &bull; Unpack to Desktop</div>
+            </div>
+          </div>
+
+          <div class="space-y-2 text-xs text-slate-300">
+            <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+              <div class="flex items-start gap-2.5">
+                <span class="w-5 h-5 rounded-full bg-cyan-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">1</span>
+                <div>
+                  <div class="font-bold text-white text-[11.5px]">Open your Downloads folder</div>
+                  <p class="text-slate-400 text-[10.5px]">Locate <code class="text-cyan-300 font-mono">Planck-Stealth-Windows.zip</code>.</p>
+                </div>
+              </div>
+              <div class="flex items-start gap-2.5">
+                <span class="w-5 h-5 rounded-full bg-cyan-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">2</span>
+                <div>
+                  <div class="font-bold text-white text-[11.5px]">Right-click &amp; select "Extract All..."</div>
+                  <p class="text-slate-400 text-[10.5px]">Or unpack with 7-Zip / WinRAR to your Desktop or a personal folder.</p>
+                </div>
+              </div>
+              <div class="flex items-start gap-2.5">
+                <span class="w-5 h-5 rounded-full bg-cyan-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">3</span>
+                <div>
+                  <div class="font-bold text-white text-[11.5px]">Click "Extract" to finish</div>
+                  <p class="text-slate-400 text-[10.5px]">You'll get an uncompressed folder: <code class="text-emerald-300 font-mono">Planck-Stealth-win32-x64</code>.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Important Note -->
+            <div class="p-2.5 rounded-xl bg-amber-950/40 border border-amber-800/50 flex items-start gap-2 text-amber-300 text-[11px]">
+              <svg class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              <span><strong>Crucial:</strong> Do not launch directly from inside the zip file without extracting. All DirectX exclusion libraries must be present on disk.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SLIDE 3: RUN PLANCK-STEALTH.EXE & PIN BELOW WEBCAM -->
+      <div id="tourSlide_3" class="hidden space-y-3">
+        <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-indigo-950/80 border border-indigo-700/60 text-indigo-400 flex items-center justify-center shrink-0 shadow-sm">
+              <svg class="w-5 h-5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            </div>
+            <div>
+              <div class="font-bold text-white text-xs sm:text-sm">Double-Click "Planck-Stealth.exe"</div>
+              <div class="text-[11px] text-slate-400">Eye-Line HUD Launches &bull; Hardware Invisibility Active</div>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2 text-xs">
+            <div class="flex items-center gap-2 text-emerald-400 font-bold text-[11.5px]">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span>Floating HUD docks directly beneath your webcam lens</span>
+            </div>
+            <p class="text-slate-300 text-[10.5px] leading-relaxed">
+              Maintain completely natural eye contact while reading real-time architecture talking points and live LeetCode code solutions.
+            </p>
+          </div>
+
+          <!-- MOCK PRACTICE VS REAL INTERVIEWS NOTICE -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div class="p-2.5 rounded-xl bg-cyan-950/40 border border-cyan-800/50 space-y-1">
+              <div class="text-cyan-300 font-bold text-[11px] flex items-center gap-1.5">
+                <span>🌐</span>
+                <span>Web HUD (/live)</span>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-snug">
+                For <strong>mock practice &amp; testing</strong> in your browser. Runs inside Chrome/Edge.
+              </p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-800/50 space-y-1">
+              <div class="text-emerald-300 font-bold text-[11px] flex items-center gap-1.5">
+                <span>🛡️</span>
+                <span>Stealth App (.exe)</span>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-snug">
+                For <strong>real interviews</strong>. 100% invisible to Zoom, Teams &amp; Meet full-screen shares.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tour Bottom Controls & Step Indicator -->
+      <div class="flex items-center justify-between pt-2 border-t border-slate-800/80">
+        <button type="button" onclick="prevInterviewTourStep()" id="tourPrevBtn" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none text-slate-300 font-semibold text-xs transition cursor-pointer">
+          Previous
+        </button>
+
+        <!-- Dots -->
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="setInterviewTourStep(1)" id="tourDot_1" class="w-2.5 h-2.5 rounded-full bg-cyan-400 transition-all"></button>
+          <button type="button" onclick="setInterviewTourStep(2)" id="tourDot_2" class="w-2 h-2 rounded-full bg-slate-700 transition-all"></button>
+          <button type="button" onclick="setInterviewTourStep(3)" id="tourDot_3" class="w-2 h-2 rounded-full bg-slate-700 transition-all"></button>
+        </div>
+
+        <button type="button" onclick="nextInterviewTourStep()" id="tourNextBtn" class="px-4 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs transition active:scale-95 cursor-pointer shadow-md shadow-cyan-600/30 flex items-center gap-1.5">
+          <span id="tourNextBtnText">Next Step</span>
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </button>
+      </div>
+
+    </div>
+  </div>
 
   <!-- PIN REQUIRED OVERLAY -->
   <div id="pinModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
@@ -2500,6 +2730,96 @@
         }
       })
       .catch(() => {});
+
+    // --- Stealth Interview Copilot Quick Tour Modal Controller ---
+    let currentInterviewTourStep = 1;
+
+    function openInterviewTourModal(step = 1) {
+      const modal = document.getElementById('interviewTourModal');
+      if (!modal) return;
+      setInterviewTourStep(step);
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+    window.openInterviewTourModal = openInterviewTourModal;
+
+    function closeInterviewTourModal() {
+      const modal = document.getElementById('interviewTourModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+      try {
+        localStorage.setItem('planck_interview_tour_seen', 'true');
+      } catch (e) {}
+    }
+    window.closeInterviewTourModal = closeInterviewTourModal;
+
+    function setInterviewTourStep(step) {
+      currentInterviewTourStep = Math.max(1, Math.min(3, step));
+      for (let i = 1; i <= 3; i++) {
+        const slide = document.getElementById(`tourSlide_${i}`);
+        const pill = document.getElementById(`tourStepPill_${i}`);
+        const dot = document.getElementById(`tourDot_${i}`);
+        if (slide) {
+          if (i === currentInterviewTourStep) {
+            slide.classList.remove('hidden');
+          } else {
+            slide.classList.add('hidden');
+          }
+        }
+        if (pill) {
+          if (i === currentInterviewTourStep) {
+            pill.className = 'flex-1 py-1.5 rounded-lg font-bold text-[11px] sm:text-xs transition-all flex items-center justify-center gap-1 bg-cyan-600 text-white shadow-sm cursor-pointer';
+          } else {
+            pill.className = 'flex-1 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white cursor-pointer';
+          }
+        }
+        if (dot) {
+          if (i === currentInterviewTourStep) {
+            dot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400 transition-all';
+          } else {
+            dot.className = 'w-2 h-2 rounded-full bg-slate-700 transition-all';
+          }
+        }
+      }
+      const prevBtn = document.getElementById('tourPrevBtn');
+      const nextBtnText = document.getElementById('tourNextBtnText');
+      if (prevBtn) prevBtn.disabled = (currentInterviewTourStep === 1);
+      if (nextBtnText) {
+        nextBtnText.textContent = (currentInterviewTourStep === 3) ? 'Launch Mock HUD' : 'Next Step';
+      }
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+    window.setInterviewTourStep = setInterviewTourStep;
+
+    function nextInterviewTourStep() {
+      if (currentInterviewTourStep < 3) {
+        setInterviewTourStep(currentInterviewTourStep + 1);
+      } else {
+        closeInterviewTourModal();
+      }
+    }
+    window.nextInterviewTourStep = nextInterviewTourStep;
+
+    function prevInterviewTourStep() {
+      if (currentInterviewTourStep > 1) {
+        setInterviewTourStep(currentInterviewTourStep - 1);
+      }
+    }
+    window.prevInterviewTourStep = prevInterviewTourStep;
+
+    // Auto-launch guide on first visit
+    try {
+      if (!localStorage.getItem('planck_interview_tour_seen')) {
+        setTimeout(() => openInterviewTourModal(1), 600);
+      }
+    } catch (e) {}
 
     // Robust Multi-Stage Icon Renderer (Guarantees icons render immediately)
     function renderAllIcons() {
