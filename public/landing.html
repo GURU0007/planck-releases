@@ -344,12 +344,12 @@
                   </div>
                 </div>
 
-                <!-- CARD 1: RECRUITER LIVE SPEECH BOX (Exact text from uploaded screen) -->
+                <!-- CARD 1: RECRUITER LIVE SPEECH BOX (Live Audio Intercept) -->
                 <div class="bg-slate-900/95 border border-slate-800 rounded-xl p-2.5 mb-2 space-y-1">
                   <div class="flex items-center justify-between text-[10px]">
                     <div class="flex items-center gap-1.5">
-                      <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
-                      <span class="font-bold text-white text-[11px]">Speaking</span>
+                      <span id="recruiterSpeechDot" class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
+                      <span id="recruiterSpeechStatus" class="font-bold text-white text-[11px]">Speaking</span>
                       <span class="px-1.5 py-0.2 rounded-full bg-emerald-950 border border-emerald-700/60 text-emerald-300 font-mono text-[9px]">Ready for next</span>
                     </div>
                     <div class="flex items-center gap-1 text-slate-400 text-[10px]">
@@ -357,8 +357,8 @@
                       <span>Clear</span>
                     </div>
                   </div>
-                  <p class="text-xs text-slate-200 font-medium py-1">
-                    Hello? Explain the difference between threads.
+                  <p id="recruiterSpeechText" class="text-xs text-slate-200 font-medium py-1 transition-opacity duration-300">
+                    Hello? Explain the difference between threads and processes.
                   </p>
                   <div class="text-[9px] text-slate-400 flex items-center gap-1 pt-1 border-t border-slate-800/80">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
@@ -366,7 +366,7 @@
                   </div>
                 </div>
 
-                <!-- CARD 2: LIVE ANSWERS PROMPTER (Exact content from uploaded screen) -->
+                <!-- CARD 2: LIVE ANSWERS PROMPTER (Real-time AI Responses) -->
                 <div class="bg-slate-900/95 border border-indigo-500/40 rounded-xl p-2.5 space-y-1.5 shadow-lg">
                   <div class="flex items-center justify-between pb-1 border-b border-slate-800 text-[10px]">
                     <div>
@@ -381,9 +381,9 @@
                       <span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white flex items-center gap-0.5"><i data-lucide="layers" class="w-2.5 h-2.5"></i> Deep</span>
                     </div>
                   </div>
-                  <div class="text-[10px] text-slate-200 leading-relaxed space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
-                    <p>In my distributed systems, threads are lightweight execution units within a single process, sharing memory but risking race conditions. Processes are isolated OS entities with separate memory spaces, offering better fault isolation but higher context-switching overhead.</p>
-                    <p class="text-slate-300">The primary trade-off we evaluated was concurrency granularity versus resource safety. Threads allow rapid parallelism for CPU-bound tasks within a JVM, but require explicit synchronization like locks or semaphores to prevent data corruption. Processes conversely...</p>
+                  <div id="recruiterAnswerContainer" class="text-[10px] text-slate-200 leading-relaxed space-y-1.5 max-h-40 overflow-y-auto pr-0.5 transition-opacity duration-300">
+                    <p>In distributed systems, threads are lightweight execution units within a single process sharing heap memory with near-zero context-switching latency. Processes are isolated OS containers with separate address spaces, guaranteeing memory safety and fault isolation.</p>
+                    <p class="text-slate-300">Trade-off: Threads allow high concurrency in JVM runtimes with mutex/semaphore synchronization; processes eliminate shared memory race hazards at the cost of IPC overhead.</p>
                   </div>
                 </div>
 
@@ -1562,9 +1562,79 @@
       }
     }
 
+    // Live Recruiter Phone Screen Question & Answer Simulation (Rotates every 5s)
+    const RECRUITER_SIM_QUESTIONS = [
+      {
+        question: "Hello? Explain the difference between threads and processes.",
+        answerHtml: `
+          <p>In distributed systems, threads are lightweight execution units within a single process sharing heap memory with near-zero context-switching latency. Processes are isolated OS containers with separate address spaces, guaranteeing memory safety and fault isolation.</p>
+          <p class="text-slate-300">Trade-off: Threads allow high concurrency in JVM runtimes with mutex/semaphore synchronization; processes eliminate shared memory race hazards at the cost of IPC overhead.</p>
+        `
+      },
+      {
+        question: "What scale of traffic have you managed in past production systems?",
+        answerHtml: `
+          <p>At peak, our core ingestion gateway sustained 45,000 req/sec with sub-18ms p99 response times across 12 distributed Kubernetes pods.</p>
+          <p class="text-slate-300">Architecture: Fronted with an asynchronous Kafka ingestion buffer and Redis cluster cache to protect downstream PostgreSQL from thundering-herd spikes.</p>
+        `
+      },
+      {
+        question: "How do you prevent cache stampedes and handle cache invalidation?",
+        answerHtml: `
+          <p>We implement an atomic distributed mutex (Redis <code class="text-indigo-300 font-mono">SETNX lock_key</code> with 5s TTL) on cache misses so only one worker queries primary storage while concurrent requests serve stale cache.</p>
+          <p class="text-slate-300">Consistency: Debezium CDC streams PostgreSQL WAL mutations directly to Kafka for asynchronous key invalidation within &lt;12ms rather than dual application writes.</p>
+        `
+      },
+      {
+        question: "What are your current salary expectations for this Staff-level role?",
+        answerHtml: `
+          <p>Based on market benchmarks for Staff Engineers scaling high-throughput distributed systems, I am targeting a total compensation package in the $230k–$260k range.</p>
+          <p class="text-slate-300">Strategy: Open to flexible allocation between base salary and performance equity depending on technical scope and team growth ownership.</p>
+        `
+      }
+    ];
+
+    let recruiterSimIndex = 0;
+    function cycleRecruiterSimulation() {
+      const qEl = document.getElementById('recruiterSpeechText');
+      const aEl = document.getElementById('recruiterAnswerContainer');
+      const dotEl = document.getElementById('recruiterSpeechDot');
+      const statusEl = document.getElementById('recruiterSpeechStatus');
+      if (!qEl || !aEl) return;
+
+      recruiterSimIndex = (recruiterSimIndex + 1) % RECRUITER_SIM_QUESTIONS.length;
+      const cur = RECRUITER_SIM_QUESTIONS[recruiterSimIndex];
+
+      // Fade out question smoothly
+      qEl.style.opacity = '0.2';
+      if (dotEl) dotEl.className = 'w-2 h-2 rounded-full bg-indigo-400 animate-ping';
+      if (statusEl) statusEl.textContent = 'Intercepting...';
+
+      setTimeout(() => {
+        qEl.textContent = cur.question;
+        qEl.style.opacity = '1';
+        if (dotEl) dotEl.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        if (statusEl) statusEl.textContent = 'Speaking';
+
+        // Sub-second turnaround simulating live <150ms LLM answer stream
+        setTimeout(() => {
+          aEl.style.opacity = '0.2';
+          setTimeout(() => {
+            aEl.innerHTML = cur.answerHtml;
+            aEl.style.opacity = '1';
+          }, 120);
+        }, 300);
+      }, 250);
+    }
+
+    function initRecruiterLiveSimulation() {
+      setInterval(cycleRecruiterSimulation, 5000);
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
       initPhoneCallTimer();
       initRandomRecruiterRoom();
+      initRecruiterLiveSimulation();
       setTimeout(checkUrlParamsAndEligibility, 250);
     });
   </script>
