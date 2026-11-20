@@ -172,7 +172,7 @@
 
       <!-- Subtitle -->
       <p class="text-xs sm:text-base lg:text-lg text-slate-400 max-w-3xl mx-auto leading-relaxed mb-6 sm:mb-8">
-        Ace unexpected recruiter phone calls natively on any mobile phone with real-time cellular audio sync and salary leverage. In live video rounds, rely on an invisible eye-line teleprompter with &lt;120ms response time that is 100% private and excluded from screen shares — nobody knows.
+        Ace unexpected recruiter phone calls natively on any mobile phone with real-time cellular audio sync for instant technical answers and salary leverage. In live video rounds, rely on an invisible eye-line teleprompter with &lt;120ms response time that is 100% private and excluded from screen shares — nobody knows.
       </p>
 
       <!-- Hero Action CTAs (Mobile Responsive, Eye-Friendly, Zero Glare Glow) -->
@@ -345,10 +345,10 @@
               </div>
             </div>
 
-            <!-- Right: Live Recruiter Talking Points & Compensation Leverage -->
+            <!-- Right: Live Technical Screening Answers & STAR Points -->
             <div class="lg:col-span-8 space-y-3 sm:space-y-4 text-left">
               
-              <!-- Recruiter Question Detected -->
+              <!-- Recruiter Question Detected (Technical Screening Question) -->
               <div class="rounded-xl p-3 sm:p-4 bg-slate-900/90 border border-slate-800">
                 <div class="flex items-center justify-between mb-1.5 sm:mb-2">
                   <div class="flex items-center gap-2 text-xs font-bold text-slate-300">
@@ -358,21 +358,21 @@
                   <span class="text-[9px] sm:text-[10px] font-mono text-slate-400">Carrier Audio Sync</span>
                 </div>
                 <p class="text-xs sm:text-sm text-slate-200 font-medium leading-relaxed">
-                  "What are your current salary expectations for this role, and what scale of traffic have you managed in your past projects?"
+                  "Our team needs strong distributed systems fundamentals. Can you explain how you prevent cache stampedes and maintain data consistency between Redis and your primary database under high traffic?"
                 </p>
               </div>
 
-              <!-- Compensation Benchmark & STAR Response -->
+              <!-- Technical Screening Answer & STAR Response -->
               <div class="rounded-xl p-3 sm:p-4 bg-gradient-to-b from-slate-900/90 to-slate-950 border border-indigo-500/40 shadow-lg space-y-2.5 sm:space-y-3.5">
                 
-                <!-- Live Compensation Intelligence -->
-                <div class="p-2.5 sm:p-3 rounded-lg bg-emerald-950/30 border border-emerald-700/40 text-xs">
-                  <div class="flex items-center gap-1.5 font-bold text-emerald-400 mb-1 text-[11px] sm:text-xs">
-                    <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
-                    <span>Salary Benchmark: Senior/Staff ($185k - $210k Base)</span>
+                <!-- Live Technical Screening Answer -->
+                <div class="p-2.5 sm:p-3 rounded-lg bg-indigo-950/40 border border-indigo-700/40 text-xs">
+                  <div class="flex items-center gap-1.5 font-bold text-indigo-300 mb-1 text-[11px] sm:text-xs">
+                    <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-400"></i>
+                    <span>Instant Technical Script (Spoken Cadence)</span>
                   </div>
-                  <p class="text-slate-300 leading-relaxed text-[10px] sm:text-xs">
-                    <strong>Recommended Script:</strong> "Targeting <span class="text-emerald-300 font-bold">$185k - $205k base</span>, evaluating overall leadership scope and equity upside holistically."
+                  <p class="text-slate-200 leading-relaxed text-[10px] sm:text-xs">
+                    "I use the <span class="text-indigo-300 font-bold">Cache-Aside pattern with probabilistic early expiration (XFetch)</span> to prevent stampedes, and tail the PostgreSQL WAL log via Debezium for asynchronous invalidation instead of risky dual writes."
                   </p>
                 </div>
 
@@ -380,16 +380,20 @@
                 <div>
                   <div class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-indigo-400 mb-1.5 sm:mb-2 flex items-center gap-1.5">
                     <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
-                    <span>STAR Talking Points &amp; Traffic Scale Metrics</span>
+                    <span>STAR Technical Implementation &amp; Production Scale</span>
                   </div>
                   <div class="space-y-1.5 sm:space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
                     <div class="flex items-start gap-2">
                       <span class="text-indigo-400 font-bold shrink-0">1.</span>
-                      <p><strong>Traffic Volume:</strong> Managed payment clusters processing 45,000 req/sec peak flash sales with 99.99% availability.</p>
+                      <p><strong>Stampede Prevention:</strong> Acquire an atomic Redis mutex (<code class="text-indigo-300 font-mono text-[11px]">SETNX lock_key</code> with 5s TTL) so only one worker queries the primary DB on a miss, while concurrent requests serve stale cache.</p>
                     </div>
                     <div class="flex items-start gap-2">
                       <span class="text-indigo-400 font-bold shrink-0">2.</span>
-                      <p><strong>Latency Optimization:</strong> Optimized distributed Redis caching to drop P99 tail latency from 320ms to 42ms.</p>
+                      <p><strong>Consistency via CDC:</strong> Rather than application-level dual writes which risk race conditions, Debezium streams database mutations directly to Kafka to invalidate Redis keys within &lt;15ms.</p>
+                    </div>
+                    <div class="flex items-start gap-2">
+                      <span class="text-indigo-400 font-bold shrink-0">3.</span>
+                      <p><strong>Production Metric:</strong> Reduced database peak CPU load from 92% to 18% and sustained 45,000 req/sec with sub-12ms p99 response times.</p>
                     </div>
                   </div>
                 </div>
