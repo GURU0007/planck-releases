@@ -150,8 +150,6 @@
           <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
           <span>Stealth Interview Copilot</span>
         </a>
-        <a href="#copilot-feature-cards" class="hover:text-cyan-400 transition">Features</a>
-        <a href="#pricing" class="hover:text-cyan-400 transition">Pricing</a>
       </nav>
     </div>
 
@@ -162,9 +160,27 @@
   <!-- MAIN HERO SECTION -->
   <main class="relative z-10 flex-1 w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-12 py-8 sm:py-14 flex flex-col justify-center items-center">
 
-    <!-- HERO HEADER: DEVELOPER & CANDIDATE PRODUCT FOCUS -->
+<!-- HERO HEADER: DEVELOPER & CANDIDATE PRODUCT FOCUS -->
     <div class="text-center max-w-4xl mx-auto mb-8 sm:mb-12 flex flex-col items-center">
       
+      <!-- FREE TRIAL ACTIVE BANNER (PLACED AT TOP ABOVE HEADLINE) -->
+      <div class="w-full max-w-3xl mx-auto p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-slate-900/90 border border-indigo-500/40 shadow-lg shadow-indigo-950/40 flex items-center justify-between gap-3 text-left mb-6 sm:mb-8">
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+          <div class="min-w-0">
+            <div id="heroBannerHeading" class="text-xs sm:text-sm font-bold text-white truncate">
+              Free Trial Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">20 Mins Ready</span>
+            </div>
+            <p id="heroBannerDesc" class="text-[10px] sm:text-xs text-slate-300 hidden sm:block truncate">
+              Your 20-minute free trial is active. Select your copilot workspace below to launch immediately.
+            </p>
+          </div>
+        </div>
+        <span id="heroBannerSubBadge" class="text-[9px] sm:text-xs font-bold text-emerald-400 uppercase tracking-wider px-2.5 py-1 bg-emerald-950/90 border border-emerald-700/60 rounded-lg shrink-0">
+          Trial Active &bull; 20 Minutes Ready
+        </span>
+      </div>
+
       <!-- Main Headline (Responsive font sizing for mobile screens) -->
       <h1 class="text-2xl sm:text-5xl lg:text-7xl font-black tracking-tight text-white leading-[1.15] sm:leading-[1.08] mb-4 sm:mb-5">
         The Real-Time AI Copilot for <span class="bg-gradient-to-r from-indigo-400 via-cyan-300 to-purple-400 bg-clip-text text-transparent">Recruiter Screens &amp; Technical Interviews</span>
@@ -176,12 +192,12 @@
       </p>
 
       <!-- Hero Action CTAs (Mobile Responsive, Eye-Friendly, Zero Glare Glow) -->
-      <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3 w-full max-w-md mx-auto mb-8 sm:mb-10 px-2 sm:px-0">
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3 w-full max-w-md mx-auto px-2 sm:px-0">
         <!-- Primary Claim / Launch Button (Refined Indigo, Eye-Friendly) -->
         <button id="heroTrialCtaBtn" onclick="handleHeroTrialClick()" class="w-full sm:w-auto px-6 sm:px-7 py-3 sm:py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs sm:text-sm transition-all shadow-md shadow-indigo-950/60 border border-indigo-400/30 flex items-center justify-center gap-2 cursor-pointer group">
-          <i id="heroBannerIcon" data-lucide="gift" class="w-4 h-4 text-indigo-200 stroke-[2.2]"></i>
-          <span id="heroBannerBtnText" class="hidden sm:inline">Claim 20 Free Minutes</span>
-          <span id="heroBannerBtnTextMobile" class="sm:hidden font-bold">Claim 20 Free Minutes</span>
+          <i id="heroBannerIcon" data-lucide="zap" class="w-4 h-4 text-indigo-200 stroke-[2.2]"></i>
+          <span id="heroBannerBtnText" class="hidden sm:inline">Launch Copilot Workspace</span>
+          <span id="heroBannerBtnTextMobile" class="sm:hidden font-bold">Launch Workspace</span>
           <i data-lucide="arrow-right" class="w-4 h-4 text-indigo-200 group-hover:translate-x-1 transition-transform stroke-[2.2]"></i>
         </button>
 
@@ -190,24 +206,6 @@
           <i data-lucide="terminal" class="w-3.5 h-3.5 text-cyan-400"></i>
           <span>See Live Copilot Console</span>
         </a>
-      </div>
-
-      <!-- Compact Trial Banner (Keeps Dynamic Quota Handlers Functional) -->
-      <div class="w-full max-w-4xl mx-auto p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-900/60 border border-slate-800/80 flex items-center justify-between gap-3 text-left">
-        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-          <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0"></span>
-          <div class="min-w-0">
-            <div id="heroBannerHeading" class="text-xs sm:text-sm font-bold text-white truncate">
-              Instant Activation: <span class="text-cyan-400">20 Minutes Free Trial</span>
-            </div>
-            <p id="heroBannerDesc" class="text-[10px] sm:text-xs text-slate-400 hidden sm:block truncate">
-              Includes full recruiter phone copilot, stealth interview teleprompter, and zero credit card required.
-            </p>
-          </div>
-        </div>
-        <span id="heroBannerSubBadge" class="text-[9px] sm:text-xs font-bold text-emerald-400 uppercase tracking-wider px-2 py-1 bg-emerald-950/80 border border-emerald-800/60 rounded-lg shrink-0">
-          No Card Needed
-        </span>
       </div>
 
     </div>
@@ -549,20 +547,20 @@
               <!-- Screen Flash Overlay for Snap Effect -->
               <div id="stealthCameraFlash" class="absolute inset-0 bg-white/70 z-40 opacity-0 pointer-events-none transition-opacity duration-150"></div>
 
-              <!-- Browser Top Navigation Bar (Dark Console Theme) -->
+              <!-- Browser Top Navigation Bar (Matches User Photos from WhatsApp) -->
               <div class="bg-slate-900/90 border-b border-slate-800 px-3 py-1.5 flex items-center justify-between text-[9px] text-slate-400 select-none z-10">
                 <!-- Browser Tabs -->
                 <div class="flex items-center gap-1 min-w-0">
-                  <span class="px-2.5 py-0.5 rounded-t bg-slate-950/80 text-slate-300 font-medium truncate max-w-[120px] flex items-center gap-1">
+                  <span class="px-2 py-0.5 rounded-t bg-slate-950/60 text-slate-400 truncate max-w-[80px] hidden sm:inline">WhatsApp Web</span>
+                  <span class="px-2 py-0.5 rounded-t bg-slate-950/60 text-slate-400 truncate max-w-[80px] hidden md:inline">Top C2C IT</span>
+                  <span class="px-2.5 py-0.5 rounded-t bg-slate-950/80 text-slate-300 font-medium truncate max-w-[100px] flex items-center gap-1">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                    <span>Google Meet (Call)</span>
+                    <span>Meet - ec...</span>
                   </span>
-                  <span class="px-2.5 py-0.5 rounded-t bg-slate-800 text-white font-bold border-t-2 border-cyan-400 shadow-sm flex items-center gap-1 truncate max-w-[150px]">
-                    <span class="text-amber-400">#</span>
-                    <span>LeetCode 146: LRU Cache</span>
-                  </span>
-                  <span class="px-2 py-0.5 rounded-t bg-slate-950/60 text-slate-400 truncate max-w-[100px] hidden md:inline">
-                    System Architecture
+                  <span class="px-2 py-0.5 rounded-t bg-slate-950/60 text-slate-400 truncate max-w-[90px] hidden md:inline">Feed | LinkedIn</span>
+                  <span class="px-2.5 py-0.5 rounded-t bg-slate-800 text-white font-bold border-t-2 border-amber-400 shadow-sm flex items-center gap-1 truncate max-w-[150px]">
+                    <span class="text-amber-400 font-bold">2.</span>
+                    <span>Add Two Numbers</span>
                   </span>
                   <span class="text-slate-500 px-1">+</span>
                 </div>
@@ -570,7 +568,7 @@
                 <!-- URL Bar in Middle -->
                 <div class="hidden sm:flex items-center gap-1.5 bg-slate-950 px-2.5 py-0.5 rounded-md border border-slate-800 text-[8px] text-slate-400 font-mono w-64 md:w-80 truncate">
                   <span class="text-emerald-400">&#128274;</span>
-                  <span class="truncate">https://leetcode.com/problems/lru-cache/ &bull; Google Meet Linked</span>
+                  <span class="truncate">https://leetcode.com/problems/add-two-numbers/description/</span>
                 </div>
 
                 <!-- Window Controls -->
@@ -581,48 +579,78 @@
                 </div>
               </div>
 
-              <!-- Background Multi-Panel Split Screen (Simulating Live Coding & Interview Session) -->
-              <div class="grid grid-cols-1 md:grid-cols-12 gap-3 p-3 flex-1 relative select-none opacity-35 pointer-events-none">
+              <!-- Background Multi-Panel Split Screen (Matches LeetCode Problem: 2. Add Two Numbers from User Photo) -->
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-3 p-3 flex-1 relative select-none opacity-40 pointer-events-none">
                 
-                <!-- Left Panel (Cols 1-7): LeetCode Problem Statement -->
-                <div class="md:col-span-7 bg-slate-900/70 border border-slate-800 rounded-lg p-3 space-y-2 text-left">
+                <!-- Left Panel (Cols 1-7): 2. Add Two Numbers Problem Description & Diagram -->
+                <div class="md:col-span-7 bg-slate-900/80 border border-slate-800 rounded-lg p-3 space-y-2 text-left">
                   <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
                     <div class="flex items-center gap-2">
-                      <span class="text-xs font-bold text-white">146. LRU Cache</span>
+                      <span class="text-xs font-bold text-white">2. Add Two Numbers</span>
                       <span class="px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-800/60 text-[9px] font-bold">Medium</span>
+                      <span class="px-1 py-0.2 rounded bg-slate-800 text-slate-300 text-[8px]">Topics</span>
+                      <span class="px-1 py-0.2 rounded bg-slate-800 text-slate-300 text-[8px]">Companies</span>
                     </div>
-                    <span class="text-[9px] text-slate-400 font-mono">Algorithms &bull; Design</span>
+                    <span class="text-[9px] text-slate-400 font-mono">Linked List &bull; Math</span>
                   </div>
-                  <div class="text-[10px] text-slate-300 space-y-1.5 leading-relaxed font-sans">
-                    <p>Design a data structure that follows the constraints of a <strong>Least Recently Used (LRU) cache</strong>.</p>
-                    <p class="font-mono text-[9px] text-slate-400 bg-slate-950/80 p-1.5 rounded border border-slate-800">
-                      class LRUCache {<br/>
-                      &nbsp;&nbsp;public int get(int key);<br/>
-                      &nbsp;&nbsp;public void put(int key, int value);<br/>
-                      }
-                    </p>
-                    <p class="text-slate-400 text-[9px]">Constraints: Both operations must run in <strong>O(1) average time complexity</strong>.</p>
+                  
+                  <div class="text-[9.5px] text-slate-300 space-y-1.5 leading-relaxed font-sans">
+                    <p>You are given two non-empty linked lists representing two non-negative integers. The digits are stored in <strong>reverse order</strong>, and each node contains a single digit.</p>
+                    
+                    <!-- Diagram from photo: (2)->(4)->(3) + (5)->(6)->(4) = (7)->(0)->(8) -->
+                    <div class="p-2 rounded bg-slate-950/90 border border-slate-800 space-y-1.5 font-mono text-[9px]">
+                      <div class="flex items-center gap-1.5 text-slate-300">
+                        <span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center font-bold">2</span>
+                        <span class="text-slate-500">&rarr;</span>
+                        <span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center font-bold">4</span>
+                        <span class="text-slate-500">&rarr;</span>
+                        <span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center font-bold">3</span>
+                      </div>
+                      <div class="flex items-center gap-1.5 text-slate-300">
+                        <span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center font-bold">5</span>
+                        <span class="text-slate-500">&rarr;</span>
+                        <span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center font-bold">6</span>
+                        <span class="text-slate-500">&rarr;</span>
+                        <span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center font-bold">4</span>
+                      </div>
+                      <div class="border-t border-slate-800 pt-1 flex items-center gap-1.5 text-emerald-400">
+                        <span class="w-5 h-5 rounded-full bg-emerald-950 border border-emerald-700 flex items-center justify-center font-bold text-emerald-300">7</span>
+                        <span class="text-emerald-500">&rarr;</span>
+                        <span class="w-5 h-5 rounded-full bg-emerald-950 border border-emerald-700 flex items-center justify-center font-bold text-emerald-300">0</span>
+                        <span class="text-emerald-500">&rarr;</span>
+                        <span class="w-5 h-5 rounded-full bg-emerald-950 border border-emerald-700 flex items-center justify-center font-bold text-emerald-300">8</span>
+                      </div>
+                    </div>
+
+                    <div class="text-[8.5px] text-slate-400 font-mono">
+                      Input: l1 = [2,4,3], l2 = [5,6,4] &bull; Output: [7,0,8] (342 + 465 = 807)
+                    </div>
                   </div>
                 </div>
 
-                <!-- Right Panel (Cols 8-12): Google Meet Interviewer Video Grid -->
-                <div class="md:col-span-5 bg-slate-900/70 border border-slate-800 rounded-lg p-3 space-y-2 flex flex-col justify-between text-left">
-                  <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
-                    <div class="text-[10px] font-bold text-slate-200">Google Meet &bull; Active Call</div>
-                    <span class="text-[9px] text-emerald-400 font-mono">04:15 &bull; Inbound Loopback</span>
+                <!-- Right Panel (Cols 8-12): LeetCode Code Editor + Google Meet Header -->
+                <div class="md:col-span-5 bg-slate-900/80 border border-slate-800 rounded-lg p-3 space-y-2 flex flex-col justify-between text-left font-mono">
+                  <div>
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-1.5 text-[9px]">
+                      <span class="text-cyan-400 font-bold">Code (Java)</span>
+                      <span class="text-emerald-400 text-[8px] flex items-center gap-1">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>Meet Linked (04:15)</span>
+                      </span>
+                    </div>
+                    <div class="mt-2 text-[8px] text-slate-400 space-y-1">
+                      <p class="text-slate-500">// Definition for singly-linked list.</p>
+                      <p><span class="text-purple-400">class</span> <span class="text-amber-300">Solution</span> {</p>
+                      <p class="pl-2"><span class="text-purple-400">public</span> ListNode <span class="text-blue-300">addTwoNumbers</span>(ListNode l1, ListNode l2) {</p>
+                      <p class="pl-4 text-slate-500">// Waiting for candidate solution...</p>
+                      <p class="pl-2">}</p>
+                      <p>}</p>
+                    </div>
                   </div>
-                  <div class="w-full h-24 bg-slate-950 rounded-lg border border-slate-800 flex items-center justify-center relative overflow-hidden">
-                    <div class="w-10 h-10 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-slate-300 text-xs">
-                      AM
-                    </div>
-                    <div class="absolute bottom-1 left-2 text-[8px] text-slate-300 bg-slate-900/80 px-1.5 py-0.5 rounded">
-                      Alex Morgan (Principal Architect)
-                    </div>
-                    <div class="absolute top-1 right-2 flex items-center gap-1">
-                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                    </div>
+                  <div class="p-1.5 rounded bg-slate-950 border border-slate-800 flex items-center justify-between text-[8px] text-slate-400">
+                    <span>You must run your code first</span>
+                    <span class="text-cyan-400">&bull; 264 Online</span>
                   </div>
-                  <div class="text-[9px] text-slate-400 font-mono">Mic: Silent Exclusion &bull; Screen: Invisible</div>
                 </div>
 
               </div>
@@ -850,258 +878,7 @@
 
     </div>
 
-    <!-- 2 PROMINENT FEATURE CARDS & ENGINE PERFORMANCE BANNER -->
-    <div id="copilot-feature-cards" class="w-full max-w-5xl mx-auto space-y-6 mb-12 scroll-mt-24">
-
-      <!-- TECH ARCHITECTURE BANNER (MATCHES FREE TRIAL FORM FACTOR: SLEEK & COMPACT) -->
-      <div class="w-full bg-gradient-to-r from-slate-900 via-indigo-950/60 to-slate-900 border border-slate-800 hover:border-cyan-500/40 rounded-xl sm:rounded-2xl p-2.5 sm:p-5 flex flex-row items-center justify-between gap-2.5 sm:gap-6 shadow-xl transition-colors">
-        
-        <div class="flex items-center gap-2.5 sm:gap-4 min-w-0">
-          <!-- Glowing Zap Icon Box (Electric Blue) -->
-          <div class="w-7 h-7 sm:w-11 sm:h-11 rounded-lg sm:rounded-2xl bg-gradient-to-tr from-cyan-400 via-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-md sm:shadow-lg shadow-cyan-500/30 shrink-0">
-            <i data-lucide="zap" class="w-3.5 h-3.5 sm:w-5 sm:h-5 fill-cyan-100 text-white stroke-[2.2]"></i>
-          </div>
-
-          <!-- Text Content -->
-          <div class="space-y-0.5 sm:space-y-1 text-left min-w-0">
-            <div class="flex items-center gap-1.5 sm:gap-2">
-              <span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-cyan-400 animate-pulse shrink-0"></span>
-              <span class="text-[9px] sm:text-xs font-bold text-cyan-400 uppercase tracking-wider truncate">Engine Performance</span>
-            </div>
-            <h3 class="text-xs sm:text-base font-bold text-white tracking-tight truncate sm:whitespace-normal">
-              Engineered for <span class="bg-gradient-to-r from-cyan-300 via-sky-200 to-indigo-300 bg-clip-text text-transparent">Blazing, Lightning-Fast Answers</span> ⚡
-            </h3>
-            <p class="hidden sm:block text-xs text-slate-400 leading-relaxed">
-              Low-latency streaming architecture with instant pause detection and zero cut-offs.
-            </p>
-          </div>
-        </div>
-
-        <!-- Telemetry Stats (Compact Horizontal Row on Both Mobile & Desktop) -->
-        <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-          <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 text-center min-w-[54px] sm:min-w-[76px]">
-            <div class="text-[11px] sm:text-sm font-black text-emerald-400 font-mono">&lt;150ms</div>
-            <div class="text-[8px] sm:text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Latency</div>
-          </div>
-          <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 text-center min-w-[50px] sm:min-w-[72px]">
-            <div class="text-[11px] sm:text-sm font-black text-indigo-400 font-mono">100%</div>
-            <div class="text-[8px] sm:text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Stealth</div>
-          </div>
-          <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg sm:rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 text-center min-w-[50px] sm:min-w-[72px]">
-            <div class="text-[11px] sm:text-sm font-black text-purple-400 font-mono">0ms</div>
-            <div class="text-[8px] sm:text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Echo</div>
-          </div>
-        </div>
-
-      </div>
-
-    </div>
-
-    <!-- PRICING SECTION -->
-    <section id="pricing" class="mb-14">
-      <div class="text-center max-w-3xl mx-auto mb-8 sm:mb-12">
-        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-950/80 border border-indigo-500/30 text-indigo-300 text-xs font-bold tracking-wide uppercase mb-3">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i>
-          <span>Launch Promo • Save 67% Today</span>
-        </div>
-        <h2 class="text-2xl sm:text-4xl font-black text-white tracking-tight">
-          Transparent, Predictable Monthly Plans
-        </h2>
-        <p class="text-xs sm:text-sm text-slate-400 mt-2 max-w-xl mx-auto">
-          Start with <strong class="text-emerald-400 font-semibold">20 minutes free</strong> on sign up. Upgrade anytime for extended minutes, dedicated inference, and priority support.
-        </p>
-      </div>
-
-      <!-- Contextual Eligibility Alert Banner (Shown when user is redirected to pricing) -->
-      <div id="pricingNoticeBanner" class="hidden max-w-2xl mx-auto mb-8 p-4 rounded-2xl border text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 shadow-xl transition-all">
-        <div class="flex items-center gap-3">
-          <div id="pricingNoticeIconBox" class="w-8 h-8 rounded-xl bg-amber-950/80 border border-amber-600/40 text-amber-400 flex items-center justify-center shrink-0">
-            <i id="pricingNoticeIcon" data-lucide="lock" class="w-4 h-4"></i>
-          </div>
-          <span id="pricingNoticeText" class="text-slate-200 text-xs leading-relaxed"></span>
-        </div>
-        <button id="pricingNoticeActionBtn" type="button" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white rounded-xl text-xs font-bold shrink-0 transition cursor-pointer shadow-md shadow-indigo-600/30">
-          Sign In
-        </button>
-      </div>
-
-      <!-- Mobile Pricing Plan Switcher Tabs (Only visible on mobile screens) -->
-      <div class="md:hidden flex items-center justify-center mb-6">
-        <div class="inline-flex p-1 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-xl w-full max-w-sm">
-          <button type="button" onclick="switchLandingMobilePlan('starter')" id="mobilePlanTab_starter" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white">
-            Starter
-          </button>
-          <button type="button" onclick="switchLandingMobilePlan('pro')" id="mobilePlanTab_pro" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30">
-            Pro 🔥
-          </button>
-          <button type="button" onclick="switchLandingMobilePlan('elite')" id="mobilePlanTab_elite" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white">
-            Elite
-          </button>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 items-stretch max-w-6xl mx-auto">
-        <!-- STARTER CARD -->
-        <div id="landingCard_starter" class="hidden md:flex bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-3xl p-6 sm:p-7 flex-col justify-between transition hover:shadow-xl hover:shadow-indigo-500/5">
-          <div>
-            <div class="flex items-center justify-between mb-3">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Starter Sprint</span>
-              <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">67% OFF</span>
-            </div>
-            <div class="mt-2 mb-1 flex items-baseline gap-2">
-              <span class="text-4xl font-black text-white">$19.99</span>
-              <span class="text-lg font-semibold text-slate-500 line-through">$59.99</span>
-              <span class="text-xs font-medium text-slate-400">/ mo</span>
-            </div>
-            <div class="inline-flex items-center gap-1 text-xs font-bold text-indigo-400 mb-4">
-              <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-              <span>300 Minutes (5 Hours)</span>
-            </div>
-            <p class="text-xs text-slate-400 leading-relaxed mb-6">
-              Tailored for candidates preparing for 3 to 5 targeted technical interviews.
-            </p>
-
-            <div class="space-y-3 border-t border-slate-800/80 pt-5 text-xs text-slate-300">
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                <span>300 Minutes of Real-Time Voice Copilot</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                <span>Instant Q&amp; Answers (~120ms TTFT)</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                <span>Google Meet &amp; Desktop Audio Capture</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                <span>Natural 3-Paragraph Spoken Voice Mode</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                <span>Cancel Anytime • 30-Day Cycle</span>
-              </div>
-            </div>
-          </div>
-
-          <button id="landingPricingBtn_starter" onclick="window.PlanckAuth.upgradePlan('starter')" class="mt-8 w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-white font-bold text-xs transition shadow-md cursor-pointer flex items-center justify-center gap-2">
-            <span>Get Starter Plan</span>
-            <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-          </button>
-        </div>
-
-        <!-- PRO CARD (FEATURED) -->
-        <div id="landingCard_pro" class="flex bg-gradient-to-b from-indigo-950/70 to-slate-900/90 border-2 border-indigo-500 shadow-2xl shadow-indigo-600/25 rounded-3xl p-6 sm:p-7 flex-col justify-between relative transform md:-translate-y-2 transition">
-          <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-[11px] font-black uppercase tracking-wider px-3.5 py-0.5 rounded-full shadow-lg">
-            🔥 Most Popular • 67% Off
-          </div>
-
-          <div>
-            <div class="flex items-center justify-between mb-3 mt-1">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-300">Pro Job Hunter</span>
-              <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-indigo-900/80 text-indigo-200 border border-indigo-700">Best Value</span>
-            </div>
-            <div class="mt-2 mb-1 flex items-baseline gap-2">
-              <span class="text-4xl font-black text-white">$29.99</span>
-              <span class="text-lg font-semibold text-slate-500 line-through">$89.99</span>
-              <span class="text-xs font-medium text-slate-400">/ mo</span>
-            </div>
-            <div class="inline-flex items-center gap-1 text-xs font-bold text-indigo-300 mb-4">
-              <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-              <span>500 Minutes (8.3 Hours)</span>
-            </div>
-            <p class="text-xs text-slate-300 leading-relaxed mb-6">
-              Essential for active job hunters facing multiple interview rounds &amp; technical screens.
-            </p>
-
-            <div class="space-y-3 border-t border-indigo-900/60 pt-5 text-xs text-slate-200">
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span class="font-bold text-white">500 Mins of Live Voice Copilot</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span>1-Click Code Snapper &amp; LeetCode Vision Solver</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span>Silent Phone Copilot (Instant Mobile Sync)</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span>Priority Dedicated Inference Pool</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span>Multi-Turn Turn Memory Continuity</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span>Everything in Starter Sprint</span>
-              </div>
-            </div>
-          </div>
-
-          <button id="landingPricingBtn_pro" onclick="window.PlanckAuth.upgradePlan('pro')" class="mt-8 w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 active:scale-95 text-white font-extrabold text-xs transition shadow-lg shadow-indigo-600/35 cursor-pointer flex items-center justify-center gap-2">
-            <span>Upgrade to Pro ($29.99)</span>
-            <i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>
-          </button>
-        </div>
-
-        <!-- ELITE CARD -->
-        <div id="landingCard_elite" class="hidden md:flex bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-3xl p-6 sm:p-7 flex-col justify-between transition hover:shadow-xl hover:shadow-purple-500/5">
-          <div>
-            <div class="flex items-center justify-between mb-3">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-purple-400">Elite Career Pass</span>
-              <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-800">Max Time</span>
-            </div>
-            <div class="mt-2 mb-1 flex items-baseline gap-2">
-              <span class="text-4xl font-black text-white">$39.99</span>
-              <span class="text-lg font-semibold text-slate-500 line-through">$119.99</span>
-              <span class="text-xs font-medium text-slate-400">/ mo</span>
-            </div>
-            <div class="inline-flex items-center gap-1 text-xs font-bold text-purple-300 mb-4">
-              <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-              <span>700 Minutes (11.6 Hours)</span>
-            </div>
-            <p class="text-xs text-slate-400 leading-relaxed mb-6">
-              Maximum firepower for Senior/Staff roles interviewing across Tier-1 tech loops.
-            </p>
-
-            <div class="space-y-3 border-t border-slate-800/80 pt-5 text-xs text-slate-300">
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                <span class="font-bold text-white">700 Minutes of Real-Time Voice AI</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                <span>Extended Max Token Answers (~250 words)</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                <span>Unlimited LeetCode Code Snapper Snaps</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                <span>Dedicated LLM Pool &amp; Zero Queuing</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                <span>Everything in Pro Job Hunter</span>
-              </div>
-            </div>
-          </div>
-
-          <button id="landingPricingBtn_elite" onclick="window.PlanckAuth.upgradePlan('elite')" class="mt-8 w-full py-3 px-4 rounded-xl bg-purple-700 hover:bg-purple-600 active:scale-95 text-white font-bold text-xs transition shadow-md cursor-pointer flex items-center justify-center gap-2">
-            <span>Get Elite Plan ($39.99)</span>
-            <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-          </button>
-        </div>
-      </div>
-    </section>
-
-  </main>
+    </main>
 
   <!-- DETAILED HOW-TO-USE MODAL -->
   <div id="detailedGuideModal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
@@ -1765,11 +1542,158 @@
       }, 250);
     }
 
-    // Interactive Problem Screenshot Solver (OCR Snap Simulation)
-    let isOcrSnapped = false;
-    function triggerOcrSnapSimulation() {
+    // Real-Time Interview Simulation: Alternates [1. Question & Answer] -> [2. LeetCode Problem & Solution]
+    // Matches WhatsApp user screenshot flow exactly
+    const SIM_STAGES = [
+      // STAGE 0: Oral Interviewer Question & Answer
+      {
+        type: "oral",
+        badgeIcon: "🔹",
+        badgeText: "DETECTED INTERVIEWER QUESTION",
+        audioTelemetry: "Inbound • -100dB",
+        pillText: "Live Stream",
+        pillClass: "px-1 rounded bg-indigo-950 text-indigo-300 border border-indigo-800/40 text-[7px] font-bold",
+        question: "What is the difference between abstract classes and interfaces in Java?",
+        statusIndicator: "✓ Ready to Speak",
+        answerHtml: `
+          <p>Interfaces define a contract and decouple implementation from consumption, enabling multiple inheritance and loose coupling across Spring Boot microservices.</p>
+          <p class="text-slate-300">Abstract classes provide base code reuse with mutable state, but create rigid inheritance hierarchies. By defaulting to interfaces, we maintain loose coupling and painless mocking during integration tests.</p>
+        `,
+        history: 'History: "What is the difference between abstract classes and interfa..." • Turns (3)',
+        snapperVisible: false
+      },
+      // STAGE 1: LeetCode Multi-Snapper (2. Add Two Numbers from WhatsApp user photo)
+      {
+        type: "leetcode",
+        badgeIcon: "📸",
+        badgeText: "LEETCODE MULTI-SNAPPER • 2. Add Two Numbers",
+        audioTelemetry: "OCR Snap 120ms",
+        pillText: "Groq 1.2s",
+        pillClass: "px-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/40 text-[7px] font-bold",
+        question: "LeetCode 2: Add Two Numbers (Linked Lists stored in reverse order). How to implement with carry propagation?",
+        statusIndicator: "⚡ Optimal Solution Streamed",
+        answerHtml: `
+          <div class="space-y-1.5 text-left font-sans text-[9px] sm:text-[10px]">
+            <!-- Spoken Script (Say This Aloud To Interviewer) from User Photo -->
+            <div class="p-2 rounded bg-indigo-950/60 border border-indigo-700/60 space-y-1">
+              <div class="text-[8.5px] font-mono text-cyan-300 font-bold uppercase tracking-wider flex items-center gap-1">
+                <span>🎙</span>
+                <span>SPOKEN SCRIPT (SAY THIS ALOUD TO INTERVIEWER)</span>
+              </div>
+              <p class="text-slate-200 leading-relaxed text-[9px] sm:text-[9.5px]">
+                "Since the digits are stored in reverse order, we can perform the addition in a single pass from left to right, exactly like manual addition. We iterate through both lists simultaneously, summing the current digits along with a carry from the previous step. We create a new node for the result's current digit (sum % 10) and update the carry (sum / 10), continuing until both input lists are exhausted and the carry is zero."
+              </p>
+            </div>
+
+            <!-- Complexity Grid (Matches User Photo 2) -->
+            <div class="grid grid-cols-2 gap-1.5 font-mono text-[8px] sm:text-[8.5px]">
+              <div class="p-1.5 rounded bg-amber-950/40 border border-amber-800/60 text-amber-300">
+                <span class="font-bold">⏱ TIME COMPLEXITY:</span> O(max(N, M)), where N and M are list lengths.
+              </div>
+              <div class="p-1.5 rounded bg-emerald-950/40 border border-emerald-800/60 text-emerald-300">
+                <span class="font-bold">⬡ SPACE COMPLEXITY:</span> O(max(N, M)) for new output linked list.
+              </div>
+            </div>
+
+            <!-- Code Solution from User Photo 3 -->
+            <div class="p-2 rounded bg-slate-950 border border-slate-800 font-mono text-[8px] sm:text-[8.5px] text-slate-300 leading-snug">
+              <div class="flex items-center justify-between pb-1 border-b border-slate-800/80 mb-1 text-[7.5px] text-slate-400">
+                <span class="text-cyan-400 font-bold">&gt;_ Solution (Java)</span>
+                <span class="px-1 rounded bg-blue-600 text-white font-bold">Only Code</span>
+              </div>
+              <p><span class="text-purple-400">class</span> <span class="text-amber-300">Solution</span> {</p>
+              <p class="pl-2"><span class="text-purple-400">public</span> ListNode <span class="text-blue-300">addTwoNumbers</span>(ListNode l1, ListNode l2) {</p>
+              <p class="pl-4">ListNode dummy = <span class="text-purple-400">new</span> ListNode(0), current = dummy; <span class="text-purple-400">int</span> carry = 0;</p>
+              <p class="pl-4"><span class="text-purple-400">while</span> (l1 != <span class="text-purple-400">null</span> || l2 != <span class="text-purple-400">null</span> || carry != 0) {</p>
+              <p class="pl-6"><span class="text-purple-400">int</span> sum = carry + (l1 != <span class="text-purple-400">null</span> ? l1.val : 0) + (l2 != <span class="text-purple-400">null</span> ? l2.val : 0);</p>
+              <p class="pl-6">carry = sum / 10; current.next = <span class="text-purple-400">new</span> ListNode(sum % 10); current = current.next;</p>
+              <p class="pl-6"><span class="text-purple-400">if</span> (l1 != <span class="text-purple-400">null</span>) l1 = l1.next; <span class="text-purple-400">if</span> (l2 != <span class="text-purple-400">null</span>) l2 = l2.next;</p>
+              <p class="pl-4">}</p>
+              <p class="pl-4"><span class="text-purple-400">return</span> dummy.next;</p>
+              <p class="pl-2">}</p>
+              <p>}</p>
+            </div>
+
+            <!-- Key Edge Cases from User Photo 4 -->
+            <div class="p-1 rounded bg-slate-900 border border-slate-800 text-[7.5px] sm:text-[8px] text-slate-400 flex items-center justify-between">
+              <span><strong class="text-cyan-300">☑ Edge Cases:</strong> Carry Propagation (9+9+1=19) &bull; Unequal List Lengths (99+1)</span>
+              <span class="text-indigo-300 font-mono">1/5 Shots</span>
+            </div>
+          </div>
+        `,
+        history: 'History: "📸 OCR: LeetCode 2 Add Two Numbers (Java O(max(N,M)))..." • Turns (4)',
+        snapperVisible: true
+      },
+      // STAGE 2: Oral Systems Architecture Question & Answer
+      {
+        type: "oral",
+        badgeIcon: "🔹",
+        badgeText: "DETECTED INTERVIEWER QUESTION",
+        audioTelemetry: "Inbound • -100dB",
+        pillText: "Live Stream",
+        pillClass: "px-1 rounded bg-indigo-950 text-indigo-300 border border-indigo-800/40 text-[7px] font-bold",
+        question: "How would you design a distributed transaction workflow across microservices without 2PC?",
+        statusIndicator: "✓ Ready to Speak",
+        answerHtml: `
+          <p>I would implement an <strong>asynchronous Saga pattern</strong> paired with a <strong>Transactional Outbox</strong> rather than 2PC, avoiding blocking distributed locks while guaranteeing eventual consistency.</p>
+          <p class="text-slate-300">Persistence: Debezium CDC tails PostgreSQL WAL logs into Kafka. Consumer idempotency is enforced via Redis key locks with TTL.</p>
+        `,
+        history: 'History: "How would you design a distributed transaction workflow across..." • Turns (5)',
+        snapperVisible: false
+      },
+      // STAGE 3: LeetCode Multi-Snapper (146. LRU Cache)
+      {
+        type: "leetcode",
+        badgeIcon: "📸",
+        badgeText: "LEETCODE MULTI-SNAPPER • 146. LRU Cache",
+        audioTelemetry: "OCR Snap 120ms",
+        pillText: "Groq 1.2s",
+        pillClass: "px-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/40 text-[7px] font-bold",
+        question: "LeetCode 146: LRU Cache with O(1) get() and put() time complexity. What data structure?",
+        statusIndicator: "⚡ Optimal Solution Streamed",
+        answerHtml: `
+          <div class="space-y-1.5 text-left font-sans text-[9px] sm:text-[10px]">
+            <div class="p-2 rounded bg-indigo-950/60 border border-indigo-700/60 space-y-1">
+              <div class="text-[8.5px] font-mono text-cyan-300 font-bold uppercase tracking-wider flex items-center gap-1">
+                <span>🎙</span>
+                <span>SPOKEN SCRIPT (SAY THIS ALOUD TO INTERVIEWER)</span>
+              </div>
+              <p class="text-slate-200 leading-relaxed text-[9px] sm:text-[9.5px]">
+                "To achieve strict O(1) time complexity for both get and put operations, we combine a Hash Map with a custom Doubly-Linked List. The Hash Map provides O(1) key-to-node lookups, while the Doubly-Linked List maintains access recency allowing O(1) node detachment and head insertion."
+              </p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5 font-mono text-[8px] sm:text-[8.5px]">
+              <div class="p-1.5 rounded bg-amber-950/40 border border-amber-800/60 text-amber-300">
+                <span class="font-bold">⏱ TIME COMPLEXITY:</span> O(1) average for both get() and put().
+              </div>
+              <div class="p-1.5 rounded bg-emerald-950/40 border border-emerald-800/60 text-emerald-300">
+                <span class="font-bold">⬡ SPACE COMPLEXITY:</span> O(capacity) for nodes and map entries.
+              </div>
+            </div>
+
+            <div class="p-2 rounded bg-slate-950 border border-slate-800 font-mono text-[8px] sm:text-[8.5px] text-slate-300 leading-snug">
+              <div class="flex items-center justify-between pb-1 border-b border-slate-800/80 mb-1 text-[7.5px] text-slate-400">
+                <span class="text-cyan-400 font-bold">&gt;_ Solution (Java)</span>
+                <span class="px-1 rounded bg-blue-600 text-white font-bold">Only Code</span>
+              </div>
+              <p><span class="text-purple-400">class</span> <span class="text-amber-300">LRUCache</span> {</p>
+              <p class="pl-2">Map&lt;<span class="text-cyan-300">Integer</span>, Node&gt; map = <span class="text-purple-400">new</span> ConcurrentHashMap&lt;&gt;();</p>
+              <p class="pl-2">Node head = <span class="text-purple-400">new</span> Node(), tail = <span class="text-purple-400">new</span> Node(); <span class="text-purple-400">int</span> cap;</p>
+              <p class="pl-2"><span class="text-purple-400">public int</span> <span class="text-blue-300">get</span>(<span class="text-purple-400">int</span> key) { <span class="text-slate-500">/* O(1) moveToHead */</span> }</p>
+              <p class="pl-2"><span class="text-purple-400">public void</span> <span class="text-blue-300">put</span>(<span class="text-purple-400">int</span> key, <span class="text-purple-400">int</span> val) { <span class="text-slate-500">/* O(1) evict tail.prev if full */</span> }</p>
+              <p>}</p>
+            </div>
+          </div>
+        `,
+        history: 'History: "📸 OCR: LeetCode 146 LRU Cache (Java O(1) get/put)..." • Turns (6)',
+        snapperVisible: true
+      }
+    ];
+
+    let simStageIndex = 0;
+    function renderSimStage(stage, triggerFlash = false) {
       const flashEl = document.getElementById('stealthCameraFlash');
-      const btnSnapText = document.getElementById('btnSnapText');
       const qBadgeIcon = document.getElementById('stealthQuestionBadgeIcon');
       const qBadgeText = document.getElementById('stealthQuestionBadgeText');
       const qPill = document.getElementById('stealthQuestionPill');
@@ -1779,73 +1703,63 @@
       const audioTel = document.getElementById('interviewAudioTelemetry');
       const histEl = document.getElementById('stealthHistoryText');
       const statusInd = document.getElementById('stealthStatusIndicator');
+      const btnSnapText = document.getElementById('btnSnapText');
 
-      // 1. Shutter camera flash
-      if (flashEl) {
+      if (triggerFlash && flashEl) {
         flashEl.style.opacity = '0.85';
-        setTimeout(() => {
-          flashEl.style.opacity = '0';
-        }, 120);
+        setTimeout(() => { flashEl.style.opacity = '0'; }, 120);
       }
 
-      // 2. Button state feedback
-      if (btnSnapText) {
-        btnSnapText.textContent = '✓ OCR Snapped (120ms)';
-        setTimeout(() => {
-          btnSnapText.textContent = 'Snap Screen (OCR)';
-        }, 3000);
+      if (stage.type === "leetcode") {
+        if (btnSnapText) {
+          btnSnapText.textContent = "✓ OCR Snapped (120ms)";
+          setTimeout(() => { btnSnapText.textContent = "Snap Screen (OCR)"; }, 2500);
+        }
       }
 
-      // 3. Question update (LeetCode 146 Problem extraction)
-      if (qBadgeIcon) qBadgeIcon.textContent = '📸';
-      if (qBadgeText) qBadgeText.textContent = 'OCR CAPTURED CODING PROBLEM • LeetCode 146';
+      if (qBadgeIcon) qBadgeIcon.textContent = stage.badgeIcon;
+      if (qBadgeText) qBadgeText.textContent = stage.badgeText;
       if (qPill) {
-        qPill.textContent = 'OCR 120ms';
-        qPill.className = 'px-1 rounded bg-cyan-950 text-cyan-300 border border-cyan-800/40 text-[7px] font-bold';
+        qPill.textContent = stage.pillText;
+        qPill.className = stage.pillClass;
       }
-      if (dotEl) dotEl.className = 'w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping';
-      if (audioTel) audioTel.textContent = 'Snapshot Buffer';
-      if (statusInd) statusInd.textContent = '⚡ Code Solution Streamed';
+      if (dotEl) dotEl.className = stage.type === "leetcode" ? 'w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping' : 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+      if (audioTel) audioTel.textContent = stage.audioTelemetry;
+      if (statusInd) statusInd.textContent = stage.statusIndicator;
 
       if (qEl) {
         qEl.style.opacity = '0.2';
         setTimeout(() => {
-          qEl.textContent = '"LeetCode 146: Design an LRU Cache with O(1) get() and put() time complexity. What data structures ensure thread safety and avoid lock contention?"';
+          qEl.textContent = `"${stage.question}"`;
           qEl.style.opacity = '1';
-        }, 180);
+        }, 150);
       }
 
-      // 4. Answer update (Optimal O(1) algorithm code solution)
       if (aEl) {
         aEl.style.opacity = '0.2';
         setTimeout(() => {
-          aEl.innerHTML = `
-            <div class="space-y-1.5 font-mono text-[9px] sm:text-[10px]">
-              <div class="p-1 rounded bg-slate-950 border border-cyan-800/60 text-cyan-300 flex items-center justify-between">
-                <span><strong class="text-emerald-400">&#10003; Optimal:</strong> Time: <span class="text-white font-bold">O(1)</span> &bull; Space: <span class="text-white font-bold">O(cap)</span></span>
-                <span class="text-amber-300 text-[8px]">Doubly-Linked List + Map</span>
-              </div>
-              <div class="p-2 rounded bg-slate-950/90 border border-slate-800 text-slate-300 font-mono text-[8.5px] sm:text-[9.5px] leading-relaxed">
-                <p class="text-slate-500">// O(1) lookup + O(1) eviction via pointer splicing</p>
-                <p><span class="text-purple-400">class</span> <span class="text-amber-300">LRUCache</span> {</p>
-                <p class="pl-2"><span class="text-purple-400">private final</span> Map&lt;<span class="text-cyan-300">Integer</span>, <span class="text-cyan-300">Node</span>&gt; <span class="text-blue-300">cache</span> = <span class="text-purple-400">new</span> ConcurrentHashMap&lt;&gt;();</p>
-                <p class="pl-2"><span class="text-purple-400">private final</span> Node <span class="text-blue-300">head</span> = <span class="text-purple-400">new</span> Node(), <span class="text-blue-300">tail</span> = <span class="text-purple-400">new</span> Node();</p>
-                <p class="pl-2"><span class="text-purple-400">public int</span> <span class="text-amber-200">get</span>(<span class="text-purple-400">int</span> key) { <span class="text-slate-500">/* return val &amp; moveToHead(node) in O(1) */</span> }</p>
-                <p class="pl-2"><span class="text-purple-400">public void</span> <span class="text-amber-200">put</span>(<span class="text-purple-400">int</span> key, <span class="text-purple-400">int</span> val) { <span class="text-slate-500">/* update or evict tail.prev in O(1) */</span> }</p>
-                <p>}</p>
-              </div>
-              <p class="text-[9px] text-indigo-300 font-sans"><strong>Staff Tip:</strong> Explain that Java LinkedHashMap(accessOrder=true) provides this out-of-the-box, but implementing manual doubly-linked list avoids synchronized bottleneck in multi-threaded environments.</p>
-            </div>
-          `;
+          aEl.innerHTML = stage.answerHtml;
           aEl.style.opacity = '1';
-        }, 250);
+        }, 220);
       }
 
-      if (histEl) histEl.textContent = 'History: "📸 OCR: LeetCode 146 LRU Cache O(1) Solution..."';
+      if (histEl) histEl.textContent = stage.history;
       if (window.lucide) window.lucide.createIcons();
     }
 
-    function initInterviewLiveSimulation() {
+    function cycleInterviewSimulation() {
+      simStageIndex = (simStageIndex + 1) % SIM_STAGES.length;
+      const cur = SIM_STAGES[simStageIndex];
+      renderSimStage(cur, cur.type === "leetcode");
+    }
+
+    // Direct manual snap trigger (Click button or Ctrl+Shift+S)
+    function triggerOcrSnapSimulation() {
+      simStageIndex = 1; // LeetCode 2 Add Two Numbers
+      renderSimStage(SIM_STAGES[1], true);
+    }
+
+        function initInterviewLiveSimulation() {
       setInterval(cycleInterviewSimulation, 5000);
       
       // Global shortcut Ctrl+Shift+S triggers screen snap simulation
