@@ -516,282 +516,318 @@
             </div>
           </div>
 
-          <!-- Split Screen: Simulated White Desktop Screen (Left) + Feature Capabilities (Right) -->
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-6 items-stretch">
+          <!-- FULL-WIDTH HORIZONTAL WIDESCREEN LAPTOP SCREEN (Simulated Live Interview & Coding Session) -->
+          <div class="w-full rounded-2xl bg-slate-900 border-2 border-slate-700/80 p-2 sm:p-3 shadow-2xl relative overflow-hidden flex flex-col text-left">
             
-            <!-- LEFT: DESKTOP SCREEN MOCKUP WITH LIGHT/WHITE BACKGROUND & PINNED FLOATING STEALTH APP -->
-            <div class="md:col-span-5 flex flex-col items-center">
-              <div class="w-full max-w-md rounded-2xl bg-slate-900 border-2 border-slate-700/80 p-2 sm:p-2.5 shadow-2xl relative overflow-hidden flex flex-col text-left">
-                
-                <!-- Laptop Top Bar with Webcam Lens -->
-                <div class="flex items-center justify-between pb-1.5 px-2 text-[10px] text-slate-400 font-mono border-b border-slate-800 mb-1.5">
-                  <div class="flex items-center gap-1.5">
-                    <span class="w-2.5 h-2.5 rounded-full bg-slate-700 flex items-center justify-center">
-                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                    </span>
-                    <span class="text-[9px] text-slate-300 font-medium">HD Webcam Active</span>
-                  </div>
-                  <div class="text-[9px] text-emerald-400 font-mono font-medium">&bull; Camera Eye-Line Pinned</div>
-                </div>
+            <!-- Laptop Top Bezel with Centered Webcam Lens -->
+            <div class="flex items-center justify-between pb-2 px-3 text-[10px] text-slate-400 font-mono border-b border-slate-800/80 mb-2">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-slate-700 flex items-center justify-center">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                </span>
+                <span class="text-[9px] text-slate-300 font-medium hidden sm:inline">1080p Studio Webcam</span>
+                <span class="text-[9px] text-emerald-400 font-mono font-medium sm:hidden">Webcam Active</span>
+              </div>
+              
+              <!-- Center Camera Module (Hardware Eye-Line Anchor) -->
+              <div class="flex items-center gap-1.5 bg-slate-950 px-3 py-0.5 rounded-full border border-slate-800 shadow-inner">
+                <span class="w-2 h-2 rounded-full bg-slate-900 border border-slate-600 flex items-center justify-center">
+                  <span class="w-1 h-1 rounded-full bg-cyan-400"></span>
+                </span>
+                <span class="text-[9px] font-sans text-cyan-300 font-bold uppercase tracking-wider">Webcam Lens &bull; Pinned Directly Below</span>
+              </div>
 
-                <!-- Screen Area: Dark Slate Background (Matches Recruiter Copilot & App Theme) -->
-                <div class="relative w-full rounded-xl bg-slate-950 border border-slate-800 overflow-hidden shadow-inner min-h-[460px] sm:min-h-[490px] flex flex-col justify-between">
-                  
-                  <!-- Browser Top Navigation Bar (Dark Console Theme) -->
-                  <div class="bg-slate-900/90 border-b border-slate-800 px-2 py-1 flex items-center justify-between text-[9px] text-slate-400 select-none">
-                    <!-- Browser Tabs -->
-                    <div class="flex items-center gap-1">
-                      <span class="px-2 py-0.5 rounded-t bg-slate-950/70 text-slate-400 font-medium truncate max-w-[70px]">Google Meet</span>
-                      <span class="px-2 py-0.5 rounded-t bg-slate-800 text-white font-bold border-t-2 border-cyan-400 shadow-sm flex items-center gap-1 truncate max-w-[120px]">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                        <span>planck.ai &bull; Live</span>
-                      </span>
-                      <span class="px-2 py-0.5 rounded-t bg-slate-950/70 text-slate-400 truncate max-w-[80px]">YouTube</span>
-                      <span class="text-slate-500 px-1">+</span>
-                    </div>
-                    <div class="flex items-center gap-1 text-[10px] text-slate-500 font-mono">
-                      <span>&minus;</span>
-                      <span>&square;</span>
-                      <span>&times;</span>
-                    </div>
-                  </div>
-
-                  <!-- Browser URL Bar -->
-                  <div class="bg-slate-900/80 px-2 py-1 border-b border-slate-800 flex items-center gap-1.5 text-[9px] text-slate-400">
-                    <span>&larr;</span>
-                    <span>&rarr;</span>
-                    <span>&#8635;</span>
-                    <div class="flex-1 bg-slate-950/80 rounded px-2 py-0.5 text-slate-300 truncate border border-slate-800 font-mono text-[8px]">
-                      https://meet.google.com/interview-session-live
-                    </div>
-                  </div>
-
-                  <!-- Background Video / Meeting Context on dark page -->
-                  <div class="p-2 sm:p-2.5 flex-1 relative flex flex-col justify-between select-none opacity-30 pointer-events-none">
-                    <div>
-                      <div class="text-[11px] font-bold text-slate-300 truncate mb-1">
-                        Ace Your Java Programming Interviews #java #interview
-                      </div>
-                      <div class="w-full h-20 bg-gradient-to-tr from-slate-900 via-slate-800 to-slate-950 rounded-lg flex items-center justify-center text-white text-xs relative overflow-hidden border border-slate-800">
-                        <div class="w-8 h-8 rounded-full bg-red-600/80 flex items-center justify-center shadow-md">
-                          <span class="text-white text-[10px]">&#9658;</span>
-                        </div>
-                        <div class="absolute bottom-1 left-2 right-2 flex items-center gap-1">
-                          <div class="h-1 bg-red-600 rounded-full flex-1"></div>
-                          <span class="text-[7px] text-slate-400 font-mono">11:15 / 45:00</span>
-                        </div>
-                      </div>
-                      <div class="mt-2 space-y-1">
-                        <div class="flex items-center gap-2 bg-slate-900/90 p-1 rounded border border-slate-800">
-                          <div class="w-8 h-5 bg-slate-800 rounded shrink-0"></div>
-                          <div class="text-[8px] text-slate-400 truncate font-medium">Top 50 Spring Boot Interview Ques &amp; Ans</div>
-                        </div>
-                        <div class="flex items-center gap-2 bg-slate-900/90 p-1 rounded border border-slate-800">
-                          <div class="w-8 h-5 bg-slate-800 rounded shrink-0"></div>
-                          <div class="text-[8px] text-slate-400 truncate font-medium">System Design Microservices Deep Dive</div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- FLOATING STEALTH WINDOW (DIRECTLY PINNED IN CENTER OVER THE WHITE DESKTOP) -->
-                  <!-- Matches user photo uploaded_media_1795195167729.jpg EXACTLY -->
-                  <div class="absolute inset-x-2 sm:inset-x-2.5 top-9 sm:top-10 z-20 rounded-xl bg-slate-950/98 border border-slate-700/90 shadow-2xl shadow-slate-950/80 p-2 sm:p-2.5 space-y-2 backdrop-blur-md">
-                    
-                    <!-- Window Title Bar -->
-                    <div class="flex items-center justify-between pb-1 border-b border-slate-800/80 text-[9px] font-mono select-none">
-                      <div class="flex items-center gap-1.5 min-w-0">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
-                        <span class="font-bold text-white tracking-wide truncate">planck.ai &mdash; Interview Copilot</span>
-                      </div>
-                      <div class="hidden sm:flex items-center gap-2 text-slate-400 text-[8px]">
-                        <span>File</span>
-                        <span>Edit</span>
-                        <span>View</span>
-                        <span>Window</span>
-                      </div>
-                      <div class="flex items-center gap-1.5 text-slate-400 text-[9px]">
-                        <span>&minus;</span>
-                        <span>&square;</span>
-                        <span class="text-rose-400">&times;</span>
-                      </div>
-                    </div>
-
-                    <!-- In-App Top Toolbar -->
-                    <div class="flex items-center justify-between gap-1 text-[9px] font-mono bg-slate-900/90 rounded-lg px-2 py-1 border border-slate-800">
-                      <div class="flex items-center gap-1.5">
-                        <span class="text-slate-400">&larr;</span>
-                        <span class="text-slate-400">&rarr;</span>
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                      </div>
-                      <div class="flex items-center gap-1.5">
-                        <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-400 font-bold text-[8px] border border-slate-700 flex items-center gap-1">
-                          <span>&#9201;</span>
-                          <span>20 mins</span>
-                        </span>
-                        <span class="px-1.5 py-0.5 rounded bg-indigo-900/80 text-indigo-300 font-bold text-[8px] border border-indigo-700/60">
-                          R &or;
-                        </span>
-                      </div>
-                      <div class="flex items-center gap-1.5 text-slate-400 text-[9px]">
-                        <span title="OCR Camera">&#128247;</span>
-                        <span title="Audio Headphone">&#127911;</span>
-                        <span title="Pin Window" class="text-indigo-400">&#128204;</span>
-                        <span title="Share">&#128228;</span>
-                        <span title="Settings">&#9881;</span>
-                      </div>
-                    </div>
-
-                    <!-- Card 1: DETECTED INTERVIEWER QUESTION -->
-                    <div class="p-2 rounded-lg bg-slate-900/95 border border-indigo-900/50 space-y-1 text-left">
-                      <div class="flex items-center justify-between text-[8px] font-mono">
-                        <div class="flex items-center gap-1 text-cyan-400 font-bold uppercase tracking-wider">
-                          <span>&#128309;</span>
-                          <span>DETECTED INTERVIEWER QUESTION</span>
-                        </div>
-                        <div class="flex items-center gap-1 text-[8px]">
-                          <span class="text-emerald-400 flex items-center gap-0.5">
-                            <span id="interviewSpeechDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                            <span>Inbound &bull; -100dB</span>
-                          </span>
-                          <span class="text-slate-500">&bull;</span>
-                          <span class="px-1 rounded bg-indigo-950 text-indigo-300 border border-indigo-800/40 text-[7px] font-bold">Live</span>
-                        </div>
-                      </div>
-                      <p id="stealthDetectedQuestion" class="text-[10px] sm:text-[11px] text-white font-medium leading-snug transition-opacity duration-300">
-                        "What is the difference between abstract classes and interfaces in Java?"
-                      </p>
-                    </div>
-
-                    <!-- Card 2: PROMPTER ANSWER BOX -->
-                    <div class="p-2 sm:p-2.5 rounded-lg bg-slate-900/95 border border-slate-800 space-y-1.5 text-left">
-                      <div class="flex items-center justify-between pb-1 border-b border-slate-800 text-[8px] font-mono">
-                        <div class="flex items-center gap-1 text-emerald-400 font-bold">
-                          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                          <span>&#10003; Ready to Speak</span>
-                        </div>
-                        <div class="flex items-center gap-1 text-[8px]">
-                          <span class="px-1.5 py-0.5 rounded text-slate-400 flex items-center gap-0.5">
-                            <span>&#9889;</span> Concise
-                          </span>
-                          <span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white font-bold flex items-center gap-0.5 shadow-sm">
-                            <span>&#128218;</span> Detailed
-                          </span>
-                          <span class="px-1 py-0.5 rounded bg-slate-800 text-slate-400 font-mono text-[7px] hidden sm:inline">
-                            Ctrl+K
-                          </span>
-                        </div>
-                      </div>
-                      
-                      <div id="stealthAnswerContainer" class="text-[9px] sm:text-[10px] text-slate-200 leading-relaxed space-y-1 max-h-36 sm:max-h-40 overflow-y-auto pr-0.5 transition-opacity duration-300">
-                        <p>Interfaces define a contract and decouple implementation from consumption, enabling multiple inheritance and loose coupling across Spring Boot microservices.</p>
-                        <p class="text-slate-300">Abstract classes provide base code reuse with mutable state, but create rigid inheritance hierarchies. By defaulting to interfaces, we maintain loose coupling and painless mocking during integration tests.</p>
-                      </div>
-                    </div>
-
-                    <!-- Bottom Status Line inside Stealth Window -->
-                    <div class="pt-1 border-t border-slate-800/80 flex items-center justify-between text-[8px] font-mono text-slate-400">
-                      <div class="flex items-center gap-1 truncate max-w-[200px]">
-                        <span>&#9201;</span>
-                        <span id="stealthHistoryText" class="truncate">History: "What is the difference between abstract classes and interfa..."</span>
-                      </div>
-                      <span class="text-indigo-400 font-bold shrink-0">Turns (3)</span>
-                    </div>
-
-                  </div>
-
-                  <!-- Windows Taskbar at Bottom (Dark Theme) -->
-                  <div class="bg-slate-900/95 border-t border-slate-800 px-3 py-1 flex items-center justify-between text-[9px] text-slate-400 select-none z-10">
-                    <div class="flex items-center gap-2">
-                      <span class="text-cyan-400 font-bold text-xs">&#8862;</span>
-                      <span class="bg-slate-950 px-2 py-0.5 rounded text-[8px] border border-slate-800 text-slate-400">Search</span>
-                      <span class="text-[10px]">&#128193;</span>
-                      <span class="text-[10px]">&#127760;</span>
-                    </div>
-                    <div class="flex items-center gap-2 text-[8px] font-mono text-slate-400">
-                      <span>&lt;120ms</span>
-                      <span>11:15 AM</span>
-                    </div>
-                  </div>
-
-                </div>
-
-                <!-- Hardware screen share exclusion note -->
-                <div class="text-[9px] font-mono text-center text-slate-400 mt-2">
-                  <span class="text-emerald-400">&bull;</span> Hardware-Level Window Invisible to Zoom, Teams &amp; Meet
-                </div>
-
+              <div class="text-[9px] text-slate-400 font-mono hidden sm:flex items-center gap-1">
+                <span class="text-emerald-400">&bull;</span>
+                <span>Hardware Screen-Share Invisible</span>
               </div>
             </div>
 
-            <!-- RIGHT: FEATURE CAPABILITIES EXPLAINING OUR STEALTH INTERVIEW COPILOT -->
-            <div class="md:col-span-7 space-y-3 sm:space-y-4 text-left">
+            <!-- Laptop Widescreen Display (16:10 Horizontal Canvas) -->
+            <div class="relative w-full rounded-xl bg-slate-950 border border-slate-800 overflow-hidden shadow-2xl min-h-[500px] sm:min-h-[540px] flex flex-col justify-between">
               
+              <!-- Screen Flash Overlay for Snap Effect -->
+              <div id="stealthCameraFlash" class="absolute inset-0 bg-white/70 z-40 opacity-0 pointer-events-none transition-opacity duration-150"></div>
+
+              <!-- Browser Top Navigation Bar (Dark Console Theme) -->
+              <div class="bg-slate-900/90 border-b border-slate-800 px-3 py-1.5 flex items-center justify-between text-[9px] text-slate-400 select-none z-10">
+                <!-- Browser Tabs -->
+                <div class="flex items-center gap-1 min-w-0">
+                  <span class="px-2.5 py-0.5 rounded-t bg-slate-950/80 text-slate-300 font-medium truncate max-w-[120px] flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span>Google Meet (Call)</span>
+                  </span>
+                  <span class="px-2.5 py-0.5 rounded-t bg-slate-800 text-white font-bold border-t-2 border-cyan-400 shadow-sm flex items-center gap-1 truncate max-w-[150px]">
+                    <span class="text-amber-400">#</span>
+                    <span>LeetCode 146: LRU Cache</span>
+                  </span>
+                  <span class="px-2 py-0.5 rounded-t bg-slate-950/60 text-slate-400 truncate max-w-[100px] hidden md:inline">
+                    System Architecture
+                  </span>
+                  <span class="text-slate-500 px-1">+</span>
+                </div>
+                
+                <!-- URL Bar in Middle -->
+                <div class="hidden sm:flex items-center gap-1.5 bg-slate-950 px-2.5 py-0.5 rounded-md border border-slate-800 text-[8px] text-slate-400 font-mono w-64 md:w-80 truncate">
+                  <span class="text-emerald-400">&#128274;</span>
+                  <span class="truncate">https://leetcode.com/problems/lru-cache/ &bull; Google Meet Linked</span>
+                </div>
+
+                <!-- Window Controls -->
+                <div class="flex items-center gap-1.5 text-[10px] text-slate-500 font-mono shrink-0">
+                  <span>&minus;</span>
+                  <span>&square;</span>
+                  <span>&times;</span>
+                </div>
+              </div>
+
+              <!-- Background Multi-Panel Split Screen (Simulating Live Coding & Interview Session) -->
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-3 p-3 flex-1 relative select-none opacity-35 pointer-events-none">
+                
+                <!-- Left Panel (Cols 1-7): LeetCode Problem Statement -->
+                <div class="md:col-span-7 bg-slate-900/70 border border-slate-800 rounded-lg p-3 space-y-2 text-left">
+                  <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-bold text-white">146. LRU Cache</span>
+                      <span class="px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-800/60 text-[9px] font-bold">Medium</span>
+                    </div>
+                    <span class="text-[9px] text-slate-400 font-mono">Algorithms &bull; Design</span>
+                  </div>
+                  <div class="text-[10px] text-slate-300 space-y-1.5 leading-relaxed font-sans">
+                    <p>Design a data structure that follows the constraints of a <strong>Least Recently Used (LRU) cache</strong>.</p>
+                    <p class="font-mono text-[9px] text-slate-400 bg-slate-950/80 p-1.5 rounded border border-slate-800">
+                      class LRUCache {<br/>
+                      &nbsp;&nbsp;public int get(int key);<br/>
+                      &nbsp;&nbsp;public void put(int key, int value);<br/>
+                      }
+                    </p>
+                    <p class="text-slate-400 text-[9px]">Constraints: Both operations must run in <strong>O(1) average time complexity</strong>.</p>
+                  </div>
+                </div>
+
+                <!-- Right Panel (Cols 8-12): Google Meet Interviewer Video Grid -->
+                <div class="md:col-span-5 bg-slate-900/70 border border-slate-800 rounded-lg p-3 space-y-2 flex flex-col justify-between text-left">
+                  <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                    <div class="text-[10px] font-bold text-slate-200">Google Meet &bull; Active Call</div>
+                    <span class="text-[9px] text-emerald-400 font-mono">04:15 &bull; Inbound Loopback</span>
+                  </div>
+                  <div class="w-full h-24 bg-slate-950 rounded-lg border border-slate-800 flex items-center justify-center relative overflow-hidden">
+                    <div class="w-10 h-10 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-slate-300 text-xs">
+                      AM
+                    </div>
+                    <div class="absolute bottom-1 left-2 text-[8px] text-slate-300 bg-slate-900/80 px-1.5 py-0.5 rounded">
+                      Alex Morgan (Principal Architect)
+                    </div>
+                    <div class="absolute top-1 right-2 flex items-center gap-1">
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    </div>
+                  </div>
+                  <div class="text-[9px] text-slate-400 font-mono">Mic: Silent Exclusion &bull; Screen: Invisible</div>
+                </div>
+
+              </div>
+
+              <!-- FLOATING STEALTH APP WINDOW (PINNED DIRECTLY IN CENTER BELOW THE WEBCAM) -->
+              <div class="absolute inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 top-11 z-30 w-auto sm:w-[580px] md:w-[620px] rounded-xl bg-slate-950/98 border border-cyan-500/40 shadow-2xl shadow-cyan-950/60 p-2.5 sm:p-3 space-y-2 backdrop-blur-md">
+                
+                <!-- Window Title Bar -->
+                <div class="flex items-center justify-between pb-1.5 border-b border-slate-800/90 text-[10px] font-mono select-none">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse"></span>
+                    <span class="font-bold text-white tracking-wide truncate">planck.ai &mdash; Interview Copilot</span>
+                    <span class="hidden sm:inline px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-300 border border-cyan-800/40 text-[8px] font-bold">100% INVISIBLE</span>
+                  </div>
+                  <div class="hidden sm:flex items-center gap-2.5 text-slate-400 text-[9px]">
+                    <span>File</span>
+                    <span>Edit</span>
+                    <span>View</span>
+                    <span>Window</span>
+                  </div>
+                  <div class="flex items-center gap-1.5 text-slate-400 text-[10px]">
+                    <span class="hover:text-white cursor-pointer">&minus;</span>
+                    <span class="hover:text-white cursor-pointer">&square;</span>
+                    <span class="text-rose-400 hover:text-rose-300 cursor-pointer">&times;</span>
+                  </div>
+                </div>
+
+                <!-- In-App Top Toolbar with Interactive Snap Button -->
+                <div class="flex items-center justify-between gap-1 text-[9px] font-mono bg-slate-900/90 rounded-lg px-2.5 py-1.5 border border-slate-800">
+                  <div class="flex items-center gap-2">
+                    <span class="text-slate-400">&larr;</span>
+                    <span class="text-slate-400">&rarr;</span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-400 font-bold text-[8.5px] border border-slate-700 flex items-center gap-1">
+                      <span>&#9201;</span>
+                      <span>20 mins</span>
+                    </span>
+                  </div>
+
+                  <!-- Center: Clickable Problem Screenshot Snap Button -->
+                  <button id="btnStealthSnapOcr" onclick="triggerOcrSnapSimulation()" type="button" class="px-2.5 py-1 rounded-md bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white font-bold text-[9px] flex items-center gap-1.5 shadow-md shadow-cyan-600/30 transition active:scale-95 cursor-pointer">
+                    <i data-lucide="camera" class="w-3 h-3 text-cyan-200"></i>
+                    <span id="btnSnapText">Snap Screen (OCR)</span>
+                    <span class="text-[7.5px] text-cyan-200 bg-slate-900/50 px-1 py-0.2 rounded font-mono hidden sm:inline">Ctrl+Shift+S</span>
+                  </button>
+
+                  <!-- Right Toolbar Icons -->
+                  <div class="flex items-center gap-2 text-slate-400 text-[10px]">
+                    <span title="Audio Inbound" class="text-emerald-400">&#127911;</span>
+                    <span title="Pinned Below Webcam" class="text-indigo-400">&#128204;</span>
+                    <span title="Share Screen Invisible">&#128228;</span>
+                    <span title="Settings">&#9881;</span>
+                  </div>
+                </div>
+
+                <!-- Card 1: DETECTED QUESTION / OCR SOLVED PROBLEM -->
+                <div class="p-2 sm:p-2.5 rounded-lg bg-slate-900/95 border border-indigo-900/50 space-y-1 text-left">
+                  <div class="flex items-center justify-between text-[8px] font-mono">
+                    <div class="flex items-center gap-1 text-cyan-400 font-bold uppercase tracking-wider">
+                      <span id="stealthQuestionBadgeIcon">&#128309;</span>
+                      <span id="stealthQuestionBadgeText">DETECTED INTERVIEWER QUESTION</span>
+                    </div>
+                    <div class="flex items-center gap-1 text-[8px]">
+                      <span class="text-emerald-400 flex items-center gap-0.5">
+                        <span id="interviewSpeechDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span id="interviewAudioTelemetry">Inbound &bull; -100dB</span>
+                      </span>
+                      <span class="text-slate-500">&bull;</span>
+                      <span id="stealthQuestionPill" class="px-1 rounded bg-indigo-950 text-indigo-300 border border-indigo-800/40 text-[7px] font-bold">Live Stream</span>
+                    </div>
+                  </div>
+                  <p id="stealthDetectedQuestion" class="text-[10.5px] sm:text-xs text-white font-medium leading-snug transition-opacity duration-300">
+                    "What is the difference between abstract classes and interfaces in Java?"
+                  </p>
+                </div>
+
+                <!-- Card 2: PROMPTER ANSWER BOX -->
+                <div class="p-2 sm:p-2.5 rounded-lg bg-slate-900/95 border border-slate-800 space-y-1.5 text-left">
+                  <div class="flex items-center justify-between pb-1 border-b border-slate-800 text-[8px] font-mono">
+                    <div class="flex items-center gap-1 text-emerald-400 font-bold">
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                      <span id="stealthStatusIndicator">&#10003; Ready to Speak</span>
+                    </div>
+                    <div class="flex items-center gap-1 text-[8px]">
+                      <span class="px-1.5 py-0.5 rounded text-slate-400 flex items-center gap-0.5">
+                        <span>&#9889;</span> Concise
+                      </span>
+                      <span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white font-bold flex items-center gap-0.5 shadow-sm">
+                        <span>&#128218;</span> Detailed
+                      </span>
+                      <span class="px-1 py-0.5 rounded bg-slate-800 text-slate-400 font-mono text-[7px] hidden sm:inline">
+                        Ctrl+K
+                      </span>
+                    </div>
+                  </div>
+                  
+                  <div id="stealthAnswerContainer" class="text-[9.5px] sm:text-[10.5px] text-slate-200 leading-relaxed space-y-1 max-h-36 sm:max-h-44 overflow-y-auto pr-0.5 transition-opacity duration-300 font-sans">
+                    <p>Interfaces define a contract and decouple implementation from consumption, enabling multiple inheritance and loose coupling across Spring Boot microservices.</p>
+                    <p class="text-slate-300">Abstract classes provide base code reuse with mutable state, but create rigid inheritance hierarchies. By defaulting to interfaces, we maintain loose coupling and painless mocking during integration tests.</p>
+                  </div>
+                </div>
+
+                <!-- Bottom Status Line inside Stealth Window -->
+                <div class="pt-1 border-t border-slate-800/80 flex items-center justify-between text-[8px] font-mono text-slate-400">
+                  <div class="flex items-center gap-1 truncate max-w-[280px]">
+                    <span>&#9201;</span>
+                    <span id="stealthHistoryText" class="truncate">History: "What is the difference between abstract classes and interfa..."</span>
+                  </div>
+                  <span class="text-indigo-400 font-bold shrink-0">Turns (3)</span>
+                </div>
+
+              </div>
+
+              <!-- Windows Taskbar at Bottom (Dark Console Theme) -->
+              <div class="bg-slate-900/95 border-t border-slate-800 px-3 py-1.5 flex items-center justify-between text-[9px] text-slate-400 select-none z-10">
+                <div class="flex items-center gap-2">
+                  <span class="text-cyan-400 font-bold text-xs">&#8862;</span>
+                  <span class="bg-slate-950 px-2 py-0.5 rounded text-[8px] border border-slate-800 text-slate-400">Search</span>
+                  <span class="text-[10px]">&#128193;</span>
+                  <span class="text-[10px]">&#127760;</span>
+                  <span class="text-[8px] text-slate-500 font-mono hidden sm:inline">&bull; Planck Invisible Process Active</span>
+                </div>
+                <div class="flex items-center gap-2 text-[8px] font-mono text-slate-400">
+                  <span class="text-emerald-400">&lt;120ms</span>
+                  <span>11:15 AM</span>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Hardware Screen Share Exclusion Note -->
+            <div class="text-[9px] font-mono text-center text-slate-400 mt-2">
+              <span class="text-emerald-400">&bull;</span> Hardware-Level Window Invisible to Zoom, Teams, Google Meet &amp; Screen Shares
+            </div>
+
+          </div>
+
+          <!-- HORIZONTAL HOW IT WORKS & 3 CAPABILITY CARDS SECTION (Directly Below Screen) -->
+          <div class="mt-6 pt-5 border-t border-slate-800 text-left space-y-4">
+            
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <span class="px-2 py-0.5 rounded bg-cyan-950 border border-cyan-700/60 text-cyan-300 font-mono font-bold text-[10px] uppercase tracking-wider">
                   100% Invisible &bull; Instant Answer Speed
                 </span>
-                <h3 class="text-lg sm:text-2xl font-bold text-white tracking-tight mt-1 mb-1.5">
+                <h3 class="text-lg sm:text-2xl font-bold text-white tracking-tight mt-1">
                   How the Stealth Interview Copilot Works
                 </h3>
-                <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                  Get instant technical answers and code solutions the moment your interviewer asks a question. Runs inside a floating stealth overlay that is 100% invisible to Zoom, Teams, Google Meet, and full-screen shares.
-                </p>
+              </div>
+              <p class="text-xs sm:text-sm text-slate-400 max-w-md">
+                Get instant technical answers and code solutions the moment your interviewer asks a question. Runs inside a floating stealth overlay that is 100% invisible to video calls.
+              </p>
+            </div>
+
+            <!-- 3 Core Capability Callouts Arranged in Horizontal Grid (3 Columns) -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+              
+              <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between space-y-2">
+                <div class="w-8 h-8 rounded-lg bg-cyan-950 border border-cyan-700/50 flex items-center justify-center text-cyan-400 shrink-0">
+                  <i data-lucide="shield-check" class="w-4 h-4"></i>
+                </div>
+                <div class="text-xs">
+                  <div class="font-bold text-white mb-1">1. Hardware Screen Exclusion</div>
+                  <p class="text-slate-400 leading-relaxed">
+                    DirectX and macOS Quartz window-capture exclusion. Even when sharing your entire desktop on Zoom or Meet, the prompter is 100% invisible to interviewers.
+                  </p>
+                </div>
               </div>
 
-              <!-- 3 Core Capability Callouts -->
-              <div class="space-y-2.5">
-                
-                <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex items-start gap-3">
-                  <div class="w-8 h-8 rounded-lg bg-cyan-950 border border-cyan-700/50 flex items-center justify-center text-cyan-400 shrink-0 mt-0.5">
-                    <i data-lucide="shield-check" class="w-4 h-4"></i>
-                  </div>
-                  <div class="text-xs">
-                    <div class="font-bold text-white mb-0.5">1. Hardware Screen Exclusion (Zero Detection)</div>
-                    <p class="text-slate-400 leading-relaxed">
-                      DirectX and macOS Quartz window-capture exclusion. Even when sharing your entire desktop on Zoom or Google Meet, the prompter is 100% invisible to interviewers.
-                    </p>
-                  </div>
+              <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between space-y-2">
+                <div class="w-8 h-8 rounded-lg bg-cyan-950 border border-cyan-700/50 flex items-center justify-center text-indigo-400 shrink-0">
+                  <i data-lucide="eye" class="w-4 h-4"></i>
                 </div>
-
-                <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex items-start gap-3">
-                  <div class="w-8 h-8 rounded-lg bg-cyan-950 border border-cyan-700/50 flex items-center justify-center text-indigo-400 shrink-0 mt-0.5">
-                    <i data-lucide="eye" class="w-4 h-4"></i>
-                  </div>
-                  <div class="text-xs">
-                    <div class="font-bold text-white mb-0.5">2. Camera Eye-Line Pinning</div>
-                    <p class="text-slate-400 leading-relaxed">
-                      The HUD floats directly beneath your webcam lens. Read architecture talking points and live code naturally without breaking eye contact with the interviewer.
-                    </p>
-                  </div>
+                <div class="text-xs">
+                  <div class="font-bold text-white mb-1">2. Camera Eye-Line Pinning</div>
+                  <p class="text-slate-400 leading-relaxed">
+                    The HUD floats directly beneath your webcam lens. Read architecture talking points and live code naturally without breaking eye contact with the interviewer.
+                  </p>
                 </div>
-
-                <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex items-start gap-3">
-                  <div class="w-8 h-8 rounded-lg bg-cyan-950 border border-cyan-700/50 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
-                    <i data-lucide="camera" class="w-4 h-4"></i>
-                  </div>
-                  <div class="text-xs">
-                    <div class="font-bold text-white mb-0.5">3. Problem Screenshot Solver (OCR &bull; Ctrl+Shift+S)</div>
-                    <p class="text-slate-400 leading-relaxed">
-                      Snap any LeetCode coding problem, system diagram, or HackerRank screen to extract optimal time/space complexity and working code in &lt;1.2 seconds.
-                    </p>
-                  </div>
-                </div>
-
               </div>
 
-              <!-- Direct Action Buttons: Download Stealth App (.zip) & Web HUD -->
-              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-2">
-                <a href="/download/stealth-zip" onclick="return handleFeatureAccess(event, '/download/stealth-zip')" download="Planck-Stealth-Windows.zip" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/25 transition active:scale-95">
-                  <i data-lucide="download" class="w-4 h-4 text-emerald-100"></i>
-                  <span>Download Stealth App (Windows .zip)</span>
-                </a>
-                <a href="/live" target="_blank" onclick="return handleFeatureAccess(event, '/live')" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700/80 font-semibold text-xs shadow-sm transition active:scale-95">
-                  <span>Open Web HUD in Browser</span>
-                  <i data-lucide="external-link" class="w-3.5 h-3.5 text-cyan-400"></i>
-                </a>
+              <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between space-y-2">
+                <div class="w-8 h-8 rounded-lg bg-cyan-950 border border-cyan-700/50 flex items-center justify-center text-emerald-400 shrink-0">
+                  <i data-lucide="camera" class="w-4 h-4"></i>
+                </div>
+                <div class="text-xs">
+                  <div class="font-bold text-white mb-1">3. Problem Screenshot Solver (OCR)</div>
+                  <p class="text-slate-400 leading-relaxed">
+                    Click <strong>Snap Screen</strong> or press <code class="text-cyan-300 font-mono">Ctrl+Shift+S</code> on any LeetCode problem or diagram to stream optimal time/space complexity and working code in &lt;1.2s.
+                  </p>
+                </div>
               </div>
 
+            </div>
+
+            <!-- Direct Action Buttons: Download Stealth App (.zip) & Web HUD -->
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-3">
+              <a href="/download/stealth-zip" onclick="return handleFeatureAccess(event, '/download/stealth-zip')" download="Planck-Stealth-Windows.zip" class="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/25 transition active:scale-95">
+                <i data-lucide="download" class="w-4 h-4 text-emerald-100"></i>
+                <span>Download Stealth App (Windows .zip)</span>
+              </a>
+              <a href="/live" target="_blank" onclick="return handleFeatureAccess(event, '/live')" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700/80 font-semibold text-xs shadow-sm transition active:scale-95">
+                <span>Open Web HUD in Browser</span>
+                <i data-lucide="external-link" class="w-3.5 h-3.5 text-cyan-400"></i>
+              </a>
             </div>
 
           </div>
@@ -1729,8 +1765,96 @@
       }, 250);
     }
 
+    // Interactive Problem Screenshot Solver (OCR Snap Simulation)
+    let isOcrSnapped = false;
+    function triggerOcrSnapSimulation() {
+      const flashEl = document.getElementById('stealthCameraFlash');
+      const btnSnapText = document.getElementById('btnSnapText');
+      const qBadgeIcon = document.getElementById('stealthQuestionBadgeIcon');
+      const qBadgeText = document.getElementById('stealthQuestionBadgeText');
+      const qPill = document.getElementById('stealthQuestionPill');
+      const qEl = document.getElementById('stealthDetectedQuestion');
+      const aEl = document.getElementById('stealthAnswerContainer');
+      const dotEl = document.getElementById('interviewSpeechDot');
+      const audioTel = document.getElementById('interviewAudioTelemetry');
+      const histEl = document.getElementById('stealthHistoryText');
+      const statusInd = document.getElementById('stealthStatusIndicator');
+
+      // 1. Shutter camera flash
+      if (flashEl) {
+        flashEl.style.opacity = '0.85';
+        setTimeout(() => {
+          flashEl.style.opacity = '0';
+        }, 120);
+      }
+
+      // 2. Button state feedback
+      if (btnSnapText) {
+        btnSnapText.textContent = '✓ OCR Snapped (120ms)';
+        setTimeout(() => {
+          btnSnapText.textContent = 'Snap Screen (OCR)';
+        }, 3000);
+      }
+
+      // 3. Question update (LeetCode 146 Problem extraction)
+      if (qBadgeIcon) qBadgeIcon.textContent = '📸';
+      if (qBadgeText) qBadgeText.textContent = 'OCR CAPTURED CODING PROBLEM • LeetCode 146';
+      if (qPill) {
+        qPill.textContent = 'OCR 120ms';
+        qPill.className = 'px-1 rounded bg-cyan-950 text-cyan-300 border border-cyan-800/40 text-[7px] font-bold';
+      }
+      if (dotEl) dotEl.className = 'w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping';
+      if (audioTel) audioTel.textContent = 'Snapshot Buffer';
+      if (statusInd) statusInd.textContent = '⚡ Code Solution Streamed';
+
+      if (qEl) {
+        qEl.style.opacity = '0.2';
+        setTimeout(() => {
+          qEl.textContent = '"LeetCode 146: Design an LRU Cache with O(1) get() and put() time complexity. What data structures ensure thread safety and avoid lock contention?"';
+          qEl.style.opacity = '1';
+        }, 180);
+      }
+
+      // 4. Answer update (Optimal O(1) algorithm code solution)
+      if (aEl) {
+        aEl.style.opacity = '0.2';
+        setTimeout(() => {
+          aEl.innerHTML = `
+            <div class="space-y-1.5 font-mono text-[9px] sm:text-[10px]">
+              <div class="p-1 rounded bg-slate-950 border border-cyan-800/60 text-cyan-300 flex items-center justify-between">
+                <span><strong class="text-emerald-400">&#10003; Optimal:</strong> Time: <span class="text-white font-bold">O(1)</span> &bull; Space: <span class="text-white font-bold">O(cap)</span></span>
+                <span class="text-amber-300 text-[8px]">Doubly-Linked List + Map</span>
+              </div>
+              <div class="p-2 rounded bg-slate-950/90 border border-slate-800 text-slate-300 font-mono text-[8.5px] sm:text-[9.5px] leading-relaxed">
+                <p class="text-slate-500">// O(1) lookup + O(1) eviction via pointer splicing</p>
+                <p><span class="text-purple-400">class</span> <span class="text-amber-300">LRUCache</span> {</p>
+                <p class="pl-2"><span class="text-purple-400">private final</span> Map&lt;<span class="text-cyan-300">Integer</span>, <span class="text-cyan-300">Node</span>&gt; <span class="text-blue-300">cache</span> = <span class="text-purple-400">new</span> ConcurrentHashMap&lt;&gt;();</p>
+                <p class="pl-2"><span class="text-purple-400">private final</span> Node <span class="text-blue-300">head</span> = <span class="text-purple-400">new</span> Node(), <span class="text-blue-300">tail</span> = <span class="text-purple-400">new</span> Node();</p>
+                <p class="pl-2"><span class="text-purple-400">public int</span> <span class="text-amber-200">get</span>(<span class="text-purple-400">int</span> key) { <span class="text-slate-500">/* return val &amp; moveToHead(node) in O(1) */</span> }</p>
+                <p class="pl-2"><span class="text-purple-400">public void</span> <span class="text-amber-200">put</span>(<span class="text-purple-400">int</span> key, <span class="text-purple-400">int</span> val) { <span class="text-slate-500">/* update or evict tail.prev in O(1) */</span> }</p>
+                <p>}</p>
+              </div>
+              <p class="text-[9px] text-indigo-300 font-sans"><strong>Staff Tip:</strong> Explain that Java LinkedHashMap(accessOrder=true) provides this out-of-the-box, but implementing manual doubly-linked list avoids synchronized bottleneck in multi-threaded environments.</p>
+            </div>
+          `;
+          aEl.style.opacity = '1';
+        }, 250);
+      }
+
+      if (histEl) histEl.textContent = 'History: "📸 OCR: LeetCode 146 LRU Cache O(1) Solution..."';
+      if (window.lucide) window.lucide.createIcons();
+    }
+
     function initInterviewLiveSimulation() {
       setInterval(cycleInterviewSimulation, 5000);
+      
+      // Global shortcut Ctrl+Shift+S triggers screen snap simulation
+      window.addEventListener('keydown', (e) => {
+        if (e.ctrlKey && e.shiftKey && (e.key === 'S' || e.key === 's')) {
+          e.preventDefault();
+          triggerOcrSnapSimulation();
+        }
+      });
     }
 
     document.addEventListener('DOMContentLoaded', () => {
