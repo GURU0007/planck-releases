@@ -1534,7 +1534,7 @@ async function getAuthenticatedUser(token, refreshToken = null) {
       .eq('user_id', user.id)
       .maybeSingle();
 
-    // Auto-create subscription row if missing (20 Mins Free Trial: 10m Interview + 10m Recruiter)
+    // Auto-create subscription row if missing (20 Mins Free Trial: 10m Interview + 10m Recruiter across 2 services)
     if (!sub) {
       const defaultExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       const { data: newSub } = await supabase
@@ -1545,7 +1545,7 @@ async function getAuthenticatedUser(token, refreshToken = null) {
           minutes_balance: 20,
           minutes_interview: 10,
           minutes_recruiter: 10,
-          minutes_practice: 10,
+          minutes_practice: 0,
           total_minutes_granted: 20,
           expires_at: defaultExp
         })
@@ -1554,10 +1554,10 @@ async function getAuthenticatedUser(token, refreshToken = null) {
       sub = newSub;
     } else if (sub.plan_tier === 'free') {
       // Free trial is strictly capped at 20m total: 10m Interview + 10m Recruiter
-      const needsSync = sub.minutes_balance > 20 || sub.total_minutes_granted > 20 || sub.minutes_interview > 10 || sub.minutes_recruiter > 10;
+      const needsSync = sub.minutes_balance > 20 || sub.total_minutes_granted > 20 || (sub.minutes_interview ?? 10) > 10 || (sub.minutes_recruiter ?? 10) > 10 || (sub.minutes_practice && sub.minutes_practice > 0);
       if (needsSync) {
-        const interviewCap = Math.min(10, sub.minutes_interview ?? 10);
-        const recruiterCap = Math.min(10, sub.minutes_recruiter ?? 10);
+        const interviewCap = Math.min(10, Math.max(0, sub.minutes_interview ?? 10));
+        const recruiterCap = Math.min(10, Math.max(0, sub.minutes_recruiter ?? 10));
         const totalCap = Math.min(20, interviewCap + recruiterCap);
         const { data: updatedSub } = await supabase
           .from('user_subscriptions')
@@ -1565,13 +1565,26 @@ async function getAuthenticatedUser(token, refreshToken = null) {
             minutes_balance: totalCap,
             minutes_interview: interviewCap,
             minutes_recruiter: recruiterCap,
-            minutes_practice: interviewCap,
+            minutes_practice: 0,
             total_minutes_granted: 20
           })
           .eq('user_id', user.id)
           .select()
           .single();
         if (updatedSub) sub = updatedSub;
+
+        // Sync credit_transactions audit trail to match 20m free trial
+        try {
+          await supabase
+            .from('credit_transactions')
+            .update({
+              amount_minutes: 20,
+              balance_after: 20,
+              description: 'Welcome Free Trial: 20 free minutes (10m Interview + 10m Recruiter)'
+            })
+            .eq('user_id', user.id)
+            .eq('transaction_type', 'signup_bonus');
+        } catch (e) {}
       }
     }
 
@@ -1872,6 +1885,34 @@ app.post('/api/auth/signup', async (req, res) => {
     // Register phone in account mapping
     if (data.user) {
       registerUserPhone(data.user.id, normalizedPhone, cleanEmail);
+
+      // Resilient Clamp: Guarantee 20 Free Trial Minutes across 2 services (10m Interview + 10m Recruiter)
+      if (supabase) {
+        try {
+          await supabase
+            .from('user_subscriptions')
+            .update({
+              minutes_balance: 20,
+              minutes_interview: 10,
+              minutes_recruiter: 10,
+              minutes_practice: 0,
+              total_minutes_granted: 20
+            })
+            .eq('user_id', data.user.id);
+
+          await supabase
+            .from('credit_transactions')
+            .update({
+              amount_minutes: 20,
+              balance_after: 20,
+              description: 'Welcome Free Trial: 20 free minutes (10m Interview + 10m Recruiter)'
+            })
+            .eq('user_id', data.user.id)
+            .eq('transaction_type', 'signup_bonus');
+        } catch (clampErr) {
+          console.warn('[Signup Trial Clamp Warn]:', clampErr.message);
+        }
+      }
     }
 
     // Clean up OTP record
@@ -2164,9 +2205,7 @@ app.get('/api/auth/me', async (req, res) => {
       minutesRecruiter: (authData.subscription.plan_tier || 'free') === 'free'
         ? Math.min(10, authData.subscription.minutes_recruiter ?? 10)
         : (authData.subscription.minutes_balance || 0),
-      minutesPractice: (authData.subscription.plan_tier || 'free') === 'free'
-        ? Math.min(10, authData.subscription.minutes_interview ?? 10)
-        : (authData.subscription.minutes_balance || 0),
+      minutesPractice: 0,
       unbilledSeconds: authData.subscription.unbilled_seconds || 0,
       remainingSeconds: authData.subscription.remaining_seconds,
       remainingFormatted: authData.subscription.remaining_formatted,

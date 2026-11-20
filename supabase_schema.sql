@@ -1,6 +1,6 @@
 -- =========================================================================
 -- PLANCK.AI: Supabase Authentication, Minute Ledger & Subscriptions Schema
--- 60 Free Trial Minutes Total (20m Interview + 20m Recruiter + 20m Practice)
+-- 20 Free Trial Minutes Total (10m Interview + 10m Recruiter across 2 services)
 -- =========================================================================
 
 -- 1. Profiles Table (Mirrors auth.users)
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS public.user_subscriptions (
     minutes_balance INTEGER NOT NULL DEFAULT 20,          -- 20 Total Free Trial Minutes
     minutes_interview INTEGER NOT NULL DEFAULT 10,        -- 10 Mins for Video/Stealth Interview Copilot
     minutes_recruiter INTEGER NOT NULL DEFAULT 10,        -- 10 Mins for Phone Screen Copilot
-    minutes_practice INTEGER NOT NULL DEFAULT 10,         -- 10 Mins for Otter Practice Mode
+    minutes_practice INTEGER NOT NULL DEFAULT 0,          -- Deprecated / 0
     total_minutes_granted INTEGER NOT NULL DEFAULT 20,
     cycle_start_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '30 days'),
@@ -36,15 +36,15 @@ CREATE TABLE IF NOT EXISTS public.user_subscriptions (
 ALTER TABLE public.user_subscriptions 
     ADD COLUMN IF NOT EXISTS minutes_interview INTEGER DEFAULT 10,
     ADD COLUMN IF NOT EXISTS minutes_recruiter INTEGER DEFAULT 10,
-    ADD COLUMN IF NOT EXISTS minutes_practice INTEGER DEFAULT 10;
+    ADD COLUMN IF NOT EXISTS minutes_practice INTEGER DEFAULT 0;
 
--- Update existing free accounts to 20 minutes
+-- Update existing free accounts to 20 minutes across 2 services
 UPDATE public.user_subscriptions 
 SET minutes_balance = 20,
     total_minutes_granted = 20,
     minutes_interview = 10,
     minutes_recruiter = 10,
-    minutes_practice = 10
+    minutes_practice = 0
 WHERE plan_tier = 'free';
 
 -- 3. Credit Transactions Audit Trail (Usage & Top-Ups)
@@ -53,8 +53,8 @@ CREATE TABLE IF NOT EXISTS public.credit_transactions (
     user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     amount_minutes INTEGER NOT NULL,
     balance_after INTEGER,
-    category TEXT,                                     -- 'interview', 'recruiter', 'practice'
-    transaction_type TEXT NOT NULL,                    -- 'signup_bonus', 'usage_interview', 'usage_recruiter', 'usage_practice', 'top_up'
+    category TEXT,                                     -- 'interview', 'recruiter'
+    transaction_type TEXT NOT NULL,                    -- 'signup_bonus', 'usage_interview', 'usage_recruiter', 'top_up'
     session_id TEXT,
     description TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW()
@@ -87,7 +87,7 @@ GRANT ALL ON TABLE public.profiles TO anon, authenticated, service_role;
 GRANT ALL ON TABLE public.user_subscriptions TO anon, authenticated, service_role;
 GRANT ALL ON TABLE public.credit_transactions TO anon, authenticated, service_role;
 
--- 7. Automatic User Creation Trigger: 20 Free Trial Minutes (10m + 10m)
+-- 7. Automatic User Creation Trigger: 20 Free Trial Minutes (10m Interview + 10m Recruiter)
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -109,7 +109,7 @@ BEGIN
         20,
         10,
         10,
-        10,
+        0,
         20,
         (NOW() + INTERVAL '30 days')
     )
@@ -117,7 +117,7 @@ BEGIN
         minutes_balance = 20,
         minutes_interview = 10,
         minutes_recruiter = 10,
-        minutes_practice = 10,
+        minutes_practice = 0,
         total_minutes_granted = 20;
 
     INSERT INTO public.credit_transactions (user_id, amount_minutes, balance_after, transaction_type, description)
