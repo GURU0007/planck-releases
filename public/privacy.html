@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy — Planck.ai</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slate: { 950: '#030712' }
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-200 min-h-screen flex flex-col font-sans antialiased">
+  
+  <!-- Navigation Header -->
+  <header class="border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md sticky top-0 z-50 py-3.5 px-4 sm:px-8">
+    <div class="max-w-5xl mx-auto flex items-center justify-between">
+      <a href="/" class="flex items-center gap-2 text-white font-bold text-lg hover:opacity-90 transition">
+        <div class="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center text-white text-xs font-black shadow-md shadow-indigo-600/30">P</div>
+        <span>planck<span class="text-indigo-400">.ai</span></span>
+      </a>
+      <a href="/" class="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-900/60">
+        <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+        <span>Back to Home</span>
+      </a>
+    </div>
+  </header>
+
+  <!-- Main Legal Content -->
+  <main class="flex-1 max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-8 text-sm leading-relaxed text-slate-300">
+    
+    <div class="space-y-2 border-b border-slate-800 pb-6">
+      <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-emerald-950 border border-emerald-700/60 text-emerald-300 text-[11px] font-mono">
+        <i data-lucide="lock" class="w-3 h-3"></i>
+        <span>Data Privacy &amp; Security</span>
+      </div>
+      <h1 class="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">Privacy Policy</h1>
+      <p class="text-xs sm:text-sm text-slate-400">Effective Date: November 20, 2026 &bull; Last Updated: November 2026</p>
+    </div>
+
+    <!-- Section 1: Overview -->
+    <section class="space-y-3">
+      <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+        <span class="w-6 h-6 rounded-md bg-emerald-900/80 text-emerald-300 text-xs flex items-center justify-center font-mono">1</span>
+        Overview &amp; Our Commitment to Privacy
+      </h2>
+      <p>
+        At Planck Technologies, Inc. ("Planck.ai", "we", "our", or "us"), we prioritize data privacy and confidentiality. This Privacy Policy details how we handle information collected through our real-time voice teleprompter platforms, carrier bridge dialer, and web applications.
+      </p>
+      <p>
+        We operate on a fundamental principle of <strong>Zero Permanent Voice Storage</strong>: audio streams delivered to our real-time engine are processed ephemerally in volatile memory (RAM) solely for transcription and immediate response generation.
+      </p>
+    </section>
+
+    <!-- Section 2: Audio Processing (Crucial Underwriter Clause) -->
+    <section class="space-y-3 p-4 rounded-xl bg-slate-900/70 border border-emerald-800/40">
+      <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+        <span class="w-6 h-6 rounded-md bg-emerald-900/80 text-emerald-300 text-xs flex items-center justify-center font-mono">2</span>
+        Real-Time Audio &amp; Voice Processing Architecture
+      </h2>
+      <p>
+        When you engage in a live phone call or desktop teleprompter session:
+      </p>
+      <ul class="list-disc pl-5 space-y-1.5 text-slate-300">
+        <li><strong>In-Memory Ephemeral Streaming:</strong> Inbound cellular audio (via Twilio WebRTC media streams) and local microphone inputs are chunked into 250ms binary buffers, transmitted over TLS 1.3 encrypted WebSockets, and piped to our speech-to-text pipeline in RAM.</li>
+        <li><strong>Zero Permanent Audio Recordings:</strong> We do NOT record, archive, or sell raw audio files of your phone calls, interviewers, or candidate speech. Once audio frames are transcribed into text tokens, the raw audio packets are purged from system buffers immediately.</li>
+        <li><strong>Zero AI Model Training:</strong> Your voice data, private conversations, uploaded resume content, and session transcripts are NEVER used to train foundational AI models (neither internally nor by our API sub-processors).</li>
+      </ul>
+    </section>
+
+    <!-- Section 3: Data We Collect -->
+    <section class="space-y-3">
+      <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+        <span class="w-6 h-6 rounded-md bg-emerald-900/80 text-emerald-300 text-xs flex items-center justify-center font-mono">3</span>
+        Information We Collect
+      </h2>
+      <p>
+        We collect only the minimum necessary information to provide authenticated access and track usage minutes:
+      </p>
+      <ul class="list-disc pl-5 space-y-1.5 text-slate-300">
+        <li><strong>Account Identifiers:</strong> Your email address and authenticated user ID (managed securely via Supabase Auth).</li>
+        <li><strong>Billing Data:</strong> Payment card details, billing address, and transaction tokens are collected and processed directly by our PCI-DSS Level 1 compliant payment processor (Stripe, Inc.). Planck.ai never stores full credit card numbers on our servers.</li>
+        <li><strong>Usage Metrics:</strong> Live session duration (minutes spent in recruiter phone screening or interview HUD modes) to meter account balance.</li>
+        <li><strong>User-Supplied Context:</strong> Optional text provided in your private session prompt (e.g., target job role, past projects, or salary expectations) stored within your isolated account room.</li>
+      </ul>
+    </section>
+
+    <!-- Section 4: Sub-processors -->
+    <section class="space-y-3">
+      <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+        <span class="w-6 h-6 rounded-md bg-emerald-900/80 text-emerald-300 text-xs flex items-center justify-center font-mono">4</span>
+        Authorized Third-Party Sub-processors
+      </h2>
+      <p>
+        To deliver low-latency real-time voice infrastructure, we partner with industry-leading sub-processors subject to strict Data Processing Agreements (DPAs):
+      </p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+        <div class="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs">
+          <div class="font-bold text-white mb-0.5">Stripe, Inc.</div>
+          <div class="text-slate-400">Payment processing, PCI-DSS compliance, and subscription management.</div>
+        </div>
+        <div class="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs">
+          <div class="font-bold text-white mb-0.5">Twilio, Inc.</div>
+          <div class="text-slate-400">Telephony carrier bridging and inbound media streams for phone screening.</div>
+        </div>
+        <div class="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs">
+          <div class="font-bold text-white mb-0.5">Deepgram, Inc.</div>
+          <div class="text-slate-400">Sub-150ms streaming speech-to-text transcription (zero-retention enterprise tier).</div>
+        </div>
+        <div class="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs">
+          <div class="font-bold text-white mb-0.5">Supabase, Inc.</div>
+          <div class="text-slate-400">PostgreSQL encrypted database hosting and JWT authentication.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: GDPR & CCPA Rights -->
+    <section class="space-y-3">
+      <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+        <span class="w-6 h-6 rounded-md bg-emerald-900/80 text-emerald-300 text-xs flex items-center justify-center font-mono">5</span>
+        Your Privacy Rights (GDPR, CCPA &amp; Global Standards)
+      </h2>
+      <p>
+        Regardless of your geographic location, Planck.ai honors standard international privacy rights:
+      </p>
+      <ul class="list-disc pl-5 space-y-1.5 text-slate-300">
+        <li><strong>Right to Deletion:</strong> You may request permanent deletion of your account, email address, and any stored session telemetry at any time.</li>
+        <li><strong>Right to Access &amp; Portability:</strong> You may request an export of your account metadata and transaction history.</li>
+        <li><strong>No Sale of Personal Data:</strong> We do NOT sell, rent, or trade your personal data to data brokers or advertisers.</li>
+      </ul>
+      <p>
+        To exercise any of these rights, email our Data Protection Officer at <span class="text-emerald-400 font-mono">privacy@planck-ai.com</span>. We fulfill all verified requests within 30 days.
+      </p>
+    </section>
+
+    <!-- Section 6: Security -->
+    <section class="space-y-3">
+      <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+        <span class="w-6 h-6 rounded-md bg-emerald-900/80 text-emerald-300 text-xs flex items-center justify-center font-mono">6</span>
+        Security Measures
+      </h2>
+      <p>
+        We employ enterprise-grade security protocols including TLS 1.3 encryption for all data in transit, AES-256 encryption at rest, secure HttpOnly cookie session management, CSRF validation, and strict account room isolation to prevent cross-account data leakage.
+      </p>
+    </section>
+
+    <!-- Section 7: Contact -->
+    <section class="space-y-3 border-t border-slate-800 pt-6">
+      <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+        <span class="w-6 h-6 rounded-md bg-emerald-900/80 text-emerald-300 text-xs flex items-center justify-center font-mono">7</span>
+        Contact Our Privacy Team
+      </h2>
+      <p>
+        If you have any questions, concerns, or requests regarding this Privacy Policy, please reach out to:
+      </p>
+      <div class="p-3.5 rounded-xl bg-slate-900 border border-slate-800 font-mono text-xs text-slate-300 space-y-1">
+        <div><strong>Data Controller:</strong> Planck Technologies, Inc.</div>
+        <div><strong>Privacy Office:</strong> privacy@planck-ai.com</div>
+        <div><strong>Security Response:</strong> security@planck-ai.com</div>
+        <div><strong>Address:</strong> 548 Market St, Suite 89201, San Francisco, CA 94104</div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-800/80 bg-slate-950 py-6 px-4 sm:px-8 text-center text-xs text-slate-500">
+    <div class="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div>&copy; 2026 Planck Technologies, Inc. All rights reserved.</div>
+      <div class="flex items-center gap-4">
+        <a href="/terms" class="hover:text-slate-300 transition">Terms of Service</a>
+        <a href="/privacy" class="text-emerald-400 font-medium hover:underline">Privacy Policy</a>
+        <a href="/refund" class="hover:text-slate-300 transition">Refund Policy</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    if (window.lucide) window.lucide.createIcons();
+  </script>
+</body>
+</html>

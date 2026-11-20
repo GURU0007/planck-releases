@@ -512,6 +512,17 @@ app.get('/pricing', (req, res) => {
   res.redirect('/#pricing');
 });
 
+// Legal & Payment Compliance Pages (Mandatory for Stripe / Paddle / Visa / Mastercard)
+app.get(['/terms', '/terms.html'], (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'terms.html'));
+});
+app.get(['/privacy', '/privacy.html'], (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'privacy.html'));
+});
+app.get(['/refund', '/refund.html'], (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'refund.html'));
+});
+
 // Dedicated Recruiter Phone Call Copilot
 app.get(['/recruiter', '/recruiter.html'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'recruiter.html'));
