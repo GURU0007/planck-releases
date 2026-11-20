@@ -309,15 +309,14 @@
         <!-- TAB 1: INSTANT SETUP (CARRIER DECLINE-TO-ROUTE) -->
         <div id="tabDeclineForwardPane" class="space-y-2.5">
           <div class="flex items-center justify-between text-[11px]">
-            <span class="text-slate-300 font-bold uppercase tracking-wider">All Carriers Reference</span>
-            <span class="bg-emerald-950/80 border border-emerald-700/60 text-emerald-300 px-2 py-0.5 rounded text-[10px] font-mono font-medium">100% US Supported</span>
+            <span class="text-slate-300 font-bold uppercase tracking-wider">Carrier Setup &amp; Forwarding</span>
           </div>
 
           <p class="text-xs text-slate-300 leading-relaxed">
             Dial your carrier's forward code once. When a recruiter calls, tap <strong class="text-rose-400">Decline (Red button)</strong>. The call instantly routes here with live AI answers!
           </p>
 
-          <!-- Interactive Animation Launcher Card -->
+          <!-- Interactive Animation Launcher (Visible on both Web & Mobile) -->
           <button type="button" onclick="openSetupAnimationModal(1)" class="w-full bg-gradient-to-r from-emerald-950/70 via-teal-950/40 to-indigo-950/70 border border-emerald-500/40 hover:border-emerald-400 rounded-xl p-2.5 flex items-center justify-between text-left transition group cursor-pointer shadow-md active:scale-98">
             <div class="flex items-center gap-2.5">
               <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -326,7 +325,7 @@
               <div>
                 <div class="text-xs font-bold text-white flex items-center gap-1.5">
                   <span>Interactive 3-Step Setup Animation</span>
-                  <span class="text-[9px] bg-emerald-500/30 text-emerald-300 px-1.5 py-0.2 rounded font-mono">Simulated</span>
+                  <span class="text-[9px] bg-emerald-500/30 text-emerald-300 px-1.5 py-0.2 rounded font-mono">Visual</span>
                 </div>
                 <div class="text-[10px] text-slate-400">See keypad dialing, call decline &amp; deactivation</div>
               </div>
@@ -334,8 +333,8 @@
             <i data-lucide="chevron-right" class="w-4 h-4 text-emerald-400 group-hover:translate-x-1 transition-transform"></i>
           </button>
 
-          <!-- CARRIER CARDS WITH DEDICATED COPY BUTTONS -->
-          <div class="space-y-2">
+          <!-- CARRIER CARDS WITH DEDICATED COPY BUTTONS (HIDDEN ON MOBILE, VISIBLE ON DESKTOP) -->
+          <div class="hidden lg:block space-y-2">
             <!-- Verizon / Visible -->
             <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
               <div class="flex items-center justify-between">
@@ -999,9 +998,9 @@
     }
     window.closeSetupAnimationModal = closeSetupAnimationModal;
 
-    // Auto-launch guide on first mobile visit
+    // Auto-launch guide on first visit (Web & Mobile)
     document.addEventListener('DOMContentLoaded', () => {
-      if (window.innerWidth < 1024 && !sessionStorage.getItem('planck_setup_anim_viewed')) {
+      if (!sessionStorage.getItem('planck_setup_anim_viewed')) {
         setTimeout(() => {
           openSetupAnimationModal(1);
         }, 400);
@@ -1090,7 +1089,12 @@
       }
     });
 
-    if (tabDeclineForwardBtn) tabDeclineForwardBtn.onclick = () => switchRightTab('forward');
+    if (tabDeclineForwardBtn) {
+      tabDeclineForwardBtn.onclick = () => {
+        switchRightTab('forward');
+        openSetupAnimationModal(1);
+      };
+    }
     if (tabCallRecruiterBtn) tabCallRecruiterBtn.onclick = () => switchRightTab('call');
     if (toggleSetupGuideBtn) toggleSetupGuideBtn.onclick = () => switchRightTab('forward');
 
