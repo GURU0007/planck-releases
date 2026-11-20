@@ -303,21 +303,6 @@
                   </div>
                 </div>
 
-                <!-- Native Mobile Green Active Call Banner -->
-                <div class="flex items-center justify-between px-2.5 py-1 mb-2 rounded-xl bg-emerald-600 text-white text-[10px] font-semibold shadow-md shadow-emerald-950/40">
-                  <div class="flex items-center gap-1.5 min-w-0">
-                    <div class="w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center shrink-0">
-                      <i data-lucide="phone-call" class="w-2.5 h-2.5 text-white animate-pulse"></i>
-                    </div>
-                    <span class="font-bold truncate">Ongoing Phone Call</span>
-                    <span class="text-[9px] text-emerald-200 font-mono hidden sm:inline">(Carrier Linked)</span>
-                  </div>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <span id="livePhoneCallTimer" class="font-mono text-[10px] font-extrabold text-white bg-emerald-700/90 px-1.5 py-0.2 rounded border border-emerald-500/60">04:15</span>
-                    <span class="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span>
-                  </div>
-                </div>
-
                 <!-- Mobile Browser URL Bar (Matches Real Screenshot with Recruiter Room) -->
                 <div class="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-xl px-2 py-1 mb-2 gap-1.5 text-xs">
                   <i data-lucide="home" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
@@ -1552,7 +1537,6 @@
       const timerEl = document.getElementById('phoneCallTimer');
       const timerMobileEl = document.getElementById('phoneCallTimerMobile');
       const timerStatusEl = document.getElementById('phoneCallTimerStatus');
-      const liveTimerEl = document.getElementById('livePhoneCallTimer');
 
       function formatTime(s) {
         const mins = String(Math.floor(s / 60)).padStart(2, '0');
@@ -1566,7 +1550,6 @@
         if (timerEl) timerEl.textContent = formatted;
         if (timerMobileEl) timerMobileEl.textContent = formatted;
         if (timerStatusEl) timerStatusEl.textContent = formatted;
-        if (liveTimerEl) liveTimerEl.textContent = formatted;
       }, 1000);
     }
 
