@@ -1365,7 +1365,7 @@
         stopTeleprompterAutoScroll();
         qaAnswerContent.innerHTML = '';
         qaAnswerContent.scrollTop = 0;
-        updateScrollProgressBar(0, 100);
+        updateScrollProgressBar(0);
         qaStreamer.clear();
 
         // Update Question Card
@@ -1657,7 +1657,6 @@
       }).join('');
 
       qaAnswerContent.innerHTML = formattedHtml + '<div class="h-4"></div>';
-      updateScrollProgressBar(qaAnswerContent.scrollTop, qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight);
       if (isNearBottom) {
         qaAnswerContent.scrollTop = qaAnswerContent.scrollHeight;
       }
@@ -1665,14 +1664,15 @@
     }
 
     // ========================================================
-    // WORD-COUNT CALIBRATED AUTO-SCROLL ENGINE WITH SPEED SLIDER & PROGRESS BAR
+    // WORD-COUNT CALIBRATED AUTO-SCROLL & TELEPROMPTER PACER ENGINE
     // ========================================================
     let teleprompterRaf = null;
     let isUserPausingScroll = false;
     let isScrollManuallyPaused = false;
     let resumeScrollTimer = null;
-    let initialReadTimer = null;
-    let currentCalculatedVelocity = 22; // px per second
+    let pacerElapsedMs = 0;
+    let pacerDurationMs = 18000;
+    let pacerLastTime = null;
 
     // Load saved pace multiplier from localStorage (default: 1.0x)
     let scrollSpeedMultiplier = parseFloat(localStorage.getItem('planck_scroll_speed') || '1.0');
@@ -1686,11 +1686,11 @@
     }
 
     function onScrollSpeedSliderChange(val) {
-      scrollSpeedMultiplier = parseFloat(val) || 1.0;
+      scrollSpeedMultiplier = Math.max(0.6, Math.min(1.8, parseFloat(val) || 1.0));
       localStorage.setItem('planck_scroll_speed', scrollSpeedMultiplier.toString());
       const label = document.getElementById('qaScrollSpeedLabel');
       if (label) label.textContent = `${scrollSpeedMultiplier.toFixed(1)}x`;
-      recalculateScrollVelocity();
+      recalculateSpeakingPace();
     }
     window.onScrollSpeedSliderChange = onScrollSpeedSliderChange;
 
@@ -1698,7 +1698,7 @@
       isScrollManuallyPaused = !isScrollManuallyPaused;
       updatePlayPauseButtonUI();
       if (!isScrollManuallyPaused && !teleprompterRaf) {
-        startTeleprompterAutoScroll();
+        startTeleprompterAutoScroll(true);
       }
     }
     window.toggleScrollPlayPause = toggleScrollPlayPause;
@@ -1719,93 +1719,82 @@
       }
     }
 
-    function updateScrollProgressBar(currentScroll, maxScroll) {
+    function updateScrollProgressBar(progressRatio) {
       const bar = document.getElementById('qaScrollProgressBar');
       if (!bar) return;
-      if (maxScroll <= 5) {
-        bar.style.width = '100%';
-        return;
-      }
-      const pct = Math.min(100, Math.max(0, (currentScroll / maxScroll) * 100));
+      const pct = Math.min(100, Math.max(0, progressRatio * 100));
       bar.style.width = `${pct.toFixed(1)}%`;
     }
 
-    function recalculateScrollVelocity() {
+    function recalculateSpeakingPace() {
       if (!qaAnswerContent) return;
       const text = qaAnswerContent.innerText || '';
       const words = text.split(/\s+/).filter(Boolean).length;
-      const maxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
-
-      if (maxScroll <= 15) {
-        currentCalculatedVelocity = 0;
-        updateScrollProgressBar(maxScroll, maxScroll);
+      if (words < 5) {
+        pacerDurationMs = 12000;
         return;
       }
-
-      // Average technical speech pace = 135 words per minute (~2.25 words / sec)
-      const estimatedSpeakingSec = Math.max(8, (words / 135) * 60);
-      const rawVelocity = maxScroll / estimatedSpeakingSec;
-      
-      // Apply user pace multiplier and clamp within comfortable readable range (10px/s to 55px/s)
-      currentCalculatedVelocity = Math.max(10, Math.min(55, rawVelocity * scrollSpeedMultiplier));
+      // Standard speaking rate = 130 words per minute adjusted by multiplier
+      const effectiveWpm = 130 * scrollSpeedMultiplier;
+      const totalSec = Math.max(8, (words / effectiveWpm) * 60);
+      pacerDurationMs = totalSec * 1000;
     }
 
-    function startTeleprompterAutoScroll() {
+    function startTeleprompterAutoScroll(resume = false) {
       stopTeleprompterAutoScroll();
       if (!qaAnswerContent) return;
 
-      isScrollManuallyPaused = false;
+      recalculateSpeakingPace();
+      if (!resume) {
+        pacerElapsedMs = 0;
+        isScrollManuallyPaused = false;
+        updateScrollProgressBar(0);
+      }
       updatePlayPauseButtonUI();
 
-      // Recalculate container dimensions after DOM render reflow completes
-      requestAnimationFrame(() => {
-        const maxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
-        updateScrollProgressBar(qaAnswerContent.scrollTop, maxScroll);
+      setTimeout(() => {
+        pacerLastTime = performance.now();
 
-        if (maxScroll <= 15) {
-          return;
-        }
+        function step(now) {
+          if (!isScrollManuallyPaused && qaAnswerContent) {
+            const dt = now - pacerLastTime;
+            pacerLastTime = now;
 
-        recalculateScrollVelocity();
+            if (!isUserPausingScroll) {
+              pacerElapsedMs += dt;
+            }
 
-        // 2.0-second initial reading grace period before scrolling begins
-        initialReadTimer = setTimeout(() => {
-          let lastTimestamp = performance.now();
+            const progress = Math.min(1, pacerElapsedMs / pacerDurationMs);
+            updateScrollProgressBar(progress);
 
-          function step(now) {
-            if (!isUserPausingScroll && !isScrollManuallyPaused && qaAnswerContent) {
-              const dt = (now - lastTimestamp) / 1000;
-              const currentMaxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
-
-              if (currentMaxScroll > 15 && qaAnswerContent.scrollTop < currentMaxScroll) {
-                const stepPx = currentCalculatedVelocity * dt;
-                qaAnswerContent.scrollTop += stepPx;
-                if (pipAnswerElem) {
-                  pipAnswerElem.scrollTop += stepPx;
-                }
-                updateScrollProgressBar(qaAnswerContent.scrollTop, currentMaxScroll);
-              } else if (qaAnswerContent.scrollTop >= currentMaxScroll) {
-                updateScrollProgressBar(currentMaxScroll, currentMaxScroll);
-                stopTeleprompterAutoScroll();
-                return;
+            // If answer text overflows vertically, smoothly scroll container in lockstep with speaking pace
+            const maxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
+            if (maxScroll > 6 && !isUserPausingScroll) {
+              const targetScroll = Math.round(maxScroll * progress);
+              qaAnswerContent.scrollTop = targetScroll;
+              if (pipAnswerElem) {
+                pipAnswerElem.scrollTop = targetScroll;
               }
             }
-            lastTimestamp = now;
-            teleprompterRaf = requestAnimationFrame(step);
+
+            if (progress >= 1) {
+              stopTeleprompterAutoScroll();
+              return;
+            }
+          } else {
+            pacerLastTime = now;
           }
           teleprompterRaf = requestAnimationFrame(step);
-        }, 2000);
-      });
+        }
+
+        teleprompterRaf = requestAnimationFrame(step);
+      }, 300);
     }
 
     function stopTeleprompterAutoScroll() {
       if (teleprompterRaf) {
         cancelAnimationFrame(teleprompterRaf);
         teleprompterRaf = null;
-      }
-      if (initialReadTimer) {
-        clearTimeout(initialReadTimer);
-        initialReadTimer = null;
       }
       if (resumeScrollTimer) {
         clearTimeout(resumeScrollTimer);
@@ -1818,11 +1807,10 @@
     if (qaAnswerContent) {
       const onUserScroll = () => {
         isUserPausingScroll = true;
-        updateScrollProgressBar(qaAnswerContent.scrollTop, qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight);
         if (resumeScrollTimer) clearTimeout(resumeScrollTimer);
         resumeScrollTimer = setTimeout(() => {
           isUserPausingScroll = false;
-        }, 3000);
+        }, 2500);
       };
       qaAnswerContent.addEventListener('wheel', onUserScroll, { passive: true });
       qaAnswerContent.addEventListener('touchstart', onUserScroll, { passive: true });
@@ -1855,7 +1843,11 @@
       }
     });
 
-    document.addEventListener('DOMContentLoaded', initAutoScrollUI);
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initAutoScrollUI);
+    } else {
+      initAutoScrollUI();
+    }
 
     function renderPastHistory() {
       if (!pastTurns || pastTurns.length === 0) return;
