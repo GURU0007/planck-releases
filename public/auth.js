@@ -1764,6 +1764,10 @@
       }
     }
 
+    try {
+      localStorage.setItem('planck_subscription', JSON.stringify(currentSubscription));
+    } catch (e) {}
+
     const pill = document.getElementById('navMinutesDisplay');
     if (pill) {
       const isRecruiterPage = window.location.pathname.includes('recruiter');

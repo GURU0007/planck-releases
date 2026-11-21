@@ -150,10 +150,13 @@ async function flushBatchBilling() {
     const CHUNK_SIZE = 20;
     for (let i = 0; i < updatesToProcess.length; i += CHUNK_SIZE) {
       const chunk = updatesToProcess.slice(i, i + CHUNK_SIZE);
-      await Promise.allSettled(chunk.map(([uId, payload]) => {
-        return supabase.from('user_subscriptions')
+      await Promise.allSettled(chunk.map(async ([uId, payload]) => {
+        const { error: upErr } = await supabase.from('user_subscriptions')
           .update(payload)
           .eq('user_id', uId);
+        if (upErr) {
+          console.error(`[Batch Billing Update Error for user ${uId}]:`, upErr.message);
+        }
       }));
     }
 
@@ -162,9 +165,14 @@ async function flushBatchBilling() {
       const insertsToProcess = pendingTransactionInserts.splice(0, pendingTransactionInserts.length);
       for (let i = 0; i < insertsToProcess.length; i += 100) {
         const insertChunk = insertsToProcess.slice(i, i + 100);
-        await supabase.from('credit_transactions').insert(insertChunk).catch(e => {
-          console.warn('[Batch Billing Insert Error]:', e.message);
+        const cleanChunk = insertChunk.map(item => {
+          const { category, ...rest } = item;
+          return rest;
         });
+        const { error: insErr } = await supabase.from('credit_transactions').insert(cleanChunk);
+        if (insErr) {
+          console.warn('[Batch Billing Insert Error]:', insErr.message);
+        }
       }
     }
   } catch (err) {
@@ -3305,6 +3313,19 @@ app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
   const accountRecruiterRoom = uId ? getAccountRoomId(uId, 'recruiter') : 'recruiter_default';
   const targetRoomId = (roomId && roomId !== 'main_room') ? roomId.trim() : accountRecruiterRoom;
 
+  if (uId) {
+    roomToUserIdMap.set(targetRoomId, uId);
+    roomToUserIdMap.set(accountRecruiterRoom, uId);
+    let r = liveRooms.get(targetRoomId);
+    if (!r) {
+      r = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: 'short' };
+      liveRooms.set(targetRoomId, r);
+    }
+    r.userId = uId;
+    r.authUser = req.user;
+    if (req.subscription) r.userSub = req.subscription;
+  }
+
   // Try Twilio first
   try {
     const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
@@ -3335,6 +3356,16 @@ app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
     });
     const twilioData = await twilioRes.json();
     if (twilioRes.ok) {
+      if (twilioData.sid) {
+        activeTelecomCalls.set(twilioData.sid, {
+          callControlId: twilioData.sid,
+          userId: uId,
+          roomId: targetRoomId,
+          from: normalizedCandidate || TWILIO_MASTER_DID,
+          to: normalizedTo,
+          status: 'in-progress'
+        });
+      }
       return res.json({ ok: true, data: twilioData, provider: 'twilio', mode: normalizedCandidate ? 'bridge' : 'direct' });
     }
     console.error('[Twilio Dial Error]:', twilioData);
@@ -3442,6 +3473,10 @@ telecomWss.on('connection', (ws, req) => {
       meterInterval = null;
     }
     activeCallMeters.delete(callControlId);
+
+    // Immediately flush pending deductions so quota is permanently persisted in Supabase
+    flushBatchBilling().catch(e => console.warn('[Call Stop Billing Flush Error]:', e.message));
+
     const finalCarryover = Math.floor(activeAudioSeconds % 60);
     if (callUserId) {
       userUnbilledSeconds.set(callUserId, finalCarryover);
@@ -3464,7 +3499,7 @@ telecomWss.on('connection', (ws, req) => {
       type: 'quota_update',
       remainingFormatted: `${curMins} mins`,
       category: 'recruiter',
-      minutesBalance: targetRoom?.userSub?.minutes_balance || curMins,
+      minutesBalance: targetRoom?.userSub?.minutes_balance ?? curMins,
       categoryBalance: curMins,
       isStopped: true
     });
@@ -3572,8 +3607,24 @@ telecomWss.on('connection', (ws, req) => {
         callUserId = targetRoom.authUser?.id || targetRoom.userId || roomToUserIdMap.get(roomId);
         if (!callUserId && activeTelecomCalls.has(callControlId)) {
           const cData = activeTelecomCalls.get(callControlId);
-          const matched = phoneToAccountMap.get(normalizePhoneNumber(cData.from)) || phoneToAccountMap.get(normalizePhoneNumber(cData.to));
-          if (matched?.userId) callUserId = matched.userId;
+          if (cData?.userId) callUserId = cData.userId;
+          if (!callUserId) {
+            const matched = phoneToAccountMap.get(normalizePhoneNumber(cData.from)) || phoneToAccountMap.get(normalizePhoneNumber(cData.to));
+            if (matched?.userId) callUserId = matched.userId;
+          }
+        }
+        // Fallback: check connected spectators in targetRoom for authenticated user
+        if (!callUserId && targetRoom.spectators && targetRoom.spectators.size > 0) {
+          for (const specWs of targetRoom.spectators) {
+            if (specWs.__userId) {
+              callUserId = specWs.__userId;
+              break;
+            }
+          }
+        }
+        if (callUserId) {
+          targetRoom.userId = callUserId;
+          roomToUserIdMap.set(roomId, callUserId);
         }
 
         (async () => {
@@ -3691,7 +3742,8 @@ telecomWss.on('connection', (ws, req) => {
                 curInterviewBal = curTotalBal;
               }
 
-              if (targetRoom?.userSub) {
+              if (targetRoom) {
+                if (!targetRoom.userSub) targetRoom.userSub = {};
                 targetRoom.userSub.minutes_balance = curTotalBal;
                 targetRoom.userSub.minutes_recruiter = curRecruiterBal;
                 targetRoom.userSub.minutes_interview = curInterviewBal;
@@ -3709,7 +3761,6 @@ telecomWss.on('connection', (ws, req) => {
                   user_id: callUserId,
                   amount_minutes: -1,
                   balance_after: curTotalBal,
-                  category: 'recruiter',
                   transaction_type: 'usage_recruiter',
                   description: `Minute ${currentBilledMinute} live phone audio (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
                 };
@@ -3827,6 +3878,24 @@ wss.on('connection', async (ws, req) => {
     roomId = getAccountRoomId(check.user.id, 'user');
   }
 
+  // Bind authenticated user to room mappings immediately for accurate billing & ownership
+  if (check.user) {
+    const uId = check.user.id;
+    ws.__userId = uId;
+    roomToUserIdMap.set(roomId, uId);
+    roomToUserIdMap.set(getAccountRoomId(uId, 'user'), uId);
+    roomToUserIdMap.set(getAccountRoomId(uId, 'recruiter'), uId);
+
+    let roomObj = liveRooms.get(roomId);
+    if (!roomObj) {
+      roomObj = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: 'short' };
+      liveRooms.set(roomId, roomObj);
+    }
+    roomObj.userId = uId;
+    roomObj.authUser = check.user;
+    if (check.subscription) roomObj.userSub = check.subscription;
+  }
+
   // Strict Account Room Ownership Validation (Prevents IDOR & Eavesdropping)
   // If the room is an account-specific channel ('user_*' or 'recruiter_*'), ONLY the verified account owner may connect!
   if (!isDefaultOrGuestRoom && (roomId.startsWith('user_') || roomId.startsWith('recruiter_')) && check.user) {
@@ -3854,6 +3923,11 @@ wss.on('connection', async (ws, req) => {
       room = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: 'short' };
       liveRooms.set(roomId, room);
     }
+    if (check.user) {
+      room.userId = check.user.id;
+      room.authUser = check.user;
+      if (check.subscription) room.userSub = check.subscription;
+    }
 
     // SMART AUTO-ROUTING: Only for generic fallback rooms, NEVER re-route private account rooms ('user_*', 'recruiter_*', 'main_room')
     const isPrivateAccountRoom = roomId.startsWith('user_') || roomId.startsWith('recruiter_') || roomId === 'main_room';
@@ -3876,6 +3950,11 @@ wss.on('connection', async (ws, req) => {
 
     room.spectators.add(ws);
 
+    const activeSub = room.userSub || check.subscription;
+    const isFree = (activeSub?.plan_tier || 'free') === 'free';
+    const recBal = isFree ? (activeSub?.minutes_recruiter ?? 10) : (activeSub?.minutes_balance || 0);
+    const totBal = activeSub?.minutes_balance ?? (isFree ? 20 : 0);
+
     // Send session init catch-up state
     ws.send(JSON.stringify({
       type: 'session_init',
@@ -3885,6 +3964,10 @@ wss.on('connection', async (ws, req) => {
       currentQuestion: room.currentQuestion,
       currentAnswer: room.currentAnswer,
       answerStyle: room.answerStyle || 'short',
+      category: 'recruiter',
+      categoryBalance: recBal,
+      minutesBalance: totBal,
+      remainingFormatted: `${recBal} mins`
     }));
 
     // Inform host of updated spectator count
@@ -4558,7 +4641,6 @@ wss.on('connection', async (ws, req) => {
               user_id: authUser.id,
               amount_minutes: -1,
               balance_after: newTotalBal,
-              category: currentCategory,
               transaction_type: `usage_${currentCategory}`,
               description: `1 minute live audio in ${currentCategory} (${isFreeTrial ? 'Free Trial (10m cap)' : 'Paid Plan'})`
             };
@@ -4717,7 +4799,6 @@ wss.on('connection', async (ws, req) => {
           user_id: authUser.id,
           amount_minutes: 0,
           balance_after: userSub ? userSub.minutes_balance : 0,
-          category: currentCategory,
           transaction_type: `session_end_${currentCategory}`,
           session_id: `session_${sessionStartTime}`,
           description: `Live session completed. Exact duration: ${durationFormatted} (${totalSec}s total, ${Math.round(activeAudioSeconds)}s carryover)`
