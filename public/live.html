@@ -913,7 +913,7 @@
         }
         if (pipAnswerElem && qaAnswerContent) {
           pipAnswerElem.innerHTML = qaAnswerContent.innerHTML;
-          pipAnswerElem.scrollTop = pipAnswerElem.scrollHeight;
+          pipAnswerElem.scrollTop = qaAnswerContent.scrollTop;
         }
         if (pipBadgeElem && qaAnswerStatusBadge) {
           pipBadgeElem.textContent = qaAnswerStatusBadge.textContent;
@@ -1430,6 +1430,9 @@
           const entry = turnAnswersByStyle.get(normKey) || {};
           entry[styleKey] = currentAiAnswer;
           turnAnswersByStyle.set(normKey, entry);
+          if (typeof prefetchAlternativeStyle === 'function') {
+            prefetchAlternativeStyle(currentQuestion || data.question, styleKey);
+          }
         }
         startTeleprompterAutoScroll();
       }
@@ -1626,9 +1629,6 @@
           return paras.map(p => `<p class="text-slate-100 font-medium leading-relaxed mb-3 last:mb-0 transition-all">${p.replace(/\n/g, ' ')}</p>`).join('');
         }).join('');
         qaAnswerContent.innerHTML = formattedParts + '<div class="h-4"></div>';
-        if (isNearBottom) {
-          qaAnswerContent.scrollTop = qaAnswerContent.scrollHeight;
-        }
         syncPiPView();
         return;
       }
@@ -1660,9 +1660,6 @@
       }).join('');
 
       qaAnswerContent.innerHTML = formattedHtml + '<div class="h-4"></div>';
-      if (isNearBottom) {
-        qaAnswerContent.scrollTop = qaAnswerContent.scrollHeight;
-      }
       syncPiPView();
     }
 
@@ -2045,6 +2042,7 @@
     // Gap D: Brevity Toggle & Turn Answer Cache (Instantaneous style switching)
     let activeBrevity = 'concise';
     const turnAnswersByStyle = new Map(); // normalized_question -> { short: string, deep: string }
+    const inFlightPrefetches = new Set(); // deduplicate background prefetch requests
 
     function normalizeQuestionKey(text) {
       if (!text) return '';
@@ -2053,6 +2051,43 @@
         .replace(/^["'“”‘’\s]+|["'“”‘’\s]+$/g, '')
         .replace(/\s+/g, ' ')
         .trim();
+    }
+
+    // Silent background prefetch: computes the alternative style (concise vs detailed)
+    // so when candidate toggles the tab, it swaps in 0ms (instant memory hit)
+    function prefetchAlternativeStyle(question, currentStyle) {
+      if (!question || !question.trim()) return;
+      const altStyle = (currentStyle === 'deep') ? 'short' : 'deep';
+      const normKey = normalizeQuestionKey(question);
+      if (!normKey) return;
+      const entry = turnAnswersByStyle.get(normKey) || {};
+      if (entry[altStyle]) return; // Already cached!
+
+      const prefetchKey = `${normKey}::${altStyle}`;
+      if (inFlightPrefetches.has(prefetchKey)) return;
+      inFlightPrefetches.add(prefetchKey);
+
+      const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      fetch('/api/telecom/generate', {
+        method: 'POST',
+        headers: headers,
+        credentials: 'same-origin',
+        body: JSON.stringify({ text: question, roomId: roomId, style: altStyle })
+      })
+      .then(async res => {
+        const data = await res.json();
+        if (data && data.answer) {
+          const currentEntry = turnAnswersByStyle.get(normKey) || {};
+          currentEntry[altStyle] = data.answer;
+          turnAnswersByStyle.set(normKey, currentEntry);
+          console.log(`[0ms Cache Prefetch] Alternative style "${altStyle}" cached in background for "${normKey.slice(0, 35)}..."`);
+        }
+      })
+      .catch(() => {})
+      .finally(() => inFlightPrefetches.delete(prefetchKey));
     }
 
     async function toggleBrevity(mode) {
@@ -2091,12 +2126,13 @@
         detailedBtn.className = !isConcise ? 'px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer' : 'px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer';
       }
 
-      // 1. Instant Cache Hit: If this style was already generated for this question, swap immediately!
+      // 1. Instant Cache Hit (0ms): Swap immediately from RAM!
       const cachedAnswers = normKey ? turnAnswersByStyle.get(normKey) : null;
       if (cachedAnswers && cachedAnswers[styleKey]) {
         console.log(`[Brevity Switch] Instant memory cache hit for "${styleKey}" style!`);
         currentAiAnswer = cachedAnswers[styleKey];
         renderFormattedQaAnswer(currentAiAnswer);
+        qaAnswerContent.scrollTop = 0; // Stick to top immediately!
         qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
         qaAnswerStatusBadge.textContent = isConcise ? '✓ Ready (Concise <50w)' : '✓ Ready (Detailed 200w)';
         startTeleprompterAutoScroll();
@@ -2118,10 +2154,7 @@
 
       currentAiAnswer = '';
       qaAnswerContent.innerHTML = `<p class="text-xs text-indigo-400 italic animate-pulse">⚡ Generating ${isConcise ? 'concise answer (under 50 words)' : 'detailed breakdown (max 200 words)'}...</p>`;
-
-      const guidance = isConcise
-        ? 'Give a direct, crisp technical answer of STRICTLY UNDER 50 WORDS with ZERO introductory filler. Jump straight to the answer. Strict maximum 50 words.'
-        : 'Provide a direct, thorough technical answer of AT MOST 200 words with ZERO introductory filler across 2-3 fluid spoken paragraphs. Strict max 200 words.';
+      qaAnswerContent.scrollTop = 0; // Stick to top!
 
       const sendViaRest = () => {
         const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
@@ -2132,7 +2165,7 @@
           method: 'POST',
           headers: headers,
           credentials: 'same-origin',
-          body: JSON.stringify({ text: currentQuestion, roomId: roomId, guidance: guidance, style: styleKey })
+          body: JSON.stringify({ text: currentQuestion, roomId: roomId, style: styleKey })
         })
         .then(async res => {
           const data = await res.json();
@@ -2143,6 +2176,7 @@
           if (data && data.answer && (!currentAiAnswer || currentAiAnswer.length < 20)) {
             currentAiAnswer = data.answer;
             renderFormattedQaAnswer(currentAiAnswer);
+            qaAnswerContent.scrollTop = 0; // Stick to top!
             qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
             qaAnswerStatusBadge.textContent = isConcise ? '✓ Ready (Concise <50w)' : '✓ Ready (Detailed 200w)';
             if (normKey) {
@@ -2164,19 +2198,17 @@
             style: styleKey
           }));
           targetWs.send(JSON.stringify({
-            type: 'steer_answer',
-            guidance: guidance,
-            question: currentQuestion,
+            type: 'trigger_manual_answer',
             text: currentQuestion,
             style: styleKey
           }));
-          // Safety timeout: if WS stream does not produce content within 2500ms, auto-fallback to REST
+          // Safety timeout: if WS stream does not produce content within 1400ms, auto-fallback to REST
           setTimeout(() => {
             if (!currentAiAnswer || currentAiAnswer.length < 15) {
-              console.log('[Brevity Switch] WS stream pending, running REST fallback...');
+              console.log('[Brevity Switch] WS stream pending, running fast REST fallback...');
               sendViaRest();
             }
-          }, 2500);
+          }, 1400);
         } catch (e) {
           sendViaRest();
         }
