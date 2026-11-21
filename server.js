@@ -1874,6 +1874,7 @@ app.get('/api/status', (req, res) => {
     twilioConfigured: Boolean(TWILIO_SID && TWILIO_AUTH),
     twilioNumber: TWILIO_MASTER_DID,
     authConfigured: Boolean(supabase),
+    redisConnected: isRedisConnected,
   });
 });
 
