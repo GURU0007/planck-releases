@@ -1522,6 +1522,44 @@
       }
     }
 
+    // Deduplicates runaway repeated phrases, token stutters, and mirrored paragraphs
+    function deduplicateAnswerText(text) {
+      if (!text) return '';
+      let s = text;
+      // Strip runaway character stutter (e.g. "InInInIn" -> "In")
+      s = s.replace(/([A-Za-z]+)\1{2,}/g, '$1');
+      // Strip consecutive identical words: "the the" -> "the", "wait wait" -> "wait"
+      s = s.replace(/(\b[\w$#+()`-]+[?!,.]*)(?:\s+\1)+/gi, '$1');
+      // Multi-word phrase deduplication (up to 35 words down to 2 words)
+      for (let n = 35; n >= 2; n--) {
+        const regex = new RegExp('((?:\\b[\\w$#+()`-]+[?!,.]*\\s*){' + n + '})(?:\\s*\\1)+', 'gi');
+        s = s.replace(regex, '$1');
+      }
+      // Sentence and paragraph boundary deduplication
+      const paras = s.split(/\n\s*\n/);
+      const cleanParas = [];
+      for (let i = 0; i < paras.length; i++) {
+        let p = paras[i].trim();
+        if (!p) continue;
+        const sents = p.split(/(?<=[.?!])\s+/);
+        const cleanSents = [];
+        for (let j = 0; j < sents.length; j++) {
+          const st = sents[j].trim();
+          if (!st) continue;
+          const prev = cleanSents[cleanSents.length - 1];
+          if (!prev || prev.toLowerCase().replace(/[^a-z0-9]/g, '') !== st.toLowerCase().replace(/[^a-z0-9]/g, '')) {
+            cleanSents.push(st);
+          }
+        }
+        p = cleanSents.join(' ');
+        const prevP = cleanParas[cleanParas.length - 1];
+        if (!prevP || prevP.toLowerCase().replace(/[^a-z0-9]/g, '') !== p.toLowerCase().replace(/[^a-z0-9]/g, '')) {
+          cleanParas.push(p);
+        }
+      }
+      return cleanParas.join('\n\n');
+    }
+
     // Render formatted clean answers of meaningful interview length
     function renderFormattedQaAnswer(text) {
       if (!text || !text.trim()) {
@@ -1530,8 +1568,10 @@
         return;
       }
 
+      const deduped = deduplicateAnswerText(text);
+
       // Convert **bold** to high-contrast strong tags
-      let cleaned = text.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-white tracking-wide">$1</strong>');
+      let cleaned = deduped.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-white tracking-wide">$1</strong>');
       cleaned = cleaned.replace(/\*(.*?)\*/g, '$1');
       cleaned = cleaned.replace(/\r\n/g, '\n').trim();
 
@@ -1796,14 +1836,14 @@
       }
 
       qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full animate-pulse';
-      qaAnswerStatusBadge.textContent = isConcise ? '⚡ Generating Concise Answer (Max 70w)...' : '🏛️ Generating Detailed Breakdown (Max 250w)...';
+      qaAnswerStatusBadge.textContent = isConcise ? '⚡ Generating Concise Answer (Max 70w)...' : '🏛️ Generating Detailed Breakdown (Max 200w)...';
 
       currentAiAnswer = '';
-      qaAnswerContent.innerHTML = `<p class="text-xs text-indigo-400 italic animate-pulse">⚡ Generating ${isConcise ? 'concise answer (max 70 words)' : 'detailed breakdown (max 250 words)'}...</p>`;
+      qaAnswerContent.innerHTML = `<p class="text-xs text-indigo-400 italic animate-pulse">⚡ Generating ${isConcise ? 'concise answer (max 70 words)' : 'detailed breakdown (max 200 words)'}...</p>`;
 
       const guidance = isConcise
         ? 'Give a direct, crisp technical answer of AT MOST 70 words with ZERO introductory filler. Jump straight to the answer. Strict max 70 words.'
-        : 'Provide a direct, thorough technical answer of AT MOST 250 words with ZERO introductory filler across 2-3 fluid spoken paragraphs. Strict max 250 words.';
+        : 'Provide a direct, thorough technical answer of AT MOST 200 words with ZERO introductory filler across 2-3 fluid spoken paragraphs. Strict max 200 words.';
 
       const targetWs = getActiveWs();
       if (targetWs && targetWs.readyState === WebSocket.OPEN) {

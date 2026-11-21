@@ -4621,8 +4621,8 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
 
   const effectiveStyle = explicitStyle || (room ? room.answerStyle : null);
   const isConcise = Boolean(steeringGuidance && /70\s*words|concise|elevator|crisp|brief|short/i.test(steeringGuidance)) || (effectiveStyle === 'short' || effectiveStyle === 'concise');
-  const maxWords = isConcise ? 70 : 250;
-  const maxTokensToGenerate = isConcise ? 120 : 380;
+  const maxWords = isConcise ? 70 : 200;
+  const maxTokensToGenerate = isConcise ? 95 : 260;
 
   broadcast({
     type: 'answer_start',
@@ -4706,8 +4706,8 @@ Adhere strictly to this instruction while answering the question (e.g. language 
 CRITICAL LENGTH CEILING:
 - STRICT CEILING: MAXIMUM ${maxWords} WORDS. Absolutely NEVER generate more than ${maxWords} words.
 ${isConcise 
-  ? `- CONCISE ELEVATOR PITCH MODE: Maximum 70 words total. Deliver exactly 1 punchy, authoritative paragraph under 70 words. Jump straight to the core bottom-line answer immediately with zero fluff.`
-  : `- DETAILED ARCHITECTURE MODE: Maximum 250 words total. Deliver 2 to 3 fluid spoken paragraphs under 250 words total separated by blank lines:
+  ? `- CONCISE ELEVATOR PITCH MODE: Strictly maximum 70 words total. Deliver exactly 1 punchy, authoritative paragraph under 70 words. Jump straight to the core bottom-line answer immediately with zero fluff.`
+  : `- DETAILED ARCHITECTURE MODE: Strictly maximum 200 words total across 2 to 3 fluid spoken paragraphs separated by blank lines. Absolutely NEVER exceed 200 words:
      Paragraph 1: Direct Definition & Core Mechanism (1-2 sentences)
      Paragraph 2: Technical Architecture, Memory/Concurrency Trade-Offs (2-3 sentences)
      Paragraph 3: Production Reality or Best Practice (1-2 sentences)`}
