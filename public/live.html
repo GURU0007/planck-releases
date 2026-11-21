@@ -1423,10 +1423,13 @@
         }
         renderPastHistory();
         const styleKey = (data.answerStyle === 'deep' || activeBrevity === 'detailed') ? 'deep' : 'short';
-        if (currentQuestion && currentAiAnswer) {
-          const entry = turnAnswersByStyle.get(currentQuestion) || {};
+        const normKey = (typeof normalizeQuestionKey === 'function') 
+          ? normalizeQuestionKey(currentQuestion || data.question)
+          : (currentQuestion || '').toLowerCase().trim();
+        if (normKey && currentAiAnswer) {
+          const entry = turnAnswersByStyle.get(normKey) || {};
           entry[styleKey] = currentAiAnswer;
-          turnAnswersByStyle.set(currentQuestion, entry);
+          turnAnswersByStyle.set(normKey, entry);
         }
         startTeleprompterAutoScroll();
       }
@@ -2021,7 +2024,16 @@
 
     // Gap D: Brevity Toggle & Turn Answer Cache (Instantaneous style switching)
     let activeBrevity = 'concise';
-    const turnAnswersByStyle = new Map(); // question -> { short: string, deep: string }
+    const turnAnswersByStyle = new Map(); // normalized_question -> { short: string, deep: string }
+
+    function normalizeQuestionKey(text) {
+      if (!text) return '';
+      return text.toLowerCase()
+        .replace(/^(?:um|uh|so|like|yeah|okay|hey|alright)[\s,.:;—-]+/i, '')
+        .replace(/^["'“”‘’\s]+|["'“”‘’\s]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
 
     async function toggleBrevity(mode) {
       const isAllowed = await checkAuthAndQuota();
@@ -2048,6 +2060,7 @@
       activeBrevity = mode;
       const isConcise = (mode === 'concise');
       const styleKey = isConcise ? 'short' : 'deep';
+      const normKey = normalizeQuestionKey(currentQuestion);
 
       const conciseBtn = document.getElementById('brevityConciseBtn');
       const detailedBtn = document.getElementById('brevityDetailedBtn');
@@ -2059,7 +2072,7 @@
       }
 
       // 1. Instant Cache Hit: If this style was already generated for this question, swap immediately!
-      const cachedAnswers = turnAnswersByStyle.get(currentQuestion);
+      const cachedAnswers = normKey ? turnAnswersByStyle.get(normKey) : null;
       if (cachedAnswers && cachedAnswers[styleKey]) {
         console.log(`[Brevity Switch] Instant memory cache hit for "${styleKey}" style!`);
         currentAiAnswer = cachedAnswers[styleKey];
@@ -2090,22 +2103,7 @@
         ? 'Give a direct, crisp technical answer of STRICTLY UNDER 50 WORDS with ZERO introductory filler. Jump straight to the answer. Strict maximum 50 words.'
         : 'Provide a direct, thorough technical answer of AT MOST 200 words with ZERO introductory filler across 2-3 fluid spoken paragraphs. Strict max 200 words.';
 
-      const targetWs = getActiveWs();
-      if (targetWs && targetWs.readyState === WebSocket.OPEN) {
-        try {
-          targetWs.send(JSON.stringify({
-            type: 'set_answer_style',
-            style: isConcise ? 'short' : 'deep'
-          }));
-          targetWs.send(JSON.stringify({
-            type: 'steer_answer',
-            guidance: guidance,
-            question: currentQuestion,
-            style: isConcise ? 'short' : 'deep'
-          }));
-        } catch (e) {}
-      } else {
-        // Fallback to REST only when WebSocket is unavailable
+      const sendViaRest = () => {
         const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -2114,7 +2112,7 @@
           method: 'POST',
           headers: headers,
           credentials: 'same-origin',
-          body: JSON.stringify({ text: currentQuestion, roomId: roomId, guidance: guidance, style: isConcise ? 'short' : 'deep' })
+          body: JSON.stringify({ text: currentQuestion, roomId: roomId, guidance: guidance, style: styleKey })
         })
         .then(async res => {
           const data = await res.json();
@@ -2126,10 +2124,44 @@
             currentAiAnswer = data.answer;
             renderFormattedQaAnswer(currentAiAnswer);
             qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
-            qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
+            qaAnswerStatusBadge.textContent = isConcise ? '✓ Ready (Concise <50w)' : '✓ Ready (Detailed 200w)';
+            if (normKey) {
+              const entry = turnAnswersByStyle.get(normKey) || {};
+              entry[styleKey] = currentAiAnswer;
+              turnAnswersByStyle.set(normKey, entry);
+            }
+            startTeleprompterAutoScroll();
           }
         })
         .catch(err => console.warn('[Brevity REST Fallback error]:', err));
+      };
+
+      const targetWs = getActiveWs();
+      if (targetWs && targetWs.readyState === WebSocket.OPEN) {
+        try {
+          targetWs.send(JSON.stringify({
+            type: 'set_answer_style',
+            style: styleKey
+          }));
+          targetWs.send(JSON.stringify({
+            type: 'steer_answer',
+            guidance: guidance,
+            question: currentQuestion,
+            text: currentQuestion,
+            style: styleKey
+          }));
+          // Safety timeout: if WS stream does not produce content within 2500ms, auto-fallback to REST
+          setTimeout(() => {
+            if (!currentAiAnswer || currentAiAnswer.length < 15) {
+              console.log('[Brevity Switch] WS stream pending, running REST fallback...');
+              sendViaRest();
+            }
+          }, 2500);
+        } catch (e) {
+          sendViaRest();
+        }
+      } else {
+        sendViaRest();
       }
     }
 
@@ -2481,11 +2513,13 @@
       qaAnswerContent.innerHTML = `<p class="text-xs text-slate-500 italic">Connecting to Groq high-speed inference...</p>`;
       syncPiPView();
 
+      const styleKey = (activeBrevity === 'detailed') ? 'deep' : 'short';
       const targetWs = getActiveWs();
       if (targetWs) {
         targetWs.send(JSON.stringify({
           type: 'trigger_manual_answer',
-          text: text
+          text: text,
+          style: styleKey
         }));
       } else {
         // Direct REST fallback if WebSocket is reconnecting
@@ -2499,7 +2533,7 @@
           method: 'POST',
           headers: headers,
           credentials: 'same-origin',
-          body: JSON.stringify({ text: text, roomId: roomId })
+          body: JSON.stringify({ text: text, roomId: roomId, style: styleKey })
         })
         .then(async res => {
           const data = await res.json();

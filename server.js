@@ -2775,7 +2775,7 @@ const masterGroq = groqInstances.length > 0 ? groqInstances[0] : null;
 
 // Manual AI Answer Trigger Endpoint (Dual WebSocket + REST Direct)
 app.post('/api/telecom/generate', async (req, res) => {
-  const { text, roomId, guidance } = req.body;
+  const { text, roomId, guidance, style } = req.body;
   if (!text || !text.trim()) return res.status(400).json({ error: 'Text is required' });
   const targetRoomId = (roomId || 'main_room').trim();
 
@@ -2803,10 +2803,10 @@ app.post('/api/telecom/generate', async (req, res) => {
     }
   }
 
-  console.log(`[REST Trigger Answer] Generating for: "${text.substring(0, 80)}..." in room "${targetRoomId}" with guidance: "${guidance || 'default'}"`);
+  console.log(`[REST Trigger Answer] Generating for: "${text.substring(0, 80)}..." in room "${targetRoomId}" with guidance: "${guidance || 'default'}" (style: ${style || 'default'})`);
 
   try {
-    await generateInstantAnswer(text, null, masterGroq, targetRoomId, guidance);
+    await generateInstantAnswer(text, null, masterGroq, targetRoomId, guidance, style);
     const updatedRoom = liveRooms.get(targetRoomId);
     return res.json({ ok: true, answer: updatedRoom ? updatedRoom.currentAnswer : '' });
   } catch (err) {
@@ -3900,8 +3900,9 @@ wss.on('connection', async (ws, req) => {
         if (parsed.type === 'set_answer_style' && room) {
           room.answerStyle = parsed.style || 'bullets';
         }
-        if (parsed.type === 'trigger_manual_answer') {
-          console.log(`[Spectator Trigger Manual Answer] Generating for: "${parsed.text}" (style: ${parsed.style || room?.answerStyle || 'deep'}) in room "${roomId}"`);
+        if (parsed.type === 'trigger_manual_answer' || parsed.type === 'steer_answer') {
+          const qText = parsed.text || parsed.question || (room ? room.currentQuestion : '');
+          console.log(`[Spectator Trigger Answer] Type: ${parsed.type} | Text: "${qText}" (style: ${parsed.style || room?.answerStyle || 'deep'}) in room "${roomId}"`);
           if (parsed.style && room) {
             room.answerStyle = parsed.style;
           }
@@ -3917,26 +3918,9 @@ wss.on('connection', async (ws, req) => {
           clearRoomSpeechBuffer(roomId);
           if (room) {
             clearRoomSpeechBuffer(Array.from(liveRooms.entries()).find(([_, r]) => r === room)?.[0] || roomId);
+            room.currentQuestion = qText;
           }
-          await generateInstantAnswer(parsed.text, ws, masterGroq, roomId, parsed.guidance, parsed.style);
-        }
-        if (parsed.type === 'steer_answer') {
-          console.log(`[Spectator Trigger Steer Answer] Directive: "${parsed.guidance}" for question: "${parsed.question}" in room "${roomId}"`);
-          if (room && room.userSub && (room.userSub.minutes_balance || 0) <= 0) {
-            ws.send(JSON.stringify({
-              type: 'quota_depleted',
-              minutesBalance: 0,
-              message: 'Your 20 free trial minutes have expired. Please upgrade your subscription.'
-            }));
-            return;
-          }
-          const q = parsed.question || (room ? room.currentQuestion : '');
-          if (room) {
-            room.currentQuestion = q;
-            if (parsed.style) room.answerStyle = parsed.style;
-          }
-          const targetRoomId = (room && Array.from(liveRooms.entries()).find(([_, r]) => r === room)?.[0]) || roomId;
-          await generateInstantAnswer(q, ws, masterGroq, targetRoomId, parsed.guidance, parsed.style);
+          await generateInstantAnswer(qText, ws, masterGroq, roomId, parsed.guidance, parsed.style);
         }
         if (parsed.type === 'clear_speech') {
           console.log(`[Spectator Clear Speech] Clearing speech buffer for room "${roomId}"`);
@@ -4670,8 +4654,17 @@ wss.on('connection', async (ws, req) => {
             broadcastToSpectators({ type: 'answer_style_updated', style: room.answerStyle });
           }
         }
-        if (parsed.type === 'trigger_manual_answer') {
-          console.log(`[Copilot Instant Trigger] User pressed Generate button for: "${parsed.text}" (style: ${parsed.style || room?.answerStyle || 'deep'})`);
+        if (parsed.type === 'clear_speech') {
+          clearRoomSpeechBuffer(roomId);
+          broadcastToRoom(roomId, {
+            type: 'clear_speech',
+            text: '',
+            cumulativeText: ''
+          });
+        }
+        if (parsed.type === 'trigger_manual_answer' || parsed.type === 'steer_answer') {
+          const qText = parsed.text || parsed.question || (room ? room.currentQuestion : '');
+          console.log(`[Copilot Host Trigger Answer] Type: ${parsed.type} | Text: "${qText}" (style: ${parsed.style || room?.answerStyle || 'deep'})`);
           if (parsed.style && room) {
             room.answerStyle = parsed.style;
           }
@@ -4685,31 +4678,8 @@ wss.on('connection', async (ws, req) => {
           }
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           clearRoomSpeechBuffer(roomId);
-          generateInstantAnswer(parsed.text, ws, groq, roomId, null, parsed.style);
-        }
-        if (parsed.type === 'clear_speech') {
-          clearRoomSpeechBuffer(roomId);
-          broadcastToRoom(roomId, {
-            type: 'clear_speech',
-            text: '',
-            cumulativeText: ''
-          });
-        }
-        if (parsed.type === 'steer_answer') {
-          console.log(`[Copilot Steering Trigger] User steered answer with directive: "${parsed.guidance}" for question: "${parsed.question}"`);
-          if (userSub && (userSub.minutes_balance || 0) <= 0) {
-            ws.send(JSON.stringify({
-              type: 'quota_depleted',
-              minutesBalance: 0,
-              message: 'Your 20 free trial minutes have expired. Please upgrade your subscription.'
-            }));
-            return;
-          }
-          if (room && parsed.style) {
-            room.answerStyle = parsed.style;
-          }
-          if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
-          generateInstantAnswer(parsed.question || (room ? room.currentQuestion : ''), ws, groq, roomId, parsed.guidance, parsed.style);
+          if (room) room.currentQuestion = qText;
+          generateInstantAnswer(qText, ws, groq, roomId, parsed.guidance, parsed.style);
         }
       } catch (e) {}
     }
@@ -4807,8 +4777,10 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     function broadcast(obj) {
       obj.answerId = answerId;
       if (roomId) {
-        broadcastToRoom(roomId, obj, null);
-      } else if (ws && ws.readyState === WebSocket.OPEN) {
+        broadcastToRoom(roomId, obj, ws);
+      }
+      // Always guarantee direct delivery to the socket that initiated the request
+      if (ws && ws.readyState === WebSocket.OPEN) {
         try { ws.send(JSON.stringify(obj)); } catch (e) {}
       }
     }
