@@ -1001,6 +1001,7 @@
 
     let isHostCapturing = false;
     let activeAnswerId = null;
+    let lastReceivedTokenIndex = 0;
     let currentAnswerStyle = 'bullets';
 
     function setAnswerStyle() {
@@ -1063,7 +1064,23 @@
     }
 
     function connectSpectator() {
-      if (isHostCapturing) return; // Do not connect spectator if this client is actively capturing audio as host
+      // Do not connect spectator if this client is actively capturing audio as host
+      if (isHostCapturing || (liveHostWs && (liveHostWs.readyState === WebSocket.OPEN || liveHostWs.readyState === WebSocket.CONNECTING))) {
+        return;
+      }
+
+      // Do not open duplicate sockets if one is already connected or connecting
+      if (specWs && (specWs.readyState === WebSocket.OPEN || specWs.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
+
+      if (specWs) {
+        specWs.onclose = null;
+        specWs.onmessage = null;
+        specWs.onerror = null;
+        try { specWs.close(); } catch (e) {}
+        specWs = null;
+      }
 
       // Do not attempt spectator connection if user is not authenticated
       const user = window.PlanckAuth && typeof window.PlanckAuth.getUser === 'function' ? window.PlanckAuth.getUser() : null;
@@ -1313,6 +1330,7 @@
       // INSTANT AI ANSWER STREAMING
       if (data.type === 'answer_start') {
         activeAnswerId = data.answerId || ('ans_' + Date.now());
+        lastReceivedTokenIndex = 0;
         currentAiAnswer = '';
         currentQuestion = data.question;
         accumulatedPromptWords = [];
@@ -1337,6 +1355,12 @@
       if (data.type === 'answer_token') {
         // Drop any stale tokens from old generations to prevent interleaving
         if (data.answerId && activeAnswerId && data.answerId !== activeAnswerId) return;
+
+        // Monotonic sequence guard against duplicate network deliveries
+        if (data.tokenIndex !== undefined) {
+          if (data.tokenIndex <= lastReceivedTokenIndex) return;
+          lastReceivedTokenIndex = data.tokenIndex;
+        }
 
         currentAiAnswer += data.token;
         renderFormattedQaAnswer(currentAiAnswer);
@@ -1772,14 +1796,14 @@
       }
 
       qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full animate-pulse';
-      qaAnswerStatusBadge.textContent = isConcise ? '⚡ Generating Concise Answer (Max 70w)...' : '🏛️ Generating Detailed Breakdown (Max 200w)...';
+      qaAnswerStatusBadge.textContent = isConcise ? '⚡ Generating Concise Answer (Max 70w)...' : '🏛️ Generating Detailed Breakdown (Max 250w)...';
 
       currentAiAnswer = '';
-      qaAnswerContent.innerHTML = `<p class="text-xs text-indigo-400 italic animate-pulse">⚡ Generating ${isConcise ? 'concise answer (max 70 words)' : 'detailed architecture breakdown (max 200 words)'}...</p>`;
+      qaAnswerContent.innerHTML = `<p class="text-xs text-indigo-400 italic animate-pulse">⚡ Generating ${isConcise ? 'concise answer (max 70 words)' : 'detailed breakdown (max 250 words)'}...</p>`;
 
       const guidance = isConcise
-        ? 'Give a crisp, 1-paragraph technical answer of AT MOST 70 words. Highlight the direct bottom line immediately. Strict max 70 words.'
-        : 'Provide an articulate senior architecture deep dive of AT MOST 200 words across 3 fluid spoken paragraphs. Strict max 200 words.';
+        ? 'Give a direct, crisp technical answer of AT MOST 70 words with ZERO introductory filler. Jump straight to the answer. Strict max 70 words.'
+        : 'Provide a direct, thorough technical answer of AT MOST 250 words with ZERO introductory filler across 2-3 fluid spoken paragraphs. Strict max 250 words.';
 
       const targetWs = getActiveWs();
       if (targetWs && targetWs.readyState === WebSocket.OPEN) {

@@ -723,6 +723,8 @@ function autocorrectTechTerms(text) {
   let corrected = text;
   const replacements = [
     // Concurrency, Threads & Multithreading (Telecom 8kHz narrowband audio frequently confuses thread/threat)
+    { pattern: /\b(weight\s+and\s+sleep)\b/gi, replacement: 'wait and sleep' },
+    { pattern: /\bweight\(\)/gi, replacement: 'wait()' },
     { pattern: /\b(threat\s*pool|threat\s*pools)\b/gi, replacement: 'thread pool' },
     { pattern: /\b(threat\s*safe|threat\s*safety)\b/gi, replacement: 'thread-safe' },
     { pattern: /\b(multi\s*threating|multi\s*threat|multi\s*thready)\b/gi, replacement: 'multithreading' },
@@ -875,8 +877,8 @@ function cleanQuestionForLLM(rawText) {
   let cleaned = autocorrectTechTerms(rawText);
   cleaned = deduplicatePhrases(cleaned);
 
-  // Strip leading numbering or counting artifacts like "Three what is...", "One explain...", "2 what is..."
-  cleaned = cleaned.replace(/^(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)[\s,.:;—-]+(?=what|how|why|can|could|explain|describe|tell|difference|is|are|which)/i, '');
+  // Strip leading numbering or counting artifacts like "Thirty. What is...", "Three what is...", "One explain...", "2 what is..."
+  cleaned = cleaned.replace(/^(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|\d+)[\s,.:;—-]+(?=what|how|why|can|could|explain|describe|tell|difference|is|are|which)/i, '');
   
   // Strip leading conversational filler
   cleaned = cleaned.replace(/^(?:um|uh|so|like|yeah|okay|hey|alright)[\s,.:;—-]+/i, '');
@@ -4619,8 +4621,8 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
 
   const effectiveStyle = explicitStyle || (room ? room.answerStyle : null);
   const isConcise = Boolean(steeringGuidance && /70\s*words|concise|elevator|crisp|brief|short/i.test(steeringGuidance)) || (effectiveStyle === 'short' || effectiveStyle === 'concise');
-  const maxWords = isConcise ? 70 : 200;
-  const maxTokensToGenerate = isConcise ? 115 : 275;
+  const maxWords = isConcise ? 70 : 250;
+  const maxTokensToGenerate = isConcise ? 120 : 380;
 
   broadcast({
     type: 'answer_start',
@@ -4643,7 +4645,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
         room.history = room.history.slice(-30);
       }
     }
-    broadcast({ type: 'answer_token', token: quickResponse, answerId });
+    broadcast({ type: 'answer_token', token: quickResponse, tokenIndex: 1, answerId });
     broadcast({ type: 'answer_done', answerId, question, answerStyle: isConcise ? 'short' : 'deep' });
     return;
   }
@@ -4699,28 +4701,35 @@ Adhere strictly to this instruction while answering the question (e.g. language 
   const messages = [
     {
       role: 'system',
-      content: `You are an elite Staff Software Engineer providing instant talking points for a live technical interview. The candidate speaks these points aloud.
+      content: `You are an elite Staff Software Engineer providing instant talking points for a live technical interview. The candidate speaks these points aloud directly to the interviewer.
 
-CRITICAL LENGTH LIMIT:
+CRITICAL LENGTH CEILING:
 - STRICT CEILING: MAXIMUM ${maxWords} WORDS. Absolutely NEVER generate more than ${maxWords} words.
 ${isConcise 
-  ? `- CONCISE ELEVATOR PITCH MODE: Deliver exactly 1 punchy, authoritative paragraph under 70 words. Jump straight to the bottom line with zero filler.`
-  : `- DETAILED ARCHITECTURE MODE: Deliver exactly 3 fluid spoken paragraphs under 200 words total separated by blank lines:
-     1. Direct Stance & Core Intuition (1-2 sentences)
-     2. Technical Architecture & Trade-Offs (2 sentences)
-     3. Production Battle-Tested Reality (1-2 sentences)`}
+  ? `- CONCISE ELEVATOR PITCH MODE: Maximum 70 words total. Deliver exactly 1 punchy, authoritative paragraph under 70 words. Jump straight to the core bottom-line answer immediately with zero fluff.`
+  : `- DETAILED ARCHITECTURE MODE: Maximum 250 words total. Deliver 2 to 3 fluid spoken paragraphs under 250 words total separated by blank lines:
+     Paragraph 1: Direct Definition & Core Mechanism (1-2 sentences)
+     Paragraph 2: Technical Architecture, Memory/Concurrency Trade-Offs (2-3 sentences)
+     Paragraph 3: Production Reality or Best Practice (1-2 sentences)`}
 
-SPOKEN CADENCE RULES:
-- First-person natural senior engineering tone ("In my previous systems...", "The primary trade-off we evaluated was...").
+ZERO FLUFF & DIRECT ANSWER DIRECTIVE (MANDATORY):
+- Answer the technical question DIRECTLY from the very first word.
+- NEVER start with meta-openers or warm-up conversational filler:
+  * FORBIDDEN: "In my previous systems, I clarified that..."
+  * FORBIDDEN: "I mean, first let me clarify..."
+  * FORBIDDEN: "Let me clarify wait()..."
+  * FORBIDDEN: "Sure, I can explain that..."
+  * FORBIDDEN: "That's a great question..."
+  * FORBIDDEN: "To answer your question..."
+- For conceptual, language, or algorithm questions (e.g. "What is the difference between wait() and sleep() in Java?"), provide the exact technical distinction immediately:
+  * Example Good Start: "In Java, wait() releases the object monitor lock and belongs to the Object class, whereas sleep() pauses execution without releasing any locks and belongs to the Thread class."
+- Do NOT fabricate project backstories or say "In my previous systems I clarified..." unless the interviewer specifically asked a behavioral question ("Tell me about a time...", "Describe a project...").
 - STRICTLY ZERO bullet points, ZERO asterisks, and ZERO section titles.
-- Output ONLY pure, clean conversational text ready to be spoken smoothly to the interviewer.
-- If the interviewer's question contains a 1-3 minute monologue, absorb all context, ignore greetings/filler, and answer the core question directly.
+- Output ONLY pure, clean conversational spoken text ready to be read aloud smoothly.
 
 TECHNICAL INTERVIEW & SPEECH-TO-TEXT RESILIENCE DIRECTIVE:
-- The question is transcribed in real-time from an 8kHz narrowband telephone call with varying accents.
-- If any word is phonetically ambiguous or misrecognized due to telecom compression (e.g., "threats" -> "threads", "beam" -> "bean", "cash" -> "cache", "hit" -> "heap", "cue" -> "queue", "sharing" -> "sharding", "sink" -> "sync", "lead code" -> "LeetCode", "no sequel" -> "NoSQL", "new text" -> "mutex", "summer for" -> "semaphore"):
+- The question is transcribed in real-time from audio and may have phonetic errors (e.g., "weight" -> "wait", "threats" -> "threads", "beam" -> "bean", "cash" -> "cache", "hit" -> "heap", "cue" -> "queue", "sharing" -> "sharding", "sink" -> "sync").
   ALWAYS interpret the question in its Senior Computer Science, Software Engineering, and Distributed Systems context.
-- Never interpret technical questions as non-technical or cybersecurity threats unless explicitly asked about offensive security/penetration testing.
 - Directly deliver high-impact, production-tested talking points answering the true technical concept.
 ${steeringPrompt}
 ${narrativeContext}
@@ -4766,12 +4775,14 @@ ${optimizedContext}`
       });
 
       let tokensReceived = 0;
+      let tokenIndex = 0;
       for await (const chunk of stream) {
         const token = chunk.choices[0]?.delta?.content || '';
         if (token) {
           tokensReceived++;
+          tokenIndex++;
           if (room) room.currentAnswer += token;
-          broadcast({ type: 'answer_token', token, answerId });
+          broadcast({ type: 'answer_token', token, tokenIndex, answerId });
         }
       }
 
