@@ -3898,7 +3898,7 @@ wss.on('connection', async (ws, req) => {
       try {
         const parsed = JSON.parse(msg.toString());
         if (parsed.type === 'set_answer_style' && room) {
-          room.answerStyle = parsed.style || 'bullets';
+          room.answerStyle = (parsed.style === 'deep' || parsed.style === 'detailed') ? 'deep' : 'short';
         }
         if (parsed.type === 'trigger_manual_answer' || parsed.type === 'steer_answer') {
           const qText = parsed.text || parsed.question || (room ? room.currentQuestion : '');
@@ -4649,7 +4649,7 @@ wss.on('connection', async (ws, req) => {
         }
         if (parsed.type === 'set_answer_style') {
           if (room) {
-            room.answerStyle = parsed.style || 'bullets';
+            room.answerStyle = (parsed.style === 'deep' || parsed.style === 'detailed') ? 'deep' : 'short';
             console.log(`[Room] Answer style updated for room "${roomId}": ${room.answerStyle}`);
             broadcastToSpectators({ type: 'answer_style_updated', style: room.answerStyle });
           }
@@ -4810,10 +4810,10 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     }
 
     const effectiveStyle = explicitStyle || (room ? room.answerStyle : 'short');
-    // Default to concise (under 50-70 words max) unless explicitly set to 'deep' or 'detailed'
+    // Default to concise (strictly 50-70 words max) unless explicitly set to 'deep' or 'detailed'
     const isConcise = (effectiveStyle !== 'deep' && effectiveStyle !== 'detailed');
-    const maxWords = isConcise ? 60 : 200;
-    const maxTokensToGenerate = isConcise ? 85 : 260;
+    const maxWords = isConcise ? 70 : 200;
+    const maxTokensToGenerate = isConcise ? 95 : 265;
 
     broadcast({
       type: 'answer_start',
@@ -4895,13 +4895,15 @@ Adhere strictly to this instruction while answering the question (e.g. language 
       content: `You are an elite Staff Software Engineer providing instant talking points for a live technical interview. The candidate speaks these points aloud directly to the interviewer.
 
 CRITICAL LENGTH CEILING:
-- STRICT CEILING: MAXIMUM ${maxWords} WORDS. Absolutely NEVER generate more than ${maxWords} words.
 ${isConcise 
-  ? `- CONCISE ELEVATOR PITCH MODE: Strictly MAXIMUM 50 WORDS TOTAL (under 50 words is best). Deliver exactly 1 punchy, authoritative, crisp sentence or short paragraph under 50 words. Jump straight to the core bottom-line answer immediately with zero fluff.`
-  : `- DETAILED ARCHITECTURE MODE: Strictly maximum 200 words total across 2 to 3 fluid spoken paragraphs separated by blank lines. Absolutely NEVER exceed 200 words:
+  ? `- STRICT CONCISE MODE (MANDATORY): STRICTLY BETWEEN 50 AND 70 WORDS TOTAL. ABSOLUTELY NEVER EXCEED 70 WORDS.
+- STRICTLY 1 SINGLE SHORT PARAGRAPH: Absolutely ZERO blank lines, ZERO multiple paragraphs, ZERO bullet points.
+- Deliver exactly 1 punchy, authoritative, crisp paragraph of 50-70 words answering the core question directly.`
+  : `- STRICT DETAILED MODE (MANDATORY): STRICTLY AT MOST 200 WORDS TOTAL. ABSOLUTELY NEVER EXCEED 200 WORDS.
+- Structure across 2 to 3 fluid spoken paragraphs separated by blank lines:
      Paragraph 1: Direct Definition & Core Mechanism (1-2 sentences)
-     Paragraph 2: Technical Architecture, Memory/Concurrency Trade-Offs (2-3 sentences)
-     Paragraph 3: Production Reality or Best Practice (1-2 sentences)`}
+     Paragraph 2: Architecture & Concurrency Trade-Offs (2-3 sentences)
+     Paragraph 3: Production Reality & Scale Best Practices (1-2 sentences)`}
 
 ZERO FLUFF & DIRECT ANSWER DIRECTIVE (MANDATORY):
 - Answer the technical question DIRECTLY from the very first word.
@@ -4967,18 +4969,55 @@ ${optimizedContext}`
 
       let tokensReceived = 0;
       let tokenIndex = 0;
+      let hasHitCap = false;
+
       for await (const chunk of stream) {
+        if (hasHitCap) break;
+
         const token = chunk.choices[0]?.delta?.content || '';
         if (token) {
+          // In concise mode, strictly stop if model attempts to start a second paragraph
+          if (isConcise && (token.includes('\n\n') || (room && room.currentAnswer.includes('\n\n')))) {
+            console.log('[Word Ceiling Guard] Concise mode reached end of single paragraph. Stopping stream.');
+            hasHitCap = true;
+            break;
+          }
+
           tokensReceived++;
           tokenIndex++;
           if (room) room.currentAnswer += token;
           broadcast({ type: 'answer_token', token, tokenIndex, answerId });
+
+          // Active word count guard
+          const currentWords = (room ? room.currentAnswer : '').split(/\s+/).filter(Boolean).length;
+          if (isConcise && currentWords >= 65) {
+            if (/[.!?]$/.test(token.trim()) || currentWords >= 72) {
+              console.log(`[Word Ceiling Guard] Concise mode reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
+              hasHitCap = true;
+              break;
+            }
+          } else if (!isConcise && currentWords >= 195) {
+            if (/[.!?]$/.test(token.trim()) || currentWords >= 204) {
+              console.log(`[Word Ceiling Guard] Detailed mode reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
+              hasHitCap = true;
+              break;
+            }
+          }
         }
       }
 
       if (tokensReceived === 0) {
         throw new Error(`Model ${modelToUse} produced 0 content tokens`);
+      }
+
+      if (room && room.currentAnswer) {
+        // Tidy any dangling connectors if cut at word ceiling
+        room.currentAnswer = room.currentAnswer
+          .replace(/[\s,;:—-]+(?:and|or|but|with|as|so)[\s,;:—-]*$/i, '.')
+          .trim();
+        if (isConcise) {
+          room.currentAnswer = room.currentAnswer.split(/\n\s*\n/)[0].trim();
+        }
       }
 
       if (room) {
