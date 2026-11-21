@@ -208,7 +208,24 @@
     </div>
   </header>
 
-  <!-- PRACTICE NOTICE & STEALTH APP PROMPT BANNER -->
+  <!-- PRACTICE NOTICE & STEALTH APP PROMPT BANNER (Hidden automatically in Stealth App or when dismissed) -->
+  <script>
+    (function() {
+      const isStealth = window._isElectronStealthApp ||
+        navigator.userAgent.toLowerCase().includes('electron') ||
+        window.location.search.includes('stealth') ||
+        window.location.search.includes('desktop') ||
+        localStorage.getItem('planck_dismiss_mock_banner') === 'true';
+      if (isStealth) {
+        document.write('<style>#mockPracticeNoticeBanner { display: none !important; }</style>');
+      }
+    })();
+    function dismissMockPracticeBanner() {
+      const b = document.getElementById('mockPracticeNoticeBanner');
+      if (b) b.style.display = 'none';
+      try { localStorage.setItem('planck_dismiss_mock_banner', 'true'); } catch(e) {}
+    }
+  </script>
   <div id="mockPracticeNoticeBanner" class="bg-gradient-to-r from-cyan-950/90 via-slate-900/95 to-indigo-950/90 border-b border-cyan-800/40 px-3 py-2 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 z-10 shrink-0">
     <div class="flex items-center gap-2 min-w-0">
       <span class="px-2 py-0.5 rounded-md bg-cyan-900/80 border border-cyan-600/60 text-cyan-200 font-mono text-[10px] font-bold uppercase tracking-wider shrink-0">
@@ -227,7 +244,7 @@
         <svg class="w-3 h-3 text-emerald-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         <span>Download Stealth .zip</span>
       </a>
-      <button onclick="document.getElementById('mockPracticeNoticeBanner').style.display='none'" class="text-slate-400 hover:text-white p-0.5 rounded cursor-pointer" title="Dismiss Notice">
+      <button onclick="dismissMockPracticeBanner()" class="text-slate-400 hover:text-white p-0.5 rounded cursor-pointer" title="Dismiss Notice">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>

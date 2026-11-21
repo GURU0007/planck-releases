@@ -61,6 +61,9 @@ function createStealthWindow() {
   mainWindow.webContents.on('dom-ready', () => {
     mainWindow.webContents.executeJavaScript(`
       window._isElectronStealthApp = true;
+      document.documentElement.classList.add('is-stealth-app');
+      const b = document.getElementById('mockPracticeNoticeBanner');
+      if (b) b.remove();
       window._electronSetWindowOpacity = function(val) {
         document.title = "__OPACITY__:" + val;
       };
@@ -82,8 +85,8 @@ function createStealthWindow() {
   mainWindow.setContentProtection(true);
 
   // Auto-detect: Accept CLI arg URL, or check localhost:3000, otherwise use Render cloud
-  const localUrl = 'http://localhost:3000/live';
-  const renderUrl = 'https://planck-ai.onrender.com/live';
+  const localUrl = 'http://localhost:3000/live?app=stealth&stealth=true';
+  const renderUrl = 'https://planck-ai.onrender.com/live?app=stealth&stealth=true';
 
   const cliUrl = process.argv.slice(1).find(arg => arg && (arg.startsWith('http://') || arg.startsWith('https://')));
 
