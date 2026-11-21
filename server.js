@@ -68,6 +68,7 @@ if (supabase) {
 // ========================================================
 // STEP 3: REDIS PUB/SUB CLUSTER ADAPTER (Stateless Multi-Server Scaling)
 // ========================================================
+const currentWorkerId = 'worker_' + process.pid + '_' + Math.random().toString(36).substr(2, 6);
 let redisPub = null;
 let redisSub = null;
 let redisClient = null;
@@ -104,7 +105,9 @@ if (REDIS_URL) {
     redisSub.on('message', (channel, message) => {
       if (channel === 'planck:room_broadcast') {
         try {
-          const { roomId, payload, senderId } = JSON.parse(message);
+          const { roomId, payload, senderId, originWorker } = JSON.parse(message);
+          // Drop self-published messages to prevent Redis loopback duplication
+          if (originWorker === currentWorkerId) return;
           deliverPayloadToLocalRoom(roomId, payload, senderId);
         } catch (e) {
           console.error('[Redis Broadcast Parse Error]:', e.message);
@@ -2734,7 +2737,7 @@ function broadcastToRoom(roomId, payload, senderWs = null) {
 
     // 2. Publish to Redis so all other worker instances forward to their connected sockets
     if (isRedisConnected && redisPub) {
-      redisPub.publish('planck:room_broadcast', JSON.stringify({ roomId, payload, senderId })).catch(e => {
+      redisPub.publish('planck:room_broadcast', JSON.stringify({ roomId, payload, senderId, originWorker: currentWorkerId })).catch(e => {
         console.warn('[Redis Pub Error]:', e.message);
       });
     }
@@ -3378,6 +3381,7 @@ function clearRoomSpeechBuffer(targetRoomId) {
 
 // Dedicated Telecom WebSocket Stream Server (Twilio Inbound Audio Media Stream)
 telecomWss.on('connection', (ws, req) => {
+  ws.__socketId = 'tc_' + Date.now() + '_' + Math.random().toString(36).substr(2, 7);
   const parsedUrl = url.parse(req.url, true);
   let callControlId = parsedUrl.query.callControlId || 'call_' + Date.now();
   let roomId = (parsedUrl.query.roomId || 'main_room').trim();
@@ -3782,6 +3786,7 @@ telecomWss.on('connection', (ws, req) => {
 const userUnbilledSeconds = new Map();
 
 wss.on('connection', async (ws, req) => {
+  ws.__socketId = 'ws_' + Date.now() + '_' + Math.random().toString(36).substr(2, 7);
   const parsedUrl = url.parse(req.url, true);
   const clientSampleRate = parseInt(parsedUrl.query.sampleRate, 10) || 48000;
   const isSpectator = parsedUrl.query.spectator === 'true';
@@ -4779,12 +4784,10 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
 
   function broadcast(obj) {
     obj.answerId = answerId;
-    const s = JSON.stringify(obj);
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      try { ws.send(s); } catch (e) {}
-    }
     if (roomId) {
-      broadcastToRoom(roomId, obj, ws);
+      broadcastToRoom(roomId, obj, null);
+    } else if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify(obj)); } catch (e) {}
     }
   }
 
@@ -4813,9 +4816,9 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
   }
 
   const effectiveStyle = explicitStyle || (room ? room.answerStyle : null);
-  const isConcise = Boolean(steeringGuidance && /70\s*words|concise|elevator|crisp|brief|short/i.test(steeringGuidance)) || (effectiveStyle === 'short' || effectiveStyle === 'concise');
-  const maxWords = isConcise ? 70 : 200;
-  const maxTokensToGenerate = isConcise ? 95 : 260;
+  const isConcise = Boolean(steeringGuidance && /50\s*words|70\s*words|concise|elevator|crisp|brief|short/i.test(steeringGuidance)) || (effectiveStyle === 'short' || effectiveStyle === 'concise');
+  const maxWords = isConcise ? 50 : 200;
+  const maxTokensToGenerate = isConcise ? 70 : 260;
 
   broadcast({
     type: 'answer_start',
@@ -4899,7 +4902,7 @@ Adhere strictly to this instruction while answering the question (e.g. language 
 CRITICAL LENGTH CEILING:
 - STRICT CEILING: MAXIMUM ${maxWords} WORDS. Absolutely NEVER generate more than ${maxWords} words.
 ${isConcise 
-  ? `- CONCISE ELEVATOR PITCH MODE: Strictly maximum 70 words total. Deliver exactly 1 punchy, authoritative paragraph under 70 words. Jump straight to the core bottom-line answer immediately with zero fluff.`
+  ? `- CONCISE ELEVATOR PITCH MODE: Strictly MAXIMUM 50 WORDS TOTAL (under 50 words is best). Deliver exactly 1 punchy, authoritative, crisp sentence or short paragraph under 50 words. Jump straight to the core bottom-line answer immediately with zero fluff.`
   : `- DETAILED ARCHITECTURE MODE: Strictly maximum 200 words total across 2 to 3 fluid spoken paragraphs separated by blank lines. Absolutely NEVER exceed 200 words:
      Paragraph 1: Direct Definition & Core Mechanism (1-2 sentences)
      Paragraph 2: Technical Architecture, Memory/Concurrency Trade-Offs (2-3 sentences)

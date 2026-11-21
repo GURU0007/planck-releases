@@ -1836,13 +1836,13 @@
       }
 
       qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full animate-pulse';
-      qaAnswerStatusBadge.textContent = isConcise ? '⚡ Generating Concise Answer (Max 70w)...' : '🏛️ Generating Detailed Breakdown (Max 200w)...';
+      qaAnswerStatusBadge.textContent = isConcise ? '⚡ Generating Concise Answer (Under 50w)...' : '🏛️ Generating Detailed Breakdown (Max 200w)...';
 
       currentAiAnswer = '';
-      qaAnswerContent.innerHTML = `<p class="text-xs text-indigo-400 italic animate-pulse">⚡ Generating ${isConcise ? 'concise answer (max 70 words)' : 'detailed breakdown (max 200 words)'}...</p>`;
+      qaAnswerContent.innerHTML = `<p class="text-xs text-indigo-400 italic animate-pulse">⚡ Generating ${isConcise ? 'concise answer (under 50 words)' : 'detailed breakdown (max 200 words)'}...</p>`;
 
       const guidance = isConcise
-        ? 'Give a direct, crisp technical answer of AT MOST 70 words with ZERO introductory filler. Jump straight to the answer. Strict max 70 words.'
+        ? 'Give a direct, crisp technical answer of STRICTLY UNDER 50 WORDS with ZERO introductory filler. Jump straight to the answer. Strict maximum 50 words.'
         : 'Provide a direct, thorough technical answer of AT MOST 200 words with ZERO introductory filler across 2-3 fluid spoken paragraphs. Strict max 200 words.';
 
       const targetWs = getActiveWs();
