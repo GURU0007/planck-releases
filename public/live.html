@@ -2504,9 +2504,57 @@
     }
     window.startLiveCapture = startLiveCapture;
 
+    let directDgWs = null;
+    let isDirectDgReady = false;
+    let lastAudioTickSent = 0;
+
     function setupLiveAudioProcessing(sourceType = 'tab') {
       if (!liveAudioCtx || !liveAudioStream) return;
       const source = liveAudioCtx.createMediaStreamSource(liveAudioStream);
+
+      // Attempt Direct Deepgram Streaming (Zero Server Audio Bandwidth)
+      fetch('/api/deepgram/token')
+        .then(r => r.json())
+        .then(res => {
+          if (res.ok && res.direct && res.token) {
+            console.log('[Live Capture] Connecting direct to Deepgram API (Zero Server Audio Bandwidth)...');
+            const dgUrl = `wss://api.deepgram.com/v1/listen?model=nova-2&smart_format=true&encoding=linear16&sample_rate=${liveAudioCtx.sampleRate}`;
+            directDgWs = new WebSocket(dgUrl, ['token', res.token]);
+            directDgWs.onopen = () => {
+              isDirectDgReady = true;
+              console.log('[Live Capture] Direct Deepgram WebSocket ready!');
+            };
+            directDgWs.onmessage = (e) => {
+              try {
+                const data = JSON.parse(e.data);
+                const transcript = data.channel?.alternatives?.[0]?.transcript || '';
+                const words = data.channel?.alternatives?.[0]?.words || [];
+                const speakerId = words.length > 0 && words[0].speaker !== undefined ? words[0].speaker : null;
+                if (transcript && liveHostWs && liveHostWs.readyState === WebSocket.OPEN) {
+                  liveHostWs.send(JSON.stringify({
+                    type: 'direct_transcript',
+                    transcript,
+                    isFinal: data.is_final,
+                    speechFinal: data.speech_final,
+                    speaker: speakerId
+                  }));
+                }
+              } catch(err) {}
+            };
+            directDgWs.onerror = (err) => {
+              console.warn('[Direct Deepgram Warning] Reverting to server relay:', err);
+              isDirectDgReady = false;
+            };
+            directDgWs.onclose = () => {
+              isDirectDgReady = false;
+            };
+          } else {
+            console.log('[Live Capture] Server WebSocket relay active');
+          }
+        })
+        .catch(() => {
+          console.log('[Live Capture] Server relay active');
+        });
 
       // Show live audio meter in Question Card
       const qaAudioMeterContainer = document.getElementById('qaAudioMeterContainer');
@@ -2551,7 +2599,19 @@
           pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
         }
 
-        liveHostWs.send(pcm16.buffer);
+        // Direct Deepgram streaming if available
+        if (isDirectDgReady && directDgWs && directDgWs.readyState === WebSocket.OPEN) {
+          directDgWs.send(pcm16.buffer);
+
+          const now = Date.now();
+          if (now - lastAudioTickSent >= 1000) {
+            lastAudioTickSent = now;
+            liveHostWs.send(JSON.stringify({ type: 'audio_active_tick' }));
+          }
+        } else {
+          // Graceful fallback to server WebSocket audio relay
+          liveHostWs.send(pcm16.buffer);
+        }
       }
 
       // Synchronous ScriptProcessor wired to liveAudioCtx.destination via muteGain
@@ -2616,6 +2676,17 @@
         liveHostWs.onerror = null;
         try { liveHostWs.close(); } catch (e) {}
         liveHostWs = null;
+      }
+      if (directDgWs) {
+        try {
+          directDgWs.onopen = null;
+          directDgWs.onmessage = null;
+          directDgWs.onerror = null;
+          directDgWs.onclose = null;
+          directDgWs.close();
+        } catch(e) {}
+        directDgWs = null;
+        isDirectDgReady = false;
       }
 
       // 4. Reset status badges

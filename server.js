@@ -1,4 +1,34 @@
 require('dotenv').config();
+const cluster = require('cluster');
+const os = require('os');
+
+// ========================================================
+// STEP 5: MULTI-CORE WORKER CLUSTERING (Utilize 100% of Server CPU Cores)
+// ========================================================
+const isClusterPrimary = cluster.isPrimary;
+const isClusteringEnabled = process.env.ENABLE_CLUSTER === 'true' || 
+  (process.env.NODE_ENV === 'production' && process.env.ENABLE_CLUSTER !== 'false' && !process.env.ELECTRON_RUN_AS_NODE);
+const targetWorkers = parseInt(process.env.WEB_CONCURRENCY, 10) || Math.min(os.cpus().length, 4);
+
+if (isClusteringEnabled && isClusterPrimary && targetWorkers > 1) {
+  console.log(`=======================================================`);
+  console.log(`⚡ [Planck Multi-Core Cluster] Master ${process.pid} initializing...`);
+  console.log(`   - Available CPU Cores: ${os.cpus().length}`);
+  console.log(`   - Forking ${targetWorkers} Worker Processes for 1,000-5,000 Concurrency`);
+  console.log(`=======================================================`);
+
+  for (let i = 0; i < targetWorkers; i++) {
+    cluster.fork();
+  }
+
+  cluster.on('exit', (worker, code, signal) => {
+    console.warn(`[Planck Cluster] Worker ${worker.process.pid} exited (${signal || code}). Respawning replacement...`);
+    cluster.fork();
+  });
+
+  return; // Master does not run application logic
+}
+
 const express = require('express');
 const http = require('http');
 const path = require('path');
@@ -9,6 +39,7 @@ const { createClient, LiveTranscriptionEvents } = require('@deepgram/sdk');
 const Groq = require('groq-sdk');
 const crypto = require('crypto');
 const { createClient: createSupabaseClient } = require('@supabase/supabase-js');
+const Redis = require('ioredis');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
@@ -34,6 +65,119 @@ if (supabase) {
   console.warn('[Supabase Warning] SUPABASE_SECRET_KEY is missing from environment variables');
 }
 
+// ========================================================
+// STEP 3: REDIS PUB/SUB CLUSTER ADAPTER (Stateless Multi-Server Scaling)
+// ========================================================
+let redisPub = null;
+let redisSub = null;
+let redisClient = null;
+let isRedisConnected = false;
+
+const REDIS_URL = process.env.REDIS_URL;
+if (REDIS_URL) {
+  try {
+    const redisOptions = {
+      maxRetriesPerRequest: 3,
+      enableReadyCheck: true,
+      lazyConnect: false
+    };
+    redisPub = new Redis(REDIS_URL, redisOptions);
+    redisSub = new Redis(REDIS_URL, redisOptions);
+    redisClient = new Redis(REDIS_URL, redisOptions);
+
+    redisPub.on('connect', () => {
+      isRedisConnected = true;
+      console.log(`[Redis Cluster] Worker ${process.pid} connected to Redis Pub`);
+    });
+    redisPub.on('error', (err) => {
+      console.warn('[Redis Pub Error]:', err.message);
+    });
+
+    redisSub.on('connect', () => {
+      console.log(`[Redis Cluster] Worker ${process.pid} connected to Redis Sub`);
+      redisSub.subscribe('planck:room_broadcast', (err, count) => {
+        if (err) console.error('[Redis Sub Error]:', err.message);
+        else console.log(`[Redis Sub] Subscribed to planck:room_broadcast (${count} channels)`);
+      });
+    });
+
+    redisSub.on('message', (channel, message) => {
+      if (channel === 'planck:room_broadcast') {
+        try {
+          const { roomId, payload, senderId } = JSON.parse(message);
+          deliverPayloadToLocalRoom(roomId, payload, senderId);
+        } catch (e) {
+          console.error('[Redis Broadcast Parse Error]:', e.message);
+        }
+      }
+    });
+  } catch (err) {
+    console.warn('[Redis Init Warning]:', err.message);
+  }
+} else {
+  console.log(`[Redis] REDIS_URL not configured for Worker ${process.pid}. Running in local single-server memory mode.`);
+}
+
+// ========================================================
+// STEP 4: BATCH BILLING LEDGER (Prevents Supabase Connection Exhaustion)
+// ========================================================
+const pendingSubscriptionUpdates = new Map(); // userId -> updatePayload
+const pendingTransactionInserts = []; // Array of transaction objects
+let isFlushingBatchBilling = false;
+
+function queueSubscriptionDeduction(userId, updatePayload, transactionPayload) {
+  pendingSubscriptionUpdates.set(userId, updatePayload);
+  if (transactionPayload) {
+    pendingTransactionInserts.push(transactionPayload);
+  }
+}
+
+async function flushBatchBilling() {
+  if (isFlushingBatchBilling || !supabase) return;
+  if (pendingSubscriptionUpdates.size === 0 && pendingTransactionInserts.length === 0) return;
+
+  isFlushingBatchBilling = true;
+  try {
+    // 1. Flush pending user subscription updates in parallel chunks of 20
+    const updatesToProcess = Array.from(pendingSubscriptionUpdates.entries());
+    pendingSubscriptionUpdates.clear();
+
+    const CHUNK_SIZE = 20;
+    for (let i = 0; i < updatesToProcess.length; i += CHUNK_SIZE) {
+      const chunk = updatesToProcess.slice(i, i + CHUNK_SIZE);
+      await Promise.allSettled(chunk.map(([uId, payload]) => {
+        return supabase.from('user_subscriptions')
+          .update(payload)
+          .eq('user_id', uId);
+      }));
+    }
+
+    // 2. Flush pending credit transactions in bulk INSERT query (up to 100 per insert)
+    if (pendingTransactionInserts.length > 0) {
+      const insertsToProcess = pendingTransactionInserts.splice(0, pendingTransactionInserts.length);
+      for (let i = 0; i < insertsToProcess.length; i += 100) {
+        const insertChunk = insertsToProcess.slice(i, i + 100);
+        await supabase.from('credit_transactions').insert(insertChunk).catch(e => {
+          console.warn('[Batch Billing Insert Error]:', e.message);
+        });
+      }
+    }
+  } catch (err) {
+    console.error('[Batch Billing Flush Exception]:', err.message);
+  } finally {
+    isFlushingBatchBilling = false;
+  }
+}
+
+// Flush batch billing every 15 seconds
+const batchBillingTimer = setInterval(flushBatchBilling, 15000);
+
+process.on('SIGTERM', async () => {
+  await flushBatchBilling();
+});
+process.on('SIGINT', async () => {
+  await flushBatchBilling();
+});
 
 // Multiplex WebSocket servers:
 // 1. /ws -> Main Browser / Desktop Stealth HUD audio & control
@@ -535,6 +679,46 @@ app.get(['/app', '/index.html'], (req, res) => {
     return res.sendFile(path.join(__dirname, 'public', 'recruiter.html'));
   }
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+// ========================================================
+// STEP 1: EPHEMERAL DEEPGRAM TOKEN ENDPOINT (Direct Browser Audio Streaming)
+// ========================================================
+app.get('/api/deepgram/token', requirePaidSubscriber, async (req, res) => {
+  const deepgramApiKey = process.env.DEEPGRAM_API_KEY;
+  if (!deepgramApiKey || deepgramApiKey === 'YOUR_DEEPGRAM_API_KEY') {
+    return res.json({ ok: false, direct: false, fallback: true, message: 'Deepgram API key not configured' });
+  }
+
+  const projectId = process.env.DEEPGRAM_PROJECT_ID;
+  if (!projectId) {
+    // If DEEPGRAM_PROJECT_ID is not configured, gracefully use server WebSocket relay
+    return res.json({ ok: true, direct: false, fallback: true, message: 'Server relay mode active' });
+  }
+
+  try {
+    const deepgram = createClient(deepgramApiKey);
+    const { result, error } = await deepgram.manage.createProjectKey(projectId, {
+      comment: `ephemeral_session_${req.user.id}`,
+      scopes: ['usage:write'],
+      time_to_live_in_seconds: 3600
+    });
+
+    if (error || !result?.key) {
+      console.warn('[Deepgram Ephemeral Key] Notice: Master key does not have admin scope to mint child keys. Gracefully using server WS relay:', error?.message || 'No key');
+      return res.json({ ok: true, direct: false, fallback: true, message: 'Server relay mode active' });
+    }
+
+    res.json({
+      ok: true,
+      direct: true,
+      token: result.key,
+      ttl: 3600
+    });
+  } catch (err) {
+    console.warn('[Deepgram Ephemeral Key Exception]:', err.message);
+    res.json({ ok: true, direct: false, fallback: true, message: 'Server relay mode active' });
+  }
 });
 
 // Spectator Teleprompter / Interview Copilot HUD Route (Direct Stealth Mode Workspace)
@@ -2519,27 +2703,40 @@ const activeTelecomCalls = new Map();
 const activeCallMeters = new Map(); // callControlId -> { stop, ws }
 const pendingTwilioWebhookResponses = new Map(); // callSid -> Express res (Answer-on-Click Zero Cost Architecture)
 
-function broadcastToRoom(roomId, payload) {
+function deliverPayloadToLocalRoom(roomId, payload, senderId = null) {
+  let room = liveRooms.get(roomId);
+  if (!room || (room.spectators.size === 0 && !room.hostWs)) {
+    for (const [rId, rObj] of liveRooms.entries()) {
+      if (rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
+        room = rObj;
+        break;
+      }
+    }
+  }
+  if (!room) return;
+  const msg = JSON.stringify(payload);
+  if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN && (!senderId || room.hostWs.__socketId !== senderId)) {
+    try { room.hostWs.send(msg); } catch (e) {}
+  }
+  room.spectators.forEach(s => {
+    if (s.readyState === WebSocket.OPEN && (!senderId || s.__socketId !== senderId)) {
+      try { s.send(msg); } catch (e) {}
+    }
+  });
+}
+
+function broadcastToRoom(roomId, payload, senderWs = null) {
   try {
-    let room = liveRooms.get(roomId);
-    if (!room || (room.spectators.size === 0 && !room.hostWs)) {
-      for (const [rId, rObj] of liveRooms.entries()) {
-        if (rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
-          room = rObj;
-          break;
-        }
-      }
+    const senderId = senderWs?.__socketId || null;
+    // 1. Deliver to local room connections on this worker process immediately
+    deliverPayloadToLocalRoom(roomId, payload, senderId);
+
+    // 2. Publish to Redis so all other worker instances forward to their connected sockets
+    if (isRedisConnected && redisPub) {
+      redisPub.publish('planck:room_broadcast', JSON.stringify({ roomId, payload, senderId })).catch(e => {
+        console.warn('[Redis Pub Error]:', e.message);
+      });
     }
-    if (!room) return;
-    const msg = JSON.stringify(payload);
-    if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
-      try { room.hostWs.send(msg); } catch (e) {}
-    }
-    room.spectators.forEach(s => {
-      if (s.readyState === WebSocket.OPEN) {
-        try { s.send(msg); } catch (e) {}
-      }
-    });
   } catch (err) {
     console.warn('[broadcastToRoom error]:', err.message);
   }
@@ -3487,26 +3684,22 @@ telecomWss.on('connection', (ws, req) => {
               }
 
               if (supabase && callUserId) {
-                supabase.from('user_subscriptions')
-                  .update({
-                    minutes_balance: curTotalBal,
-                    minutes_recruiter: curRecruiterBal,
-                    minutes_interview: curInterviewBal,
-                    updated_at: new Date().toISOString()
-                  })
-                  .eq('user_id', callUserId)
-                  .then(() => {})
-                  .catch(e => console.warn('[Recruiter Deduct DB Error]:', e.message));
-
+                const subUpdatePayload = {
+                  minutes_balance: curTotalBal,
+                  minutes_recruiter: curRecruiterBal,
+                  minutes_interview: curInterviewBal,
+                  updated_at: new Date().toISOString()
+                };
                 const currentBilledMinute = (callElapsedSeconds === 1) ? 1 : Math.ceil(callElapsedSeconds / 60);
-                supabase.from('credit_transactions').insert({
+                const telecomTxPayload = {
                   user_id: callUserId,
                   amount_minutes: -1,
                   balance_after: curTotalBal,
                   category: 'recruiter',
                   transaction_type: 'usage_recruiter',
                   description: `Minute ${currentBilledMinute} live phone audio (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
-                }).then(() => {}).catch(() => {});
+                };
+                queueSubscriptionDeduction(callUserId, subUpdatePayload, telecomTxPayload);
               }
 
               console.log(`[Telecom Minute Deduct] Elapsed: ${callElapsedSeconds}s. Billed Minute: ${(callElapsedSeconds === 1) ? 1 : Math.ceil(callElapsedSeconds / 60)}. New balance: ${curRecruiterBal} mins`);
@@ -4048,15 +4241,11 @@ wss.on('connection', async (ws, req) => {
         }
       }
 
-      dgConnection.on(LiveTranscriptionEvents.Transcript, async (data) => {
-        let rawText = data.channel.alternatives[0]?.transcript || '';
-        if (!rawText.trim()) return;
+      async function handleIncomingTranscriptTurn(rawText, isFinal, isSpeechFinal, speakerId = null) {
+        if (!rawText || !rawText.trim()) return;
 
         // Apply software terminology auto-correction
         const correctedText = autocorrectTechTerms(rawText);
-
-        const isFinal = data.is_final;
-        const isSpeechFinal = data.speech_final;
 
         if (isFinal) {
           const now = Date.now();
@@ -4097,7 +4286,7 @@ wss.on('connection', async (ws, req) => {
           const currentTurn = deduplicatePhrases(rawJoined);
           const silenceMs = 999; // Hard-capped at max 999ms
 
-          console.log(`[Nova-3 Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, timeout: ${silenceMs}ms)`);
+          console.log(`[Nova-3 Speech Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, timeout: ${silenceMs}ms)`);
 
           // Start or reset the 999ms silence debounce timer
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
@@ -4124,9 +4313,6 @@ wss.on('connection', async (ws, req) => {
           }
         }
 
-        const words = data.channel.alternatives[0]?.words || [];
-        const speakerId = words.length > 0 && words[0].speaker !== undefined ? words[0].speaker : null;
-
         const transcriptPayload = {
           type: 'transcript',
           text: correctedText,
@@ -4142,6 +4328,14 @@ wss.on('connection', async (ws, req) => {
 
         // Mirror to spectators in real-time (~100ms)
         broadcastToSpectators(transcriptPayload);
+      }
+
+      dgConnection.on(LiveTranscriptionEvents.Transcript, async (data) => {
+        let rawText = data.channel.alternatives[0]?.transcript || '';
+        if (!rawText.trim()) return;
+        const words = data.channel.alternatives[0]?.words || [];
+        const speakerId = words.length > 0 && words[0].speaker !== undefined ? words[0].speaker : null;
+        await handleIncomingTranscriptTurn(rawText, data.is_final, data.speech_final, speakerId);
       });
 
       // Handle Deepgram UtteranceEnd event (fired when speaker stops talking for > 1800ms)
@@ -4268,7 +4462,8 @@ wss.on('connection', async (ws, req) => {
         return;
       }
 
-      if (authUser && userSub) {
+      function recordLiveAudioTick() {
+        if (!authUser || !userSub) return true;
         const isFreeTrial = (userSub.plan_tier || 'free') === 'free';
         const totalBal = userSub.minutes_balance || 0;
         const interviewBal = userSub.minutes_interview ?? 10;
@@ -4285,7 +4480,7 @@ wss.on('connection', async (ws, req) => {
               ? 'Your 20-minute free trial has ended. Please upgrade to a paid plan at /#pricing to continue using Planck Copilot.'
               : 'Your minutes balance is depleted. Please top up or upgrade at /#pricing to continue!'
           }));
-          return;
+          return false;
         }
 
         if (isFreeTrial) {
@@ -4298,7 +4493,7 @@ wss.on('connection', async (ws, req) => {
               isFreeTrial: true,
               message: 'You have reached your 10-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro for unlimited minutes or switch to Interview Copilot.'
             }));
-            return;
+            return false;
           }
           if (currentCategory === 'interview' && interviewBal <= 0) {
             ws.send(JSON.stringify({
@@ -4309,7 +4504,7 @@ wss.on('connection', async (ws, req) => {
               isFreeTrial: true,
               message: 'You have reached your 10-minute free trial limit for Interview Copilot. Please upgrade to Pro for unlimited minutes or switch to Recruiter Phone Copilot.'
             }));
-            return;
+            return false;
           }
         }
 
@@ -4367,20 +4562,16 @@ wss.on('connection', async (ws, req) => {
           }
 
           if (supabase && authUser) {
-            supabase.from('user_subscriptions')
-              .update(updatePayload)
-              .eq('user_id', authUser.id)
-              .then(() => {})
-              .catch(e => console.error('[Deduct Error]:', e.message));
-
-            supabase.from('credit_transactions').insert({
+            const transactionPayload = {
               user_id: authUser.id,
               amount_minutes: -1,
               balance_after: newTotalBal,
               category: currentCategory,
               transaction_type: `usage_${currentCategory}`,
               description: `1 minute live audio in ${currentCategory} (${isFreeTrial ? 'Free Trial (10m cap)' : 'Paid Plan'})`
-            }).then(() => {}).catch(() => {});
+            };
+            // Batch billing writes across subscribers to eliminate Supabase lock contention
+            queueSubscriptionDeduction(authUser.id, updatePayload, transactionPayload);
           }
 
           const currentCatBal = currentCategory === 'recruiter' ? newRecruiterBal : newInterviewBal;
@@ -4416,6 +4607,12 @@ wss.on('connection', async (ws, req) => {
             }));
           }
         }
+        return true;
+      }
+
+      if (authUser && userSub) {
+        const canProceed = recordLiveAudioTick();
+        if (!canProceed) return;
       }
 
       if (isDgReady && dgConnection && dgConnection.getReadyState() === 1) {
@@ -4440,6 +4637,12 @@ wss.on('connection', async (ws, req) => {
     } else {
       try {
         const parsed = JSON.parse(message.toString());
+        if (parsed.type === 'direct_transcript') {
+          handleIncomingTranscriptTurn(parsed.transcript || parsed.text || '', parsed.isFinal, parsed.speechFinal, parsed.speaker);
+        }
+        if (parsed.type === 'audio_active_tick') {
+          recordLiveAudioTick();
+        }
         if (parsed.type === 'ping') {
           ws.send(JSON.stringify({ type: 'pong' }));
         }
@@ -4576,22 +4779,11 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
   function broadcast(obj) {
     obj.answerId = answerId;
     const s = JSON.stringify(obj);
-    const sentSockets = new Set();
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(s);
-      sentSockets.add(ws);
+      try { ws.send(s); } catch (e) {}
     }
-    if (room) {
-      if (room.hostWs && !sentSockets.has(room.hostWs) && room.hostWs.readyState === WebSocket.OPEN) {
-        room.hostWs.send(s);
-        sentSockets.add(room.hostWs);
-      }
-      room.spectators.forEach(spec => {
-        if (!sentSockets.has(spec) && spec.readyState === WebSocket.OPEN) {
-          spec.send(s);
-          sentSockets.add(spec);
-        }
-      });
+    if (roomId) {
+      broadcastToRoom(roomId, obj, ws);
     }
   }
 
