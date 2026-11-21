@@ -1453,6 +1453,19 @@
       }
     }
 
+    function cleanClientText(text) {
+      if (!text) return '';
+      let s = text.trim();
+      // Deduplicate consecutive repeated words
+      s = s.replace(/(\b\w+\b[?!,.]*)(?:\s+\1)+/gi, '$1');
+      // Deduplicate multi-word repeated loops (e.g. repeated sentences)
+      for (let n = 8; n >= 2; n--) {
+        const regex = new RegExp('(\\b(?:\\w+[?!,.]*\\s*){' + n + '})(?:\\s*\\1)+', 'gi');
+        s = s.replace(regex, '$1');
+      }
+      return s.trim();
+    }
+
     function handleIncomingTranscript(text, isFinal) {
       if (!text || !text.trim()) return;
 
@@ -1464,14 +1477,21 @@
         qaLiveSpeechText.innerHTML = '';
       }
 
+      const cleanChunk = text.trim();
+
       if (isFinal) {
-        accumulatedPromptWords.push(text.trim());
+        const lastAdded = accumulatedPromptWords[accumulatedPromptWords.length - 1];
+        if (!lastAdded || lastAdded.toLowerCase() !== cleanChunk.toLowerCase()) {
+          accumulatedPromptWords.push(cleanChunk);
+        }
       }
 
-      // Preserves full ongoing context without chopping off words
-      const activeDisplay = accumulatedPromptWords.length > 0
-        ? (isFinal ? accumulatedPromptWords.join(' ') : accumulatedPromptWords.join(' ') + ' ' + text.trim())
-        : text.trim();
+      // Preserves full ongoing context without duplicate phrase loops
+      const rawDisplay = accumulatedPromptWords.length > 0
+        ? (isFinal ? accumulatedPromptWords.join(' ') : accumulatedPromptWords.join(' ') + ' ' + cleanChunk)
+        : cleanChunk;
+
+      const activeDisplay = cleanClientText(rawDisplay);
 
       // Update streamer smoothly at 60 FPS
       qaStreamer.update(activeDisplay);

@@ -3991,8 +3991,8 @@ wss.on('connection', async (ws, req) => {
           turnDebounceTimer = null;
         }
 
-        // Clean any trailing hanging connectors (e.g. "... and", "... or", "... like", "... so") before sending to LLM!
-        let questionToAnswer = accumulatedText.replace(/[\s,.:;—-]+(?:and|or|but|like|so|with|then|also)[\s,.:;—-]*$/i, '').trim();
+        // Clean any trailing hanging connectors before sending to LLM!
+        let questionToAnswer = deduplicatePhrases(accumulatedText).replace(/[\s,.:;—-]+(?:and|or|but|like|so|with|then|also)[\s,.:;—-]*$/i, '').trim();
         if (!questionToAnswer || questionToAnswer.length < 6) {
           questionToAnswer = accumulatedText;
         }
@@ -4025,28 +4025,35 @@ wss.on('connection', async (ws, req) => {
         if (isFinal) {
           const now = Date.now();
           const timeSinceLastAnswer = now - lastAnswerGeneratedTime;
+          const cleanChunk = correctedText.trim();
 
-          // Check if speech arrives within the 7.0s amendment window:
-          if (lastActiveQuestion && timeSinceLastAnswer <= AMENDMENT_WINDOW_MS) {
-            // Is this logistical filler like "take your time", "go ahead", "yup"?
-            if (isLogisticalOrSmallTalk(correctedText)) {
-              console.log(`[Amendment Filter] Dropping logistical filler during 7s window: "${correctedText}"`);
+          // Deduplicate: If this chunk is identical to the last one or already at the end of the buffer, ignore it
+          const lastAdded = currentTurnPhrases[currentTurnPhrases.length - 1];
+          const isDuplicate = lastAdded && lastAdded.toLowerCase().trim() === cleanChunk.toLowerCase();
+
+          if (!isDuplicate) {
+            // Check if speech arrives within the 5.0s amendment window:
+            if (lastActiveQuestion && timeSinceLastAnswer <= AMENDMENT_WINDOW_MS) {
+              if (isLogisticalOrSmallTalk(cleanChunk)) {
+                console.log(`[Amendment Filter] Dropping logistical filler during amendment window: "${cleanChunk}"`);
+              } else if (!lastActiveQuestion.toLowerCase().includes(cleanChunk.toLowerCase())) {
+                console.log(`[Amendment Append] Adding continuation: "${cleanChunk}"`);
+                currentTurnPhrases = [lastActiveQuestion, cleanChunk];
+              }
             } else {
-              // Append to existing active question!
-              console.log(`[Amendment Append] Adding continuation within ${timeSinceLastAnswer}ms: "${correctedText}"`);
-              currentTurnPhrases = [lastActiveQuestion, correctedText];
-            }
-          } else {
-            // Silence exceeded 7.0s or brand new turn: Start fresh Turn
-            if (currentTurnPhrases.length === 0 || timeSinceLastAnswer > AMENDMENT_WINDOW_MS) {
-              lastActiveQuestion = '';
-              currentTurnPhrases = [correctedText];
-            } else {
-              currentTurnPhrases.push(correctedText);
+              // Beyond amendment window or fresh turn: Start fresh Turn
+              if (currentTurnPhrases.length === 0 || timeSinceLastAnswer > AMENDMENT_WINDOW_MS) {
+                lastActiveQuestion = '';
+                currentTurnPhrases = [cleanChunk];
+              } else {
+                currentTurnPhrases.push(cleanChunk);
+              }
             }
           }
 
-          const currentTurn = currentTurnPhrases.join(' ').trim();
+          // Clean duplicate loops across the accumulated phrases
+          const rawJoined = currentTurnPhrases.join(' ').trim();
+          const currentTurn = deduplicatePhrases(rawJoined);
           const silenceMs = 999; // Hard-capped at max 999ms
 
           console.log(`[Nova-3 Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, timeout: ${silenceMs}ms)`);
