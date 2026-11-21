@@ -845,13 +845,27 @@ function autocorrectTechTerms(text) {
 // Clean and normalize question text for LLM generation (strip STT counting numbers, filler tokens, repetitions)
 function deduplicatePhrases(text) {
   if (!text) return '';
-  let s = text;
-  // 1. Strip duplicate consecutive words: "the the" -> "the", "Hello? Hello?" -> "Hello?"
-  s = s.replace(/(\b\w+\b[?!,.]*)(?:\s+\1)+/gi, '$1');
-  // 2. Strip multi-word repeated loops (e.g. "explain the difference between... explain the difference between...")
-  for (let n = 8; n >= 2; n--) {
-    const regex = new RegExp('(\\b(?:\\w+[?!,.]*\\s*){' + n + '})(?:\\s*\\1)+', 'gi');
+  let s = text.trim();
+  // 1. Strip duplicate consecutive words: "the the" -> "the", "Java? Java?" -> "Java?"
+  s = s.replace(/(\b[\w$#+-]+[?!,.]*)(?:\s+\1)+/gi, '$1');
+  // 2. Strip multi-word repeated loops (e.g. repeated clauses or sentences up to 25 words)
+  for (let n = 25; n >= 2; n--) {
+    const regex = new RegExp('((?:\\b[\\w$#+-]+[?!,.]*\\s*){' + n + '})(?:\\s*\\1)+', 'gi');
     s = s.replace(regex, '$1');
+  }
+  // 3. Sentence-level deduplication across sentence enders (. ? !)
+  const sentences = s.split(/(?<=[.?!])\s+/);
+  if (sentences.length > 1) {
+    const cleanSentences = [];
+    for (let i = 0; i < sentences.length; i++) {
+      const trimmed = sentences[i].trim();
+      if (!trimmed) continue;
+      const prev = cleanSentences[cleanSentences.length - 1];
+      if (!prev || prev.toLowerCase() !== trimmed.toLowerCase()) {
+        cleanSentences.push(trimmed);
+      }
+    }
+    s = cleanSentences.join(' ');
   }
   return s.trim();
 }
@@ -963,6 +977,26 @@ function isIncompleteThought(text) {
 // Calculate adaptive silence debounce timeout (Strictly hard-capped at max 999ms)
 function getAdaptiveSilenceTimeout(wordCount) {
   return 999;
+}
+
+// Determines if incoming speech is a dependent amendment clause of an existing question
+function isAmendmentContinuation(chunk) {
+  if (!chunk) return false;
+  const s = chunk.toLowerCase().trim();
+  // If it starts with a strong question opener or command, it is a brand-new question, NOT an amendment
+  if (/^(?:what|how|why|can|could|would|will|explain|describe|tell|difference|which|is|are|do|does|did|where|when|who)\b/i.test(s)) {
+    return false;
+  }
+  // If it starts with a conjunction or continuation preposition, it IS an amendment
+  if (/^(?:and|or|but|also|specifically|with respect to|in terms of|like|such as|for example|as well as|especially|particularly|regarding)\b/i.test(s)) {
+    return true;
+  }
+  // Short fragment without verb (e.g. "in Python", "for multi-threading")
+  const wordCount = s.split(/\s+/).length;
+  if (wordCount <= 4 && !/[?!]$/.test(s)) {
+    return true;
+  }
+  return false;
 }
 
 // Candidate Context & Resume Grounding Ledger
@@ -3859,13 +3893,13 @@ wss.on('connection', async (ws, req) => {
     }
   }
 
-  // Helper function to broadcast to all spectators in this room
+  // Helper function to broadcast to all spectators in this room (excluding host ws)
   function broadcastToSpectators(obj) {
     const r = liveRooms.get(roomId);
     if (!r) return;
     const msg = JSON.stringify(obj);
     r.spectators.forEach(s => {
-      if (s.readyState === WebSocket.OPEN) {
+      if (s !== ws && s.readyState === WebSocket.OPEN) {
         s.send(msg);
       }
     });
@@ -4032,20 +4066,25 @@ wss.on('connection', async (ws, req) => {
           const isDuplicate = lastAdded && lastAdded.toLowerCase().trim() === cleanChunk.toLowerCase();
 
           if (!isDuplicate) {
-            // Check if speech arrives within the 5.0s amendment window:
+            // Check if speech arrives within amendment window:
             if (lastActiveQuestion && timeSinceLastAnswer <= AMENDMENT_WINDOW_MS) {
-              if (isLogisticalOrSmallTalk(cleanChunk)) {
-                console.log(`[Amendment Filter] Dropping logistical filler during amendment window: "${cleanChunk}"`);
-              } else if (!lastActiveQuestion.toLowerCase().includes(cleanChunk.toLowerCase())) {
-                console.log(`[Amendment Append] Adding continuation: "${cleanChunk}"`);
-                currentTurnPhrases = [lastActiveQuestion, cleanChunk];
-              }
-            } else {
-              // Beyond amendment window or fresh turn: Start fresh Turn
-              if (currentTurnPhrases.length === 0 || timeSinceLastAnswer > AMENDMENT_WINDOW_MS) {
+              if (isAmendmentContinuation(cleanChunk)) {
+                if (isLogisticalOrSmallTalk(cleanChunk)) {
+                  console.log(`[Amendment Filter] Dropping logistical filler during amendment window: "${cleanChunk}"`);
+                } else if (!lastActiveQuestion.toLowerCase().includes(cleanChunk.toLowerCase())) {
+                  console.log(`[Amendment Append] Adding continuation to previous question: "${cleanChunk}"`);
+                  currentTurnPhrases = [lastActiveQuestion, cleanChunk];
+                }
+              } else {
+                // Speaker started a brand-new question/topic -> forget previous answered question!
                 lastActiveQuestion = '';
                 currentTurnPhrases = [cleanChunk];
-              } else {
+              }
+            } else {
+              // Beyond amendment window or normal turn accumulation
+              lastActiveQuestion = '';
+              const alreadyInBuffer = currentTurnPhrases.some(p => p.toLowerCase().trim() === cleanChunk.toLowerCase());
+              if (!alreadyInBuffer) {
                 currentTurnPhrases.push(cleanChunk);
               }
             }
