@@ -678,15 +678,29 @@
         <div class="flex items-center gap-2 flex-wrap">
           <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.5)]"></span>
           <span id="qaAnswerStatusBadge" class="text-[10px] text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded-full font-medium border border-slate-700/40">Ready</span>
+
+          <!-- Hands-Free Auto-Scroll Controls & Speaking Pace Slider -->
+          <div id="qaAutoScrollControls" class="flex items-center gap-1.5 bg-slate-950/80 border border-slate-800 rounded-lg px-2 py-0.5 text-[10px]">
+            <button id="qaScrollPlayPauseBtn" onclick="toggleScrollPlayPause()" class="text-slate-300 hover:text-white flex items-center gap-1 font-semibold transition cursor-pointer" title="Pause / Resume Auto-Scroll (Spacebar)">
+              <svg id="qaScrollPlayPauseIcon" class="w-3 h-3 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="4" height="16" x="6" y="4" fill="currentColor"/><rect width="4" height="16" x="14" y="4" fill="currentColor"/></svg>
+              <span id="qaScrollPlayPauseText" class="hidden xs:inline">Auto</span>
+            </button>
+            <span class="text-slate-700">|</span>
+            <div class="flex items-center gap-1" title="Speaking Pace Multiplier (Adjust scroll speed)">
+              <span class="text-[9px] text-slate-400 font-medium">Pace:</span>
+              <input id="qaScrollSpeedSlider" type="range" min="0.6" max="1.8" step="0.1" value="1.0" oninput="onScrollSpeedSliderChange(this.value)" class="w-12 sm:w-16 h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500" />
+              <span id="qaScrollSpeedLabel" class="font-mono text-[9px] text-indigo-300 w-5">1.0x</span>
+            </div>
+          </div>
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2">
           <!-- Gap D: Brevity Quick Toggles (Concise vs Detailed) -->
           <div class="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px] font-semibold">
-            <button id="brevityConciseBtn" onclick="toggleBrevity('concise')" class="px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer" title="Re-generate as a punchy 30s elevator pitch">
+            <button id="brevityConciseBtn" onclick="toggleBrevity('concise')" class="px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer" title="Re-generate as a punchy 50-70 word answer">
               <span>⚡ Concise</span>
             </button>
-            <button id="brevityDetailedBtn" onclick="toggleBrevity('detailed')" class="px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer" title="Full 3-paragraph architecture deep dive">
+            <button id="brevityDetailedBtn" onclick="toggleBrevity('detailed')" class="px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer" title="Full 2-paragraph architecture deep dive (max 200w)">
               <span>🏛️ Detailed</span>
             </button>
           </div>
@@ -716,6 +730,11 @@
         <button onclick="toggleSteerBar(false)" class="text-slate-400 hover:text-white p-1 rounded-lg">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
+      </div>
+
+      <!-- Slim Glowing Reading Progress Bar -->
+      <div id="qaScrollProgressBarContainer" class="w-full h-1 bg-slate-950/80 rounded-full overflow-hidden mb-2 relative shrink-0">
+        <div id="qaScrollProgressBar" class="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 rounded-full w-0 transition-[width] duration-100 shadow-[0_0_8px_rgba(99,102,241,0.7)]"></div>
       </div>
 
       <!-- Answer Content Stream (High-Legibility Typography) -->
@@ -1108,6 +1127,12 @@
       let specHeartbeat = null;
       specWs.onopen = () => {
         console.log('[Spectator] Connected to room:', roomId);
+        try {
+          specWs.send(JSON.stringify({
+            type: 'set_answer_style',
+            style: activeBrevity === 'concise' ? 'short' : 'deep'
+          }));
+        } catch (e) {}
         if (hostStatusBadge) hostStatusBadge.className = 'flex items-center gap-1.5 bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0';
         if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0'; hostStatusDot.title = 'Connected & Listening'; }
         if (hostStatusText) hostStatusText.textContent = 'Listening to Call';
@@ -1337,8 +1362,10 @@
         needsSpeechReset = true;
 
         // Clean and reset previous response buffer completely & reset scroll
+        stopTeleprompterAutoScroll();
         qaAnswerContent.innerHTML = '';
         qaAnswerContent.scrollTop = 0;
+        updateScrollProgressBar(0, 100);
         qaStreamer.clear();
 
         // Update Question Card
@@ -1395,6 +1422,7 @@
           }
         }
         renderPastHistory();
+        startTeleprompterAutoScroll();
       }
 
       if (data.type === 'answer_error') {
@@ -1623,11 +1651,205 @@
       }).join('');
 
       qaAnswerContent.innerHTML = formattedHtml + '<div class="h-4"></div>';
+      updateScrollProgressBar(qaAnswerContent.scrollTop, qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight);
       if (isNearBottom) {
         qaAnswerContent.scrollTop = qaAnswerContent.scrollHeight;
       }
       syncPiPView();
     }
+
+    // ========================================================
+    // WORD-COUNT CALIBRATED AUTO-SCROLL ENGINE WITH SPEED SLIDER & PROGRESS BAR
+    // ========================================================
+    let teleprompterRaf = null;
+    let isUserPausingScroll = false;
+    let isScrollManuallyPaused = false;
+    let resumeScrollTimer = null;
+    let initialReadTimer = null;
+    let currentCalculatedVelocity = 22; // px per second
+
+    // Load saved pace multiplier from localStorage (default: 1.0x)
+    let scrollSpeedMultiplier = parseFloat(localStorage.getItem('planck_scroll_speed') || '1.0');
+
+    function initAutoScrollUI() {
+      const slider = document.getElementById('qaScrollSpeedSlider');
+      const label = document.getElementById('qaScrollSpeedLabel');
+      if (slider) slider.value = scrollSpeedMultiplier.toFixed(1);
+      if (label) label.textContent = `${scrollSpeedMultiplier.toFixed(1)}x`;
+      updatePlayPauseButtonUI();
+    }
+
+    function onScrollSpeedSliderChange(val) {
+      scrollSpeedMultiplier = parseFloat(val) || 1.0;
+      localStorage.setItem('planck_scroll_speed', scrollSpeedMultiplier.toString());
+      const label = document.getElementById('qaScrollSpeedLabel');
+      if (label) label.textContent = `${scrollSpeedMultiplier.toFixed(1)}x`;
+      recalculateScrollVelocity();
+    }
+    window.onScrollSpeedSliderChange = onScrollSpeedSliderChange;
+
+    function toggleScrollPlayPause() {
+      isScrollManuallyPaused = !isScrollManuallyPaused;
+      updatePlayPauseButtonUI();
+      if (!isScrollManuallyPaused && !teleprompterRaf) {
+        startTeleprompterAutoScroll();
+      }
+    }
+    window.toggleScrollPlayPause = toggleScrollPlayPause;
+
+    function updatePlayPauseButtonUI() {
+      const icon = document.getElementById('qaScrollPlayPauseIcon');
+      const text = document.getElementById('qaScrollPlayPauseText');
+      if (!icon) return;
+
+      if (isScrollManuallyPaused) {
+        icon.innerHTML = `<polygon points="5 3 19 12 5 21 5 3" fill="currentColor"/>`;
+        icon.className = 'w-3 h-3 text-amber-400';
+        if (text) text.textContent = 'Paused';
+      } else {
+        icon.innerHTML = `<rect width="4" height="16" x="6" y="4" fill="currentColor"/><rect width="4" height="16" x="14" y="4" fill="currentColor"/>`;
+        icon.className = 'w-3 h-3 text-emerald-400';
+        if (text) text.textContent = 'Auto';
+      }
+    }
+
+    function updateScrollProgressBar(currentScroll, maxScroll) {
+      const bar = document.getElementById('qaScrollProgressBar');
+      if (!bar) return;
+      if (maxScroll <= 5) {
+        bar.style.width = '100%';
+        return;
+      }
+      const pct = Math.min(100, Math.max(0, (currentScroll / maxScroll) * 100));
+      bar.style.width = `${pct.toFixed(1)}%`;
+    }
+
+    function recalculateScrollVelocity() {
+      if (!qaAnswerContent) return;
+      const text = qaAnswerContent.innerText || '';
+      const words = text.split(/\s+/).filter(Boolean).length;
+      const maxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
+
+      if (maxScroll <= 15) {
+        currentCalculatedVelocity = 0;
+        updateScrollProgressBar(maxScroll, maxScroll);
+        return;
+      }
+
+      // Average technical speech pace = 135 words per minute (~2.25 words / sec)
+      const estimatedSpeakingSec = Math.max(8, (words / 135) * 60);
+      const rawVelocity = maxScroll / estimatedSpeakingSec;
+      
+      // Apply user pace multiplier and clamp within comfortable readable range (10px/s to 55px/s)
+      currentCalculatedVelocity = Math.max(10, Math.min(55, rawVelocity * scrollSpeedMultiplier));
+    }
+
+    function startTeleprompterAutoScroll() {
+      stopTeleprompterAutoScroll();
+      if (!qaAnswerContent) return;
+
+      isScrollManuallyPaused = false;
+      updatePlayPauseButtonUI();
+
+      // Recalculate container dimensions after DOM render reflow completes
+      requestAnimationFrame(() => {
+        const maxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
+        updateScrollProgressBar(qaAnswerContent.scrollTop, maxScroll);
+
+        if (maxScroll <= 15) {
+          return;
+        }
+
+        recalculateScrollVelocity();
+
+        // 2.0-second initial reading grace period before scrolling begins
+        initialReadTimer = setTimeout(() => {
+          let lastTimestamp = performance.now();
+
+          function step(now) {
+            if (!isUserPausingScroll && !isScrollManuallyPaused && qaAnswerContent) {
+              const dt = (now - lastTimestamp) / 1000;
+              const currentMaxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
+
+              if (currentMaxScroll > 15 && qaAnswerContent.scrollTop < currentMaxScroll) {
+                const stepPx = currentCalculatedVelocity * dt;
+                qaAnswerContent.scrollTop += stepPx;
+                if (pipAnswerElem) {
+                  pipAnswerElem.scrollTop += stepPx;
+                }
+                updateScrollProgressBar(qaAnswerContent.scrollTop, currentMaxScroll);
+              } else if (qaAnswerContent.scrollTop >= currentMaxScroll) {
+                updateScrollProgressBar(currentMaxScroll, currentMaxScroll);
+                stopTeleprompterAutoScroll();
+                return;
+              }
+            }
+            lastTimestamp = now;
+            teleprompterRaf = requestAnimationFrame(step);
+          }
+          teleprompterRaf = requestAnimationFrame(step);
+        }, 2000);
+      });
+    }
+
+    function stopTeleprompterAutoScroll() {
+      if (teleprompterRaf) {
+        cancelAnimationFrame(teleprompterRaf);
+        teleprompterRaf = null;
+      }
+      if (initialReadTimer) {
+        clearTimeout(initialReadTimer);
+        initialReadTimer = null;
+      }
+      if (resumeScrollTimer) {
+        clearTimeout(resumeScrollTimer);
+        resumeScrollTimer = null;
+      }
+      isUserPausingScroll = false;
+    }
+
+    // Attach user scroll listener
+    if (qaAnswerContent) {
+      const onUserScroll = () => {
+        isUserPausingScroll = true;
+        updateScrollProgressBar(qaAnswerContent.scrollTop, qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight);
+        if (resumeScrollTimer) clearTimeout(resumeScrollTimer);
+        resumeScrollTimer = setTimeout(() => {
+          isUserPausingScroll = false;
+        }, 3000);
+      };
+      qaAnswerContent.addEventListener('wheel', onUserScroll, { passive: true });
+      qaAnswerContent.addEventListener('touchstart', onUserScroll, { passive: true });
+    }
+
+    // Keyboard Hotkeys: Spacebar (Play/Pause scroll), [ / ] (Decrease/Increase speed)
+    window.addEventListener('keydown', (e) => {
+      const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+      if (activeTag === 'input' || activeTag === 'textarea' || (document.activeElement && document.activeElement.isContentEditable)) {
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        toggleScrollPlayPause();
+      } else if (e.key === '[') {
+        const slider = document.getElementById('qaScrollSpeedSlider');
+        if (slider) {
+          const newVal = Math.max(0.6, parseFloat(slider.value) - 0.1);
+          slider.value = newVal.toFixed(1);
+          onScrollSpeedSliderChange(newVal);
+        }
+      } else if (e.key === ']') {
+        const slider = document.getElementById('qaScrollSpeedSlider');
+        if (slider) {
+          const newVal = Math.min(1.8, parseFloat(slider.value) + 0.1);
+          slider.value = newVal.toFixed(1);
+          onScrollSpeedSliderChange(newVal);
+        }
+      }
+    });
+
+    document.addEventListener('DOMContentLoaded', initAutoScrollUI);
 
     function renderPastHistory() {
       if (!pastTurns || pastTurns.length === 0) return;
@@ -1731,35 +1953,35 @@
             question: currentQuestion
           }));
         } catch (e) {}
+      } else {
+        // Fallback to REST only when WebSocket is unavailable
+        const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+        const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+        if (refreshToken) headers['x-refresh-token'] = refreshToken;
+
+        fetch('/api/telecom/generate', {
+          method: 'POST',
+          headers: headers,
+          credentials: 'same-origin',
+          body: JSON.stringify({ text: currentQuestion, roomId: roomId, guidance: guidance })
+        })
+        .then(async res => {
+          const data = await res.json();
+          if (res.status === 403 && data.error === 'quota_depleted') {
+            showQuotaDepletedNotice(data.message);
+            return;
+          }
+          if (data && data.answer && (!currentAiAnswer || currentAiAnswer.length < 20)) {
+            currentAiAnswer = data.answer;
+            renderFormattedQaAnswer(currentAiAnswer);
+            qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
+            qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
+          }
+        })
+        .catch(err => console.warn('[Steer REST error]:', err));
       }
-
-      // Parallel direct REST fallback with token authentication
-      const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
-      const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
-      const headers = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      if (refreshToken) headers['x-refresh-token'] = refreshToken;
-
-      fetch('/api/telecom/generate', {
-        method: 'POST',
-        headers: headers,
-        credentials: 'same-origin',
-        body: JSON.stringify({ text: currentQuestion, roomId: roomId, guidance: guidance })
-      })
-      .then(async res => {
-        const data = await res.json();
-        if (res.status === 403 && data.error === 'quota_depleted') {
-          showQuotaDepletedNotice(data.message);
-          return;
-        }
-        if (data && data.answer && (!currentAiAnswer || currentAiAnswer.length < 20)) {
-          currentAiAnswer = data.answer;
-          renderFormattedQaAnswer(currentAiAnswer);
-          qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
-          qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
-        }
-      })
-      .catch(err => console.warn('[Steer REST error]:', err));
     }
 
 
@@ -1800,7 +2022,7 @@
     });
 
     // Gap D: Brevity Toggle (Concise vs Detailed Answer Re-Generation)
-    let activeBrevity = 'detailed';
+    let activeBrevity = 'concise';
     async function toggleBrevity(mode) {
       const isAllowed = await checkAuthAndQuota();
       if (!isAllowed) return;
@@ -1849,38 +2071,43 @@
       if (targetWs && targetWs.readyState === WebSocket.OPEN) {
         try {
           targetWs.send(JSON.stringify({
+            type: 'set_answer_style',
+            style: isConcise ? 'short' : 'deep'
+          }));
+          targetWs.send(JSON.stringify({
             type: 'steer_answer',
             guidance: guidance,
-            question: currentQuestion
+            question: currentQuestion,
+            style: isConcise ? 'short' : 'deep'
           }));
         } catch (e) {}
+      } else {
+        // Fallback to REST only when WebSocket is unavailable
+        const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
+        fetch('/api/telecom/generate', {
+          method: 'POST',
+          headers: headers,
+          credentials: 'same-origin',
+          body: JSON.stringify({ text: currentQuestion, roomId: roomId, guidance: guidance, style: isConcise ? 'short' : 'deep' })
+        })
+        .then(async res => {
+          const data = await res.json();
+          if (res.status === 403 && data.error === 'quota_depleted') {
+            showQuotaDepletedNotice(data.message);
+            return;
+          }
+          if (data && data.answer && (!currentAiAnswer || currentAiAnswer.length < 20)) {
+            currentAiAnswer = data.answer;
+            renderFormattedQaAnswer(currentAiAnswer);
+            qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
+            qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
+          }
+        })
+        .catch(err => console.warn('[Brevity REST Fallback error]:', err));
       }
-
-      // Parallel direct REST fallback to guarantee instantaneous regeneration regardless of WS latency
-      const token = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
-      const headers = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      fetch('/api/telecom/generate', {
-        method: 'POST',
-        headers: headers,
-        credentials: 'same-origin',
-        body: JSON.stringify({ text: currentQuestion, roomId: roomId, guidance: guidance })
-      })
-      .then(async res => {
-        const data = await res.json();
-        if (res.status === 403 && data.error === 'quota_depleted') {
-          showQuotaDepletedNotice(data.message);
-          return;
-        }
-        if (data && data.answer && (!currentAiAnswer || currentAiAnswer.length < 20)) {
-          currentAiAnswer = data.answer;
-          renderFormattedQaAnswer(currentAiAnswer);
-          qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
-          qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
-        }
-      })
-      .catch(err => console.warn('[Brevity REST Fallback error]:', err));
     }
 
     // Gap E: Client-Side Interview Playbook Downloader (Zero-Database Overhead)
@@ -2431,6 +2658,12 @@
 
         liveHostWs.onopen = () => {
           console.log('[Live Capture] Host WebSocket active! Setting up audio processor...');
+          try {
+            liveHostWs.send(JSON.stringify({
+              type: 'set_answer_style',
+              style: activeBrevity === 'concise' ? 'short' : 'deep'
+            }));
+          } catch (e) {}
           setupLiveAudioProcessing('output');
 
           isCapturingAudio = true;
@@ -2694,10 +2927,12 @@
       if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-slate-500 shrink-0'; hostStatusDot.title = 'Idle'; }
       if (hostStatusText) hostStatusText.textContent = 'Idle';
 
-      // 5. Sync remaining minutes balance when session ends
-      if (window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
-        window.PlanckAuth.checkSession();
-      }
+      // 5. Sync remaining minutes balance when session ends (wait 350ms for backend DB flush to finalize)
+      setTimeout(() => {
+        if (window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
+          window.PlanckAuth.checkSession();
+        }
+      }, 350);
 
       if (liveStepGuide) {
         liveStepGuide.innerHTML = `

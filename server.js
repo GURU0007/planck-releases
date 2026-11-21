@@ -133,6 +133,8 @@ function queueSubscriptionDeduction(userId, updatePayload, transactionPayload) {
   if (transactionPayload) {
     pendingTransactionInserts.push(transactionPayload);
   }
+  // Immediately flush to Supabase to prevent stale reads on fast page navigation or session stop
+  flushBatchBilling().catch(e => console.warn('[Batch Billing Immediate Flush Error]:', e.message));
 }
 
 async function flushBatchBilling() {
@@ -1938,6 +1940,12 @@ async function getAuthenticatedUser(token, refreshToken = null) {
       .select('*')
       .eq('user_id', user.id)
       .maybeSingle();
+
+    // Defensive read-through cache: overlay pending memory deduction so client never sees stale un-deducted quota
+    if (sub && pendingSubscriptionUpdates.has(user.id)) {
+      const pending = pendingSubscriptionUpdates.get(user.id);
+      Object.assign(sub, pending);
+    }
 
     // Auto-create subscription row if missing (20 Mins Free Trial: 10m Interview + 10m Recruiter across 2 services)
     if (!sub) {
@@ -3842,7 +3850,7 @@ wss.on('connection', async (ws, req) => {
     console.log(`[Spectator WS] Connected to room: "${roomId}"`);
     let room = liveRooms.get(roomId);
     if (!room) {
-      room = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: roomId.startsWith('recruiter_') ? 'short' : (roomId === 'main_room' ? 'deep' : 'bullets') };
+      room = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: 'short' };
       liveRooms.set(roomId, room);
     }
 
@@ -3875,7 +3883,7 @@ wss.on('connection', async (ws, req) => {
       history: room.history,
       currentQuestion: room.currentQuestion,
       currentAnswer: room.currentAnswer,
-      answerStyle: room.answerStyle || 'bullets',
+      answerStyle: room.answerStyle || 'short',
     }));
 
     // Inform host of updated spectator count
@@ -4047,7 +4055,7 @@ wss.on('connection', async (ws, req) => {
 
   let room = liveRooms.get(roomId);
   if (!room) {
-    room = { hostWs: ws, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: providedPin || null, answerStyle: 'bullets' };
+    room = { hostWs: ws, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: providedPin || null, answerStyle: 'short' };
     liveRooms.set(roomId, room);
   } else {
     // Single Concurrent Session Lock: Kick any existing host connection for this account room
@@ -4063,7 +4071,7 @@ wss.on('connection', async (ws, req) => {
     }
     room.hostWs = ws;
     if (providedPin) room.pin = providedPin;
-    if (!room.answerStyle) room.answerStyle = 'bullets';
+    if (!room.answerStyle) room.answerStyle = 'short';
   }
   if (authUser && userSub) {
     room.authUser = authUser;
@@ -4208,18 +4216,18 @@ wss.on('connection', async (ws, req) => {
         const accumulatedText = currentTurnPhrases.join(' ').trim();
         if (!accumulatedText || accumulatedText.length < 8) return;
 
-        // If the thought ends in a dangling connector without a question mark, wait a maximum of 999ms before forcing it
+        // If the thought ends in a dangling connector without a question mark, wait before forcing it
         if (!isForced && isIncompleteThought(accumulatedText)) {
-          console.log(`[Turn Hold] Incomplete thought ("${accumulatedText}"). Scheduling 999ms fallback...`);
+          console.log(`[Turn Hold] Incomplete thought ("${accumulatedText}"). Scheduling 1500ms fallback...`);
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           turnDebounceTimer = setTimeout(() => {
-            triggerAutoAnswer('Silence Timeout Fallback (999ms)', true);
-          }, 999);
+            triggerAutoAnswer('Silence Timeout Fallback (1500ms)', true);
+          }, 1500);
           return;
         }
 
         const now = Date.now();
-        if (now - lastAnswerGeneratedTime < 500) return;
+        if (now - lastAnswerGeneratedTime < 800) return;
 
         if (turnDebounceTimer) {
           clearTimeout(turnDebounceTimer);
@@ -4235,11 +4243,12 @@ wss.on('connection', async (ws, req) => {
         lastActiveQuestion = questionToAnswer;
         lastAnswerGeneratedTime = Date.now();
         currentTurnPhrases = [];
-        console.log(`[Copilot Auto-Trigger @ 999ms Max] ${triggerSource} Confirmed: "${questionToAnswer}"`);
+        const activeStyle = room ? (room.answerStyle || 'short') : 'short';
+        console.log(`[Copilot Auto-Trigger] ${triggerSource} Confirmed (style: ${activeStyle}): "${questionToAnswer}"`);
 
         try {
           isGenerating = true;
-          await generateInstantAnswer(questionToAnswer, ws, groq, roomId);
+          await generateInstantAnswer(questionToAnswer, ws, groq, roomId, null, activeStyle);
         } catch (err) {
           console.error('[Copilot Auto-Trigger Error]:', err);
         } finally {
@@ -4263,22 +4272,16 @@ wss.on('connection', async (ws, req) => {
           const isDuplicate = lastAdded && lastAdded.toLowerCase().trim() === cleanChunk.toLowerCase();
 
           if (!isDuplicate) {
-            // Check if speech arrives within amendment window:
-            if (lastActiveQuestion && timeSinceLastAnswer <= AMENDMENT_WINDOW_MS) {
-              if (isAmendmentContinuation(cleanChunk)) {
-                if (isLogisticalOrSmallTalk(cleanChunk)) {
-                  console.log(`[Amendment Filter] Dropping logistical filler during amendment window: "${cleanChunk}"`);
-                } else if (!lastActiveQuestion.toLowerCase().includes(cleanChunk.toLowerCase())) {
-                  console.log(`[Amendment Append] Adding continuation to previous question: "${cleanChunk}"`);
-                  currentTurnPhrases = [lastActiveQuestion, cleanChunk];
-                }
-              } else {
-                // Speaker started a brand-new question/topic -> forget previous answered question!
-                lastActiveQuestion = '';
-                currentTurnPhrases = [cleanChunk];
+            // Check if speech arrives within continuation/amendment window (up to 12s):
+            if (lastActiveQuestion && timeSinceLastAnswer <= 12000) {
+              if (isLogisticalOrSmallTalk(cleanChunk)) {
+                console.log(`[Turn Filter] Dropping logistical filler: "${cleanChunk}"`);
+              } else if (!lastActiveQuestion.toLowerCase().includes(cleanChunk.toLowerCase())) {
+                console.log(`[Turn Append] Accumulating continuation to question: "${cleanChunk}"`);
+                currentTurnPhrases = [lastActiveQuestion, cleanChunk];
               }
             } else {
-              // Beyond amendment window or normal turn accumulation
+              // Normal continuous turn accumulation across multiple sentences
               lastActiveQuestion = '';
               const alreadyInBuffer = currentTurnPhrases.some(p => p.toLowerCase().trim() === cleanChunk.toLowerCase());
               if (!alreadyInBuffer) {
@@ -4290,32 +4293,25 @@ wss.on('connection', async (ws, req) => {
           // Clean duplicate loops across the accumulated phrases
           const rawJoined = currentTurnPhrases.join(' ').trim();
           const currentTurn = deduplicatePhrases(rawJoined);
-          const silenceMs = 999; // Hard-capped at max 999ms
+          
+          // Natural conversational pause threshold (1500ms) to ensure long 30s multi-sentence questions are NEVER cut short
+          const hasQuestionEnding = /[?]$/.test(currentTurn) || /(?:explain|how|what|why|differentiate|compare)\b/i.test(currentTurn);
+          const silenceMs = hasQuestionEnding && isSpeechFinal && !isIncompleteThought(currentTurn) ? 1200 : 1600;
 
           console.log(`[Nova-3 Speech Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, timeout: ${silenceMs}ms)`);
 
-          // Start or reset the 999ms silence debounce timer
+          // Start or reset the silence debounce timer
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           turnDebounceTimer = setTimeout(() => {
             triggerAutoAnswer(`Silence Timer (${silenceMs}ms)`);
           }, silenceMs);
-
-          // If Deepgram marked speech_final and the thought is complete with question intent, trigger promptly in 350ms
-          if (isSpeechFinal) {
-            if (!isIncompleteThought(currentTurn)) {
-              if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
-              turnDebounceTimer = setTimeout(() => {
-                triggerAutoAnswer('SpeechFinal (350ms)');
-              }, 350);
-            }
-          }
         } else if (rawText.trim().length > 3) {
-          // If speaker is actively uttering interim words, keep extending the 999ms silence timer
+          // While speaker is actively uttering interim words, keep extending the silence timer
           if (turnDebounceTimer) {
             clearTimeout(turnDebounceTimer);
             turnDebounceTimer = setTimeout(() => {
-              triggerAutoAnswer('Interim Pause (999ms)');
-            }, 999);
+              triggerAutoAnswer('Interim Pause (1600ms)');
+            }, 1600);
           }
         }
 
@@ -4551,6 +4547,8 @@ wss.on('connection', async (ws, req) => {
 
           if (authUser) {
             userUnbilledSeconds.set(authUser.id, activeAudioSeconds);
+      // Immediately flush pending deductions on session end so quota cannot be restored
+      flushBatchBilling().catch(e => console.warn('[WS Close Billing Flush Error]:', e.message));
           }
 
           const updatePayload = {
@@ -4732,6 +4730,8 @@ wss.on('connection', async (ws, req) => {
       const durationFormatted = `${totalMins}:${remainderSec < 10 ? '0' : ''}${remainderSec}`;
       
       userUnbilledSeconds.set(authUser.id, activeAudioSeconds);
+      // Immediately flush pending deductions on session end so quota cannot be restored
+      flushBatchBilling().catch(e => console.warn('[WS Close Billing Flush Error]:', e.message));
 
       console.log(`[Session Recorded] User: ${authUser.email} | Duration: ${durationFormatted} (${totalSec}s) | Carryover: ${Math.round(activeAudioSeconds)}s | Final Balance: ${userSub?.minutes_balance || 0}m`);
 
@@ -4775,6 +4775,9 @@ CANDIDATE EXPERIENCE INJECTION RULES:
 - Sound like an authentic, battle-tested engineer speaking genuinely about their actual production experience.`;
 }
 
+// In-flight generation cache to prevent duplicate LLM streams when client sends parallel WS/REST requests
+const inFlightGenerations = new Map(); // key -> { time, promise }
+
 // Ultra-fast streaming answer generator with automatic model fallback and live spectator mirroring
 async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuidance = null, explicitStyle = null) {
   const activeGroq = groq || masterGroq;
@@ -4782,50 +4785,59 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
   const question = cleanQuestionForLLM(rawQuestion);
   const answerId = 'ans_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
 
-  function broadcast(obj) {
-    obj.answerId = answerId;
-    if (roomId) {
-      broadcastToRoom(roomId, obj, null);
-    } else if (ws && ws.readyState === WebSocket.OPEN) {
-      try { ws.send(JSON.stringify(obj)); } catch (e) {}
+  const dedupeKey = (roomId || 'default_room') + '::' + question.toLowerCase();
+  const existingGen = inFlightGenerations.get(dedupeKey);
+  if (existingGen && (Date.now() - existingGen.time < 3500)) {
+    console.log(`[Deduplication Guard] Reusing active in-flight generation for room "${roomId}": "${question.slice(0, 45)}"`);
+    return existingGen.promise;
+  }
+
+  const runGeneration = async () => {
+    function broadcast(obj) {
+      obj.answerId = answerId;
+      if (roomId) {
+        broadcastToRoom(roomId, obj, null);
+      } else if (ws && ws.readyState === WebSocket.OPEN) {
+        try { ws.send(JSON.stringify(obj)); } catch (e) {}
+      }
     }
-  }
 
-  if (!activeGroq) {
+    if (!activeGroq) {
+      broadcast({
+        type: 'answer_error',
+        message: 'Groq API key is not configured in .env.'
+      });
+      return;
+    }
+
+    // Quota enforcement: prevent answer generation when user has 0 minutes left
+    if (room && room.userSub && (room.userSub.minutes_balance || 0) <= 0) {
+      broadcast({
+        type: 'quota_depleted',
+        isFreeTrial: (room.userSub.plan_tier || 'free') === 'free',
+        minutesBalance: 0,
+        message: 'Your 20-minute free trial has ended. Please upgrade your subscription to continue generating answers.'
+      });
+      return;
+    }
+
+    if (room) {
+      room.currentQuestion = question;
+      room.currentAnswer = '';
+    }
+
+    const effectiveStyle = explicitStyle || (room ? room.answerStyle : 'short');
+    // Default to concise (under 50-70 words max) unless explicitly set to 'deep' or 'detailed'
+    const isConcise = (effectiveStyle !== 'deep' && effectiveStyle !== 'detailed');
+    const maxWords = isConcise ? 60 : 200;
+    const maxTokensToGenerate = isConcise ? 85 : 260;
+
     broadcast({
-      type: 'answer_error',
-      message: 'Groq API key is not configured in .env.'
+      type: 'answer_start',
+      question: question,
+      timestamp: new Date().toISOString(),
+      answerStyle: isConcise ? 'short' : 'deep'
     });
-    return;
-  }
-
-  // Quota enforcement: prevent answer generation when user has 0 minutes left
-  if (room && room.userSub && (room.userSub.minutes_balance || 0) <= 0) {
-    broadcast({
-      type: 'quota_depleted',
-      isFreeTrial: (room.userSub.plan_tier || 'free') === 'free',
-      minutesBalance: 0,
-      message: 'Your 20-minute free trial has ended. Please upgrade your subscription to continue generating answers.'
-    });
-    return;
-  }
-
-  if (room) {
-    room.currentQuestion = question;
-    room.currentAnswer = '';
-  }
-
-  const effectiveStyle = explicitStyle || (room ? room.answerStyle : null);
-  const isConcise = Boolean(steeringGuidance && /50\s*words|70\s*words|concise|elevator|crisp|brief|short/i.test(steeringGuidance)) || (effectiveStyle === 'short' || effectiveStyle === 'concise');
-  const maxWords = isConcise ? 50 : 200;
-  const maxTokensToGenerate = isConcise ? 70 : 260;
-
-  broadcast({
-    type: 'answer_start',
-    question: question,
-    timestamp: new Date().toISOString(),
-    answerStyle: isConcise ? 'short' : 'deep'
-  });
 
   // Fast-track logistical checks (e.g. "Can you hear me?", "Can you see my screen?") without dumping 180-word essays
   if (isLogisticalOrSmallTalk(question)) {
@@ -5044,6 +5056,15 @@ ${optimizedContext}`
       cleanMessage = 'All LLM failover tiers reached rate limits. Retrying shortly...';
     }
     broadcast({ type: 'answer_error', message: cleanMessage, answerId });
+  }
+  };
+
+  const genPromise = runGeneration();
+  inFlightGenerations.set(dedupeKey, { time: Date.now(), promise: genPromise });
+  try {
+    return await genPromise;
+  } finally {
+    setTimeout(() => inFlightGenerations.delete(dedupeKey), 3500);
   }
 }
 

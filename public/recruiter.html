@@ -1417,8 +1417,8 @@
         console.log('[Recruiter Dashboard] Connected to WebSocket');
         phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
         phoneStatusText.textContent = 'Carrier Bridge Ready';
-        // Register current answer style with server
-        socket.send(JSON.stringify({ type: 'set_answer_style', style: currentStyle || 'deep', roomId }));
+        // Register current answer style with server (default: short / concise)
+        socket.send(JSON.stringify({ type: 'set_answer_style', style: currentStyle || 'short', roomId }));
       };
 
       socket.onmessage = (event) => {
