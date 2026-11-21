@@ -1422,6 +1422,12 @@
           }
         }
         renderPastHistory();
+        const styleKey = (data.answerStyle === 'deep' || activeBrevity === 'detailed') ? 'deep' : 'short';
+        if (currentQuestion && currentAiAnswer) {
+          const entry = turnAnswersByStyle.get(currentQuestion) || {};
+          entry[styleKey] = currentAiAnswer;
+          turnAnswersByStyle.set(currentQuestion, entry);
+        }
         startTeleprompterAutoScroll();
       }
 
@@ -2021,8 +2027,10 @@
       }, 200);
     });
 
-    // Gap D: Brevity Toggle (Concise vs Detailed Answer Re-Generation)
+    // Gap D: Brevity Toggle & Turn Answer Cache (Instantaneous style switching)
     let activeBrevity = 'concise';
+    const turnAnswersByStyle = new Map(); // question -> { short: string, deep: string }
+
     async function toggleBrevity(mode) {
       const isAllowed = await checkAuthAndQuota();
       if (!isAllowed) return;
@@ -2046,15 +2054,38 @@
       }
       currentQuestion = q.trim();
       activeBrevity = mode;
+      const isConcise = (mode === 'concise');
+      const styleKey = isConcise ? 'short' : 'deep';
+
       const conciseBtn = document.getElementById('brevityConciseBtn');
       const detailedBtn = document.getElementById('brevityDetailedBtn');
-      const isConcise = (mode === 'concise');
-
       if (conciseBtn) {
         conciseBtn.className = isConcise ? 'px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer' : 'px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer';
       }
       if (detailedBtn) {
         detailedBtn.className = !isConcise ? 'px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer' : 'px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer';
+      }
+
+      // 1. Instant Cache Hit: If this style was already generated for this question, swap immediately!
+      const cachedAnswers = turnAnswersByStyle.get(currentQuestion);
+      if (cachedAnswers && cachedAnswers[styleKey]) {
+        console.log(`[Brevity Switch] Instant memory cache hit for "${styleKey}" style!`);
+        currentAiAnswer = cachedAnswers[styleKey];
+        renderFormattedQaAnswer(currentAiAnswer);
+        qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
+        qaAnswerStatusBadge.textContent = isConcise ? '✓ Ready (Concise <50w)' : '✓ Ready (Detailed 200w)';
+        startTeleprompterAutoScroll();
+
+        const targetWs = getActiveWs();
+        if (targetWs && targetWs.readyState === WebSocket.OPEN) {
+          try {
+            targetWs.send(JSON.stringify({
+              type: 'set_answer_style',
+              style: styleKey
+            }));
+          } catch(e) {}
+        }
+        return;
       }
 
       qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full animate-pulse';

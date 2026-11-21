@@ -3931,9 +3931,12 @@ wss.on('connection', async (ws, req) => {
             return;
           }
           const q = parsed.question || (room ? room.currentQuestion : '');
-          if (room) room.currentQuestion = q;
+          if (room) {
+            room.currentQuestion = q;
+            if (parsed.style) room.answerStyle = parsed.style;
+          }
           const targetRoomId = (room && Array.from(liveRooms.entries()).find(([_, r]) => r === room)?.[0]) || roomId;
-          await generateInstantAnswer(q, ws, masterGroq, targetRoomId, parsed.guidance);
+          await generateInstantAnswer(q, ws, masterGroq, targetRoomId, parsed.guidance, parsed.style);
         }
         if (parsed.type === 'clear_speech') {
           console.log(`[Spectator Clear Speech] Clearing speech buffer for room "${roomId}"`);
@@ -4702,8 +4705,11 @@ wss.on('connection', async (ws, req) => {
             }));
             return;
           }
+          if (room && parsed.style) {
+            room.answerStyle = parsed.style;
+          }
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
-          generateInstantAnswer(parsed.question || (room ? room.currentQuestion : ''), ws, groq, roomId, parsed.guidance);
+          generateInstantAnswer(parsed.question || (room ? room.currentQuestion : ''), ws, groq, roomId, parsed.guidance, parsed.style);
         }
       } catch (e) {}
     }
@@ -4785,10 +4791,15 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
   const question = cleanQuestionForLLM(rawQuestion);
   const answerId = 'ans_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
 
-  const dedupeKey = (roomId || 'default_room') + '::' + question.toLowerCase();
+  const effectiveStyle = explicitStyle || (room ? room.answerStyle : 'short');
+  const isConcise = (effectiveStyle !== 'deep' && effectiveStyle !== 'detailed');
+  const styleTag = isConcise ? 'short' : 'deep';
+  const steerTag = steeringGuidance ? steeringGuidance.trim().toLowerCase().slice(0, 30) : '';
+
+  const dedupeKey = `${roomId || 'default_room'}::${question.toLowerCase()}::${styleTag}::${steerTag}`;
   const existingGen = inFlightGenerations.get(dedupeKey);
   if (existingGen && (Date.now() - existingGen.time < 3500)) {
-    console.log(`[Deduplication Guard] Reusing active in-flight generation for room "${roomId}": "${question.slice(0, 45)}"`);
+    console.log(`[Deduplication Guard] Reusing active in-flight generation for room "${roomId}": "${question.slice(0, 45)}" (${styleTag})`);
     return existingGen.promise;
   }
 
