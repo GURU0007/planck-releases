@@ -2775,7 +2775,7 @@ const masterGroq = groqInstances.length > 0 ? groqInstances[0] : null;
 
 // Manual AI Answer Trigger Endpoint (Dual WebSocket + REST Direct)
 app.post('/api/telecom/generate', async (req, res) => {
-  const { text, roomId, guidance, style } = req.body;
+  const { text, roomId, guidance, style, silent } = req.body;
   if (!text || !text.trim()) return res.status(400).json({ error: 'Text is required' });
   const targetRoomId = (roomId || 'main_room').trim();
 
@@ -2803,12 +2803,13 @@ app.post('/api/telecom/generate', async (req, res) => {
     }
   }
 
-  console.log(`[REST Trigger Answer] Generating for: "${text.substring(0, 80)}..." in room "${targetRoomId}" with guidance: "${guidance || 'default'}" (style: ${style || 'default'})`);
+  const isSilent = Boolean(silent);
+  console.log(`[REST Trigger Answer] Generating for: "${text.substring(0, 80)}..." in room "${targetRoomId}" with guidance: "${guidance || 'default'}" (style: ${style || 'default'}, silent: ${isSilent})`);
 
   try {
-    await generateInstantAnswer(text, null, masterGroq, targetRoomId, guidance, style);
+    const genResult = await generateInstantAnswer(text, null, masterGroq, targetRoomId, guidance, style, isSilent);
     const updatedRoom = liveRooms.get(targetRoomId);
-    return res.json({ ok: true, answer: updatedRoom ? updatedRoom.currentAnswer : '' });
+    return res.json({ ok: true, answer: isSilent ? genResult : (updatedRoom ? updatedRoom.currentAnswer : '') });
   } catch (err) {
     console.error('[REST Trigger Error]:', err.message);
     return res.status(500).json({ error: err.message });
@@ -4755,7 +4756,7 @@ CANDIDATE EXPERIENCE INJECTION RULES:
 const inFlightGenerations = new Map(); // key -> { time, promise }
 
 // Ultra-fast streaming answer generator with automatic model fallback and live spectator mirroring
-async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuidance = null, explicitStyle = null) {
+async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuidance = null, explicitStyle = null, silent = false) {
   const activeGroq = groq || masterGroq;
   const room = roomId ? liveRooms.get(roomId) : null;
   const question = cleanQuestionForLLM(rawQuestion);
@@ -4766,7 +4767,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
   const styleTag = isConcise ? 'short' : 'deep';
   const steerTag = steeringGuidance ? steeringGuidance.trim().toLowerCase().slice(0, 30) : '';
 
-  const dedupeKey = `${roomId || 'default_room'}::${question.toLowerCase()}::${styleTag}::${steerTag}`;
+  const dedupeKey = `${roomId || 'default_room'}::${question.toLowerCase()}::${styleTag}::${steerTag}::${silent ? 'silent' : 'live'}`;
   const existingGen = inFlightGenerations.get(dedupeKey);
   if (existingGen && (Date.now() - existingGen.time < 3500)) {
     console.log(`[Deduplication Guard] Reusing active in-flight generation for room "${roomId}": "${question.slice(0, 45)}" (${styleTag})`);
@@ -4775,6 +4776,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
 
   const runGeneration = async () => {
     function broadcast(obj) {
+      if (silent) return; // Do not broadcast to room sockets during silent background prefetch
       obj.answerId = answerId;
       if (roomId) {
         broadcastToRoom(roomId, obj, ws);
@@ -4790,7 +4792,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
         type: 'answer_error',
         message: 'Groq API key is not configured in .env.'
       });
-      return;
+      return '';
     }
 
     // Quota enforcement: prevent answer generation when user has 0 minutes left
@@ -4801,10 +4803,10 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
         minutesBalance: 0,
         message: 'Your 20-minute free trial has ended. Please upgrade your subscription to continue generating answers.'
       });
-      return;
+      return '';
     }
 
-    if (room) {
+    if (room && !silent) {
       room.currentQuestion = question;
       room.currentAnswer = '';
     }
@@ -4825,7 +4827,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
   // Fast-track logistical checks (e.g. "Can you hear me?", "Can you see my screen?") without dumping 180-word essays
   if (isLogisticalOrSmallTalk(question)) {
     const quickResponse = getLogisticalQuickResponse(question);
-    if (room) {
+    if (room && !silent) {
       room.currentAnswer = quickResponse;
       room.history.push({
         question: question,
@@ -4838,7 +4840,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     }
     broadcast({ type: 'answer_token', token: quickResponse, tokenIndex: 1, answerId });
     broadcast({ type: 'answer_done', answerId, question, answerStyle: isConcise ? 'short' : 'deep' });
-    return;
+    return quickResponse;
   }
 
   // Resolve user-specific or room-specific resume profile
@@ -4970,6 +4972,7 @@ ${optimizedContext}`
       let tokensReceived = 0;
       let tokenIndex = 0;
       let hasHitCap = false;
+      let accumulatedText = '';
 
       for await (const chunk of stream) {
         if (hasHitCap) break;
@@ -4977,7 +4980,7 @@ ${optimizedContext}`
         const token = chunk.choices[0]?.delta?.content || '';
         if (token) {
           // In concise mode, strictly stop if model attempts to start a second paragraph
-          if (isConcise && (token.includes('\n\n') || (room && room.currentAnswer.includes('\n\n')))) {
+          if (isConcise && (token.includes('\n\n') || accumulatedText.includes('\n\n') || (room && room.currentAnswer.includes('\n\n')))) {
             console.log('[Word Ceiling Guard] Concise mode reached end of single paragraph. Stopping stream.');
             hasHitCap = true;
             break;
@@ -4985,11 +4988,12 @@ ${optimizedContext}`
 
           tokensReceived++;
           tokenIndex++;
-          if (room) room.currentAnswer += token;
+          accumulatedText += token;
+          if (room && !silent) room.currentAnswer += token;
           broadcast({ type: 'answer_token', token, tokenIndex, answerId });
 
           // Active word count guard
-          const currentWords = (room ? room.currentAnswer : '').split(/\s+/).filter(Boolean).length;
+          const currentWords = (accumulatedText || '').split(/\s+/).filter(Boolean).length;
           if (isConcise && currentWords >= 65) {
             if (/[.!?]$/.test(token.trim()) || currentWords >= 72) {
               console.log(`[Word Ceiling Guard] Concise mode reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
@@ -5008,6 +5012,18 @@ ${optimizedContext}`
 
       if (tokensReceived === 0) {
         throw new Error(`Model ${modelToUse} produced 0 content tokens`);
+      }
+
+      accumulatedText = accumulatedText
+        .replace(/[\s,;:—-]+(?:and|or|but|with|as|so)[\s,;:—-]*$/i, '.')
+        .trim();
+      if (isConcise) {
+        accumulatedText = accumulatedText.split(/\n\s*\n/)[0].trim();
+      }
+
+      if (silent) {
+        streamSuccess = true;
+        return accumulatedText;
       }
 
       if (room && room.currentAnswer) {
@@ -5064,7 +5080,7 @@ ${optimizedContext}`
 
       broadcast({ type: 'answer_done', answerId, question, answerStyle: isConcise ? 'short' : 'deep' });
       streamSuccess = true;
-      break; // Successfully completed!
+      return silent ? accumulatedText : (room ? room.currentAnswer : accumulatedText);
     } catch (err) {
       console.warn(`[Groq Hot-Failover] Tier ${tierIdx + 1} (${modelToUse}) failed:`, err.message);
       lastError = err;

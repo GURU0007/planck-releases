@@ -1439,7 +1439,9 @@
           }
         }
         renderPastHistory();
-        const styleKey = (data.answerStyle === 'deep' || activeBrevity === 'detailed') ? 'deep' : 'short';
+        const styleKey = (data.answerStyle === 'deep' || data.answerStyle === 'short')
+          ? data.answerStyle
+          : (activeBrevity === 'detailed' ? 'deep' : 'short');
         const normKey = (typeof normalizeQuestionKey === 'function') 
           ? normalizeQuestionKey(currentQuestion || data.question)
           : (currentQuestion || '').toLowerCase().trim();
@@ -2092,15 +2094,19 @@
         method: 'POST',
         headers: headers,
         credentials: 'same-origin',
-        body: JSON.stringify({ text: question, roomId: roomId, style: altStyle })
+        body: JSON.stringify({ text: question, roomId: roomId, style: altStyle, silent: true })
       })
       .then(async res => {
         const data = await res.json();
         if (data && data.answer) {
           const currentEntry = turnAnswersByStyle.get(normKey) || {};
-          currentEntry[altStyle] = data.answer;
-          turnAnswersByStyle.set(normKey, currentEntry);
-          console.log(`[0ms Cache Prefetch] Alternative style "${altStyle}" cached in background for "${normKey.slice(0, 35)}..."`);
+          const existingStyleAnswer = currentEntry[currentStyle];
+          // Guard: Only cache if genuinely non-empty and not an accidental duplicate of currentStyle
+          if (!existingStyleAnswer || data.answer.trim() !== existingStyleAnswer.trim()) {
+            currentEntry[altStyle] = data.answer.trim();
+            turnAnswersByStyle.set(normKey, currentEntry);
+            console.log(`[0ms Cache Prefetch] Alternative style "${altStyle}" cached in background for "${normKey.slice(0, 35)}..."`);
+          }
         }
       })
       .catch(() => {})
@@ -2145,25 +2151,31 @@
 
       // 1. Instant Cache Hit (0ms): Swap immediately from RAM!
       const cachedAnswers = normKey ? turnAnswersByStyle.get(normKey) : null;
+      const oppositeKey = isConcise ? 'deep' : 'short';
       if (cachedAnswers && cachedAnswers[styleKey]) {
-        console.log(`[Brevity Switch] Instant memory cache hit for "${styleKey}" style!`);
-        currentAiAnswer = cachedAnswers[styleKey];
-        renderFormattedQaAnswer(currentAiAnswer);
-        qaAnswerContent.scrollTop = 0; // Stick to top immediately!
-        qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
-        qaAnswerStatusBadge.textContent = isConcise ? '✓ Ready (Concise <50w)' : '✓ Ready (Detailed 200w)';
-        startTeleprompterAutoScroll();
+        if (!cachedAnswers[oppositeKey] || cachedAnswers[styleKey].trim() !== cachedAnswers[oppositeKey].trim()) {
+          console.log(`[Brevity Switch] Instant memory cache hit for "${styleKey}" style!`);
+          currentAiAnswer = cachedAnswers[styleKey];
+          renderFormattedQaAnswer(currentAiAnswer);
+          qaAnswerContent.scrollTop = 0; // Stick to top immediately!
+          qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
+          qaAnswerStatusBadge.textContent = isConcise ? '✓ Ready (Concise <50w)' : '✓ Ready (Detailed 200w)';
+          startTeleprompterAutoScroll();
 
-        const targetWs = getActiveWs();
-        if (targetWs && targetWs.readyState === WebSocket.OPEN) {
-          try {
-            targetWs.send(JSON.stringify({
-              type: 'set_answer_style',
-              style: styleKey
-            }));
-          } catch(e) {}
+          const targetWs = getActiveWs();
+          if (targetWs && targetWs.readyState === WebSocket.OPEN) {
+            try {
+              targetWs.send(JSON.stringify({
+                type: 'set_answer_style',
+                style: styleKey
+              }));
+            } catch(e) {}
+          }
+          return;
+        } else {
+          console.warn(`[Brevity Switch] Cache entry for "${styleKey}" was identical to "${oppositeKey}". Purging invalid duplicate.`);
+          delete cachedAnswers[styleKey];
         }
-        return;
       }
 
       qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full animate-pulse';
