@@ -579,7 +579,7 @@
         if (data.type === 'answer' && this.spectatorPeer) {
           console.log('[P2P Viewer] Received WebRTC answer from host');
           await this.spectatorPeer.setRemoteDescription(new RTCSessionDescription(data));
-          this.updateStatus('Live Connected (15 FPS)', 'emerald');
+          this.updateStatus('Live Connected', 'emerald');
 
           // Flush queued viewer candidates
           for (const cand of this.pendingViewerCandidates) {
@@ -650,7 +650,7 @@
       pc.onconnectionstatechange = () => {
         console.log('[P2P Viewer] Connection state:', pc.connectionState);
         if (pc.connectionState === 'connected') {
-          this.updateStatus('Live Connected (15 FPS)', 'emerald');
+          this.updateStatus('Live Connected', 'emerald');
           if (this.reconnectTimer) {
             clearTimeout(this.reconnectTimer);
             this.reconnectTimer = null;
