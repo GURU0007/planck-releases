@@ -250,7 +250,7 @@
           </div>
 
           <!-- 1. Primary Action Grid: Scroll & Capture -->
-          <div class="grid grid-cols-4 gap-1.5 mb-2">
+          <div class="grid grid-cols-4 gap-1.5">
             <!-- Scroll Up -->
             <button onclick="window.PlanckRemoteController.scrollPrompter(-140)" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold py-1.5 px-1 rounded-lg text-xs flex flex-col items-center justify-center gap-0.5 border border-slate-700/60 shadow-xs transition cursor-pointer" title="Scroll Candidate Prompter Up">
               <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m18 15-6-6-6 6"/></svg>
@@ -273,42 +273,6 @@
             <button onclick="window.PlanckRemoteController.clearPrompter()" class="bg-slate-800 hover:bg-rose-950/60 hover:text-rose-300 active:scale-95 text-slate-300 font-bold py-1.5 px-1 rounded-lg text-xs flex flex-col items-center justify-center gap-0.5 border border-slate-700/60 transition cursor-pointer" title="Clear Candidate Prompter">
               <svg class="w-3.5 h-3.5 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/></svg>
               <span class="text-[10px]">Clear</span>
-            </button>
-          </div>
-
-          <!-- 2. Style & Stealth Tuning Row -->
-          <div class="flex items-center gap-2 mb-2">
-            <!-- Mode Toggle: Short vs Deep -->
-            <div class="flex-1 bg-slate-950/80 p-0.5 rounded-lg flex border border-slate-800">
-              <button id="remoteStyleShortBtn" onclick="window.PlanckRemoteController.setStyle('short'); this.className='flex-1 py-1 rounded text-[10px] font-bold bg-indigo-600 text-white shadow-xs'; document.getElementById('remoteStyleDeepBtn').className='flex-1 py-1 rounded text-[10px] font-semibold text-slate-400 hover:text-white';" class="flex-1 py-1 rounded text-[10px] font-bold bg-indigo-600 text-white shadow-xs cursor-pointer">
-                ⚡ Short
-              </button>
-              <button id="remoteStyleDeepBtn" onclick="window.PlanckRemoteController.setStyle('deep'); this.className='flex-1 py-1 rounded text-[10px] font-bold bg-indigo-600 text-white shadow-xs'; document.getElementById('remoteStyleShortBtn').className='flex-1 py-1 rounded text-[10px] font-semibold text-slate-400 hover:text-white';" class="flex-1 py-1 rounded text-[10px] font-semibold text-slate-400 hover:text-white cursor-pointer">
-                🧠 Deep
-              </button>
-            </div>
-
-            <!-- Font Sizing: A- / A+ -->
-            <div class="flex items-center gap-1 bg-slate-950/80 p-0.5 rounded-lg border border-slate-800 shrink-0">
-              <button onclick="window.PlanckRemoteController.setFontSize(-1)" class="px-2 py-0.5 text-[10px] font-bold text-slate-300 hover:text-white rounded hover:bg-slate-800 cursor-pointer" title="Decrease Candidate Font Size">A-</button>
-              <span class="text-[9px] text-slate-500">|</span>
-              <button onclick="window.PlanckRemoteController.setFontSize(1)" class="px-2 py-0.5 text-[10px] font-bold text-slate-300 hover:text-white rounded hover:bg-slate-800 cursor-pointer" title="Increase Candidate Font Size">A+</button>
-            </div>
-
-            <!-- Opacity Slider -->
-            <div class="flex items-center gap-1.5 bg-slate-950/80 px-2 py-1 rounded-lg border border-slate-800 shrink-0">
-              <span class="text-[9px] text-slate-400 font-semibold">Ghost:</span>
-              <input type="range" min="20" max="100" value="100" oninput="window.PlanckRemoteController.setOpacity(this.value); document.getElementById('remoteOpacityVal').textContent = this.value + '%';" class="w-14 accent-cyan-400 cursor-pointer h-1 bg-slate-700 rounded-lg">
-              <span id="remoteOpacityVal" class="text-[9px] font-mono text-cyan-300 w-6 text-right">100%</span>
-            </div>
-          </div>
-
-          <!-- 3. Remote Steer / Whisper Input -->
-          <div class="flex items-center gap-1.5">
-            <input id="remoteSteerInput" type="text" placeholder="Whisper guidance to candidate prompter..." class="flex-1 bg-slate-950 border border-slate-800 text-slate-200 text-xs px-2.5 py-1.5 rounded-lg focus:outline-none focus:border-cyan-500 placeholder-slate-500" onkeydown="if(event.key==='Enter') document.getElementById('remoteSteerSendBtn').click();">
-            <button id="remoteSteerSendBtn" onclick="const input = document.getElementById('remoteSteerInput'); if(window.PlanckRemoteController.steerAnswer(input.value)) { input.value = ''; }" class="bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-bold px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer flex items-center gap-1 shrink-0 shadow-xs" title="Send steering guidance to candidate prompter">
-              <span>Send</span>
-              <svg class="w-3 h-3 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
             </button>
           </div>
         </div>
