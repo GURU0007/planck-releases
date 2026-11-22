@@ -74,13 +74,16 @@ let redisSub = null;
 let redisClient = null;
 let isRedisConnected = false;
 
-const REDIS_URL = process.env.REDIS_URL;
+const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.TEST);
+
+const REDIS_URL = isTestEnv ? null : process.env.REDIS_URL;
 if (REDIS_URL) {
   try {
     const redisOptions = {
       maxRetriesPerRequest: 3,
       enableReadyCheck: true,
-      lazyConnect: false
+      lazyConnect: false,
+      retryStrategy: () => null // Prevent infinite retry loops during failures
     };
     redisPub = new Redis(REDIS_URL, redisOptions);
     redisSub = new Redis(REDIS_URL, redisOptions);
@@ -100,6 +103,13 @@ if (REDIS_URL) {
         if (err) console.error('[Redis Sub Error]:', err.message);
         else console.log(`[Redis Sub] Subscribed to planck:room_broadcast (${count} channels)`);
       });
+    });
+    redisSub.on('error', (err) => {
+      console.warn('[Redis Sub Error]:', err.message);
+    });
+
+    redisClient.on('error', (err) => {
+      console.warn('[Redis Client Error]:', err.message);
     });
 
     redisSub.on('message', (channel, message) => {
@@ -184,6 +194,7 @@ async function flushBatchBilling() {
 
 // Flush batch billing every 15 seconds
 const batchBillingTimer = setInterval(flushBatchBilling, 15000);
+if (batchBillingTimer.unref) batchBillingTimer.unref();
 
 process.on('SIGTERM', async () => {
   await flushBatchBilling();
@@ -486,7 +497,9 @@ async function syncRegisteredPhonesFromSupabase() {
     console.warn('[Phone Sync Boot Warn]:', e.message);
   }
 }
-setTimeout(syncRegisteredPhonesFromSupabase, 1000);
+if (!isTestEnv) {
+  setTimeout(syncRegisteredPhonesFromSupabase, 1000);
+}
 
 const roomToUserIdMap = new Map();
 
@@ -867,7 +880,7 @@ app.use(express.static(path.join(__dirname, 'public'), {
 const liveRooms = new Map();
 
 // Periodic Memory Scavenger: Cleans up abandoned rooms & stale calls to keep RAM usage low (<40%)
-setInterval(() => {
+const roomScavengerTimer = setInterval(() => {
   for (const [rId, room] of liveRooms.entries()) {
     if (rId === 'main_room' || rId === 'session_default') continue;
     const isHostActive = room.hostWs && room.hostWs.readyState === WebSocket.OPEN;
@@ -885,6 +898,7 @@ setInterval(() => {
     }
   }
 }, 10 * 60 * 1000);
+if (roomScavengerTimer.unref) roomScavengerTimer.unref();
 
 // Comprehensive High-Priority Computer Science & Technical Terms for Deepgram Nova-3 Live Keyterm Prompting
 // High-Priority Computer Science & Technical Terms for Deepgram Nova-3 Live Keyterm Prompting
@@ -2132,7 +2146,7 @@ function clearLoginLockout(ip) {
 }
 
 // Periodic cleanup every 30 minutes to prevent memory accumulation from stale IPs
-setInterval(() => {
+const staleIpCleanupTimer = setInterval(() => {
   const now = Date.now();
   for (const [ip, history] of ipOtpRequests.entries()) {
     const valid = history.filter(ts => now - ts < 3600000);
@@ -2145,6 +2159,7 @@ setInterval(() => {
     }
   }
 }, 30 * 60 * 1000);
+if (staleIpCleanupTimer.unref) staleIpCleanupTimer.unref();
 
 // POST /api/auth/send-signup-otp - Dispatches SMS OTP for mobile verification
 app.post('/api/auth/send-signup-otp', async (req, res) => {
@@ -5187,11 +5202,32 @@ ${optimizedContext}`
   }
 }
 
-server.listen(PORT, () => {
-  console.log(`=======================================================`);
-  console.log(`🚀 planck.ai running at http://localhost:${PORT}`);
-  console.log(`   - Deepgram Nova-3: Natural Turn Detection (350ms)`);
-  console.log(`   - Incomplete Thought Filter: ACTIVE (No cut-offs)`);
-  console.log(`   - Groq LLM: Streaming Qwen 3.8 (~120ms TTFT)`);
-  console.log(`=======================================================`);
-});
+if (require.main === module) {
+  server.listen(PORT, () => {
+    console.log(`=======================================================`);
+    console.log(`🚀 planck.ai running at http://localhost:${PORT}`);
+    console.log(`   - Deepgram Nova-3: Natural Turn Detection (350ms)`);
+    console.log(`   - Incomplete Thought Filter: ACTIVE (No cut-offs)`);
+    console.log(`   - Groq LLM: Streaming Qwen 3.8 (~120ms TTFT)`);
+    console.log(`=======================================================`);
+  });
+}
+
+module.exports = {
+  app,
+  server,
+  liveRooms,
+  roomToUserIdMap,
+  pendingSubscriptionUpdates,
+  pendingTransactionInserts,
+  userUnbilledSeconds,
+  flushBatchBilling,
+  queueSubscriptionDeduction,
+  getAccountRoomId,
+  validateAndNormalizeUSPhone,
+  normalizePhoneNumber,
+  cleanQuestionForLLM,
+  isLogisticalOrSmallTalk,
+  getLogisticalQuickResponse,
+  generateInstantAnswer
+};

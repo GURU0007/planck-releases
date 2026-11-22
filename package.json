@@ -5,6 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node --max-old-space-size=1024 server.js",
+    "test": "node --test --env-file-if-exists=.env.test tests/*.test.js",
+    "check": "node --check server.js",
     "stealth": "npx electron stealth-overlay.js",
     "build:stealth": "npx @electron/packager ./stealth-package dwm-assist --platform=win32 --arch=x64 --out=dist --overwrite"
   },

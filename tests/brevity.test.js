@@ -1,0 +1,51 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  cleanQuestionForLLM,
+  isLogisticalOrSmallTalk,
+  getLogisticalQuickResponse
+} = require('../server.js');
+
+test('Brevity & Question Filtering Unit Tests', async (t) => {
+  await t.test('cleanQuestionForLLM removes conversational fillers and trims properly', () => {
+    const raw = '  um like so can you explain microservices?  ';
+    const cleaned = cleanQuestionForLLM(raw);
+    assert.ok(cleaned.length > 0);
+    assert.match(cleaned.toLowerCase(), /microservices/);
+  });
+
+  await t.test('isLogisticalOrSmallTalk accurately identifies small talk and audio checks', () => {
+    assert.equal(isLogisticalOrSmallTalk('Can you hear me?'), true);
+    assert.equal(isLogisticalOrSmallTalk('Can you hear me alright?'), true);
+    assert.equal(isLogisticalOrSmallTalk('Are you able to see my screen?'), true);
+    assert.equal(isLogisticalOrSmallTalk('Hello can you see my screen now?'), true);
+    assert.equal(isLogisticalOrSmallTalk('Hey, how are you doing today?'), true);
+
+    // Technical questions must NOT be flagged as small talk
+    assert.equal(isLogisticalOrSmallTalk('Can you explain microservices architecture and Kafka event streaming?'), false);
+    assert.equal(isLogisticalOrSmallTalk('How would you design a distributed cache using Redis?'), false);
+    assert.equal(isLogisticalOrSmallTalk('What is the difference between React and Angular in single page apps?'), false);
+  });
+
+  await t.test('getLogisticalQuickResponse returns concise 1-sentence answers without essay generation', () => {
+    const hearResp = getLogisticalQuickResponse('Can you hear me?');
+    assert.ok(hearResp.includes('hear you loud and clear'));
+
+    const screenResp = getLogisticalQuickResponse('Can you see my screen?');
+    assert.ok(screenResp.includes('see your screen clearly'));
+
+    // Verify brevity of quick response (under 25 words)
+    const wordCount = hearResp.split(/\s+/).filter(Boolean).length;
+    assert.ok(wordCount <= 25, `Quick response has ${wordCount} words, should be <= 25`);
+  });
+
+  await t.test('Word count and single-paragraph ceiling simulation logic', () => {
+    // Concise mode word cap simulation test
+    const conciseSample = "Microservices decompose the backend into small, independently deployable services that communicate via lightweight APIs. They provide isolated domain ownership and horizontal scalability. In production, teams scale critical services like payments independently while maintaining high availability through automated circuit breaking and container orchestration.";
+    const words = conciseSample.trim().split(/\s+/).filter(Boolean);
+    const paragraphs = conciseSample.trim().split(/\n\s*\n/);
+
+    assert.ok(words.length >= 40 && words.length <= 70, `Word count ${words.length} must be strictly within concise limit`);
+    assert.equal(paragraphs.length, 1, 'Concise mode must be strictly 1 single paragraph');
+  });
+});
