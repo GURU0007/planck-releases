@@ -297,6 +297,10 @@
 
       const images = capturedScreenshots.map(s => s.dataUrl);
 
+      const targetRoomId = (window.getLiveRoomId && typeof window.getLiveRoomId === 'function')
+        ? window.getLiveRoomId()
+        : (localStorage.getItem('planck_room_id') || 'main_room');
+
       const res = await fetch('/api/code/solve', {
         method: 'POST',
         headers: headers,
@@ -304,7 +308,7 @@
         body: JSON.stringify({
           images: images,
           language: currentLanguage,
-          roomId: localStorage.getItem('planck_room_id') || 'main_room'
+          roomId: targetRoomId
         })
       });
 
@@ -340,9 +344,13 @@
       const headers = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
+      const targetRoomId = (window.getLiveRoomId && typeof window.getLiveRoomId === 'function')
+        ? window.getLiveRoomId()
+        : (localStorage.getItem('planck_room_id') || 'main_room');
+
       const bodyPayload = {
         language: lang,
-        roomId: localStorage.getItem('planck_room_id') || 'main_room'
+        roomId: targetRoomId
       };
 
       if (hasScreenshots) {
@@ -383,23 +391,22 @@
     modal.innerHTML = `
       <div class="relative w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden text-white">
         <!-- Header -->
-        <div class="px-4 sm:px-6 py-3 border-b border-slate-800 flex items-center justify-between bg-slate-950/90 shrink-0">
-          <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-xl bg-indigo-600/30 border border-indigo-500/50 flex items-center justify-center text-indigo-400">
+        <div class="px-3 sm:px-6 py-2.5 sm:py-3 border-b border-slate-800 flex flex-wrap items-center justify-between bg-slate-950/90 shrink-0 gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-indigo-600/30 border border-indigo-500/50 flex items-center justify-center text-indigo-400 shrink-0">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
             </div>
-            <div>
-              <h3 class="text-sm font-bold text-white flex items-center gap-1.5 sm:gap-2">
-                <span>LeetCode Multi-Snapper</span>
-                <span id="shotCountPill" class="text-[10px] bg-indigo-950 border border-indigo-700/60 text-indigo-300 font-mono px-2 py-0.5 rounded-full font-bold">0/5 Shots</span>
-                <span class="text-[10px] bg-emerald-950 border border-emerald-700/60 text-emerald-300 font-mono px-1.5 py-0.2 rounded font-bold">1.2s Groq</span>
+            <div class="min-w-0">
+              <h3 class="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5 sm:gap-2 truncate">
+                <span>Code Snapper</span>
+                <span id="shotCountPill" class="text-[10px] bg-indigo-950 border border-indigo-700/60 text-indigo-300 font-mono px-1.5 py-0.5 rounded-full font-bold">0/5</span>
               </h3>
             </div>
           </div>
 
           <!-- Controls: Language Selector, Copy & Close -->
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <select id="codeLangSelect" class="bg-slate-950 border border-slate-800 text-slate-200 text-xs font-semibold rounded-lg px-2 sm:px-2.5 py-1 focus:outline-none focus:border-indigo-500 cursor-pointer">
+            <select id="codeLangSelect" class="bg-slate-950 border border-slate-800 text-slate-200 text-xs font-semibold rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-500 cursor-pointer">
               <option value="Python">Python</option>
               <option value="Java">Java</option>
               <option value="C++">C++</option>
@@ -413,10 +420,9 @@
               <span id="copyBtnText" class="hidden xs:inline">Copy</span>
             </button>
 
-            <!-- Prominent Touch-Friendly Cancel Button -->
-            <button onclick="window.PlanckCodeSnapper.close()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg transition cursor-pointer flex items-center gap-1 font-bold text-xs shrink-0" title="Cancel & Close">
-              <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-              <span>Cancel</span>
+            <!-- Prominent Touch-Friendly Close Button -->
+            <button onclick="window.PlanckCodeSnapper.close()" class="p-1 sm:px-2 sm:py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg transition cursor-pointer flex items-center justify-center font-bold text-xs shrink-0" title="Close">
+              <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
             </button>
           </div>
         </div>

@@ -12,8 +12,11 @@
   const RTC_CONFIG = {
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' }
-    ]
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' }
+    ],
+    iceCandidatePoolSize: 2
   };
 
   class PlanckP2PStreamer {
@@ -24,7 +27,10 @@
       this.ws = null;
       this.activeHostStream = null;
       this.peerConnections = new Map(); // specId -> RTCPeerConnection (Host mode)
+      this.pendingHostCandidates = new Map(); // specId -> Array<candidate> (Host candidate queue)
       this.spectatorPeer = null;         // RTCPeerConnection (Viewer mode)
+      this.pendingViewerCandidates = []; // Array<candidate> (Viewer candidate queue)
+      this.reconnectTimer = null;
       this.videoElement = null;
     }
 
@@ -83,6 +89,10 @@
           mobileToggleBtn.classList.add('bg-slate-900', 'text-slate-300', 'border-slate-800');
         }
 
+        if (this.reconnectTimer) {
+          clearTimeout(this.reconnectTimer);
+          this.reconnectTimer = null;
+        }
         if (this.spectatorPeer) {
           try { this.spectatorPeer.close(); } catch (e) {}
           this.spectatorPeer = null;
@@ -222,10 +232,21 @@
           if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
             pc.close();
             this.peerConnections.delete(spectatorId);
+            this.pendingHostCandidates.delete(spectatorId);
           }
         };
 
         await pc.setRemoteDescription(new RTCSessionDescription(data));
+
+        // Flush any candidates that arrived while screen stream was initializing
+        const queued = this.pendingHostCandidates.get(spectatorId) || [];
+        for (const cand of queued) {
+          try {
+            await pc.addIceCandidate(new RTCIceCandidate(cand));
+          } catch (e) {}
+        }
+        this.pendingHostCandidates.delete(spectatorId);
+
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
 
@@ -236,7 +257,7 @@
             data: pc.localDescription
           }));
         }
-      } else if (data.type === 'candidate') {
+      } else if (data.type === 'candidate' && data.candidate) {
         const pc = this.peerConnections.get(spectatorId);
         if (pc && pc.remoteDescription) {
           try {
@@ -244,6 +265,12 @@
           } catch (e) {
             console.warn('[P2P Host] Error adding ICE candidate:', e.message);
           }
+        } else {
+          // Queue candidate for when setRemoteDescription completes
+          if (!this.pendingHostCandidates.has(spectatorId)) {
+            this.pendingHostCandidates.set(spectatorId, []);
+          }
+          this.pendingHostCandidates.get(spectatorId).push(data.candidate);
         }
       }
     }
@@ -280,11 +307,23 @@
           console.log('[P2P Viewer] Received WebRTC answer from host');
           await this.spectatorPeer.setRemoteDescription(new RTCSessionDescription(data));
           this.updateStatus('Live Connected (15 FPS)', 'emerald');
-        } else if (data.type === 'candidate' && this.spectatorPeer && this.spectatorPeer.remoteDescription) {
-          try {
-            await this.spectatorPeer.addIceCandidate(new RTCIceCandidate(data.candidate));
-          } catch (e) {
-            console.warn('[P2P Viewer] Candidate add error:', e.message);
+
+          // Flush queued viewer candidates
+          for (const cand of this.pendingViewerCandidates) {
+            try {
+              await this.spectatorPeer.addIceCandidate(new RTCIceCandidate(cand));
+            } catch (e) {}
+          }
+          this.pendingViewerCandidates = [];
+        } else if (data.type === 'candidate' && data.candidate) {
+          if (this.spectatorPeer && this.spectatorPeer.remoteDescription) {
+            try {
+              await this.spectatorPeer.addIceCandidate(new RTCIceCandidate(data.candidate));
+            } catch (e) {
+              console.warn('[P2P Viewer] Candidate add error:', e.message);
+            }
+          } else {
+            this.pendingViewerCandidates.push(data.candidate);
           }
         }
       }
@@ -294,6 +333,11 @@
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
       this.updateStatus('Negotiating Stream...', 'amber');
+      this.pendingViewerCandidates = [];
+      if (this.reconnectTimer) {
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+      }
 
       if (this.spectatorPeer) {
         try { this.spectatorPeer.close(); } catch (e) {}
@@ -312,7 +356,7 @@
           video.srcObject = event.streams[0];
           const placeholder = document.getElementById('p2pInlinePlaceholder');
           if (placeholder) placeholder.classList.add('hidden');
-          this.updateStatus('Live Stream Active (15 FPS)', 'emerald');
+          this.updateStatus('Live Connected (15 FPS)', 'emerald');
         }
       };
 
@@ -329,10 +373,25 @@
         console.log('[P2P Viewer] Connection state:', pc.connectionState);
         if (pc.connectionState === 'connected') {
           this.updateStatus('Live Connected (15 FPS)', 'emerald');
+          if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+          }
         } else if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
-          this.updateStatus('Stream Disconnected', 'rose');
+          this.updateStatus('Stream Reconnecting...', 'amber');
           const placeholder = document.getElementById('p2pInlinePlaceholder');
           if (placeholder) placeholder.classList.remove('hidden');
+
+          // Automatic instant reconnection if watching
+          if (this.isWatching && !this.reconnectTimer) {
+            this.reconnectTimer = setTimeout(() => {
+              this.reconnectTimer = null;
+              if (this.isWatching) {
+                console.log('[P2P Viewer] Auto-reconnecting live stream...');
+                this.initiateSpectatorConnection();
+              }
+            }, 1200);
+          }
         }
       };
 

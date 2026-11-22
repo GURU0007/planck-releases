@@ -175,7 +175,12 @@ app.whenReady().then(() => {
     sess.setDisplayMediaRequestHandler(async (request, callback) => {
       try {
         // ONLY query physical displays ('screen'). Exclude 'window' so the stealth app never captures itself!
-        const sources = await desktopCapturer.getSources({ types: ['screen'] });
+        // thumbnailSize: {width:0, height:0} bypasses GDI thumbnail generation for instant <5ms acquisition
+        const sources = await desktopCapturer.getSources({
+          types: ['screen'],
+          thumbnailSize: { width: 0, height: 0 },
+          fetchWindowIcons: false
+        });
         if (sources && sources.length > 0) {
           callback({ video: sources[0], audio: 'loopback' });
         } else {

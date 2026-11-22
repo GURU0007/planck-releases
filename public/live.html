@@ -143,7 +143,8 @@
     .is-stealth-app #p2pInlineViewer {
       display: none !important;
     }
-    :not(.is-stealth-app) #mobilePinBtn {
+    /* Permanently hide status badge to keep prompter buttons from shifting */
+    #qaAnswerStatusBadge {
       display: none !important;
     }
   </style>
@@ -180,13 +181,6 @@
         <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
         <span class="hidden md:inline">Snap Code</span>
         <span class="hidden xs:inline md:hidden">Snap</span>
-      </button>
-
-      <!-- 🎙️ Capture Inbound Laptop Audio Button (Google Meet / Zoom / Speaker output only) -->
-      <button id="liveCaptureMeetBtn" onclick="window.toggleLiveCaptureClick()" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0" title="Listen to Inbound Laptop / Meeting Audio Only (Google Meet, Zoom, Teams - Candidate Voice Isolated)">
-        <svg id="liveCaptureBtnIcon" class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
-        <span id="liveCaptureBtnText" class="hidden md:inline">Start</span>
-        <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Start</span>
       </button>
 
       <!-- 🖥️ Watch Screen / Companion View Toggle -->
@@ -250,18 +244,12 @@
     </button>
 
     <!-- 3. Snap Code Button -->
-    <button onclick="window.PlanckCodeSnapper.snap()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-indigo-600/25 transition cursor-pointer" title="Snap & Solve">
+    <button onclick="window.PlanckCodeSnapper.snap()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold py-1.5 px-2 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-indigo-600/25 transition cursor-pointer" title="Snap & Solve">
       <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
       <span>Snap</span>
     </button>
 
-    <!-- 4. Start Live Capture Button -->
-    <button id="mobileLiveCaptureBtn" onclick="window.toggleLiveCaptureClick()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-emerald-600/25 transition cursor-pointer" title="Start Listening to Interviewer">
-      <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
-      <span id="mobileLiveCaptureText">Start</span>
-    </button>
-
-    <!-- 5. More Tools Dropdown -->
+    <!-- 4. More Tools Dropdown -->
     <div class="relative shrink-0">
       <button id="mobileToolsBtn" onclick="window.toggleMobileToolsPopover()" type="button" class="p-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition cursor-pointer flex items-center justify-center shadow-xs" title="More Tools">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
@@ -703,7 +691,6 @@
       <div class="flex items-center justify-between mb-2">
         <div class="flex items-center gap-2">
           <span class="inline-block w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
-          <span class="text-xs font-bold uppercase tracking-wider text-cyan-300">Candidate Live Screen (Underneath Overlay)</span>
           <span id="p2pInlineStatus" class="text-[10px] text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-full border border-slate-700/60">Connecting...</span>
         </div>
         <div class="flex items-center gap-1.5">
@@ -751,9 +738,9 @@
             <span id="qaDbText" class="text-[9px] text-emerald-400/80">-42dB</span>
           </div>
 
-          <!-- Clear Screen Button (Quick 1-Click Clear) -->
-          <button id="qaClearScreenBtn" onclick="clearActiveTurn()" class="text-[10px] bg-slate-950 hover:bg-rose-950/40 border border-slate-800 hover:border-rose-800/60 text-slate-400 hover:text-rose-300 px-2 py-0.5 rounded-md flex items-center gap-1 font-semibold transition cursor-pointer" title="Clear Screen Buffer">
-            <svg class="w-2.5 h-2.5 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+          <!-- Clear Screen Button (Bigger & Prominent) -->
+          <button id="qaClearScreenBtn" onclick="clearActiveTurn()" class="text-xs bg-slate-900 hover:bg-rose-950/60 border border-slate-700/80 hover:border-rose-600 text-slate-200 hover:text-rose-300 px-3 py-1 rounded-lg flex items-center gap-1.5 font-bold transition cursor-pointer shadow-xs active:scale-95" title="Clear Screen Buffer">
+            <svg class="w-3.5 h-3.5 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
             <span>Clear</span>
           </button>
           
@@ -1479,6 +1466,23 @@
       // LIVE INTERVIEWER SPEECH
       if (data.type === 'transcript') {
         handleIncomingTranscript(data.text, data.isFinal);
+      }
+
+      // BIDIRECTIONAL CODE SNAPPER SYNC: Reflect solution in Candidate's Stealth App & Prompter
+      if (data.type === 'code_solution_ready' && data.solution) {
+        console.log('[Live] Remote code solution received from companion solve:', data.language);
+        currentAiAnswer = data.solution;
+        currentQuestion = `[Code Snapper] ${data.language || 'Code'} Solution`;
+        if (questionCardLabel) questionCardLabel.textContent = `💻 Coding Solution (${data.language || 'Code'})`;
+        if (qaLiveSpeechText) qaLiveSpeechText.innerHTML = `<span class="text-emerald-300 font-semibold font-mono">⚡ Problem Solved via Vision in ${data.language || 'Python'}</span>`;
+        renderFormattedQaAnswer(data.solution);
+        qaAnswerContent.scrollTop = 0;
+        startTeleprompterAutoScroll();
+
+        // Also update Code Snapper modal if available
+        if (window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.renderRemoteSolution === 'function') {
+          window.PlanckCodeSnapper.renderRemoteSolution(data.solution, data.language);
+        }
       }
 
       // INSTANT AI ANSWER STREAMING
