@@ -4,6 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>planck.ai — Interview Copilot</title>
+  <script>
+    (function() {
+      if (
+        window.location.search.includes('stealth') ||
+        window.location.search.includes('desktop') ||
+        (window.navigator && window.navigator.userAgent && window.navigator.userAgent.toLowerCase().includes('electron')) ||
+        window._isElectronStealthApp
+      ) {
+        document.documentElement.classList.add('is-stealth-app');
+      }
+    })();
+  </script>
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <!-- Google Fonts: Inter (Optical Size Variable) & JetBrains Mono (OpenAI & Linear Standard) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -137,21 +149,28 @@
       cursor: pointer;
       box-shadow: 0 0 8px rgba(99, 102, 241, 0.7);
     }
-    /* Stealth App Isolation: Hide Watch Screen button and inline video drawer */
-    .is-stealth-app #p2pWatchScreenBtn,
-    .is-stealth-app #mobileWatchScreenBtn,
-    .is-stealth-app #p2pInlineViewer {
+    /* Stealth App Isolation: Hide spectator-only Watch Screen & inline video drawer */
+    html.is-stealth-app #p2pWatchScreenBtn,
+    html.is-stealth-app #mobileWatchScreenBtn,
+    html.is-stealth-app #p2pInlineViewer,
+    html.is-stealth-app #mockPracticeNoticeBanner {
       display: none !important;
     }
-    /* Start audio capture button: strictly visible in Stealth App only, removed from HUD */
-    :not(.is-stealth-app) #liveCaptureMeetBtn,
-    :not(.is-stealth-app) #mobileLiveCaptureBtn {
+    /* HUD Isolation: Hide Start audio capture & Pin buttons when NOT in Stealth App */
+    html:not(.is-stealth-app) #liveCaptureMeetBtn,
+    html:not(.is-stealth-app) #mobileLiveCaptureBtn,
+    html:not(.is-stealth-app) #snapCameraBtn,
+    html:not(.is-stealth-app) #mobilePinBtn {
       display: none !important;
     }
-    /* Pin button: strictly visible in Stealth App, hidden in HUD */
-    :not(.is-stealth-app) #snapCameraBtn,
-    :not(.is-stealth-app) #mobilePinBtn {
-      display: none !important;
+    /* Stealth App Isolation: Explicitly show Start & Pin buttons in Stealth App */
+    html.is-stealth-app #snapCameraBtn,
+    html.is-stealth-app #liveCaptureMeetBtn {
+      display: inline-flex !important;
+    }
+    html.is-stealth-app #mobilePinBtn,
+    html.is-stealth-app #mobileLiveCaptureBtn {
+      display: flex !important;
     }
     /* Permanently hide status badge to keep prompter buttons from shifting */
     #qaAnswerStatusBadge {
