@@ -364,19 +364,23 @@
         </div>
 
         <div class="flex items-center gap-3 flex-wrap">
-          <!-- Filter Tabs -->
-          <div class="flex items-center p-1 bg-slate-950 border border-slate-800 rounded-xl text-xs font-semibold">
-            <button onclick="setPlanFilter('all')" id="filterTabAll" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition cursor-pointer">
-              All Users
+          <!-- Filter Tabs with Live Quantities -->
+          <div class="flex items-center p-1 bg-slate-950 border border-slate-800 rounded-xl text-xs font-semibold gap-1">
+            <button onclick="setPlanFilter('all')" id="filterTabAll" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition cursor-pointer flex items-center gap-1.5">
+              <span>All Users</span>
+              <span id="badgeCountAll" class="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20 text-white font-mono">0</span>
             </button>
-            <button onclick="setPlanFilter('free')" id="filterTabFree" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">
-              Free Trial &amp; Comped
+            <button onclick="setPlanFilter('free')" id="filterTabFree" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer flex items-center gap-1.5">
+              <span>Free Trial</span>
+              <span id="badgeCountFree" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-800 text-slate-300 font-mono">0</span>
             </button>
-            <button onclick="setPlanFilter('paid')" id="filterTabPaid" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">
-              Paid (Stripe Only)
+            <button onclick="setPlanFilter('comped')" id="filterTabComped" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer flex items-center gap-1.5">
+              <span>Friends Comped</span>
+              <span id="badgeCountComped" class="px-1.5 py-0.2 rounded-full text-[10px] bg-indigo-900/60 text-indigo-300 font-mono">0</span>
             </button>
-            <button onclick="setPlanFilter('comped')" id="filterTabComped" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">
-              Friends Comped
+            <button onclick="setPlanFilter('paid')" id="filterTabPaid" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer flex items-center gap-1.5">
+              <span>Paid (Stripe Only)</span>
+              <span id="badgeCountPaid" class="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-900/60 text-emerald-300 font-mono">0</span>
             </button>
           </div>
 
@@ -743,7 +747,10 @@
 
     async function fetchMetrics() {
       try {
-        const res = await fetch('/api/isolated-admin/metrics');
+        const res = await fetch('/api/isolated-admin/metrics?_t=' + Date.now(), {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' }
+        });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         if (!data.ok) return;
@@ -854,11 +861,27 @@
         const queryParams = new URLSearchParams();
         if (currentPlanFilter) queryParams.set('plan', currentPlanFilter);
         if (currentSearchQuery) queryParams.set('q', currentSearchQuery);
+        queryParams.set('_t', Date.now()); // Bust browser cache permanently
 
-        const res = await fetch('/api/isolated-admin/users?' + queryParams.toString());
+        const res = await fetch('/api/isolated-admin/users?' + queryParams.toString(), {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' }
+        });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         if (!data.ok) return;
+
+        // Update Tab Count Badges with live counts from backend
+        if (data.counts) {
+          const bAll = document.getElementById('badgeCountAll');
+          const bFree = document.getElementById('badgeCountFree');
+          const bComped = document.getElementById('badgeCountComped');
+          const bPaid = document.getElementById('badgeCountPaid');
+          if (bAll) bAll.textContent = data.counts.all ?? 0;
+          if (bFree) bFree.textContent = data.counts.free ?? 0;
+          if (bComped) bComped.textContent = data.counts.comped ?? 0;
+          if (bPaid) bPaid.textContent = data.counts.paid ?? 0;
+        }
 
         cachedUsers = data.users || [];
         renderUsers(cachedUsers);
@@ -933,7 +956,10 @@
 
     async function fetchTransactions() {
       try {
-        const res = await fetch('/api/isolated-admin/transactions');
+        const res = await fetch('/api/isolated-admin/transactions?_t=' + Date.now(), {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' }
+        });
         if (!res.ok) return;
         const data = await res.json();
         if (!data.ok) return;
@@ -963,13 +989,13 @@
 
     function setPlanFilter(filter) {
       currentPlanFilter = filter;
-      ['filterTabAll', 'filterTabFree', 'filterTabPaid', 'filterTabComped'].forEach(id => {
+      ['filterTabAll', 'filterTabFree', 'filterTabComped', 'filterTabPaid'].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
         if (id === 'filterTab' + capitalize(filter)) {
-          el.className = 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition cursor-pointer';
+          el.className = 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition cursor-pointer flex items-center gap-1.5';
         } else {
-          el.className = 'px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer';
+          el.className = 'px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer flex items-center gap-1.5';
         }
       });
       fetchUsers();

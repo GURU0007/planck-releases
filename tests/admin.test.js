@@ -202,4 +202,78 @@ test('Isolated Admin Dashboard & Security Vault Tests', async (t) => {
 
     assert.equal(activeList.length, 0, 'Room with disconnected host must NOT be reported as active (0 delay)');
   });
+
+  await t.test('User Directory: Aggregates all registered users, returns counts, and respects tabs', async () => {
+    const mockAuthUsers = [
+      { id: 'u1', email: 'admin@planck.ai', created_at: '2026-11-20T00:00:00Z', last_sign_in_at: '2026-11-22T00:00:00Z' },
+      { id: 'u2', email: 'friend@planck.ai', created_at: '2026-11-21T00:00:00Z', last_sign_in_at: '2026-11-22T00:00:00Z' },
+      { id: 'u3', email: 'trial@planck.ai', created_at: '2026-11-22T00:00:00Z', last_sign_in_at: '2026-11-22T00:00:00Z' }
+    ];
+    const mockSubscriptions = [
+      { user_id: 'u1', plan_tier: 'free', minutes_balance: 20 },
+      { user_id: 'u2', plan_tier: 'starter', minutes_balance: 40, stripe_customer_id: null }, // comped friend
+      { user_id: 'u3', plan_tier: 'free', minutes_balance: 20 } // free trial
+    ];
+
+    const mockSb = {
+      from: (table) => ({
+        select: () => ({
+          order: () => ({
+            limit: () => Promise.resolve({ data: mockSubscriptions, error: null })
+          })
+        })
+      }),
+      auth: {
+        admin: {
+          listUsers: () => Promise.resolve({ data: { users: mockAuthUsers } }),
+          getUserById: (id) => Promise.resolve({ data: { user: mockAuthUsers.find(u => u.id === id) } })
+        }
+      }
+    };
+
+    const routerObj = createAdminRouter({
+      supabase: mockSb,
+      liveRooms: new Map(),
+      activeCallMeters: new Map(),
+      userUnbilledSeconds: new Map(),
+      pendingSubscriptionUpdates: new Map(),
+      queueSubscriptionDeduction: () => {},
+      flushBatchBilling: async () => {},
+      parseCookies: () => ({}),
+      getAuthenticatedUser: async () => ({ user: { id: 'admin', email: 'reddygarigsr@gmail.com' } })
+    });
+
+    const layer = routerObj.router.stack.find(l => l.route && l.route.path === '/api/isolated-admin/users');
+    const handler = layer.route.stack[layer.route.stack.length - 1].handle;
+
+    // Test 'all'
+    let resultAll = null;
+    await handler(
+      { query: { plan: 'all' }, adminUser: { email: 'admin@planck.ai' } },
+      { setHeader: () => {}, json: (data) => { resultAll = data; } }
+    );
+    assert.equal(resultAll.ok, true);
+    assert.equal(resultAll.users.length, 3, 'All 3 users must be returned on "all" tab');
+    assert.equal(resultAll.counts.all, 3);
+    assert.equal(resultAll.counts.free, 2);
+    assert.equal(resultAll.counts.comped, 1);
+    assert.equal(resultAll.counts.paid, 0);
+
+    // Test 'comped'
+    let resultComped = null;
+    await handler(
+      { query: { plan: 'comped' }, adminUser: { email: 'admin@planck.ai' } },
+      { setHeader: () => {}, json: (data) => { resultComped = data; } }
+    );
+    assert.equal(resultComped.users.length, 1, 'Only comped friend returned on "comped" tab');
+    assert.equal(resultComped.users[0].email, 'friend@planck.ai');
+
+    // Test 'free'
+    let resultFree = null;
+    await handler(
+      { query: { plan: 'free' }, adminUser: { email: 'admin@planck.ai' } },
+      { setHeader: () => {}, json: (data) => { resultFree = data; } }
+    );
+    assert.equal(resultFree.users.length, 2, 'Both free trial users returned on "free" tab');
+  });
 });

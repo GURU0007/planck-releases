@@ -261,52 +261,93 @@ function createAdminRouter({
   // 4. API: Module 2 & 5 - Search Users, Strict Stripe vs Comped Friends filter, Multi-Account Fraud Inspection
   router.get('/api/isolated-admin/users', requireAdmin, async (req, res) => {
     try {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+
       if (!supabase) return res.status(500).json({ ok: false, error: 'Database not initialized' });
       const query = (req.query.q || '').trim().toLowerCase();
-      const planFilter = (req.query.plan || 'all').toLowerCase(); // 'all', 'free', 'paid', 'comped'
-      const limit = Math.min(200, parseInt(req.query.limit, 10) || 100);
+      const planFilter = (req.query.plan || 'all').toLowerCase(); // 'all', 'free', 'comped', 'paid'
+      const limit = Math.min(500, parseInt(req.query.limit, 10) || 100);
 
-      const { data: subs, error } = await supabase
+      // 1. Fetch user subscriptions
+      const { data: subs, error: subsErr } = await supabase
         .from('user_subscriptions')
-        .select('user_id, plan_tier, minutes_balance, minutes_interview, minutes_recruiter, total_minutes_granted, stripe_customer_id, stripe_subscription_id, created_at, updated_at')
+        .select('*')
         .order('updated_at', { ascending: false })
         .limit(limit);
 
-      if (error) throw error;
+      if (subsErr) throw subsErr;
 
-      // Augment subscriptions with user emails, metadata from auth, and strict Stripe payment classification
-      const augmented = await Promise.all((subs || []).map(async (s) => {
-        let email = 'Unknown';
-        let createdAt = s.created_at;
-        let lastSignInAt = null;
-        let isBanned = false;
-        try {
-          const { data: uData } = await supabase.auth.admin.getUserById(s.user_id);
-          if (uData?.user) {
-            email = uData.user.email || 'No email';
-            createdAt = uData.user.created_at || s.created_at;
-            lastSignInAt = uData.user.last_sign_in_at;
-            isBanned = Boolean(uData.user.user_metadata?.banned);
+      // 2. Fetch all registered auth users from Supabase Auth admin
+      let authUsers = [];
+      try {
+        if (supabase.auth?.admin?.listUsers) {
+          const { data: authData } = await supabase.auth.admin.listUsers({ perPage: 1000 });
+          if (authData?.users) {
+            authUsers = authData.users;
           }
-        } catch (e) {}
+        }
+      } catch (e) {
+        console.warn('[Admin Users Auth List Warn]:', e.message);
+      }
 
-        const pending = pendingSubscriptionUpdates?.get(s.user_id);
-        const effectiveMinutes = pending?.minutes_balance !== undefined ? pending.minutes_balance : s.minutes_balance;
+      // Map auth users by id for instant O(1) lookup
+      const authMap = new Map();
+      authUsers.forEach(u => authMap.set(u.id, u));
 
-        // Strict classification:
-        const hasStripe = Boolean(s.stripe_customer_id || s.stripe_subscription_id);
-        const isPaidSubscriber = s.plan_tier !== 'free' && hasStripe;
-        const isCompedFriend = s.plan_tier !== 'free' && !hasStripe;
-        const isFreeTrial = s.plan_tier === 'free';
+      // Build subscription map by user_id
+      const subsMap = new Map();
+      (subs || []).forEach(s => subsMap.set(s.user_id, s));
+
+      // Combine all unique user IDs from both auth.users and user_subscriptions so zero users are omitted
+      const allUserIds = new Set([
+        ...authMap.keys(),
+        ...subsMap.keys()
+      ]);
+
+      // Augment each user with auth email, metadata, and strict Stripe classification
+      const augmented = await Promise.all(Array.from(allUserIds).map(async (userId) => {
+        let uAuth = authMap.get(userId);
+        if (!uAuth && supabase.auth?.admin?.getUserById) {
+          try {
+            const { data: uData } = await supabase.auth.admin.getUserById(userId);
+            if (uData?.user) uAuth = uData.user;
+          } catch (e) {}
+        }
+
+        const sSub = subsMap.get(userId);
+        const email = uAuth?.email || 'Unknown';
+        const createdAt = uAuth?.created_at || sSub?.created_at || new Date().toISOString();
+        const lastSignInAt = uAuth?.last_sign_in_at || null;
+        const isBanned = Boolean(uAuth?.user_metadata?.banned);
+
+        const plan_tier = sSub?.plan_tier || 'free';
+        const hasStripe = Boolean(sSub?.stripe_customer_id || sSub?.stripe_subscription_id);
+        const isPaidSubscriber = plan_tier !== 'free' && hasStripe;
+        const isCompedFriend = plan_tier !== 'free' && !hasStripe;
+        const isFreeTrial = plan_tier === 'free';
+
+        const pending = pendingSubscriptionUpdates?.get(userId);
+        const effectiveMinutes = pending?.minutes_balance !== undefined
+          ? pending.minutes_balance
+          : (sSub?.minutes_balance ?? (isFreeTrial ? 20 : 0));
 
         return {
-          ...s,
+          user_id: userId,
           email,
           createdAt,
           lastSignInAt,
           isBanned,
+          plan_tier,
+          minutes_balance: effectiveMinutes,
           effectiveMinutes,
-          carryoverSeconds: userUnbilledSeconds?.get(s.user_id) || 0,
+          minutes_interview: sSub?.minutes_interview ?? (isFreeTrial ? 10 : effectiveMinutes),
+          minutes_recruiter: sSub?.minutes_recruiter ?? (isFreeTrial ? 10 : effectiveMinutes),
+          total_minutes_granted: sSub?.total_minutes_granted ?? (isFreeTrial ? 20 : 0),
+          stripe_customer_id: sSub?.stripe_customer_id || null,
+          stripe_subscription_id: sSub?.stripe_subscription_id || null,
+          carryoverSeconds: userUnbilledSeconds?.get(userId) || 0,
           hasStripe,
           isPaidSubscriber,
           isCompedFriend,
@@ -315,13 +356,20 @@ function createAdminRouter({
         };
       }));
 
+      // Live category counts across all accounts
+      const counts = {
+        all: augmented.length,
+        free: augmented.filter(u => u.isFreeTrial).length,
+        comped: augmented.filter(u => u.isCompedFriend).length,
+        paid: augmented.filter(u => u.isPaidSubscriber).length
+      };
+
       // Filter by plan category strictly
       let filtered = augmented;
       if (planFilter === 'paid') {
         filtered = filtered.filter(u => u.isPaidSubscriber);
       } else if (planFilter === 'free') {
-        // Free Trial candidates & Comped friends without Stripe payment fall here
-        filtered = filtered.filter(u => u.isFreeTrial || u.isCompedFriend);
+        filtered = filtered.filter(u => u.isFreeTrial);
       } else if (planFilter === 'comped') {
         filtered = filtered.filter(u => u.isCompedFriend);
       }
@@ -334,8 +382,9 @@ function createAdminRouter({
         );
       }
 
-      return res.json({ ok: true, users: filtered });
+      return res.json({ ok: true, users: filtered, counts });
     } catch (err) {
+      console.warn('[Admin Users Error]:', err.message);
       return res.status(500).json({ ok: false, error: err.message });
     }
   });
