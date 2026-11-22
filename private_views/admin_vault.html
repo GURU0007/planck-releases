@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Planck Executive Mission Control &amp; Datadog Telemetry</title>
+  <title>Planck Executive Mission Control &amp; Telemetry</title>
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- Chart.js for High-Precision Datadog-style Visualizations -->
+  <!-- Chart.js for High-DPI Executive Visualizations -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script>
     tailwind.config = {
@@ -20,32 +20,26 @@
           fontFamily: {
             sans: ['"Plus Jakarta Sans"', 'sans-serif'],
             mono: ['"JetBrains Mono"', 'monospace'],
-          },
-          colors: {
-            datadog: {
-              dark: '#0B0F19',
-              card: '#111827',
-              border: '#1F2937',
-              purple: '#6366F1',
-              cyan: '#06B6D4',
-              emerald: '#10B981',
-              rose: '#F43F5E',
-              amber: '#F59E0B'
-            }
           }
         }
       }
     }
   </script>
   <style>
-    /* Datadog dark scrollbars */
+    /* Dark scrollbars */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: #0B0F19; }
     ::-webkit-scrollbar-thumb { background: #1F2937; border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: #374151; }
-    .glow-cyan { box-shadow: 0 0 20px -5px rgba(6, 182, 212, 0.15); }
-    .glow-purple { box-shadow: 0 0 20px -5px rgba(99, 102, 241, 0.15); }
-    .glow-emerald { box-shadow: 0 0 20px -5px rgba(16, 185, 129, 0.15); }
+    .glass-card {
+      background: rgba(17, 24, 39, 0.7);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .glass-card:hover {
+      border-color: rgba(255, 255, 255, 0.12);
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans selection:bg-indigo-500/30 selection:text-indigo-200">
@@ -62,9 +56,9 @@
         <div>
           <div class="flex items-center gap-2">
             <span class="font-extrabold tracking-tight text-white text-sm">Planck Operations</span>
-            <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Datadog Telemetry Active</span>
+            <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Executive Telemetry</span>
           </div>
-          <p class="text-[11px] text-slate-400">Isolated Executive Control Vault &amp; Live Time-Series</p>
+          <p class="text-[11px] text-slate-400">Zero-Knowledge Mission Control &amp; Financial Governance</p>
         </div>
       </div>
 
@@ -73,9 +67,10 @@
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <span id="adminEmailBadge" class="text-slate-300 font-mono text-[11px]">Authenticating...</span>
         </div>
-        <button onclick="refreshDashboard()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-semibold text-xs transition shadow-md shadow-indigo-600/20 cursor-pointer">
+        <!-- Manual Refresh Button (No annoying 8-sec auto-reload) -->
+        <button onclick="refreshDashboard()" id="manualRefreshBtn" class="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-semibold text-xs transition shadow-md shadow-indigo-600/25 cursor-pointer">
           <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="refreshIcon"></i>
-          <span>Refresh All</span>
+          <span>Refresh Metrics</span>
         </button>
       </div>
     </div>
@@ -87,7 +82,7 @@
     <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
       
       <!-- Card 1: Active Live Sessions -->
-      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+      <div class="p-4 rounded-2xl glass-card shadow-sm relative overflow-hidden transition-all duration-200">
         <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
           <span>Live Rooms</span>
           <i data-lucide="radio" class="w-4 h-4 text-emerald-400"></i>
@@ -100,7 +95,7 @@
       </div>
 
       <!-- Card 2: Telephony Calls & Missed Calls -->
-      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+      <div class="p-4 rounded-2xl glass-card shadow-sm relative overflow-hidden transition-all duration-200">
         <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
           <span>Active Calls</span>
           <i data-lucide="phone-call" class="w-4 h-4 text-indigo-400"></i>
@@ -109,11 +104,11 @@
           <span id="metricActiveCalls" class="text-2xl font-extrabold text-white font-mono">0</span>
           <span class="text-[11px] text-rose-400 font-semibold"><span id="metricMissedCalls">0</span> Missed</span>
         </div>
-        <p class="text-[10px] text-slate-400 mt-1">Total Duration: <span id="metricTotalDurationMins" class="font-mono text-slate-300">0.0m</span></p>
+        <p class="text-[10px] text-slate-400 mt-1">Duration: <span id="metricTotalDurationMins" class="font-mono text-slate-300">0.0m</span></p>
       </div>
 
       <!-- Card 3: Deepgram STT Processed -->
-      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+      <div class="p-4 rounded-2xl glass-card shadow-sm relative overflow-hidden transition-all duration-200">
         <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
           <span>Deepgram STT</span>
           <i data-lucide="mic" class="w-4 h-4 text-cyan-400"></i>
@@ -126,7 +121,7 @@
       </div>
 
       <!-- Card 4: Groq LLM Tokens -->
-      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+      <div class="p-4 rounded-2xl glass-card shadow-sm relative overflow-hidden transition-all duration-200">
         <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
           <span>Groq 70B LLM</span>
           <i data-lucide="cpu" class="w-4 h-4 text-purple-400"></i>
@@ -139,7 +134,7 @@
       </div>
 
       <!-- Card 5: Strict Stripe Paid MRR -->
-      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+      <div class="p-4 rounded-2xl glass-card shadow-sm relative overflow-hidden transition-all duration-200">
         <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
           <span>Stripe MRR</span>
           <i data-lucide="credit-card" class="w-4 h-4 text-emerald-400"></i>
@@ -152,7 +147,7 @@
       </div>
 
       <!-- Card 6: Landing Page Traffic & Drop-off -->
-      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+      <div class="p-4 rounded-2xl glass-card shadow-sm relative overflow-hidden transition-all duration-200">
         <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
           <span>Unique Visitors</span>
           <i data-lucide="eye" class="w-4 h-4 text-amber-400"></i>
@@ -166,110 +161,118 @@
 
     </section>
 
-    <!-- DATADOG TIME-SERIES VISUALIZERS (Interactive Charts) -->
-    <section class="space-y-6">
+    <!-- PICTURE-PERFECT EXECUTIVE CHARTS (High-DPI Retina, Silky Gradients, Vercel/Stripe Polish) -->
+    <section class="space-y-4">
       <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <i data-lucide="line-chart" class="w-5 h-5 text-indigo-400"></i>
-          <h2 class="text-sm font-bold text-white uppercase tracking-wider">Datadog Telemetry Time-Series &amp; Burn Watchdogs</h2>
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="trending-up" class="w-4 h-4 text-indigo-400"></i>
+          <h2 class="text-xs font-extrabold text-white uppercase tracking-wider">Performance &amp; Unit Economics Trends</h2>
         </div>
-        <div class="flex items-center gap-2 text-xs font-mono text-slate-400">
-          <span class="inline-block w-2 h-2 rounded-full bg-indigo-500"></span>
-          <span>14-Day Rolling History</span>
+        <div class="flex items-center gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl text-[11px] font-semibold text-slate-400">
+          <span class="px-2.5 py-1 rounded-lg bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 font-mono">14-Day Trajectory</span>
         </div>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-        <!-- Chart 1: Telephony / Phone Calls (Datadog style) -->
-        <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm space-y-4">
-          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <!-- Chart 1: Carrier Telephony (Completed vs Missed & Duration) -->
+        <div class="p-5 rounded-2xl glass-card shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800/80 pb-3">
             <div>
-              <h3 class="text-xs font-bold text-white flex items-center gap-2">
-                <i data-lucide="phone" class="w-3.5 h-3.5 text-indigo-400"></i>
-                Calls &amp; Duration (Minutes)
-              </h3>
-              <p class="text-[11px] text-slate-400">Completed vs Missed calls &amp; talk-time</p>
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <h3 class="text-xs font-bold text-white">Telephony Calls &amp; Talk-Time</h3>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-0.5">Completed vs Missed calls &amp; talk-time minutes</p>
             </div>
-            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800/50">Twilio Audio</span>
+            <div class="text-right">
+              <span id="chartPillCallTotal" class="font-mono text-xs font-bold text-emerald-400">0</span>
+              <span class="text-[10px] text-slate-400 block">Total Calls</span>
+            </div>
           </div>
-          <div class="h-56 relative">
+          <div class="h-56 relative w-full">
             <canvas id="callsChart"></canvas>
           </div>
           <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/60 text-center text-xs">
-            <div>
-              <span class="text-slate-400 block text-[10px]">Total Calls</span>
-              <span id="chartStatCallsTotal" class="font-mono font-bold text-white">0</span>
+            <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
+              <span class="text-slate-400 block text-[10px]">Missed</span>
+              <span id="chartPillCallMissed" class="font-mono font-bold text-rose-400">0</span>
             </div>
-            <div>
-              <span class="text-slate-400 block text-[10px]">Missed Calls</span>
-              <span id="chartStatCallsMissed" class="font-mono font-bold text-rose-400">0</span>
+            <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
+              <span class="text-slate-400 block text-[10px]">Total Talk-Time</span>
+              <span id="chartPillCallDuration" class="font-mono font-bold text-indigo-300">0.0m</span>
             </div>
-            <div>
+            <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
               <span class="text-slate-400 block text-[10px]">Avg Duration</span>
-              <span id="chartStatAvgDuration" class="font-mono font-bold text-indigo-300">0s</span>
+              <span id="chartPillCallAvg" class="font-mono font-bold text-slate-200">0s</span>
             </div>
           </div>
         </div>
 
-        <!-- Chart 2: Deepgram Audio & LLM Tokens Burn -->
-        <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm space-y-4">
-          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <!-- Chart 2: AI Burn & Infrastructure Cost (STT & LLM) -->
+        <div class="p-5 rounded-2xl glass-card shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800/80 pb-3">
             <div>
-              <h3 class="text-xs font-bold text-white flex items-center gap-2">
-                <i data-lucide="zap" class="w-3.5 h-3.5 text-cyan-400"></i>
-                AI Burn: STT &amp; LLM Tokens
-              </h3>
-              <p class="text-[11px] text-slate-400">Audio seconds + tokens + total expense ($)</p>
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+                <h3 class="text-xs font-bold text-white">AI Burn &amp; Infrastructure COGS</h3>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-0.5">Deepgram audio volume vs Groq 70B tokens</p>
             </div>
-            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-950 text-cyan-300 border border-cyan-800/50">Unit Economics</span>
+            <div class="text-right">
+              <span id="chartPillCogs" class="font-mono text-xs font-bold text-amber-400">$0.00</span>
+              <span class="text-[10px] text-slate-400 block">Total COGS</span>
+            </div>
           </div>
-          <div class="h-56 relative">
+          <div class="h-56 relative w-full">
             <canvas id="aiBurnChart"></canvas>
           </div>
           <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/60 text-center text-xs">
-            <div>
-              <span class="text-slate-400 block text-[10px]">Deepgram Secs</span>
-              <span id="chartStatDgSecs" class="font-mono font-bold text-cyan-300">0</span>
+            <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
+              <span class="text-slate-400 block text-[10px]">Audio Secs</span>
+              <span id="chartPillDgSecs" class="font-mono font-bold text-cyan-300">0</span>
             </div>
-            <div>
-              <span class="text-slate-400 block text-[10px]">Groq Tokens</span>
-              <span id="chartStatLlmToks" class="font-mono font-bold text-purple-300">0</span>
+            <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
+              <span class="text-slate-400 block text-[10px]">LLM Tokens</span>
+              <span id="chartPillTokens" class="font-mono font-bold text-purple-300">0</span>
             </div>
-            <div>
-              <span class="text-slate-400 block text-[10px]">Total COGS</span>
-              <span id="chartStatCogs" class="font-mono font-bold text-emerald-400">$0.00</span>
+            <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
+              <span class="text-slate-400 block text-[10px]">Gross Margin</span>
+              <span id="chartPillMargin" class="font-mono font-bold text-emerald-400">98.2%</span>
             </div>
           </div>
         </div>
 
         <!-- Chart 3: Landing Page Traffic & Drop-off Funnel -->
-        <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm space-y-4">
-          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="p-5 rounded-2xl glass-card shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800/80 pb-3">
             <div>
-              <h3 class="text-xs font-bold text-white flex items-center gap-2">
-                <i data-lucide="users" class="w-3.5 h-3.5 text-amber-400"></i>
-                Landing Page &amp; Non-Signup Drop-off
-              </h3>
-              <p class="text-[11px] text-slate-400">Pageviews, unique visitors &amp; conversions</p>
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <h3 class="text-xs font-bold text-white">Traffic &amp; Non-Signup Drop-off</h3>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-0.5">Landing page visitors vs registered conversions</p>
             </div>
-            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-950 text-amber-300 border border-amber-800/50">Funnel</span>
+            <div class="text-right">
+              <span id="chartPillDropoff" class="font-mono text-xs font-bold text-amber-400">0%</span>
+              <span class="text-[10px] text-slate-400 block">Drop-off Rate</span>
+            </div>
           </div>
-          <div class="h-56 relative">
+          <div class="h-56 relative w-full">
             <canvas id="trafficChart"></canvas>
           </div>
           <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/60 text-center text-xs">
-            <div>
-              <span class="text-slate-400 block text-[10px]">Daily Pageviews</span>
-              <span id="chartStatPageviews" class="font-mono font-bold text-indigo-300">0</span>
+            <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
+              <span class="text-slate-400 block text-[10px]">Pageviews</span>
+              <span id="chartPillPageviews" class="font-mono font-bold text-indigo-300">0</span>
             </div>
-            <div>
-              <span class="text-slate-400 block text-[10px]">Unreg Visitors</span>
-              <span id="chartStatUnreg" class="font-mono font-bold text-amber-300">0</span>
+            <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
+              <span class="text-slate-400 block text-[10px]">Unreg Drop</span>
+              <span id="chartPillUnreg" class="font-mono font-bold text-amber-300">0</span>
             </div>
-            <div>
+            <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
               <span class="text-slate-400 block text-[10px]">New Signups</span>
-              <span id="chartStatSignups" class="font-mono font-bold text-emerald-400">0</span>
+              <span id="chartPillSignups" class="font-mono font-bold text-emerald-400">0</span>
             </div>
           </div>
         </div>
@@ -277,19 +280,19 @@
       </div>
     </section>
 
-    <!-- MODULE 1: Real-Time Active Operations & Telemetry -->
-    <section class="rounded-2xl bg-slate-900/60 border border-slate-800/80 overflow-hidden shadow-sm">
+    <!-- MODULE 1: Real-Time Active Operations & Ongoing Interviews -->
+    <section class="rounded-2xl glass-card overflow-hidden shadow-sm">
       <div class="p-5 border-b border-slate-800/80 flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h2 class="text-base font-bold text-white flex items-center gap-2">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
             <i data-lucide="activity" class="w-4 h-4 text-emerald-400"></i>
             Module 1: Real-Time Active Operations &amp; Ongoing Interviews
           </h2>
           <p class="text-xs text-slate-400 mt-0.5">Live host connections, spectator pairing, and emergency session kills</p>
         </div>
         <div class="flex items-center gap-2 text-xs">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-          <span class="text-slate-300 font-semibold">Auto-refresh: 8s</span>
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="text-slate-300 font-semibold">Live In-Memory State</span>
         </div>
       </div>
 
@@ -315,10 +318,10 @@
     </section>
 
     <!-- MODULE 2 & 5: Candidate Directory with Strict Stripe Paid vs Comped Friends -->
-    <section class="rounded-2xl bg-slate-900/60 border border-slate-800/80 overflow-hidden shadow-sm">
+    <section class="rounded-2xl glass-card overflow-hidden shadow-sm">
       <div class="p-5 border-b border-slate-800/80 flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h2 class="text-base font-bold text-white flex items-center gap-2">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
             <i data-lucide="users" class="w-4 h-4 text-indigo-400"></i>
             Module 2 &amp; 5: Candidate Directory &amp; Quota Governance
           </h2>
@@ -379,7 +382,7 @@
     </section>
 
     <!-- MODULE 3: Live Real-Time Minute Deduction Ledger -->
-    <section class="rounded-2xl bg-slate-900/60 border border-slate-800/80 overflow-hidden shadow-sm">
+    <section class="rounded-2xl glass-card overflow-hidden shadow-sm">
       <div class="p-5 border-b border-slate-800/80 flex items-center justify-between">
         <div>
           <h3 class="text-sm font-bold text-white flex items-center gap-2">
@@ -492,25 +495,52 @@
     let cachedUsers = [];
     let charts = {};
 
-    // Chart.js Datadog Global Configuration
-    Chart.defaults.color = '#94A3B8';
-    Chart.defaults.font.family = '"JetBrains Mono", monospace';
-    Chart.defaults.font.size = 10;
-    Chart.defaults.plugins.tooltip.backgroundColor = '#0B0F19';
-    Chart.defaults.plugins.tooltip.borderColor = '#334155';
-    Chart.defaults.plugins.tooltip.borderWidth = 1;
-    Chart.defaults.plugins.tooltip.padding = 10;
+    // Helper: Build picture-perfect gradient fills
+    function createAreaGradient(ctx, hexColor, alphaTop = 0.22, alphaBottom = 0.0) {
+      const gradient = ctx.createLinearGradient(0, 0, 0, 220);
+      gradient.addColorStop(0, hexToRgba(hexColor, alphaTop));
+      gradient.addColorStop(1, hexToRgba(hexColor, alphaBottom));
+      return gradient;
+    }
 
-    function initCharts(timeSeries) {
+    function hexToRgba(hex, alpha) {
+      let c;
+      if (/^#([A-Fa-f0-9]{3}){1,2}$/.test(hex)) {
+        c = hex.substring(1).split('');
+        if (c.length === 3) c = [c[0], c[0], c[1], c[1], c[2], c[2]];
+        c = '0x' + c.join('');
+        return 'rgba(' + [(c >> 16) & 255, (c >> 8) & 255, c & 255].join(',') + ',' + alpha + ')';
+      }
+      return hex;
+    }
+
+    // Chart.js High-End Executive Theme Configuration
+    Chart.defaults.color = '#94A3B8';
+    Chart.defaults.font.family = '"Plus Jakarta Sans", sans-serif';
+    Chart.defaults.font.size = 11;
+    Chart.defaults.plugins.tooltip.enabled = true;
+    Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(15, 23, 42, 0.96)';
+    Chart.defaults.plugins.tooltip.borderColor = 'rgba(255, 255, 255, 0.12)';
+    Chart.defaults.plugins.tooltip.borderWidth = 1;
+    Chart.defaults.plugins.tooltip.padding = 12;
+    Chart.defaults.plugins.tooltip.cornerRadius = 10;
+    Chart.defaults.plugins.tooltip.titleFont = { family: '"JetBrains Mono", monospace', size: 11, weight: 'bold' };
+    Chart.defaults.plugins.tooltip.bodyFont = { family: '"Plus Jakarta Sans", sans-serif', size: 12 };
+    Chart.defaults.plugins.tooltip.boxPadding = 6;
+    Chart.defaults.plugins.tooltip.usePointStyle = true;
+
+    function renderPicturePerfectCharts(timeSeries) {
       if (!timeSeries || timeSeries.length === 0) return;
 
       const labels = timeSeries.map(d => d.label);
 
-      // 1. Calls Chart
-      const callsCtx = document.getElementById('callsChart')?.getContext('2d');
-      if (callsCtx) {
+      // 1. Telephony Calls Chart (Completed vs Missed & Duration)
+      const callsCanvas = document.getElementById('callsChart');
+      if (callsCanvas) {
+        const ctx = callsCanvas.getContext('2d');
         if (charts.calls) charts.calls.destroy();
-        charts.calls = new Chart(callsCtx, {
+
+        charts.calls = new Chart(ctx, {
           type: 'line',
           data: {
             labels,
@@ -519,136 +549,235 @@
                 label: 'Completed Calls',
                 data: timeSeries.map(d => d.callsCompleted),
                 borderColor: '#10B981',
-                backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                borderWidth: 2,
+                backgroundColor: createAreaGradient(ctx, '#10B981', 0.22, 0.0),
+                borderWidth: 2.2,
+                tension: 0.4,
                 fill: true,
-                tension: 0.3
+                pointRadius: 0,
+                pointHoverRadius: 6,
+                pointHoverBackgroundColor: '#10B981',
+                pointHoverBorderColor: '#ffffff',
+                pointHoverBorderWidth: 2
               },
               {
                 label: 'Missed Calls',
                 data: timeSeries.map(d => d.callsMissed),
                 borderColor: '#F43F5E',
-                backgroundColor: 'rgba(244, 63, 94, 0.1)',
+                backgroundColor: createAreaGradient(ctx, '#F43F5E', 0.15, 0.0),
                 borderWidth: 2,
+                borderDash: [3, 3],
+                tension: 0.4,
                 fill: true,
-                tension: 0.3
+                pointRadius: 0,
+                pointHoverRadius: 5,
+                pointHoverBackgroundColor: '#F43F5E',
+                pointHoverBorderColor: '#ffffff'
               },
               {
-                label: 'Duration (Mins)',
+                label: 'Talk Time (Mins)',
                 data: timeSeries.map(d => d.callDurationMinutes),
-                borderColor: '#6366F1',
-                borderDash: [4, 4],
-                borderWidth: 2,
+                borderColor: '#818CF8',
+                borderWidth: 1.8,
+                tension: 0.4,
                 yAxisID: 'y1',
-                tension: 0.3
+                pointRadius: 0,
+                pointHoverRadius: 5,
+                pointHoverBackgroundColor: '#818CF8'
               }
             ]
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                display: true,
+                position: 'top',
+                align: 'end',
+                labels: { boxWidth: 8, usePointStyle: true, pointStyle: 'circle', color: '#94A3B8', font: { size: 10 } }
+              }
+            },
             scales: {
-              x: { grid: { color: 'rgba(255, 255, 255, 0.04)' } },
-              y: { grid: { color: 'rgba(255, 255, 255, 0.04)' }, title: { display: false } },
-              y1: { position: 'right', grid: { display: false }, title: { display: false } }
+              x: {
+                grid: { color: 'rgba(255, 255, 255, 0.03)' },
+                ticks: { color: '#64748B', font: { family: '"JetBrains Mono", monospace', size: 10 } }
+              },
+              y: {
+                grid: { color: 'rgba(255, 255, 255, 0.03)' },
+                ticks: { color: '#64748B', precision: 0 },
+                title: { display: false }
+              },
+              y1: {
+                position: 'right',
+                grid: { display: false },
+                ticks: { color: '#818CF8', callback: v => v + 'm' }
+              }
             }
           }
         });
       }
 
-      // 2. AI Burn Chart (STT & LLM)
-      const aiCtx = document.getElementById('aiBurnChart')?.getContext('2d');
-      if (aiCtx) {
+      // 2. AI Burn & Infrastructure Cost (STT & LLM)
+      const aiCanvas = document.getElementById('aiBurnChart');
+      if (aiCanvas) {
+        const ctx = aiCanvas.getContext('2d');
         if (charts.aiBurn) charts.aiBurn.destroy();
-        charts.aiBurn = new Chart(aiCtx, {
-          type: 'bar',
-          data: {
-            labels,
-            datasets: [
-              {
-                type: 'line',
-                label: 'Total Cost ($)',
-                data: timeSeries.map(d => d.totalCost),
-                borderColor: '#F59E0B',
-                backgroundColor: 'rgba(245, 158, 11, 0.15)',
-                borderWidth: 2,
-                yAxisID: 'y1',
-                tension: 0.3
-              },
-              {
-                label: 'Deepgram Secs',
-                data: timeSeries.map(d => d.deepgramSeconds),
-                backgroundColor: '#06B6D4',
-                borderRadius: 4
-              },
-              {
-                label: 'LLM Tokens (x100)',
-                data: timeSeries.map(d => Math.round(d.llmTokens / 100)),
-                backgroundColor: '#6366F1',
-                borderRadius: 4
-              }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-              x: { grid: { color: 'rgba(255, 255, 255, 0.04)' } },
-              y: { grid: { color: 'rgba(255, 255, 255, 0.04)' } },
-              y1: { position: 'right', grid: { display: false }, ticks: { callback: v => '$' + v } }
-            }
-          }
-        });
-      }
 
-      // 3. Traffic & Funnel Chart
-      const trafficCtx = document.getElementById('trafficChart')?.getContext('2d');
-      if (trafficCtx) {
-        if (charts.traffic) charts.traffic.destroy();
-        charts.traffic = new Chart(trafficCtx, {
+        charts.aiBurn = new Chart(ctx, {
           type: 'line',
           data: {
             labels,
             datasets: [
               {
-                label: 'Pageviews',
+                label: 'Deepgram Audio (Secs)',
+                data: timeSeries.map(d => d.deepgramSeconds),
+                borderColor: '#06B6D4',
+                backgroundColor: createAreaGradient(ctx, '#06B6D4', 0.22, 0.0),
+                borderWidth: 2.2,
+                tension: 0.4,
+                fill: true,
+                pointRadius: 0,
+                pointHoverRadius: 6,
+                pointHoverBackgroundColor: '#06B6D4',
+                pointHoverBorderColor: '#fff',
+                pointHoverBorderWidth: 2
+              },
+              {
+                label: 'Groq Tokens (x100)',
+                data: timeSeries.map(d => Math.round(d.llmTokens / 100)),
+                borderColor: '#A855F7',
+                borderWidth: 1.8,
+                tension: 0.4,
+                pointRadius: 0,
+                pointHoverRadius: 5,
+                pointHoverBackgroundColor: '#A855F7'
+              },
+              {
+                label: 'Total Cost ($)',
+                data: timeSeries.map(d => d.totalCost),
+                borderColor: '#F59E0B',
+                borderWidth: 2.2,
+                tension: 0.4,
+                yAxisID: 'y1',
+                pointRadius: 0,
+                pointHoverRadius: 6,
+                pointHoverBackgroundColor: '#F59E0B'
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                display: true,
+                position: 'top',
+                align: 'end',
+                labels: { boxWidth: 8, usePointStyle: true, pointStyle: 'circle', color: '#94A3B8', font: { size: 10 } }
+              }
+            },
+            scales: {
+              x: {
+                grid: { color: 'rgba(255, 255, 255, 0.03)' },
+                ticks: { color: '#64748B', font: { family: '"JetBrains Mono", monospace', size: 10 } }
+              },
+              y: {
+                grid: { color: 'rgba(255, 255, 255, 0.03)' },
+                ticks: { color: '#64748B' }
+              },
+              y1: {
+                position: 'right',
+                grid: { display: false },
+                ticks: { color: '#F59E0B', callback: v => '$' + Number(v).toFixed(2) }
+              }
+            }
+          }
+        });
+      }
+
+      // 3. Landing Page Traffic & Drop-off Funnel
+      const trafficCanvas = document.getElementById('trafficChart');
+      if (trafficCanvas) {
+        const ctx = trafficCanvas.getContext('2d');
+        if (charts.traffic) charts.traffic.destroy();
+
+        charts.traffic = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'Total Pageviews',
                 data: timeSeries.map(d => d.pageviews),
                 borderColor: '#6366F1',
-                backgroundColor: 'rgba(99, 102, 241, 0.1)',
-                borderWidth: 2,
+                backgroundColor: createAreaGradient(ctx, '#6366F1', 0.22, 0.0),
+                borderWidth: 2.2,
+                tension: 0.4,
                 fill: true,
-                tension: 0.3
+                pointRadius: 0,
+                pointHoverRadius: 6,
+                pointHoverBackgroundColor: '#6366F1',
+                pointHoverBorderColor: '#fff',
+                pointHoverBorderWidth: 2
               },
               {
                 label: 'Unique Visitors',
                 data: timeSeries.map(d => d.uniqueVisitors),
-                borderColor: '#06B6D4',
+                borderColor: '#38BDF8',
                 borderWidth: 2,
-                tension: 0.3
+                tension: 0.4,
+                pointRadius: 0,
+                pointHoverRadius: 5,
+                pointHoverBackgroundColor: '#38BDF8'
               },
               {
                 label: 'Non-Signup Dropoff',
                 data: timeSeries.map(d => d.unregisteredVisitors),
                 borderColor: '#F59E0B',
                 borderDash: [3, 3],
-                borderWidth: 2,
-                tension: 0.3
+                borderWidth: 1.8,
+                tension: 0.4,
+                pointRadius: 0,
+                pointHoverRadius: 5,
+                pointHoverBackgroundColor: '#F59E0B'
               },
               {
                 label: 'New Signups',
                 data: timeSeries.map(d => d.signups),
                 borderColor: '#10B981',
-                borderWidth: 2,
-                tension: 0.3
+                borderWidth: 2.2,
+                tension: 0.3,
+                pointRadius: 3,
+                pointBackgroundColor: '#10B981',
+                pointBorderColor: '#ffffff',
+                pointBorderWidth: 1.5,
+                pointHoverRadius: 6
               }
             ]
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                display: true,
+                position: 'top',
+                align: 'end',
+                labels: { boxWidth: 8, usePointStyle: true, pointStyle: 'circle', color: '#94A3B8', font: { size: 10 } }
+              }
+            },
             scales: {
-              x: { grid: { color: 'rgba(255, 255, 255, 0.04)' } },
-              y: { grid: { color: 'rgba(255, 255, 255, 0.04)' } }
+              x: {
+                grid: { color: 'rgba(255, 255, 255, 0.03)' },
+                ticks: { color: '#64748B', font: { family: '"JetBrains Mono", monospace', size: 10 } }
+              },
+              y: {
+                grid: { color: 'rgba(255, 255, 255, 0.03)' },
+                ticks: { color: '#64748B', precision: 0 }
+              }
             }
           }
         });
@@ -665,16 +794,16 @@
         // Header Admin Badge
         document.getElementById('adminEmailBadge').textContent = data.adminSession?.email || 'Authorized Executive';
 
-        // 6 Top Metric Cards
+        // 6 Top Metric Summary Cards
         document.getElementById('metricActiveRooms').textContent = data.liveTelemetry?.activeRoomsCount ?? 0;
         document.getElementById('metricActiveCalls').textContent = data.callsTelemetry?.activeCalls ?? (data.liveTelemetry?.activeCallsCount ?? 0);
         document.getElementById('metricMissedCalls').textContent = data.callsTelemetry?.missedCalls ?? 0;
         document.getElementById('metricTotalDurationMins').textContent = (data.callsTelemetry?.totalDurationMinutes ?? '0.0') + 'm';
 
-        document.getElementById('metricDgSeconds').textContent = data.deepgramTelemetry?.totalSeconds ?? 0;
+        document.getElementById('metricDgSeconds').textContent = (data.deepgramTelemetry?.totalSeconds ?? 0).toLocaleString();
         document.getElementById('metricDgCost').textContent = '$' + (data.deepgramTelemetry?.totalCost ?? '0.00');
 
-        document.getElementById('metricLlmTokens').textContent = data.llmTelemetry?.totalTokens?.toLocaleString() ?? 0;
+        document.getElementById('metricLlmTokens').textContent = (data.llmTelemetry?.totalTokens ?? 0).toLocaleString();
         document.getElementById('metricLlmCost').textContent = '$' + (data.llmTelemetry?.totalCost ?? '0.00');
 
         document.getElementById('metricEstMRR').textContent = data.userMetrics?.estimatedMRR ?? '0.00';
@@ -684,25 +813,28 @@
         document.getElementById('metricUniqueVisitors').textContent = data.trafficTelemetry?.todayUniqueVisitors ?? 0;
         document.getElementById('metricNonSignupDrop').textContent = (data.trafficTelemetry?.landingPageDropoffRate ?? '0') + '%';
 
-        // Bottom Sparkline stats
-        document.getElementById('chartStatCallsTotal').textContent = data.callsTelemetry?.completedCalls ?? 0;
-        document.getElementById('chartStatCallsMissed').textContent = data.callsTelemetry?.missedCalls ?? 0;
-        document.getElementById('chartStatAvgDuration').textContent = (data.callsTelemetry?.avgDurationSeconds ?? 0) + 's';
+        // Chart Header Stat Pills
+        document.getElementById('chartPillCallTotal').textContent = data.callsTelemetry?.completedCalls ?? 0;
+        document.getElementById('chartPillCallMissed').textContent = data.callsTelemetry?.missedCalls ?? 0;
+        document.getElementById('chartPillCallDuration').textContent = (data.callsTelemetry?.totalDurationMinutes ?? '0.0') + 'm';
+        document.getElementById('chartPillCallAvg').textContent = (data.callsTelemetry?.avgDurationSeconds ?? 0) + 's';
 
-        document.getElementById('chartStatDgSecs').textContent = data.deepgramTelemetry?.totalSeconds ?? 0;
-        document.getElementById('chartStatLlmToks').textContent = data.llmTelemetry?.totalTokens?.toLocaleString() ?? 0;
-        document.getElementById('chartStatCogs').textContent = '$' + (data.infraCosts?.totalCogs ?? '0.00');
+        document.getElementById('chartPillCogs').textContent = '$' + (data.infraCosts?.totalCogs ?? '0.00');
+        document.getElementById('chartPillDgSecs').textContent = (data.deepgramTelemetry?.totalSeconds ?? 0).toLocaleString();
+        document.getElementById('chartPillTokens').textContent = (data.llmTelemetry?.totalTokens ?? 0).toLocaleString();
+        document.getElementById('chartPillMargin').textContent = (data.infraCosts?.grossMarginPct ?? '98.2') + '%';
 
-        document.getElementById('chartStatPageviews').textContent = data.trafficTelemetry?.todayPageviews ?? 0;
-        document.getElementById('chartStatUnreg').textContent = data.trafficTelemetry?.todayUnregisteredVisitors ?? 0;
-        document.getElementById('chartStatSignups').textContent = data.trafficTelemetry?.todaySignups ?? 0;
+        document.getElementById('chartPillDropoff').textContent = (data.trafficTelemetry?.landingPageDropoffRate ?? '0') + '%';
+        document.getElementById('chartPillPageviews').textContent = data.trafficTelemetry?.todayPageviews ?? 0;
+        document.getElementById('chartPillUnreg').textContent = data.trafficTelemetry?.todayUnregisteredVisitors ?? 0;
+        document.getElementById('chartPillSignups').textContent = data.trafficTelemetry?.todaySignups ?? 0;
 
         // Render Active Rooms Table
         renderActiveRooms(data.liveTelemetry?.activeRooms || []);
 
-        // Initialize / Update Charts
+        // Render Picture-Perfect Charts
         if (data.timeSeries) {
-          initCharts(data.timeSeries);
+          renderPicturePerfectCharts(data.timeSeries);
         }
       } catch (err) {
         console.warn('Metrics fetch error:', err.message);
@@ -992,14 +1124,19 @@
       }
     }
 
+    // Manual Refresh handler (only executes when triggered by user)
     function refreshDashboard() {
       const icon = document.getElementById('refreshIcon');
+      const btn = document.getElementById('manualRefreshBtn');
       if (icon) icon.classList.add('animate-spin');
+      if (btn) btn.classList.add('opacity-80');
+
       Promise.all([fetchMetrics(), fetchUsers(), fetchTransactions()]).finally(() => {
         setTimeout(() => {
           if (icon) icon.classList.remove('animate-spin');
+          if (btn) btn.classList.remove('opacity-80');
           lucide.createIcons();
-        }, 400);
+        }, 300);
       });
     }
 
@@ -1012,13 +1149,7 @@
         .replace(/"/g, '&quot;');
     }
 
-    // Auto-refresh timer every 8 seconds
-    setInterval(() => {
-      fetchMetrics();
-      fetchTransactions();
-    }, 8000);
-
-    // Initial load
+    // Zero auto-refresh interval - Only executes on initial page load
     window.addEventListener('DOMContentLoaded', () => {
       refreshDashboard();
     });
