@@ -43,6 +43,10 @@
       this.ws = ws;
       console.log(`[P2P Streamer] Attached to WebSocket (Electron Host: ${this.isElectronHost}, Explicit Spectator: ${this.isExplicitSpectator})`);
 
+      if (window.PlanckRemoteController) {
+        window.PlanckRemoteController.attachWebSocket(ws);
+      }
+
       // If user arrived with explicit ?spectator=true URL, open inline viewer automatically
       if (this.isExplicitSpectator) {
         setTimeout(() => this.toggleWatchScreen(true), 300);
@@ -73,6 +77,10 @@
         if (mobileToggleBtn) {
           mobileToggleBtn.classList.remove('bg-slate-900', 'text-slate-300', 'border-slate-800');
           mobileToggleBtn.classList.add('bg-cyan-600', 'text-white', 'border-cyan-400', 'shadow-md', 'shadow-cyan-600/30');
+        }
+
+        if (window.PlanckRemoteController) {
+          window.PlanckRemoteController.renderCompanionDeck('remoteCompanionDeckContainer');
         }
 
         this.initiateSpectatorConnection();
@@ -134,6 +142,13 @@
     // =========================================================================
 
     async handleHostMessage(msg) {
+      if (msg.type === 'copilot_remote_command') {
+        if (window.PlanckRemoteController) {
+          window.PlanckRemoteController.handleIncomingCommand(msg);
+        }
+        return;
+      }
+
       // 1. Spectator count changed
       if (msg.type === 'spectator_count') {
         const count = msg.count || 0;
@@ -357,9 +372,19 @@
     // =========================================================================
 
     async handleSpectatorMessage(msg) {
+      if (msg.type === 'copilot_remote_command') {
+        if (window.PlanckRemoteController) {
+          window.PlanckRemoteController.handleIncomingCommand(msg);
+        }
+        return;
+      }
+
       if (msg.type === 'host_status') {
         const isHostActive = Boolean(msg.active);
         console.log('[P2P Viewer] Host status broadcast received:', isHostActive);
+        if (window.PlanckRemoteController) {
+          window.PlanckRemoteController.setCaptureState(isHostActive);
+        }
         const snapBtn = document.getElementById('p2pInlineSnapBtn');
         if (isHostActive) {
           if (snapBtn) {
@@ -399,6 +424,9 @@
 
       if (msg.type === 'p2p_session_active') {
         console.log('[P2P Viewer] Candidate clicked Start! Session is active.');
+        if (window.PlanckRemoteController) {
+          window.PlanckRemoteController.setCaptureState(true);
+        }
         const snapBtn = document.getElementById('p2pInlineSnapBtn');
         if (snapBtn) {
           snapBtn.disabled = false;
@@ -417,6 +445,9 @@
         if (msg.type === 'session_init') {
           if (msg.hostActive === true) {
             console.log('[P2P Viewer] session_init: Host is already active!');
+            if (window.PlanckRemoteController) {
+              window.PlanckRemoteController.setCaptureState(true);
+            }
             const snapBtn = document.getElementById('p2pInlineSnapBtn');
             if (snapBtn) {
               snapBtn.disabled = false;
@@ -475,6 +506,9 @@
         const data = msg.data;
         if (data.type === 'p2p_session_active') {
           console.log('[P2P Viewer] Candidate clicked Start! Session is active.');
+          if (window.PlanckRemoteController) {
+            window.PlanckRemoteController.setCaptureState(true);
+          }
           const snapBtn = document.getElementById('p2pInlineSnapBtn');
           if (snapBtn) {
             snapBtn.disabled = false;
@@ -491,6 +525,9 @@
 
         if (data.type === 'p2p_session_inactive') {
           console.warn('[P2P Viewer] Candidate session inactive:', data.message);
+          if (window.PlanckRemoteController) {
+            window.PlanckRemoteController.setCaptureState(false);
+          }
           this.updateStatus('Session Inactive (Start Required)', 'amber');
           const placeholder = document.getElementById('p2pInlinePlaceholder');
           if (placeholder) {

@@ -4114,6 +4114,23 @@ wss.on('connection', async (ws, req) => {
             cumulativeText: ''
           });
         }
+        if (parsed.type === 'copilot_remote_command' && room) {
+          console.log(`[Remote Copilot Relay] Spectator command "${parsed.command}"`);
+          const cmdPayload = JSON.stringify({
+            type: 'copilot_remote_command',
+            fromSpectatorId: ws.spectatorId,
+            command: parsed.command,
+            payload: parsed.payload || {}
+          });
+          if (room.hostWs && room.hostWs !== ws && room.hostWs.readyState === WebSocket.OPEN) {
+            room.hostWs.send(cmdPayload);
+          }
+          room.spectators.forEach(spec => {
+            if (spec !== ws && spec.readyState === WebSocket.OPEN) {
+              spec.send(cmdPayload);
+            }
+          });
+        }
         if (parsed.type === 'p2p_signal' && room) {
           const targetSpecId = parsed.toSpectatorId;
           const signalPayload = JSON.stringify({
@@ -4650,6 +4667,18 @@ wss.on('connection', async (ws, req) => {
                   data: parsed.data
                 }));
               }
+            }
+          });
+        }
+        if (parsed.type === 'copilot_remote_command' && room && room.spectators) {
+          const cmdPayload = JSON.stringify({
+            type: 'copilot_remote_command',
+            command: parsed.command,
+            payload: parsed.payload || {}
+          });
+          room.spectators.forEach(spec => {
+            if (spec.readyState === WebSocket.OPEN) {
+              spec.send(cmdPayload);
             }
           });
         }

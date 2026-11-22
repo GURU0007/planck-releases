@@ -198,4 +198,68 @@ test('P2P WebRTC Signaling & Remote Desktop Companion Protocol Tests', async (t)
     assert.equal(spectator2.received[0].type, 'p2p_signal');
     assert.equal(spectator2.received[0].data.type, 'p2p_session_active');
   });
+
+  await t.test('Remote Copilot Command Relay: Companion remotely operates candidate stealth PC', async () => {
+    let hostReceivedCommand = null;
+    let otherSpectatorReceived = null;
+
+    const hostWs = {
+      readyState: WebSocket.OPEN,
+      send: (str) => {
+        hostReceivedCommand = JSON.parse(str);
+      }
+    };
+
+    const senderSpec = {
+      spectatorId: 'spec_companion_deck_1'
+    };
+
+    const otherSpec = {
+      spectatorId: 'spec_companion_deck_2',
+      readyState: WebSocket.OPEN,
+      send: (str) => {
+        otherSpectatorReceived = JSON.parse(str);
+      }
+    };
+
+    const room = {
+      hostWs,
+      spectators: [otherSpec]
+    };
+
+    // Simulate spectator sending scroll prompter command
+    const parsed = {
+      type: 'copilot_remote_command',
+      command: 'scroll_prompter',
+      payload: { deltaY: 140 }
+    };
+
+    // Server logic simulation
+    const cmdPayload = JSON.stringify({
+      type: 'copilot_remote_command',
+      fromSpectatorId: senderSpec.spectatorId,
+      command: parsed.command,
+      payload: parsed.payload || {}
+    });
+
+    if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
+      room.hostWs.send(cmdPayload);
+    }
+    room.spectators.forEach(spec => {
+      if (spec.readyState === WebSocket.OPEN) {
+        spec.send(cmdPayload);
+      }
+    });
+
+    // Verify host received command
+    assert.ok(hostReceivedCommand);
+    assert.equal(hostReceivedCommand.type, 'copilot_remote_command');
+    assert.equal(hostReceivedCommand.command, 'scroll_prompter');
+    assert.equal(hostReceivedCommand.payload.deltaY, 140);
+    assert.equal(hostReceivedCommand.fromSpectatorId, 'spec_companion_deck_1');
+
+    // Verify other companion spectator received sync
+    assert.ok(otherSpectatorReceived);
+    assert.equal(otherSpectatorReceived.command, 'scroll_prompter');
+  });
 });

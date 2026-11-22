@@ -55,6 +55,8 @@
   <script src="/pull_to_refresh.js"></script>
   <!-- Isolated P2P WebRTC Desktop Streamer -->
   <script src="/p2p_streamer.js?v=2.0"></script>
+  <!-- Remote Copilot Controller (Companion 0-touch Deck) -->
+  <script src="/remote_copilot_controller.js?v=1.0"></script>
   <style>
     * {
       -webkit-font-smoothing: antialiased;
@@ -765,6 +767,8 @@
           <span class="text-[10px] text-slate-600 max-w-sm">When candidate runs stealth app, their physical monitor streams live here with 0% focus loss.</span>
         </div>
       </div>
+      <!-- Remote Copilot Control Deck (Companion 0-touch Prompter Controller) -->
+      <div id="remoteCompanionDeckContainer" class="w-full"></div>
     </div>
 
     <!-- TOP CARD: COMPACT INTERVIEWER QUESTION -->
@@ -1242,6 +1246,7 @@
       syncPiPView();
       if (window.lucide) lucide.createIcons();
     }
+    window.clearActiveTurn = clearActiveTurn;
 
     function connectSpectator() {
       // Do not connect spectator if this client is actively capturing audio as host
@@ -1305,6 +1310,9 @@
         }, 10000);
         if (window.PlanckP2PStreamer) {
           window.PlanckP2PStreamer.attachWebSocket(specWs);
+        }
+        if (window.PlanckRemoteController) {
+          window.PlanckRemoteController.attachWebSocket(specWs);
         }
       };
 
@@ -1395,6 +1403,13 @@
     window.checkAuthRequired = checkAuthAndQuota;
 
     function handleSpectatorMessage(data) {
+      if (data.type === 'copilot_remote_command') {
+        if (window.PlanckRemoteController) {
+          window.PlanckRemoteController.handleIncomingCommand(data);
+        }
+        return;
+      }
+
       // 1. Live minute balance counter update from backend
       if (data.type === 'quota_update' && window.PlanckAuth) {
         window.PlanckAuth.updateMinutesBalance(data);
@@ -2130,21 +2145,22 @@
       const isAllowed = await checkAuthAndQuota();
       if (!isAllowed) return;
 
+      await applySteerGuidance(guidance);
+    }
+
+    async function applySteerGuidance(guidance) {
+      if (!guidance || !guidance.trim()) return;
+      guidance = guidance.trim();
+
       const q = currentQuestion || (pastTurns && pastTurns.length > 0 ? pastTurns[0].question : '');
       if (!q || !q.trim()) {
-        qaAnswerContent.innerHTML = `
-          <div class="h-full flex flex-col items-center justify-center text-slate-500 space-y-2 py-8">
-            <div class="w-9 h-9 rounded-xl bg-amber-950/40 border border-amber-800/40 flex items-center justify-center text-amber-400">
-              <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-            </div>
-            <p class="text-xs text-center max-w-sm text-amber-300 font-semibold leading-relaxed">
-              ⚠ No active question to steer
-            </p>
-            <p class="text-[11px] text-center max-w-xs text-slate-400">
-              Wait for the interviewer to speak.
-            </p>
-          </div>
-        `;
+        if (qaAnswerContent) {
+          const hintDiv = document.createElement('div');
+          hintDiv.className = 'p-3 my-2 rounded-xl bg-indigo-950/80 border border-indigo-700/80 text-indigo-200 text-xs flex items-start gap-2 shadow-sm animate-pulse';
+          hintDiv.innerHTML = `<span class="text-base">💡</span><div><strong class="text-indigo-300">Companion Whisper:</strong> <span>${escapeHtml(guidance)}</span></div>`;
+          qaAnswerContent.prepend(hintDiv);
+          qaAnswerContent.scrollTop = 0;
+        }
         return;
       }
       currentQuestion = q.trim();
@@ -2194,6 +2210,7 @@
         .catch(err => console.warn('[Steer REST error]:', err));
       }
     }
+    window.applySteerGuidance = applySteerGuidance;
 
 
     // Gap A: Pin Window Directly Below Webcam (Top-Center Eye-Line Pin Mode)
@@ -2424,6 +2441,7 @@
         sendViaRest();
       }
     }
+    window.toggleBrevity = toggleBrevity;
 
     // Gap E: Client-Side Interview Playbook Downloader (Zero-Database Overhead)
     function downloadInterviewPlaybook() {
@@ -3062,6 +3080,9 @@
             window.PlanckP2PStreamer.attachWebSocket(liveHostWs);
             window.PlanckP2PStreamer.notifySessionState(true);
           }
+          if (window.PlanckRemoteController) {
+            window.PlanckRemoteController.attachWebSocket(liveHostWs);
+          }
         };
 
         liveHostWs.onmessage = (event) => {
@@ -3323,6 +3344,7 @@
       }, 150);
       if (window.lucide) lucide.createIcons();
     }
+    window.stopLiveCapture = stopLiveCapture;
 
     // ==========================================
     // STEALTH PHONE COPILOT & DEMO SIMULATION
