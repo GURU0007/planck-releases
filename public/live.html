@@ -143,6 +143,16 @@
     .is-stealth-app #p2pInlineViewer {
       display: none !important;
     }
+    /* Start audio capture button: strictly visible in Stealth App only, removed from HUD */
+    :not(.is-stealth-app) #liveCaptureMeetBtn,
+    :not(.is-stealth-app) #mobileLiveCaptureBtn {
+      display: none !important;
+    }
+    /* Pin button: strictly visible in Stealth App, hidden in HUD */
+    :not(.is-stealth-app) #snapCameraBtn,
+    :not(.is-stealth-app) #mobilePinBtn {
+      display: none !important;
+    }
     /* Permanently hide status badge to keep prompter buttons from shifting */
     #qaAnswerStatusBadge {
       display: none !important;
@@ -183,6 +193,13 @@
         <span class="hidden xs:inline md:hidden">Snap</span>
       </button>
 
+      <!-- 🎙️ Capture Inbound Laptop Audio Button (Stealth App Only) -->
+      <button id="liveCaptureMeetBtn" onclick="window.toggleLiveCaptureClick()" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0" title="Listen to Inbound Laptop / Meeting Audio Only">
+        <svg id="liveCaptureBtnIcon" class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+        <span id="liveCaptureBtnText" class="hidden md:inline">Start</span>
+        <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Start</span>
+      </button>
+
       <!-- 🖥️ Watch Screen / Companion View Toggle -->
       <button id="p2pWatchScreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen();" class="bg-slate-900 hover:bg-slate-800 border border-slate-700/80 active:scale-95 text-slate-300 hover:text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 transition shrink-0 cursor-pointer shadow-xs" title="Watch Candidate Screen Live (Underneath Stealth Overlay)">
         <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
@@ -191,8 +208,9 @@
       </button>
 
       <!-- 📌 Pin to Webcam Eye-Line Mode -->
-      <button id="snapCameraBtn" onclick="snapWindowToWebcam()" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer" title="Pinned">
-        <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
+      <button id="snapCameraBtn" onclick="snapWindowToWebcam()" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-indigo-400 transition shrink-0 cursor-pointer flex items-center gap-1 text-xs font-semibold" title="Pin Window Under Webcam">
+        <span class="text-xs">📌</span>
+        <span>Pin</span>
       </button>
 
       <!-- 📄 Upload Resume & Context Button -->
@@ -225,15 +243,15 @@
     </div>
   </header>
 
-  <!-- MOBILE ACTION PILL BAR (5 items: [Pin/Watch] [Resume] [Snap] [Listen] [More Tools Dropdown]) -->
+  <!-- MOBILE ACTION PILL BAR (Items: [Pin/Watch] [Resume] [Snap] [Start] [More Tools Dropdown]) -->
   <div class="flex sm:hidden items-center justify-between bg-slate-950/95 border-b border-slate-800/80 px-2 py-1.5 gap-1 z-10 shrink-0 backdrop-blur-md">
     <!-- 1. Watch Screen (Mobile Companion) / Pin Window (Desktop Stealth App) -->
     <button id="mobileWatchScreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen();" class="flex-1 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Watch Candidate Screen Live">
       <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
       <span>Watch</span>
     </button>
-    <button id="mobilePinBtn" onclick="snapWindowToWebcam()" class="flex-1 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Pinned">
-      <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
+    <button id="mobilePinBtn" onclick="snapWindowToWebcam()" class="flex-1 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Pin Window Under Webcam">
+      <span class="text-xs">📌</span>
       <span>Pin</span>
     </button>
 
@@ -247,6 +265,12 @@
     <button onclick="window.PlanckCodeSnapper.snap()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold py-1.5 px-2 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-indigo-600/25 transition cursor-pointer" title="Snap & Solve">
       <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
       <span>Snap</span>
+    </button>
+
+    <!-- 4. Start Live Capture Button (Stealth App Only) -->
+    <button id="mobileLiveCaptureBtn" onclick="window.toggleLiveCaptureClick()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-emerald-600/25 transition cursor-pointer shrink-0" title="Start Listening to Interviewer">
+      <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+      <span id="mobileLiveCaptureText">Start</span>
     </button>
 
     <!-- 4. More Tools Dropdown -->
