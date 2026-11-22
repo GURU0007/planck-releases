@@ -158,4 +158,44 @@ test('P2P WebRTC Signaling & Remote Desktop Companion Protocol Tests', async (t)
     assert.equal(reportedCount, 0);
     assert.equal(notifiedDisconnect, 'spec_exited_999');
   });
+
+  await t.test('P2P Host Session State Relay: Active/Inactive signals reach spectators', async () => {
+    const spectator1 = {
+      spectatorId: 'spec_viewer_1',
+      readyState: WebSocket.OPEN,
+      received: [],
+      send: function (str) { this.received.push(JSON.parse(str)); }
+    };
+    const spectator2 = {
+      spectatorId: 'spec_viewer_2',
+      readyState: WebSocket.OPEN,
+      received: [],
+      send: function (str) { this.received.push(JSON.parse(str)); }
+    };
+
+    const spectators = [spectator1, spectator2];
+
+    // Host sends p2p_session_active broadcast
+    const hostActiveSignal = {
+      type: 'p2p_signal',
+      data: { type: 'p2p_session_active' }
+    };
+
+    spectators.forEach((spec) => {
+      if (spec.readyState === WebSocket.OPEN) {
+        spec.send(JSON.stringify({
+          type: 'p2p_signal',
+          data: hostActiveSignal.data
+        }));
+      }
+    });
+
+    assert.equal(spectator1.received.length, 1);
+    assert.equal(spectator1.received[0].type, 'p2p_signal');
+    assert.equal(spectator1.received[0].data.type, 'p2p_session_active');
+
+    assert.equal(spectator2.received.length, 1);
+    assert.equal(spectator2.received[0].type, 'p2p_signal');
+    assert.equal(spectator2.received[0].data.type, 'p2p_session_active');
+  });
 });

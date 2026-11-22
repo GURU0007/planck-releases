@@ -150,7 +150,11 @@
       }
 
       // Check if session capture has been started by candidate clicking [Start]
-      const isCapturing = Boolean(window.isCapturingAudio);
+      const isCapturing = Boolean(
+        window.isCapturingAudio ||
+        window.isHostCapturing ||
+        (this.ws && this.ws.url && this.ws.url.includes('/ws?sampleRate'))
+      );
 
       // 2. Incoming WebRTC signal from a spectator
       if (msg.type === 'p2p_signal' && msg.fromSpectatorId && msg.data) {
@@ -191,6 +195,31 @@
         if (window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.snap === 'function') {
           window.PlanckCodeSnapper.snap();
         }
+      }
+    }
+
+    /**
+     * Broadcast live session state to spectators
+     * @param {boolean} active 
+     */
+    notifySessionState(active) {
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+      console.log(`[P2P Host] Broadcasting session state: ${active ? 'active' : 'inactive'}`);
+      if (active) {
+        this.ws.send(JSON.stringify({
+          type: 'p2p_signal',
+          data: {
+            type: 'p2p_session_active'
+          }
+        }));
+      } else {
+        this.ws.send(JSON.stringify({
+          type: 'p2p_signal',
+          data: {
+            type: 'p2p_session_inactive',
+            message: 'Session is paused. Click [Start] on the Stealth App to resume.'
+          }
+        }));
       }
     }
 
@@ -318,6 +347,46 @@
     // =========================================================================
 
     async handleSpectatorMessage(msg) {
+      if (msg.type === 'host_status') {
+        const isHostActive = Boolean(msg.active);
+        console.log('[P2P Viewer] Host status broadcast received:', isHostActive);
+        const snapBtn = document.getElementById('p2pInlineSnapBtn');
+        if (isHostActive) {
+          if (snapBtn) {
+            snapBtn.disabled = false;
+            snapBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+          }
+          if (this.isWatching) {
+            this.updateStatus('Candidate Started! Connecting...', 'emerald');
+            const placeholder = document.getElementById('p2pInlinePlaceholder');
+            if (placeholder) placeholder.classList.add('hidden');
+            setTimeout(() => this.initiateSpectatorConnection(), 300);
+          }
+        } else {
+          this.updateStatus('Session Inactive (Start Required)', 'amber');
+          const placeholder = document.getElementById('p2pInlinePlaceholder');
+          if (placeholder) {
+            placeholder.classList.remove('hidden');
+            placeholder.innerHTML = `
+              <div class="flex flex-col items-center justify-center p-3 text-center">
+                <span class="text-2xl mb-1">⏸️</span>
+                <span class="text-xs font-bold text-amber-300">Candidate Session Inactive</span>
+                <span class="text-[10px] text-slate-300 max-w-xs mt-1">Waiting for candidate to click <strong class="text-emerald-400">[Start]</strong> on their Stealth PC to begin live screen and audio sync.</span>
+              </div>
+            `;
+          }
+          if (snapBtn) {
+            snapBtn.disabled = true;
+            snapBtn.classList.add('opacity-50', 'cursor-not-allowed');
+          }
+          if (this.spectatorPeer) {
+            try { this.spectatorPeer.close(); } catch (e) {}
+            this.spectatorPeer = null;
+          }
+        }
+        return;
+      }
+
       if (msg.type === 'p2p_session_active') {
         console.log('[P2P Viewer] Candidate clicked Start! Session is active.');
         const snapBtn = document.getElementById('p2pInlineSnapBtn');
@@ -325,12 +394,37 @@
           snapBtn.disabled = false;
           snapBtn.classList.remove('opacity-50', 'cursor-not-allowed');
         }
+        const placeholder = document.getElementById('p2pInlinePlaceholder');
+        if (placeholder) placeholder.classList.add('hidden');
         if (this.isWatching) {
-          this.initiateSpectatorConnection();
+          this.updateStatus('Candidate Started! Connecting...', 'emerald');
+          setTimeout(() => this.initiateSpectatorConnection(), 300);
         }
+        return;
       }
 
       if (msg.type === 'session_init' || msg.type === 'spectator_count') {
+        if (msg.type === 'session_init' && msg.hostActive === false && this.isWatching) {
+          this.updateStatus('Session Inactive (Start Required)', 'amber');
+          const placeholder = document.getElementById('p2pInlinePlaceholder');
+          if (placeholder) {
+            placeholder.classList.remove('hidden');
+            placeholder.innerHTML = `
+              <div class="flex flex-col items-center justify-center p-3 text-center">
+                <span class="text-2xl mb-1">⏸️</span>
+                <span class="text-xs font-bold text-amber-300">Candidate Session Inactive</span>
+                <span class="text-[10px] text-slate-300 max-w-xs mt-1">Waiting for candidate to click <strong class="text-emerald-400">[Start]</strong> on their Stealth PC to begin live screen and audio sync.</span>
+              </div>
+            `;
+          }
+          const snapBtn = document.getElementById('p2pInlineSnapBtn');
+          if (snapBtn) {
+            snapBtn.disabled = true;
+            snapBtn.classList.add('opacity-50', 'cursor-not-allowed');
+          }
+          return;
+        }
+
         const count = msg.count || 1;
         if (this.isWatching) {
           if (count <= 1) {
@@ -353,6 +447,22 @@
 
       if (msg.type === 'p2p_signal' && msg.data) {
         const data = msg.data;
+        if (data.type === 'p2p_session_active') {
+          console.log('[P2P Viewer] Candidate clicked Start! Session is active.');
+          const snapBtn = document.getElementById('p2pInlineSnapBtn');
+          if (snapBtn) {
+            snapBtn.disabled = false;
+            snapBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+          }
+          const placeholder = document.getElementById('p2pInlinePlaceholder');
+          if (placeholder) placeholder.classList.add('hidden');
+          if (this.isWatching) {
+            this.updateStatus('Candidate Started! Connecting...', 'emerald');
+            setTimeout(() => this.initiateSpectatorConnection(), 300);
+          }
+          return;
+        }
+
         if (data.type === 'p2p_session_inactive') {
           console.warn('[P2P Viewer] Candidate session inactive:', data.message);
           this.updateStatus('Session Inactive (Start Required)', 'amber');

@@ -2829,6 +2829,8 @@
     // DIRECT AUDIO CAPTURE ENGINE (GOOGLE MEET TAB & LAPTOP OUTPUT)
     // ========================================================
     let isCapturingAudio = false;
+    window.isCapturingAudio = false;
+    window.isHostCapturing = false;
     let isStartingLiveCapture = false;
     let liveCaptureTimerInterval = null;
     let liveCaptureStartTime = 0;
@@ -3006,6 +3008,8 @@
           setupLiveAudioProcessing('output');
 
           isCapturingAudio = true;
+          window.isCapturingAudio = true;
+          window.isHostCapturing = true;
           isStartingLiveCapture = false;
           liveCaptureStartTime = Date.now();
           if (liveCaptureMeetBtn) {
@@ -3056,6 +3060,7 @@
           if (window.lucide) lucide.createIcons();
           if (window.PlanckP2PStreamer) {
             window.PlanckP2PStreamer.attachWebSocket(liveHostWs);
+            window.PlanckP2PStreamer.notifySessionState(true);
           }
         };
 
@@ -3217,8 +3222,13 @@
 
     function stopLiveCapture() {
       isCapturingAudio = false;
+      window.isCapturingAudio = false;
+      window.isHostCapturing = false;
       isStartingLiveCapture = false;
       isHostCapturing = false;
+      if (window.PlanckP2PStreamer) {
+        window.PlanckP2PStreamer.notifySessionState(false);
+      }
 
       // 1. Immediately reset timer and button UI to green "Listen Live"
       if (liveCaptureTimerInterval) {
