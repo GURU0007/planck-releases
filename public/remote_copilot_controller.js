@@ -120,6 +120,14 @@
       }
     }
 
+    /**
+     * Answer Generation Mode Sync (Auto vs Manual)
+     * @param {'auto'|'manual'} mode
+     */
+    setGenerationMode(mode) {
+      return this.sendCommand('set_generation_mode', { mode });
+    }
+
     setStyle(style) {
       this.activeStyle = style;
       return this.sendCommand('set_style', { style });
@@ -258,6 +266,14 @@
             if (typeof window.toggleLiveCaptureClick === 'function') {
               window.toggleLiveCaptureClick();
             }
+          }
+          break;
+        }
+
+        case 'set_generation_mode': {
+          const mode = payload?.mode || 'auto';
+          if (typeof window.setGenerationMode === 'function') {
+            window.setGenerationMode(mode, false);
           }
           break;
         }

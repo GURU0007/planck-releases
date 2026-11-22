@@ -714,7 +714,14 @@
     /**
      * Grabs frame directly from the live video element and runs multimodal solver
      */
-    triggerRemoteSnap() {
+    async triggerRemoteSnap() {
+      if (window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.checkSessionStarted === 'function') {
+        if (!window.PlanckCodeSnapper.checkSessionStarted()) {
+          const started = await window.PlanckCodeSnapper.promptStartBeforeSnap();
+          if (!started) return;
+        }
+      }
+
       const video = this.videoElement || document.getElementById('p2pInlineVideo');
       if (video && video.videoWidth > 0) {
         console.log(`[P2P Remote Snap] Capturing frame from video (${video.videoWidth}x${video.videoHeight})...`);

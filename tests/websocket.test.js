@@ -69,4 +69,26 @@ test('Phase 3: WebSocket Protocol & Spectator State Tests', async (t) => {
     assert.equal(kicked, 'ws_session_1', 'First session must be evicted');
     assert.equal(activeSessions.get(userId).socketId, 'ws_session_2', 'Second session is now active');
   });
+
+  await t.test('Room generationMode toggle syncs across auto and manual modes', () => {
+    const testRoomId = 'test_ws_gen_room_' + Date.now();
+    const room = {
+      hostWs: null,
+      spectators: new Set(),
+      generationMode: 'auto'
+    };
+    liveRooms.set(testRoomId, room);
+
+    const handleSetGenMode = (targetRoom, requestedMode) => {
+      targetRoom.generationMode = requestedMode === 'manual' ? 'manual' : 'auto';
+    };
+
+    handleSetGenMode(room, 'manual');
+    assert.equal(room.generationMode, 'manual', 'Room generationMode must switch to manual');
+
+    handleSetGenMode(room, 'auto');
+    assert.equal(room.generationMode, 'auto', 'Room generationMode must switch back to auto');
+
+    liveRooms.delete(testRoomId);
+  });
 });

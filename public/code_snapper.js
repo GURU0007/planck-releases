@@ -985,6 +985,34 @@
     if (outFormatted) {
       outFormatted.innerHTML = parseCodeSolutionMarkdown(rawSolutionMarkdown, lang);
     }
+
+    // Feed solution directly into Main Live Teleprompter & start auto-scroll
+    const qaAnswerContent = document.getElementById('qaAnswerContent');
+    const questionCardLabel = document.getElementById('questionCardLabel');
+    const qaLiveSpeechText = document.getElementById('qaLiveSpeechText');
+    const qaAnswerStatusBadge = document.getElementById('qaAnswerStatusBadge');
+
+    if (qaAnswerContent) {
+      qaAnswerContent.innerHTML = parseCodeSolutionMarkdown(rawSolutionMarkdown, lang);
+      qaAnswerContent.scrollTop = 0;
+    }
+    if (typeof window !== 'undefined') {
+      window.currentAiAnswer = rawSolutionMarkdown;
+      window.currentQuestion = `[Code Snapper] ${lang} Solution`;
+    }
+    if (questionCardLabel) questionCardLabel.textContent = `💻 Coding Solution (${lang})`;
+    if (qaLiveSpeechText) qaLiveSpeechText.innerHTML = `<span class="text-emerald-300 font-semibold font-mono">⚡ Problem Solved via Vision in ${lang}</span>`;
+    if (qaAnswerStatusBadge) {
+      qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
+      qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
+    }
+
+    if (typeof window.startTeleprompterAutoScroll === 'function') {
+      window.startTeleprompterAutoScroll();
+    }
+
+    // Automatically close the modal so user directly sees the auto-scrolling content
+    closeCodeModal();
   }
 
   function toggleCommentMode(mode) {
@@ -1035,6 +1063,69 @@
     if (modal) modal.classList.add('hidden');
   }
 
+  function checkSessionStarted() {
+    return Boolean(
+      window.isCapturingAudio ||
+      window.isHostCapturing ||
+      (window.PlanckRemoteController && window.PlanckRemoteController.isCapturing) ||
+      (window.PlanckP2PStreamer && window.PlanckP2PStreamer.isHostSessionActive)
+    );
+  }
+
+  function promptStartBeforeSnap() {
+    return new Promise((resolve) => {
+      let promptModal = document.getElementById('snapStartRequiredModal');
+      if (!promptModal) {
+        promptModal = document.createElement('div');
+        promptModal.id = 'snapStartRequiredModal';
+        promptModal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4';
+        promptModal.innerHTML = `
+          <div class="relative w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl text-center space-y-4 text-white">
+            <div class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 mx-auto">
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
+            <div class="space-y-1">
+              <h3 class="text-sm font-bold text-white">Live Session Not Started</h3>
+              <p class="text-xs text-slate-300 leading-relaxed">
+                Interviewer listening must be active before snapping coding questions. Start the session now?
+              </p>
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <button id="snapStartCancelBtn" type="button" class="flex-1 py-2 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-xl text-xs transition cursor-pointer">
+                Cancel
+              </button>
+              <button id="snapStartProceedBtn" type="button" class="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition shadow-md shadow-emerald-600/30 cursor-pointer">
+                Start &amp; Snap
+              </button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(promptModal);
+      } else {
+        promptModal.classList.remove('hidden');
+      }
+
+      const cancelBtn = promptModal.querySelector('#snapStartCancelBtn');
+      const proceedBtn = promptModal.querySelector('#snapStartProceedBtn');
+
+      cancelBtn.onclick = () => {
+        promptModal.classList.add('hidden');
+        resolve(false);
+      };
+
+      proceedBtn.onclick = async () => {
+        promptModal.classList.add('hidden');
+        if (typeof window.toggleLiveCaptureClick === 'function' && !window.isCapturingAudio) {
+          window.toggleLiveCaptureClick();
+        } else if (window.PlanckRemoteController && typeof window.PlanckRemoteController.toggleCapture === 'function') {
+          window.PlanckRemoteController.toggleCapture(true);
+        }
+        await new Promise(r => setTimeout(r, 600));
+        resolve(true);
+      };
+    });
+  }
+
   // 7. Multi-Shot Snapping Triggers
   // When camera icon is clicked:
   // - If queue is empty, snap the first screenshot and prompt the modal with preview + '+ Snap Next Section'
@@ -1042,6 +1133,12 @@
   async function triggerSnap() {
     if (document.activeElement && typeof document.activeElement.blur === 'function') {
       document.activeElement.blur();
+    }
+
+    // Guard: Require live session to be started before snapping
+    if (!checkSessionStarted()) {
+      const started = await promptStartBeforeSnap();
+      if (!started) return;
     }
 
     if (capturedScreenshots.length >= MAX_SCREENSHOTS) {
@@ -1132,8 +1229,9 @@
     toggleCommentMode,
     parseCodeSolutionMarkdown,
     renderCodeSolution,
+    checkSessionStarted,
+    promptStartBeforeSnap,
     renderRemoteSolution: (rawText, lang) => {
-      openCodeModal();
       renderCodeSolution(rawText, lang || currentLanguage);
     }
   };

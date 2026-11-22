@@ -4077,6 +4077,7 @@ wss.on('connection', async (ws, req) => {
       currentQuestion: room.currentQuestion,
       currentAnswer: room.currentAnswer,
       answerStyle: room.answerStyle || 'short',
+      generationMode: room.generationMode || 'auto',
       category: 'recruiter',
       categoryBalance: recBal,
       minutesBalance: totBal,
@@ -4103,6 +4104,19 @@ wss.on('connection', async (ws, req) => {
         const parsed = JSON.parse(msg.toString());
         if (parsed.type === 'set_answer_style' && room) {
           room.answerStyle = (parsed.style === 'deep' || parsed.style === 'detailed') ? 'deep' : 'short';
+        }
+        if (parsed.type === 'set_generation_mode' && room) {
+          room.generationMode = (parsed.mode === 'manual') ? 'manual' : 'auto';
+          console.log(`[Spectator Mode] Set generation mode to "${room.generationMode}" for room "${roomId}"`);
+          const modeMsg = JSON.stringify({ type: 'generation_mode_updated', mode: room.generationMode });
+          if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
+            room.hostWs.send(modeMsg);
+          }
+          room.spectators.forEach(spec => {
+            if (spec !== ws && spec.readyState === WebSocket.OPEN) {
+              spec.send(modeMsg);
+            }
+          });
         }
         if (parsed.type === 'trigger_manual_answer' || parsed.type === 'steer_answer') {
           const qText = parsed.text || parsed.question || (room ? room.currentQuestion : '');
@@ -4416,7 +4430,7 @@ wss.on('connection', async (ws, req) => {
   let lastAnswerGeneratedTime = 0;
   let lastActiveQuestion = '';
   const AMENDMENT_WINDOW_MS = 7000; // 7s window to append continuation clauses before clearing past question
-  let clientGenerationMode = 'auto'; // Default to AUTO: instantly answers interview questions!
+  let clientGenerationMode = (room && room.generationMode) ? room.generationMode : 'auto'; // Inherits room mode (default to AUTO)
 
   function startDeepgramSession() {
     if (ws.readyState !== WebSocket.OPEN) return;
@@ -4935,7 +4949,11 @@ wss.on('connection', async (ws, req) => {
           ws.send(JSON.stringify({ type: 'pong' }));
         }
         if (parsed.type === 'set_generation_mode') {
-          clientGenerationMode = parsed.mode;
+          clientGenerationMode = (parsed.mode === 'manual') ? 'manual' : 'auto';
+          if (room) {
+            room.generationMode = clientGenerationMode;
+            broadcastToSpectators({ type: 'generation_mode_updated', mode: clientGenerationMode });
+          }
           console.log(`[Copilot Mode] Client set mode to: ${clientGenerationMode}`);
         }
         if (parsed.type === 'set_room_pin') {
