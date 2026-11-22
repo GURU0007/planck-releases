@@ -252,10 +252,16 @@
         <span class="hidden sm:inline">Quick Tour</span>
       </button>
 
-      <!-- 💾 Download Stealth App (.zip) - Desktop only -->
-      <a href="/download/stealth-zip" download="Planck-Stealth-Windows.zip" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-600/60 text-emerald-300 hover:text-white font-bold text-xs transition shrink-0" title="Download Standalone Stealth App for Windows (.zip) • 100% Screen-Share Invisible">
-        <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span>Stealth .zip</span>
+      <!-- 🪟 Download Stealth Windows .exe (Direct 1-Click) -->
+      <a href="/download/stealth-exe" download="Planck-Stealth-Setup.exe" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm transition active:scale-95 shrink-0" title="Download Standalone Stealth App for Windows (.exe) • 1-Click Zero-Zip">
+        <span>🪟</span>
+        <span>Windows .exe</span>
+      </a>
+
+      <!-- 🍏 Download Stealth macOS (.dmg) -->
+      <a href="/download/stealth-mac" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-bold text-xs transition active:scale-95 shrink-0" title="Download Standalone Stealth App for macOS (.dmg)">
+        <span>🍏</span>
+        <span>Mac .dmg</span>
       </a>
 
       <!-- 🧹 Clear Screen -->
@@ -307,15 +313,23 @@
       </button>
 
       <!-- Mobile Tools Dropdown Menu -->
-      <div id="mobileToolsDropdown" class="hidden absolute right-0 mt-2 w-48 bg-slate-900/95 border border-slate-800 rounded-xl shadow-2xl p-1 z-50 text-xs backdrop-blur-xl">
+      <div id="mobileToolsDropdown" class="hidden absolute right-0 mt-2 w-52 bg-slate-900/95 border border-slate-800 rounded-xl shadow-2xl p-1 z-50 text-xs backdrop-blur-xl">
         <button onclick="window.toggleMobileToolsPopover(); openInterviewTourModal(1);" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-slate-200 hover:bg-slate-800 transition cursor-pointer">
           <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           <span class="font-medium">Quick Tour</span>
         </button>
         <div class="border-t border-slate-800/80 my-1"></div>
-        <a href="/download/stealth-zip" download="Planck-Stealth-Windows.zip" onclick="window.toggleMobileToolsPopover();" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-emerald-300 hover:bg-emerald-950/40 transition cursor-pointer">
-          <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span class="font-medium">Download Stealth App</span>
+        <a href="/download/stealth-exe" download="Planck-Stealth-Setup.exe" onclick="window.toggleMobileToolsPopover();" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-emerald-300 hover:bg-emerald-950/40 transition cursor-pointer">
+          <span>🪟</span>
+          <span class="font-medium">Download Windows .exe</span>
+        </a>
+        <a href="/download/stealth-mac" onclick="window.toggleMobileToolsPopover();" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-slate-300 hover:bg-slate-800 transition cursor-pointer">
+          <span>🍏</span>
+          <span class="font-medium">Download Mac .dmg</span>
+        </a>
+        <a href="/download/stealth-zip" download="Planck-Stealth-Windows.zip" onclick="window.toggleMobileToolsPopover();" class="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-lg text-slate-400 hover:bg-slate-800/50 text-[11px] transition cursor-pointer">
+          <svg class="w-3 h-3 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Windows .zip (Archive)</span>
         </a>
       </div>
     </div>
@@ -349,7 +363,7 @@
         Mock Practice HUD
       </span>
       <span class="text-slate-300 text-[11px] sm:text-xs">
-        This browser HUD is for <strong>mock interview practice only</strong>. For actual live technical rounds on Zoom, Teams &amp; Meet, use the <strong>Stealth Desktop App (.zip)</strong> for 100% hardware-level screen share exclusion.
+        This browser HUD is for <strong>mock interview practice only</strong>. For actual live technical rounds on Zoom, Teams &amp; Meet, use the <strong>Stealth Desktop App (.exe / Mac)</strong> for 100% hardware-level screen share exclusion.
       </span>
     </div>
     <div class="flex items-center gap-2 shrink-0 self-end sm:self-auto">
@@ -357,9 +371,11 @@
         <svg class="w-3 h-3 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         <span>Quick Tour</span>
       </button>
-      <a href="/download/stealth-zip" download="Planck-Stealth-Windows.zip" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-sm transition active:scale-95">
-        <svg class="w-3 h-3 text-emerald-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span>Download Stealth .zip</span>
+      <a href="/download/stealth-exe" download="Planck-Stealth-Setup.exe" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-sm transition active:scale-95 cursor-pointer" title="Download Standalone Stealth App for Windows (.exe) • 1-Click Zero-Zip">
+        <span>🪟 Windows .exe</span>
+      </a>
+      <a href="/download/stealth-mac" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-bold text-[11px] shadow-sm transition active:scale-95 cursor-pointer" title="Download Standalone Stealth App for macOS (.dmg)">
+        <span>🍏 Mac .dmg</span>
       </a>
       <button onclick="dismissMockPracticeBanner()" class="text-slate-400 hover:text-white p-0.5 rounded cursor-pointer" title="Dismiss Notice">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -397,13 +413,13 @@
       <!-- Step Navigation Pills (3 Clear Steps) -->
       <div class="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950/90 border border-slate-800 text-xs">
         <button type="button" onclick="setInterviewTourStep(1)" id="tourStepPill_1" class="flex-1 py-1.5 rounded-lg font-bold text-[11px] sm:text-xs transition-all flex items-center justify-center gap-1 bg-cyan-600 text-white shadow-sm cursor-pointer">
-          <span>1. Download .zip</span>
+          <span>1. Direct Download</span>
         </button>
         <button type="button" onclick="setInterviewTourStep(2)" id="tourStepPill_2" class="flex-1 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white cursor-pointer">
-          <span>2. Extract All</span>
+          <span>2. Launch &amp; Verify</span>
         </button>
         <button type="button" onclick="setInterviewTourStep(3)" id="tourStepPill_3" class="flex-1 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white cursor-pointer">
-          <span>3. Run Planck</span>
+          <span>3. Go Live</span>
         </button>
       </div>
 
@@ -452,48 +468,41 @@
         </div>
       </div>
 
-      <!-- SLIDE 2: UNZIP / EXTRACT ALL -->
+      <!-- SLIDE 2: 1-CLICK LAUNCH & GATEKEEPER / SMARTSCREEN APPROVAL -->
       <div id="tourSlide_2" class="hidden space-y-3">
         <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-cyan-950/80 border border-cyan-700/60 text-cyan-400 flex items-center justify-center shrink-0 shadow-sm">
-              <svg class="w-5 h-5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              <svg class="w-5 h-5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
             </div>
             <div>
-              <div class="font-bold text-white text-xs sm:text-sm">Unpack Archive via "Extract All..."</div>
-              <div class="text-[11px] text-slate-400">Right-Click &bull; Extract All &bull; Unpack to Desktop</div>
+              <div class="font-bold text-white text-xs sm:text-sm">Instant 1-Click Launch &bull; Zero Setup Bloat</div>
+              <div class="text-[11px] text-slate-400">Windows 10/11 &bull; macOS Intel &amp; Apple Silicon (M1/M2/M3/M4)</div>
             </div>
           </div>
 
           <div class="space-y-2 text-xs text-slate-300">
             <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
               <div class="flex items-start gap-2.5">
-                <span class="w-5 h-5 rounded-full bg-cyan-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">1</span>
+                <span class="w-5 h-5 rounded-full bg-emerald-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">🪟</span>
                 <div>
-                  <div class="font-bold text-white text-[11.5px]">Open your Downloads folder</div>
-                  <p class="text-slate-400 text-[10.5px]">Locate <code class="text-cyan-300 font-mono">Planck-Stealth-Windows.zip</code>.</p>
+                  <div class="font-bold text-white text-[11.5px]">Windows (.exe)</div>
+                  <p class="text-slate-400 text-[10.5px]">Double-click <code class="text-emerald-300 font-mono">Planck-Stealth-Setup.exe</code>. If Windows SmartScreen prompts: click <strong class="text-cyan-300 font-semibold">"More info" ➔ "Run anyway"</strong>. Runs instantly with zero installer bloat or ZIP extractions.</p>
                 </div>
               </div>
               <div class="flex items-start gap-2.5">
-                <span class="w-5 h-5 rounded-full bg-cyan-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">2</span>
+                <span class="w-5 h-5 rounded-full bg-slate-700 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">🍏</span>
                 <div>
-                  <div class="font-bold text-white text-[11.5px]">Right-click &amp; select "Extract All..."</div>
-                  <p class="text-slate-400 text-[10.5px]">Or unpack with 7-Zip / WinRAR to your Desktop or a personal folder.</p>
-                </div>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <span class="w-5 h-5 rounded-full bg-cyan-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">3</span>
-                <div>
-                  <div class="font-bold text-white text-[11.5px]">Click "Extract" to finish</div>
-                  <p class="text-slate-400 text-[10.5px]">You'll get an uncompressed folder: <code class="text-emerald-300 font-mono">Planck-Stealth-win32-x64</code>.</p>
+                  <div class="font-bold text-white text-[11.5px]">macOS (.dmg)</div>
+                  <p class="text-slate-400 text-[10.5px]">Open <code class="text-cyan-300 font-mono">Planck-Stealth.dmg</code> and drag to Applications. Right-click ➔ select <strong class="text-cyan-300 font-semibold">"Open"</strong> to approve macOS Gatekeeper once.</p>
                 </div>
               </div>
             </div>
 
-            <!-- Important Note -->
-            <div class="p-2.5 rounded-xl bg-amber-950/40 border border-amber-800/50 flex items-start gap-2 text-amber-300 text-[11px]">
-              <svg class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              <span><strong>Crucial:</strong> Do not launch directly from inside the zip file without extracting. All DirectX exclusion libraries must be present on disk.</span>
+            <!-- Zero Privilege & Screen Exclusion Guarantee -->
+            <div class="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-800/50 flex items-start gap-2 text-emerald-300 text-[11px]">
+              <svg class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+              <span><strong>Hardware Invisibility:</strong> Zero administrative privileges or drivers required. Window display affinity actively hides the copilot from screen sharing APIs.</span>
             </div>
           </div>
         </div>
