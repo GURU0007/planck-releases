@@ -112,7 +112,7 @@
           <span id="metricActiveRooms" class="text-2xl font-extrabold text-white font-mono">0</span>
           <span class="text-[11px] text-emerald-400 font-semibold">Live</span>
         </div>
-        <p class="text-[10px] text-slate-400 mt-1">Host &amp; Spectator Hubs</p>
+        <p class="text-[10px] text-slate-400 mt-1">Total: <span id="metricTotalSessions" class="font-mono text-emerald-300 font-semibold">0</span> Lifetime Sessions</p>
       </div>
 
       <!-- Card 2: Telephony Calls & Missed Calls -->
@@ -123,9 +123,9 @@
         </div>
         <div class="flex items-baseline gap-2">
           <span id="metricActiveCalls" class="text-2xl font-extrabold text-white font-mono">0</span>
-          <span class="text-[11px] text-rose-400 font-semibold"><span id="metricMissedCalls">0</span> Missed</span>
+          <span class="text-[11px] text-indigo-400 font-semibold">Live</span>
         </div>
-        <p class="text-[10px] text-slate-400 mt-1">Duration: <span id="metricTotalDurationMins" class="font-mono text-slate-300">0.0m</span></p>
+        <p class="text-[10px] text-slate-400 mt-1">Total: <span id="metricTotalCalls" class="font-mono text-slate-200 font-semibold">0</span> Calls (<span id="metricTotalMissedCalls" class="text-rose-400">0</span> Missed) &bull; <span id="metricTotalDurationMins" class="font-mono text-indigo-300">0.0m</span></p>
       </div>
 
       <!-- Card 3: Deepgram STT Processed -->
@@ -134,11 +134,14 @@
           <span>Deepgram STT</span>
           <i data-lucide="mic" class="w-4 h-4 text-cyan-400"></i>
         </div>
-        <div class="flex items-baseline gap-1.5">
-          <span id="metricDgSeconds" class="text-xl font-extrabold text-white font-mono">0</span>
-          <span class="text-[10px] text-cyan-400 font-mono">secs</span>
+        <div class="flex items-baseline justify-between gap-1">
+          <div>
+            <span id="metricDgSecondsToday" class="text-xl font-extrabold text-white font-mono">0</span>
+            <span class="text-[10px] text-cyan-400 font-mono">s Today</span>
+          </div>
+          <span id="metricDgCostToday" class="text-[10px] text-slate-400 font-mono font-semibold">$0.00</span>
         </div>
-        <p class="text-[10px] text-slate-400 mt-1">Cost: <span id="metricDgCost" class="font-mono text-cyan-300 font-bold">$0.00</span></p>
+        <p class="text-[10px] text-slate-400 mt-1">Total: <span id="metricDgSecondsTotal" class="font-mono text-cyan-300 font-bold">0</span> secs (<span id="metricDgCostTotal" class="font-mono text-cyan-300 font-bold">$0.00</span>)</p>
       </div>
 
       <!-- Card 4: Groq LLM Tokens -->
@@ -147,11 +150,14 @@
           <span>Groq 70B LLM</span>
           <i data-lucide="cpu" class="w-4 h-4 text-purple-400"></i>
         </div>
-        <div class="flex items-baseline gap-1.5">
-          <span id="metricLlmTokens" class="text-xl font-extrabold text-white font-mono">0</span>
-          <span class="text-[10px] text-purple-400 font-mono">toks</span>
+        <div class="flex items-baseline justify-between gap-1">
+          <div>
+            <span id="metricLlmTokensToday" class="text-xl font-extrabold text-white font-mono">0</span>
+            <span class="text-[10px] text-purple-400 font-mono">toks Today</span>
+          </div>
+          <span id="metricLlmCostToday" class="text-[10px] text-slate-400 font-mono font-semibold">$0.00</span>
         </div>
-        <p class="text-[10px] text-slate-400 mt-1">Cost: <span id="metricLlmCost" class="font-mono text-purple-300 font-bold">$0.00</span></p>
+        <p class="text-[10px] text-slate-400 mt-1">Total: <span id="metricLlmTokensTotal" class="font-mono text-purple-300 font-bold">0</span> toks (<span id="metricLlmCostTotal" class="font-mono text-purple-300 font-bold">$0.00</span>)</p>
       </div>
 
       <!-- Card 5: Strict Stripe Paid MRR -->
@@ -163,8 +169,9 @@
         <div class="flex items-baseline gap-1">
           <span class="text-xs text-emerald-400 font-mono font-bold">$</span>
           <span id="metricEstMRR" class="text-2xl font-extrabold text-white font-mono">0.00</span>
+          <span class="text-[10px] text-slate-400 ml-1">/mo</span>
         </div>
-        <p class="text-[10px] text-slate-400 mt-1"><span id="metricPaidCount" class="font-bold text-emerald-400">0</span> Paid | <span id="metricCompedCount" class="text-indigo-400 font-semibold">0</span> Comped</p>
+        <p class="text-[10px] text-slate-400 mt-1"><span id="metricPaidCount" class="font-bold text-emerald-400">0</span> Paid | <span id="metricCompedCount" class="text-indigo-400 font-semibold">0</span> Comped &bull; Total: <span id="metricTotalUsersCount" class="font-mono text-white font-semibold">0</span></p>
       </div>
 
       <!-- Card 6: Landing Page Traffic & Drop-off -->
@@ -174,10 +181,10 @@
           <i data-lucide="eye" class="w-4 h-4 text-amber-400"></i>
         </div>
         <div class="flex items-baseline gap-2">
-          <span id="metricUniqueVisitors" class="text-2xl font-extrabold text-white font-mono">0</span>
+          <span id="metricUniqueVisitorsToday" class="text-2xl font-extrabold text-white font-mono">0</span>
           <span class="text-[11px] text-amber-400 font-semibold">Today</span>
         </div>
-        <p class="text-[10px] text-slate-400 mt-1">Non-Signup Drop: <span id="metricNonSignupDrop" class="font-mono text-amber-300">0%</span></p>
+        <p class="text-[10px] text-slate-400 mt-1">Total: <span id="metricTotalUniqueVisitors" class="font-mono text-amber-300 font-semibold">0</span> Uniq &bull; <span id="metricTotalPageviews" class="font-mono text-slate-300">0</span> Views</p>
       </div>
 
     </section>
@@ -218,23 +225,23 @@
             </div>
             <div class="text-right">
               <span id="chartPillCallTotal" class="font-mono text-xs font-bold text-emerald-400">0</span>
-              <span class="text-[10px] text-slate-400 block">Total Calls</span>
+              <span class="text-[10px] text-slate-400 block">Total Completed</span>
             </div>
           </div>
           <!-- Pure Vector SVG Container -->
           <div id="callsChart" class="w-full min-h-[220px]"></div>
           <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/60 text-center text-xs">
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
-              <span class="text-slate-400 block text-[10px]">Missed</span>
-              <span id="chartPillCallMissed" class="font-mono font-bold text-rose-400">0</span>
+              <span class="text-slate-400 block text-[10px]">Missed Calls</span>
+              <span class="font-mono font-bold text-rose-400 text-[11px] block mt-0.5"><span id="chartPillCallMissedToday">0</span> Today | <span id="chartPillCallMissedTotal">0</span> Total</span>
             </div>
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
               <span class="text-slate-400 block text-[10px]">Talk-Time</span>
-              <span id="chartPillCallDuration" class="font-mono font-bold text-indigo-300">0.0m</span>
+              <span class="font-mono font-bold text-indigo-300 text-[11px] block mt-0.5"><span id="chartPillCallDurationToday">0.0m</span> Today | <span id="chartPillCallDurationTotal">0.0m</span> Total</span>
             </div>
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
               <span class="text-slate-400 block text-[10px]">Avg Duration</span>
-              <span id="chartPillCallAvg" class="font-mono font-bold text-slate-200">0s</span>
+              <span id="chartPillCallAvg" class="font-mono font-bold text-slate-200 text-[11px] block mt-0.5">0s</span>
             </div>
           </div>
         </div>
@@ -259,15 +266,15 @@
           <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/60 text-center text-xs">
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
               <span class="text-slate-400 block text-[10px]">Audio Secs</span>
-              <span id="chartPillDgSecs" class="font-mono font-bold text-cyan-300">0</span>
+              <span class="font-mono font-bold text-cyan-300 text-[11px] block mt-0.5"><span id="chartPillDgSecsToday">0</span> Today | <span id="chartPillDgSecsTotal">0</span> Total</span>
             </div>
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
               <span class="text-slate-400 block text-[10px]">LLM Tokens</span>
-              <span id="chartPillTokens" class="font-mono font-bold text-purple-300">0</span>
+              <span class="font-mono font-bold text-purple-300 text-[11px] block mt-0.5"><span id="chartPillTokensToday">0</span> Today | <span id="chartPillTokensTotal">0</span> Total</span>
             </div>
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
               <span class="text-slate-400 block text-[10px]">Gross Margin</span>
-              <span id="chartPillMargin" class="font-mono font-bold text-emerald-400">98.2%</span>
+              <span id="chartPillMargin" class="font-mono font-bold text-emerald-400 text-[11px] block mt-0.5">0.0%</span>
             </div>
           </div>
         </div>
@@ -292,15 +299,15 @@
           <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/60 text-center text-xs">
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
               <span class="text-slate-400 block text-[10px]">Pageviews</span>
-              <span id="chartPillPageviews" class="font-mono font-bold text-indigo-300">0</span>
+              <span class="font-mono font-bold text-indigo-300 text-[11px] block mt-0.5"><span id="chartPillPageviewsToday">0</span> Today | <span id="chartPillPageviewsTotal">0</span> Total</span>
             </div>
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
-              <span class="text-slate-400 block text-[10px]">Unreg Drop</span>
-              <span id="chartPillUnreg" class="font-mono font-bold text-amber-300">0</span>
+              <span class="text-slate-400 block text-[10px]">Unique Visitors</span>
+              <span class="font-mono font-bold text-amber-300 text-[11px] block mt-0.5"><span id="chartPillUniqToday">0</span> Today | <span id="chartPillUniqTotal">0</span> Total</span>
             </div>
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
               <span class="text-slate-400 block text-[10px]">New Signups</span>
-              <span id="chartPillSignups" class="font-mono font-bold text-emerald-400">0</span>
+              <span class="font-mono font-bold text-emerald-400 text-[11px] block mt-0.5"><span id="chartPillSignupsToday">0</span> Today | <span id="chartPillSignupsTotal">0</span> Total</span>
             </div>
           </div>
         </div>
@@ -746,40 +753,56 @@
         // Header Admin Badge
         document.getElementById('adminEmailBadge').textContent = data.adminSession?.email || 'Authorized Executive';
 
-        // 6 Top Metric Summary Cards
+        // 6 Top Metric Summary Cards (Live/Today & Lifetime Totals)
         document.getElementById('metricActiveRooms').textContent = data.liveTelemetry?.activeRoomsCount ?? 0;
+        document.getElementById('metricTotalSessions').textContent = (data.liveTelemetry?.totalLifetimeSessions ?? 0).toLocaleString();
+
         document.getElementById('metricActiveCalls').textContent = data.callsTelemetry?.activeCalls ?? (data.liveTelemetry?.activeCallsCount ?? 0);
-        document.getElementById('metricMissedCalls').textContent = data.callsTelemetry?.missedCalls ?? 0;
+        document.getElementById('metricTotalCalls').textContent = (data.callsTelemetry?.totalCalls ?? data.callsTelemetry?.completedCalls ?? 0).toLocaleString();
+        document.getElementById('metricTotalMissedCalls').textContent = (data.callsTelemetry?.totalMissed ?? data.callsTelemetry?.missedCalls ?? 0).toLocaleString();
         document.getElementById('metricTotalDurationMins').textContent = (data.callsTelemetry?.totalDurationMinutes ?? '0.0') + 'm';
 
-        document.getElementById('metricDgSeconds').textContent = (data.deepgramTelemetry?.totalSeconds ?? 0).toLocaleString();
-        document.getElementById('metricDgCost').textContent = '$' + (data.deepgramTelemetry?.totalCost ?? '0.00');
+        document.getElementById('metricDgSecondsToday').textContent = (data.deepgramTelemetry?.todaySeconds ?? 0).toLocaleString();
+        document.getElementById('metricDgCostToday').textContent = '$' + (data.deepgramTelemetry?.todayCost ?? '0.000');
+        document.getElementById('metricDgSecondsTotal').textContent = (data.deepgramTelemetry?.totalSeconds ?? 0).toLocaleString();
+        document.getElementById('metricDgCostTotal').textContent = '$' + (data.deepgramTelemetry?.totalCost ?? '0.000');
 
-        document.getElementById('metricLlmTokens').textContent = (data.llmTelemetry?.totalTokens ?? 0).toLocaleString();
-        document.getElementById('metricLlmCost').textContent = '$' + (data.llmTelemetry?.totalCost ?? '0.00');
+        document.getElementById('metricLlmTokensToday').textContent = (data.llmTelemetry?.todayTokens ?? 0).toLocaleString();
+        document.getElementById('metricLlmCostToday').textContent = '$' + (data.llmTelemetry?.todayCost ?? '0.000');
+        document.getElementById('metricLlmTokensTotal').textContent = (data.llmTelemetry?.totalTokens ?? 0).toLocaleString();
+        document.getElementById('metricLlmCostTotal').textContent = '$' + (data.llmTelemetry?.totalCost ?? '0.000');
 
         document.getElementById('metricEstMRR').textContent = data.userMetrics?.estimatedMRR ?? '0.00';
         document.getElementById('metricPaidCount').textContent = data.userMetrics?.paidSubscribers ?? 0;
         document.getElementById('metricCompedCount').textContent = data.userMetrics?.compedFriends ?? 0;
+        document.getElementById('metricTotalUsersCount').textContent = (data.userMetrics?.totalUsers ?? 0).toLocaleString();
 
-        document.getElementById('metricUniqueVisitors').textContent = data.trafficTelemetry?.todayUniqueVisitors ?? 0;
-        document.getElementById('metricNonSignupDrop').textContent = (data.trafficTelemetry?.landingPageDropoffRate ?? '0') + '%';
+        document.getElementById('metricUniqueVisitorsToday').textContent = (data.trafficTelemetry?.todayUniqueVisitors ?? 0).toLocaleString();
+        document.getElementById('metricTotalUniqueVisitors').textContent = (data.trafficTelemetry?.totalUniqueVisitors ?? (data.trafficTelemetry?.todayUniqueVisitors ?? 0)).toLocaleString();
+        document.getElementById('metricTotalPageviews').textContent = (data.trafficTelemetry?.totalPageviews ?? 0).toLocaleString();
 
-        // Chart Header Stat Pills
-        document.getElementById('chartPillCallTotal').textContent = data.callsTelemetry?.completedCalls ?? 0;
-        document.getElementById('chartPillCallMissed').textContent = data.callsTelemetry?.missedCalls ?? 0;
-        document.getElementById('chartPillCallDuration').textContent = (data.callsTelemetry?.totalDurationMinutes ?? '0.0') + 'm';
+        // Chart Header Stat & Watchdog Pills (Today vs Total Lifetime)
+        document.getElementById('chartPillCallTotal').textContent = (data.callsTelemetry?.totalCompleted ?? data.callsTelemetry?.completedCalls ?? 0).toLocaleString();
+        document.getElementById('chartPillCallMissedToday').textContent = data.callsTelemetry?.todayMissed ?? 0;
+        document.getElementById('chartPillCallMissedTotal').textContent = data.callsTelemetry?.totalMissed ?? data.callsTelemetry?.missedCalls ?? 0;
+        document.getElementById('chartPillCallDurationToday').textContent = (data.callsTelemetry?.todayDurationMinutes ?? '0.0') + 'm';
+        document.getElementById('chartPillCallDurationTotal').textContent = (data.callsTelemetry?.totalDurationMinutes ?? '0.0') + 'm';
         document.getElementById('chartPillCallAvg').textContent = (data.callsTelemetry?.avgDurationSeconds ?? 0) + 's';
 
         document.getElementById('chartPillCogs').textContent = '$' + (data.infraCosts?.totalCogs ?? '0.00');
-        document.getElementById('chartPillDgSecs').textContent = (data.deepgramTelemetry?.totalSeconds ?? 0).toLocaleString();
-        document.getElementById('chartPillTokens').textContent = (data.llmTelemetry?.totalTokens ?? 0).toLocaleString();
-        document.getElementById('chartPillMargin').textContent = (data.infraCosts?.grossMarginPct ?? '98.2') + '%';
+        document.getElementById('chartPillDgSecsToday').textContent = (data.deepgramTelemetry?.todaySeconds ?? 0).toLocaleString() + 's';
+        document.getElementById('chartPillDgSecsTotal').textContent = (data.deepgramTelemetry?.totalSeconds ?? 0).toLocaleString() + 's';
+        document.getElementById('chartPillTokensToday').textContent = (data.llmTelemetry?.todayTokens ?? 0).toLocaleString();
+        document.getElementById('chartPillTokensTotal').textContent = (data.llmTelemetry?.totalTokens ?? 0).toLocaleString();
+        document.getElementById('chartPillMargin').textContent = (data.infraCosts?.grossMarginPct ?? '0.0') + '%';
 
         document.getElementById('chartPillDropoff').textContent = (data.trafficTelemetry?.landingPageDropoffRate ?? '0') + '%';
-        document.getElementById('chartPillPageviews').textContent = data.trafficTelemetry?.todayPageviews ?? 0;
-        document.getElementById('chartPillUnreg').textContent = data.trafficTelemetry?.todayUnregisteredVisitors ?? 0;
-        document.getElementById('chartPillSignups').textContent = data.trafficTelemetry?.todaySignups ?? 0;
+        document.getElementById('chartPillPageviewsToday').textContent = data.trafficTelemetry?.todayPageviews ?? 0;
+        document.getElementById('chartPillPageviewsTotal').textContent = (data.trafficTelemetry?.totalPageviews ?? 0).toLocaleString();
+        document.getElementById('chartPillUniqToday').textContent = data.trafficTelemetry?.todayUniqueVisitors ?? 0;
+        document.getElementById('chartPillUniqTotal').textContent = (data.trafficTelemetry?.totalUniqueVisitors ?? (data.trafficTelemetry?.todayUniqueVisitors ?? 0)).toLocaleString();
+        document.getElementById('chartPillSignupsToday').textContent = data.trafficTelemetry?.todaySignups ?? 0;
+        document.getElementById('chartPillSignupsTotal').textContent = (data.userMetrics?.totalUsers ?? (data.trafficTelemetry?.todaySignups ?? 0)).toLocaleString();
 
         // Render Active Rooms Table
         renderActiveRooms(data.liveTelemetry?.activeRooms || []);

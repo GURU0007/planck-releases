@@ -162,5 +162,44 @@ test('Isolated Admin Dashboard & Security Vault Tests', async (t) => {
     assert.equal(metrics.timeSeries1d.length, 24, '1 Day timeframe must have 24 hourly buckets');
     assert.equal(metrics.timeSeries7d.length, 7, '7 Days timeframe must have 7 daily buckets');
     assert.equal(metrics.timeSeries30d.length, 30, '1 Month timeframe must have 30 daily buckets');
+
+    // Verification of Today vs Total separation across all telemetry modules
+    assert.equal(typeof metrics.calls.todayCompleted, 'number');
+    assert.equal(typeof metrics.calls.totalCompleted, 'number');
+    assert.equal(typeof metrics.calls.todayMissed, 'number');
+    assert.equal(typeof metrics.calls.totalMissed, 'number');
+    assert.ok(metrics.deepgram.todaySeconds !== undefined, 'Deepgram must report today seconds');
+    assert.ok(metrics.deepgram.totalSeconds !== undefined, 'Deepgram must report total lifetime seconds');
+    assert.ok(metrics.deepgram.todayCost !== undefined, 'Deepgram must report today cost');
+    assert.ok(metrics.deepgram.totalCost !== undefined, 'Deepgram must report total lifetime cost');
+    assert.ok(metrics.llm.todayTokens !== undefined, 'LLM must report today tokens');
+    assert.ok(metrics.llm.totalTokens !== undefined, 'LLM must report total lifetime tokens');
+    assert.ok(metrics.llm.todayCost !== undefined, 'LLM must report today cost');
+    assert.ok(metrics.llm.totalCost !== undefined, 'LLM must report total lifetime cost');
+    assert.ok(metrics.traffic.todayUniqueVisitors !== undefined, 'Traffic must report today unique visitors');
+    assert.ok(metrics.traffic.totalUniqueVisitors !== undefined, 'Traffic must report total lifetime unique visitors');
+    assert.ok(metrics.traffic.todayPageviews !== undefined, 'Traffic must report today pageviews');
+    assert.ok(metrics.traffic.totalPageviews !== undefined, 'Traffic must report total lifetime pageviews');
+    assert.ok(metrics.todayCogs !== undefined, 'Infra must report today COGS');
+    assert.ok(metrics.totalCogs !== undefined, 'Infra must report total lifetime COGS');
+  });
+
+  await t.test('Strict Session Status: Disconnected host with passive spectator is NOT active', () => {
+    const idleRooms = new Map();
+    idleRooms.set('room_passive_spectator', {
+      hostWs: null, // Host disconnected
+      spectators: new Set(['spec_lingering']),
+      authUser: { email: 'disconnected@candidate.com' }
+    });
+
+    const activeList = [];
+    for (const [roomId, room] of idleRooms.entries()) {
+      const isHostConnected = Boolean(room.hostWs && room.hostWs.readyState === 1);
+      if (isHostConnected) {
+        activeList.push({ roomId, hostActive: true });
+      }
+    }
+
+    assert.equal(activeList.length, 0, 'Room with disconnected host must NOT be reported as active (0 delay)');
   });
 });

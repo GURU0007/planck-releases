@@ -4244,6 +4244,11 @@ wss.on('connection', async (ws, req) => {
 
     ws.on('close', () => {
       room.spectators.delete(ws);
+      if (room.spectators.size === 0 && (!room.hostWs || room.hostWs.readyState !== WebSocket.OPEN)) {
+        if (roomId !== 'main_room' && roomId !== 'session_default') {
+          liveRooms.delete(roomId);
+        }
+      }
       const discPayload = JSON.stringify({
         type: 'spectator_count',
         count: room.spectators.size,
@@ -4684,14 +4689,26 @@ wss.on('connection', async (ws, req) => {
 
   startDeepgramSession();
 
-  // Server-side ping every 15s to keep proxy connection alive
+  // Active ping-pong heartbeat (10s) with dead-socket termination to prevent 60-second cloud proxy ghost connections
+  ws.isAlive = true;
+  ws.on('pong', () => {
+    ws.isAlive = true;
+  });
+
   const serverPingInterval = setInterval(() => {
+    if (ws.isAlive === false) {
+      console.log(`[WS Heartbeat] Dead socket detected for room ${roomId}, terminating immediately.`);
+      clearInterval(serverPingInterval);
+      try { ws.terminate(); } catch (e) {}
+      return;
+    }
+    ws.isAlive = false;
     if (ws.readyState === WebSocket.OPEN) {
-      ws.ping();
+      try { ws.ping(); } catch (e) {}
     } else {
       clearInterval(serverPingInterval);
     }
-  }, 15000);
+  }, 10000);
 
   // Scoped function for live audio minute deduction (called by binary PCM chunks or 1s audio_active_tick)
   function recordLiveAudioTick(clientElapsedSec = null) {
@@ -4931,7 +4948,9 @@ wss.on('connection', async (ws, req) => {
       } else if (parsed.type === 'audio_active_tick') {
         recordLiveAudioTick(parsed.elapsedSec);
       } else if (parsed.type === 'session_stopped') {
+        telemetry.recordSessionEnd();
         if (authUser && sessionTotalAudioSeconds > 0) {
+          userUnbilledSeconds.set(authUser.id, activeAudioSeconds);
           flushBatchBilling().catch(e => console.warn('[Session Stop Billing Flush Error]:', e.message));
         }
       } else if (parsed.type === 'p2p_signal' && room && room.spectators) {
@@ -5016,12 +5035,19 @@ wss.on('connection', async (ws, req) => {
     if (room && room.hostWs === ws) {
       room.hostWs = null;
       broadcastToSpectators({ type: 'host_status', active: false });
+      if (!room.spectators || room.spectators.size === 0) {
+        if (roomId !== 'main_room' && roomId !== 'session_default') {
+          liveRooms.delete(roomId);
+        }
+      }
     }
     if (keepAliveTimer) clearInterval(keepAliveTimer);
     if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
     if (dgConnection && dgConnection.getReadyState() === 1) {
       dgConnection.finish();
     }
+
+    try { telemetry.recordSessionEnd(); } catch (e) {}
 
     // Record exact session duration (minutes + seconds) in audit trail & save carryover seconds
     if (authUser && sessionTotalAudioSeconds > 0) {

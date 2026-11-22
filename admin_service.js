@@ -89,16 +89,28 @@ function createAdminRouter({
   // 3. API: Module 1, 4 & Datadog Telemetry - System Metrics, Infrastructure Burn, Calls & Funnel
   router.get('/api/isolated-admin/metrics', requireAdmin, async (req, res) => {
     try {
+      // 0. Immediately flush any pending billing deductions so live quota state has zero lag
+      if (typeof flushBatchBilling === 'function') {
+        try {
+          await flushBatchBilling();
+        } catch (e) {
+          console.warn('[Admin Metrics Pre-Flush Warn]:', e.message);
+        }
+      }
+
       // Live In-Memory Telemetry
       const activeRoomsList = [];
       if (liveRooms && liveRooms.entries) {
         for (const [roomId, room] of liveRooms.entries()) {
           const isHostConnected = Boolean(room.hostWs && room.hostWs.readyState === 1);
           const spectatorCount = room.spectators ? room.spectators.size : 0;
-          if (isHostConnected || spectatorCount > 0) {
+          // STRICT ACTIVE SESSION DEFINITION:
+          // A room is ONLY active if the host is actively connected!
+          // Idle spectator sockets while candidate is disconnected do NOT make a room active.
+          if (isHostConnected) {
             activeRoomsList.push({
               roomId,
-              hostActive: isHostConnected,
+              hostActive: true,
               spectators: spectatorCount,
               currentQuestion: (room.currentQuestion || '').slice(0, 80),
               answerStyle: room.answerStyle || 'short',
@@ -118,7 +130,7 @@ function createAdminRouter({
         try {
           const { data: dbTxs } = await supabase
             .from('credit_transactions')
-            .select('created_at, amount_minutes, transaction_type, category')
+            .select('created_at, amount_minutes, transaction_type, category, session_id')
             .order('created_at', { ascending: true })
             .limit(5000);
           if (dbTxs && dbTxs.length > 0) {
@@ -139,10 +151,22 @@ function createAdminRouter({
       let totalMinutesGranted = 0;
       let totalMinutesConsumed = 0;
       let estimatedEstGrossRevenue = 0;
+      let totalLifetimeSessions = telemetryMetrics.totalSessions || 0;
 
       if (supabase) {
         const { count: uCount } = await supabase.from('user_subscriptions').select('*', { count: 'exact', head: true });
         totalUsersCount = uCount || 0;
+
+        // Query lifetime total completed sessions from credit transactions
+        try {
+          const { count: sCount } = await supabase
+            .from('credit_transactions')
+            .select('*', { count: 'exact', head: true })
+            .or('transaction_type.ilike.%session_end%,transaction_type.ilike.%usage_%');
+          if (sCount && sCount > totalLifetimeSessions) {
+            totalLifetimeSessions = sCount;
+          }
+        } catch (e) {}
 
         const { data: subs } = await supabase
           .from('user_subscriptions')
@@ -192,6 +216,7 @@ function createAdminRouter({
         timestamp: new Date().toISOString(),
         liveTelemetry: {
           activeRoomsCount: activeRoomsList.length,
+          totalLifetimeSessions,
           activeCallsCount,
           activeRooms: activeRoomsList
         },
@@ -207,8 +232,11 @@ function createAdminRouter({
           conversionRate: totalUsersCount > 0 ? ((paidUsersCount / totalUsersCount) * 100).toFixed(1) : 0
         },
         infraCosts: {
-          deepgramCost: deepgramCost.toFixed(2),
-          groqCost: groqCost.toFixed(2),
+          todayDeepgramCost: telemetryMetrics.deepgram.todayCost,
+          totalDeepgramCost: telemetryMetrics.deepgram.totalCost,
+          todayGroqCost: telemetryMetrics.llm.todayCost,
+          totalGroqCost: telemetryMetrics.llm.totalCost,
+          todayCogs: telemetryMetrics.todayCogs,
           totalCogs: totalCOGS.toFixed(2),
           grossMarginPct: netGrossMargin.toFixed(1)
         },

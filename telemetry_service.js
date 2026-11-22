@@ -30,7 +30,9 @@ class TelemetryService {
       },
       traffic: {
         totalPageviews: 0,
+        allUniqueVisitors: [],
       },
+      totalSessions: 0,
       // Daily buckets: key is 'YYYY-MM-DD'
       daily: {},
       // Hourly buckets for current 24-hour cycle: key is 'YYYY-MM-DD-HH'
@@ -119,9 +121,13 @@ class TelemetryService {
             deepgram: parsed.deepgram || this.state.deepgram,
             llm: parsed.llm || this.state.llm,
             traffic: parsed.traffic || this.state.traffic,
+            totalSessions: parsed.totalSessions || 0,
             daily: cleanDaily,
             hourly: parsed.hourly || {}
           };
+          if (!this.state.traffic.allUniqueVisitors) {
+            this.state.traffic.allUniqueVisitors = [];
+          }
         }
       }
     } catch (e) {
@@ -147,6 +153,11 @@ class TelemetryService {
     day.pageviews += 1;
     hour.pageviews += 1;
 
+    if (!this.state.traffic.allUniqueVisitors) this.state.traffic.allUniqueVisitors = [];
+    if (!this.state.traffic.allUniqueVisitors.includes(visitorId)) {
+      this.state.traffic.allUniqueVisitors.push(visitorId);
+    }
+
     if (!day.uniqueVisitors.includes(visitorId)) day.uniqueVisitors.push(visitorId);
     if (!hour.uniqueVisitors.includes(visitorId)) hour.uniqueVisitors.push(visitorId);
 
@@ -154,6 +165,12 @@ class TelemetryService {
       if (!day.unregisteredVisitors.includes(visitorId)) day.unregisteredVisitors.push(visitorId);
       if (!hour.unregisteredVisitors.includes(visitorId)) hour.unregisteredVisitors.push(visitorId);
     }
+    this.saveCache();
+  }
+
+  // Record a session completion
+  recordSessionEnd() {
+    this.state.totalSessions = (this.state.totalSessions || 0) + 1;
     this.saveCache();
   }
 
@@ -233,11 +250,17 @@ class TelemetryService {
     let dbAudioSeconds = 0;
     let dbTokens = 0;
     let dbSignups = 0;
+    let dbRecruiterCalls = 0;
+    const sessionIds = new Set();
 
     transactions.forEach(tx => {
       if (!tx.created_at) return;
       const dateKey = tx.created_at.slice(0, 10);
       const day = this.getOrCreateDay(dateKey);
+
+      if (tx.session_id) {
+        sessionIds.add(tx.session_id);
+      }
 
       if (tx.amount_minutes < 0) {
         const deductedMins = Math.abs(tx.amount_minutes);
@@ -250,6 +273,7 @@ class TelemetryService {
         day.llmTokens = Math.max(day.llmTokens, estTokens);
 
         if (tx.category === 'recruiter' || tx.transaction_type?.includes('recruiter')) {
+          dbRecruiterCalls++;
           day.callsCompleted = Math.max(day.callsCompleted, 1);
           day.callDurationSeconds = Math.max(day.callDurationSeconds, audioSecs);
         }
@@ -259,11 +283,18 @@ class TelemetryService {
       }
     });
 
+    if (sessionIds.size > 0 && sessionIds.size > (this.state.totalSessions || 0)) {
+      this.state.totalSessions = sessionIds.size;
+    }
+
     if (dbAudioSeconds > this.state.deepgram.totalSeconds) {
       this.state.deepgram.totalSeconds = dbAudioSeconds;
     }
     if (dbTokens > this.state.llm.totalTokens) {
       this.state.llm.totalTokens = dbTokens;
+    }
+    if (dbRecruiterCalls > this.state.calls.totalCompleted) {
+      this.state.calls.totalCompleted = dbRecruiterCalls;
     }
     this.saveCache();
   }
@@ -275,11 +306,21 @@ class TelemetryService {
     const todayUnreg = today.unregisteredVisitors.length;
     const dropoffRate = todayUniq > 0 ? ((todayUnreg / todayUniq) * 100).toFixed(1) : '0.0';
 
-    const dgTotalSec = this.state.deepgram.totalSeconds;
+    const totalUniq = (this.state.traffic.allUniqueVisitors && this.state.traffic.allUniqueVisitors.length)
+      ? Math.max(this.state.traffic.allUniqueVisitors.length, todayUniq)
+      : todayUniq;
+
+    const todayDgSec = Math.round(today.deepgramSeconds || 0);
+    const todayDgCost = (todayDgSec / 60) * 0.0043;
+    const dgTotalSec = Math.round(this.state.deepgram.totalSeconds || 0);
     const dgCost = (dgTotalSec / 60) * 0.0043;
 
-    const llmTotalTok = this.state.llm.totalTokens;
+    const todayLlmTok = today.llmTokens || 0;
+    const todayLlmCost = (todayLlmTok / 1000000) * 0.59;
+    const llmTotalTok = this.state.llm.totalTokens || 0;
     const llmCost = (llmTotalTok / 1000000) * 0.59;
+
+    const todayCogs = todayDgCost + todayLlmCost;
     const totalCogs = dgCost + llmCost;
 
     // Helper: Map bucket item to clean chart payload
@@ -358,8 +399,15 @@ class TelemetryService {
     return {
       calls: {
         activeCalls: activeCallsCount,
+        todayCompleted: today.callsCompleted || 0,
+        todayMissed: today.callsMissed || 0,
+        todayDurationSeconds: Math.round(today.callDurationSeconds || 0),
+        todayDurationMinutes: ((today.callDurationSeconds || 0) / 60).toFixed(1),
         completedCalls: this.state.calls.totalCompleted,
+        totalCompleted: this.state.calls.totalCompleted,
         missedCalls: this.state.calls.totalMissed,
+        totalMissed: this.state.calls.totalMissed,
+        totalCalls: this.state.calls.totalCompleted + this.state.calls.totalMissed,
         totalDurationSeconds: Math.round(this.state.calls.totalDurationSeconds),
         totalDurationMinutes: (this.state.calls.totalDurationSeconds / 60).toFixed(1),
         avgDurationSeconds: this.state.calls.totalCompleted > 0
@@ -367,20 +415,27 @@ class TelemetryService {
           : 0
       },
       deepgram: {
-        totalSeconds: Math.round(dgTotalSec),
+        todaySeconds: todayDgSec,
+        todayMinutes: (todayDgSec / 60).toFixed(1),
+        todayCost: todayDgCost.toFixed(3),
+        totalSeconds: dgTotalSec,
         totalMinutes: (dgTotalSec / 60).toFixed(1),
         ratePerMinute: '$0.0043',
         totalCost: dgCost.toFixed(3)
       },
       llm: {
+        todayTokens: todayLlmTok,
+        todayCost: todayLlmCost.toFixed(3),
         totalTokens: llmTotalTok,
         totalRequests: this.state.llm.totalRequests,
         ratePerMillion: '$0.59',
         totalCost: llmCost.toFixed(3)
       },
+      todayCogs: todayCogs.toFixed(2),
       totalCogs: totalCogs.toFixed(2),
       traffic: {
         totalPageviews: this.state.traffic.totalPageviews,
+        totalUniqueVisitors: totalUniq,
         todayPageviews: today.pageviews,
         todayUniqueVisitors: todayUniq,
         todayUnregisteredVisitors: todayUnreg,
@@ -388,6 +443,7 @@ class TelemetryService {
         todaySignups: today.signups,
         landingPageDropoffRate: dropoffRate
       },
+      totalSessions: this.state.totalSessions || 0,
       timeSeries1d,
       timeSeries7d,
       timeSeries30d,
