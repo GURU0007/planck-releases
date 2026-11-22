@@ -198,6 +198,21 @@ async function flushBatchBilling() {
           .eq('user_id', uId);
         if (upErr) {
           console.error(`[Batch Billing Update Error for user ${uId}]:`, upErr.message);
+          // If update failed because of extra category columns, fallback to updating core minutes_balance
+          if (payload && payload.minutes_balance !== undefined) {
+            const fallbackPayload = {
+              minutes_balance: payload.minutes_balance,
+              updated_at: payload.updated_at || new Date().toISOString()
+            };
+            const { error: fbErr } = await supabase.from('user_subscriptions')
+              .update(fallbackPayload)
+              .eq('user_id', uId);
+            if (fbErr) {
+              console.error(`[Batch Billing Fallback Update Error for user ${uId}]:`, fbErr.message);
+            } else {
+              console.log(`[Batch Billing Fallback Success]: Persisted minutes_balance=${payload.minutes_balance} for user ${uId}`);
+            }
+          }
         }
       }));
     }
@@ -2020,38 +2035,30 @@ async function getAuthenticatedUser(token, refreshToken = null) {
         .single();
       sub = newSub;
     } else if (sub.plan_tier === 'free') {
-      // Free trial is strictly capped at 20m total: 10m Interview + 10m Recruiter
-      const needsSync = sub.minutes_balance > 20 || sub.total_minutes_granted > 20 || (sub.minutes_interview ?? 10) > 10 || (sub.minutes_recruiter ?? 10) > 10 || (sub.minutes_practice && sub.minutes_practice > 0);
+      // Free trial is strictly capped at 20m total: ground truth is sub.minutes_balance
+      const totalBal = sub.minutes_balance !== undefined ? Math.max(0, sub.minutes_balance) : 20;
+      const interviewCap = Math.min(10, Math.min(totalBal, sub.minutes_interview ?? Math.min(10, totalBal)));
+      const recruiterCap = Math.min(10, Math.min(Math.max(0, totalBal - interviewCap), sub.minutes_recruiter ?? Math.min(10, Math.max(0, totalBal - interviewCap))));
+
+      // Sync in-memory representation so callers get accurate capped values
+      sub.minutes_balance = totalBal;
+      sub.minutes_interview = interviewCap;
+      sub.minutes_recruiter = recruiterCap;
+      sub.minutes_practice = 0;
+
+      const needsSync = totalBal > 20 || sub.total_minutes_granted > 20 || (sub.minutes_interview && sub.minutes_interview > 10) || (sub.minutes_recruiter && sub.minutes_recruiter > 10);
       if (needsSync) {
-        const interviewCap = Math.min(10, Math.max(0, sub.minutes_interview ?? 10));
-        const recruiterCap = Math.min(10, Math.max(0, sub.minutes_recruiter ?? 10));
-        const totalCap = Math.min(20, interviewCap + recruiterCap);
+        const cappedTotal = Math.min(20, totalBal);
         const { data: updatedSub } = await supabase
           .from('user_subscriptions')
           .update({
-            minutes_balance: totalCap,
-            minutes_interview: interviewCap,
-            minutes_recruiter: recruiterCap,
-            minutes_practice: 0,
+            minutes_balance: cappedTotal,
             total_minutes_granted: 20
           })
           .eq('user_id', user.id)
           .select()
           .single();
         if (updatedSub) sub = updatedSub;
-
-        // Sync credit_transactions audit trail to match 20m free trial
-        try {
-          await supabase
-            .from('credit_transactions')
-            .update({
-              amount_minutes: 20,
-              balance_after: 20,
-              description: 'Welcome Free Trial: 20 free minutes (10m Interview + 10m Recruiter)'
-            })
-            .eq('user_id', user.id)
-            .eq('transaction_type', 'signup_bonus');
-        } catch (e) {}
       }
     }
 
@@ -2062,9 +2069,7 @@ async function getAuthenticatedUser(token, refreshToken = null) {
       userUnbilledSeconds.set(user.id, savedUnbilled);
     }
     const isFree = (sub?.plan_tier || 'free') === 'free';
-    const activeMins = isFree
-      ? Math.min(10, sub?.minutes_recruiter ?? 10)
-      : (sub?.minutes_balance || 0);
+    const activeMins = sub ? Math.max(0, sub.minutes_balance || 0) : 0;
     const formatted = `${activeMins} mins`;
 
     if (sub) {
@@ -2664,19 +2669,17 @@ app.get('/api/auth/me', async (req, res) => {
     },
     subscription: {
       planTier: authData.subscription.plan_tier || 'free',
-      minutesBalance: (authData.subscription.plan_tier || 'free') === 'free'
-        ? Math.min(20, (authData.subscription.minutes_interview ?? 10) + (authData.subscription.minutes_recruiter ?? 10))
-        : (authData.subscription.minutes_balance || 0),
+      minutesBalance: authData.subscription.minutes_balance !== undefined ? Math.max(0, authData.subscription.minutes_balance) : 0,
       minutesInterview: (authData.subscription.plan_tier || 'free') === 'free'
-        ? Math.min(10, authData.subscription.minutes_interview ?? 10)
+        ? Math.min(authData.subscription.minutes_balance || 0, authData.subscription.minutes_interview ?? Math.min(10, authData.subscription.minutes_balance || 0))
         : (authData.subscription.minutes_balance || 0),
       minutesRecruiter: (authData.subscription.plan_tier || 'free') === 'free'
-        ? Math.min(10, authData.subscription.minutes_recruiter ?? 10)
+        ? Math.min(authData.subscription.minutes_balance || 0, authData.subscription.minutes_recruiter ?? Math.min(10, authData.subscription.minutes_balance || 0))
         : (authData.subscription.minutes_balance || 0),
       minutesPractice: 0,
       unbilledSeconds: authData.subscription.unbilled_seconds || 0,
-      remainingSeconds: authData.subscription.remaining_seconds,
-      remainingFormatted: authData.subscription.remaining_formatted,
+      remainingSeconds: (authData.subscription.minutes_balance || 0) * 60,
+      remainingFormatted: `${authData.subscription.minutes_balance || 0} mins`,
       totalMinutesGranted: (authData.subscription.plan_tier || 'free') === 'free' ? 20 : (authData.subscription.total_minutes_granted || 20),
       expiresAt: authData.subscription.expires_at,
       isActive: authData.subscription.is_active ?? true

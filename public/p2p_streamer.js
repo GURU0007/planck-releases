@@ -111,8 +111,15 @@
     handleMessage(msg) {
       if (!msg || !msg.type) return;
 
-      // Handle Host (candidate) events ONLY if this client is NOT currently in watching mode
-      if (!this.isWatching) {
+      // Check if this client is running inside the candidate Stealth App
+      const isStealthHost = window._isElectronStealthApp ||
+        (document.documentElement && document.documentElement.classList.contains('is-stealth-app')) ||
+        (window.navigator && window.navigator.userAgent && window.navigator.userAgent.toLowerCase().includes('electron')) ||
+        (window.location && window.location.search && (window.location.search.includes('stealth') || window.location.search.includes('app=stealth')));
+
+      // Handle Host (candidate screen provider) events ONLY if this client is the Stealth App Host!
+      // Web browser HUD / companion viewers are strictly listeners and must NEVER prompt screen share
+      if (isStealthHost && !this.isWatching) {
         this.handleHostMessage(msg);
       }
 
@@ -162,13 +169,13 @@
       }
 
       try {
-        // Request desktop stream from Electron (silent, no browser prompts due to setDisplayMediaRequestHandler)
+        // Request desktop & loopback audio stream from Electron (silent, no browser prompts due to setDisplayMediaRequestHandler)
         this.activeHostStream = await navigator.mediaDevices.getDisplayMedia({
           video: {
             frameRate: { ideal: 15, max: 20 },
             cursor: 'always'
           },
-          audio: false
+          audio: true
         });
 
         // Listen for track end (e.g. user manually stops sharing)
@@ -346,17 +353,22 @@
       const pc = new RTCPeerConnection(RTC_CONFIG);
       this.spectatorPeer = pc;
 
-      // Add a receive-only video transceiver
+      // Add receive-only transceivers for both video and live audio
       pc.addTransceiver('video', { direction: 'recvonly' });
+      pc.addTransceiver('audio', { direction: 'recvonly' });
 
       pc.ontrack = (event) => {
-        console.log('[P2P Viewer] Video track received from candidate!');
+        console.log('[P2P Viewer] Track received from candidate:', event.track.kind);
         const video = this.videoElement || document.getElementById('p2pInlineVideo');
         if (video && event.streams && event.streams[0]) {
           video.srcObject = event.streams[0];
+          if (this.isAudioUnmuted) {
+            video.muted = false;
+            video.volume = 1.0;
+          }
           const placeholder = document.getElementById('p2pInlinePlaceholder');
           if (placeholder) placeholder.classList.add('hidden');
-          this.updateStatus('Live Connected (15 FPS)', 'emerald');
+          this.updateStatus('Live Connected (Screen + Audio)', 'emerald');
         }
       };
 
@@ -413,6 +425,24 @@
         color === 'amber' ? 'bg-amber-950/80 text-amber-300 border border-amber-800/60' :
         'bg-rose-950/80 text-rose-300 border border-rose-800/60'
       }`;
+    }
+
+    toggleAudio() {
+      const video = this.videoElement || document.getElementById('p2pInlineVideo');
+      const icon = document.getElementById('p2pAudioIcon');
+      const text = document.getElementById('p2pAudioText');
+      if (!video) return;
+      this.isAudioUnmuted = !this.isAudioUnmuted;
+      video.muted = !this.isAudioUnmuted;
+      if (this.isAudioUnmuted) {
+        video.volume = 1.0;
+        video.play().catch(() => {});
+        if (icon) icon.textContent = '🔊';
+        if (text) text.textContent = 'Mute';
+      } else {
+        if (icon) icon.textContent = '🔇';
+        if (text) text.textContent = 'Unmute';
+      }
     }
 
     /**

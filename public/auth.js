@@ -362,12 +362,12 @@
       const isRecruiterPage = window.location.pathname.includes('recruiter');
       const tier = activeSub?.planTier || 'free';
       const isFree = tier === 'free';
-      const rawBalance = activeSub?.minutesBalance ?? (isFree ? 20 : 0);
-      const interviewMins = isFree ? Math.min(10, activeSub?.minutesInterview ?? 10) : rawBalance;
-      const recruiterMins = isFree ? Math.min(10, activeSub?.minutesRecruiter ?? 10) : rawBalance;
-      const combinedMins = isFree ? (interviewMins + recruiterMins) : rawBalance;
+      const rawBalance = activeSub?.minutesBalance !== undefined ? Math.max(0, activeSub.minutesBalance) : (isFree ? 20 : 0);
+      const interviewMins = isFree ? Math.min(rawBalance, activeSub?.minutesInterview ?? Math.min(10, rawBalance)) : rawBalance;
+      const recruiterMins = isFree ? Math.min(Math.max(0, rawBalance - interviewMins), activeSub?.minutesRecruiter ?? Math.min(10, Math.max(0, rawBalance - interviewMins))) : rawBalance;
+      const combinedMins = rawBalance;
 
-      // On recruiter page, show only recruiter minutes; on home/landing, show combined total (e.g. 20 mins)
+      // On recruiter page, show only recruiter minutes; on live/home/landing, show remaining balance
       const pageMins = isRecruiterPage ? recruiterMins : combinedMins;
       const isLow = pageMins <= 5;
       const isDepleted = pageMins <= 0;
@@ -1777,16 +1777,12 @@
     if (pill) {
       const isRecruiterPage = window.location.pathname.includes('recruiter');
       const isFree = (currentSubscription.planTier || 'free') === 'free';
+      const bal = currentSubscription.minutesBalance !== undefined ? Math.max(0, currentSubscription.minutesBalance) : (isFree ? 20 : 0);
       if (isRecruiterPage) {
-        const recMins = isFree ? Math.min(10, currentSubscription.minutesRecruiter ?? 10) : (currentSubscription.minutesBalance ?? 0);
+        const recMins = isFree ? Math.min(bal, currentSubscription.minutesRecruiter ?? Math.min(10, bal)) : bal;
         pill.textContent = `${recMins} mins`;
       } else {
-        const intMins = isFree ? Math.min(10, currentSubscription.minutesInterview ?? 10) : (currentSubscription.minutesBalance ?? 0);
-        const recMins = isFree ? Math.min(10, currentSubscription.minutesRecruiter ?? 10) : (currentSubscription.minutesBalance ?? 0);
-        const total = isFree
-          ? Math.min(currentSubscription.minutesBalance ?? 20, intMins + recMins)
-          : (currentSubscription.minutesBalance ?? 0);
-        pill.textContent = `${total} mins`;
+        pill.textContent = `${bal} mins`;
       }
       pill.classList.add('text-emerald-300', 'font-black');
       setTimeout(() => pill.classList.remove('text-emerald-300', 'font-black'), 1500);

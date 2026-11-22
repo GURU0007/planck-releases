@@ -737,6 +737,10 @@
           <span id="p2pInlineStatus" class="text-[10px] text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-full border border-slate-700/60">Connecting...</span>
         </div>
         <div class="flex items-center gap-1.5">
+          <button id="p2pAudioToggleBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleAudio();" type="button" class="text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1" title="Toggle Real-Time Audio from Candidate PC">
+            <span id="p2pAudioIcon">🔇</span>
+            <span id="p2pAudioText">Unmute</span>
+          </button>
           <button id="p2pInlineSnapBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.triggerRemoteSnap();" type="button" class="text-xs bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-3 py-1 rounded-lg shadow-md shadow-indigo-600/30 transition cursor-pointer flex items-center gap-1.5" title="Snap current screen and solve with AI">
             <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
             <span>Snap & Solve</span>
