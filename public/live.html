@@ -137,6 +137,12 @@
       cursor: pointer;
       box-shadow: 0 0 8px rgba(99, 102, 241, 0.7);
     }
+    /* Stealth App Isolation: Hide Watch Screen button and inline video drawer */
+    .is-stealth-app #p2pWatchScreenBtn,
+    .is-stealth-app #mobileWatchScreenBtn,
+    .is-stealth-app #p2pInlineViewer {
+      display: none !important;
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans h-screen h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden selection:bg-indigo-500 selection:text-white">
@@ -285,9 +291,13 @@
       const isStealth = window._isElectronStealthApp ||
         navigator.userAgent.toLowerCase().includes('electron') ||
         window.location.search.includes('stealth') ||
-        window.location.search.includes('desktop') ||
-        localStorage.getItem('planck_dismiss_mock_banner') === 'true';
+        window.location.search.includes('desktop');
       if (isStealth) {
+        document.documentElement.classList.add('is-stealth-app');
+        document.write('<style>#mockPracticeNoticeBanner, #p2pWatchScreenBtn, #mobileWatchScreenBtn, #p2pInlineViewer { display: none !important; }</style>');
+      }
+      const bannerDismissed = localStorage.getItem('planck_dismiss_mock_banner') === 'true';
+      if (bannerDismissed) {
         document.write('<style>#mockPracticeNoticeBanner { display: none !important; }</style>');
       }
     })();
@@ -792,46 +802,43 @@
 
     <!-- MAIN CARD: SPACIOUS, HIGH-LEGIBILITY INTERVIEW PROMPTER -->
     <div class="flex-1 min-h-0 bg-slate-900/40 border border-slate-800/50 rounded-xl p-3.5 sm:p-5 backdrop-blur-md shadow-sm flex flex-col overflow-hidden relative">
-      <!-- Minimalist Header (Single Unified Interview Mode) -->
-      <div class="flex items-center justify-between mb-2 border-b border-slate-800/40 pb-2 shrink-0 flex-wrap gap-2">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.5)]"></span>
-          <span id="qaAnswerStatusBadge" class="text-[10px] text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded-full font-medium border border-slate-700/40">Ready</span>
+      <!-- Prompter Header (Single Compact Row: Brevity + Pace + Tools) -->
+      <div class="flex items-center justify-between mb-2 border-b border-slate-800/40 pb-2 shrink-0 gap-1.5 overflow-x-auto no-scrollbar">
+        <!-- Hidden status badge for script state compatibility -->
+        <span id="qaAnswerStatusBadge" class="hidden">Ready</span>
 
-          <!-- Hands-Free Auto-Scroll Controls & Speaking Pace Slider -->
-          <div id="qaAutoScrollControls" class="flex items-center gap-1.5 bg-slate-950/80 border border-slate-800 rounded-lg px-2 py-0.5 text-[10px]">
-            <button id="qaScrollPlayPauseBtn" onclick="toggleScrollPlayPause()" class="text-slate-300 hover:text-white flex items-center gap-1 font-semibold transition cursor-pointer" title="Pause / Resume Auto-Scroll (Spacebar)">
-              <svg id="qaScrollPlayPauseIcon" class="w-3 h-3 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="4" height="16" x="6" y="4" fill="currentColor"/><rect width="4" height="16" x="14" y="4" fill="currentColor"/></svg>
-              <span id="qaScrollPlayPauseText" class="hidden xs:inline">Auto</span>
-            </button>
-            <span class="text-slate-700">|</span>
-            <div class="flex items-center gap-1" title="Speaking Pace Multiplier (Adjust scroll speed)">
-              <span class="text-[9px] text-slate-400 font-medium">Pace:</span>
-              <input id="qaScrollSpeedSlider" type="range" min="0.6" max="1.8" step="0.1" value="1.0" oninput="onScrollSpeedSliderChange(this.value)" class="w-12 sm:w-16 h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500" />
-              <span id="qaScrollSpeedLabel" class="font-mono text-[9px] text-indigo-300 w-5">1.0x</span>
-            </div>
+        <!-- Left: Brevity Toggle (Concise vs Detailed) -->
+        <div class="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px] font-semibold shrink-0">
+          <button id="brevityConciseBtn" onclick="toggleBrevity('concise')" class="px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer" title="Re-generate as a punchy 50-70 word answer">
+            <span>⚡ Concise</span>
+          </button>
+          <button id="brevityDetailedBtn" onclick="toggleBrevity('detailed')" class="px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer" title="Full 2-paragraph architecture deep dive (max 200w)">
+            <span>🏛️ Detailed</span>
+          </button>
+        </div>
+
+        <!-- Middle: Speaking Pace Slider -->
+        <div id="qaAutoScrollControls" class="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-lg px-2 py-0.5 text-[10px] shrink-0">
+          <button id="qaScrollPlayPauseBtn" onclick="toggleScrollPlayPause()" class="text-slate-300 hover:text-white flex items-center gap-1 font-semibold transition cursor-pointer" title="Pause / Resume Auto-Scroll (Spacebar)">
+            <svg id="qaScrollPlayPauseIcon" class="w-3 h-3 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="4" height="16" x="6" y="4" fill="currentColor"/><rect width="4" height="16" x="14" y="4" fill="currentColor"/></svg>
+            <span id="qaScrollPlayPauseText" class="hidden xs:inline">Auto</span>
+          </button>
+          <span class="text-slate-700">|</span>
+          <div class="flex items-center gap-1" title="Speaking Pace Multiplier (Adjust scroll speed)">
+            <span class="text-[9px] text-slate-400 font-medium">Pace:</span>
+            <input id="qaScrollSpeedSlider" type="range" min="0.6" max="1.8" step="0.1" value="1.0" oninput="onScrollSpeedSliderChange(this.value)" class="w-12 sm:w-16 h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500" />
+            <span id="qaScrollSpeedLabel" class="font-mono text-[9px] text-indigo-300 w-5">1.0x</span>
           </div>
         </div>
 
-        <div class="flex items-center gap-1.5 sm:gap-2">
-          <!-- Gap D: Brevity Quick Toggles (Concise vs Detailed) -->
-          <div class="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px] font-semibold">
-            <button id="brevityConciseBtn" onclick="toggleBrevity('concise')" class="px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer" title="Re-generate as a punchy 50-70 word answer">
-              <span>⚡ Concise</span>
-            </button>
-            <button id="brevityDetailedBtn" onclick="toggleBrevity('detailed')" class="px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer" title="Full 2-paragraph architecture deep dive (max 200w)">
-              <span>🏛️ Detailed</span>
-            </button>
-          </div>
-
-          <!-- Live Steering / Custom Guidance Trigger Button -->
-          <button id="toggleSteerBarBtn" onclick="toggleSteerBar()" class="text-xs bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-700/60 text-indigo-300 hover:text-white px-2 py-0.5 rounded-lg flex items-center gap-1.5 font-semibold transition cursor-pointer" title="Custom guidance prompt (Ctrl+K)">
+        <!-- Right: Steer (Ctrl+K) & Copy -->
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="toggleSteerBarBtn" onclick="toggleSteerBar()" class="text-xs bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-700/60 text-indigo-300 hover:text-white px-2 py-0.5 rounded-lg flex items-center gap-1 font-semibold transition cursor-pointer" title="Custom guidance prompt (Ctrl+K)">
             <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/></svg>
             <kbd class="text-[9px] bg-slate-900 px-1 py-0.2 rounded border border-slate-700 text-slate-300 font-mono">Ctrl+K</kbd>
           </button>
-          <button id="qaCopyBtn" class="text-xs text-slate-400 hover:text-indigo-400 flex items-center gap-1 font-medium transition cursor-pointer" title="Copy answer">
+          <button id="qaCopyBtn" class="text-xs text-slate-400 hover:text-indigo-400 flex items-center gap-1 font-medium transition cursor-pointer p-1" title="Copy answer">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-            <span class="hidden xs:inline">Copy</span>
           </button>
         </div>
       </div>
