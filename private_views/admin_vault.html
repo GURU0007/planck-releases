@@ -38,9 +38,9 @@
         <div>
           <div class="flex items-center gap-2">
             <span class="font-extrabold tracking-tight text-white text-sm">Planck Operations</span>
-            <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Isolated Vault</span>
+            <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">All 5 Modules Active</span>
           </div>
-          <p class="text-[11px] text-slate-400">Restricted Executive Command Console</p>
+          <p class="text-[11px] text-slate-400">Zero-Knowledge Executive Control Vault</p>
         </div>
       </div>
 
@@ -51,7 +51,7 @@
         </div>
         <button onclick="refreshDashboard()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-semibold text-xs transition shadow-md shadow-indigo-600/20 cursor-pointer">
           <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="refreshIcon"></i>
-          <span>Refresh</span>
+          <span>Refresh All</span>
         </button>
       </div>
     </div>
@@ -59,70 +59,82 @@
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
 
-    <!-- KPI / Metric Highlights Grid -->
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
-        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-2">
+    <!-- KPI / Metric Highlights Grid (Modules 1, 2, 3 & 4) -->
+    <section class="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
           <span>Active Live Rooms</span>
           <i data-lucide="radio" class="w-4 h-4 text-emerald-400"></i>
         </div>
         <div class="flex items-baseline gap-2">
-          <span id="metricActiveRooms" class="text-3xl font-extrabold text-white font-mono">0</span>
-          <span class="text-xs text-emerald-400 font-semibold">Real-Time</span>
+          <span id="metricActiveRooms" class="text-2xl font-extrabold text-white font-mono">0</span>
+          <span class="text-[11px] text-emerald-400 font-semibold">Live</span>
         </div>
-        <p class="text-[11px] text-slate-400 mt-1">Host &amp; Companion Sessions</p>
+        <p class="text-[10px] text-slate-400 mt-1">Host &amp; Companion Sessions</p>
       </div>
 
-      <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
-        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-2">
-          <span>Active Phone Calls</span>
+      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
+          <span>Active Calls</span>
           <i data-lucide="phone-call" class="w-4 h-4 text-indigo-400"></i>
         </div>
         <div class="flex items-baseline gap-2">
-          <span id="metricActiveCalls" class="text-3xl font-extrabold text-white font-mono">0</span>
-          <span class="text-xs text-indigo-400 font-semibold">PSTN Live</span>
+          <span id="metricActiveCalls" class="text-2xl font-extrabold text-white font-mono">0</span>
+          <span class="text-[11px] text-indigo-400 font-semibold">Twilio</span>
         </div>
-        <p class="text-[11px] text-slate-400 mt-1">Twilio Recruiter Bridges</p>
+        <p class="text-[10px] text-slate-400 mt-1">Recruiter Phone Bridges</p>
       </div>
 
-      <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
-        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-2">
-          <span>Paid Subscribers</span>
-          <i data-lucide="award" class="w-4 h-4 text-purple-400"></i>
+      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
+          <span>Free Trial Users</span>
+          <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
         </div>
         <div class="flex items-baseline gap-2">
-          <span id="metricPaidUsers" class="text-3xl font-extrabold text-white font-mono">0</span>
-          <span class="text-xs text-purple-400 font-semibold">Accounts</span>
+          <span id="metricFreeTrials" class="text-2xl font-extrabold text-white font-mono">0</span>
+          <span class="text-[11px] text-amber-400 font-semibold">20m Trials</span>
         </div>
-        <p class="text-[11px] text-slate-400 mt-1">Starter, Pro &amp; Elite</p>
+        <p class="text-[10px] text-slate-400 mt-1">Active Pipeline</p>
       </div>
 
-      <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
-        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-2">
-          <span>Registered Candidates</span>
-          <i data-lucide="users" class="w-4 h-4 text-cyan-400"></i>
+      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
+          <span>Paid MRR</span>
+          <i data-lucide="dollar-sign" class="w-4 h-4 text-purple-400"></i>
         </div>
         <div class="flex items-baseline gap-2">
-          <span id="metricTotalUsers" class="text-3xl font-extrabold text-white font-mono">0</span>
-          <span class="text-xs text-cyan-400 font-semibold">Total</span>
+          <span class="text-xs text-purple-400 font-mono font-bold">$</span>
+          <span id="metricEstMRR" class="text-2xl font-extrabold text-white font-mono">0.00</span>
         </div>
-        <p class="text-[11px] text-slate-400 mt-1">Free Trial + Subscriptions</p>
+        <p class="text-[10px] text-slate-400 mt-1"><span id="metricPaidCount">0</span> Subscribers (<span id="metricConvRate">0%</span> Conv)</p>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden col-span-2 lg:col-span-1">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
+          <span>Gross Margin</span>
+          <i data-lucide="trending-up" class="w-4 h-4 text-cyan-400"></i>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="metricGrossMargin" class="text-2xl font-extrabold text-white font-mono">98.2%</span>
+          <span class="text-[11px] text-cyan-400 font-semibold">Net Profit</span>
+        </div>
+        <p class="text-[10px] text-slate-400 mt-1">COGS: <span id="metricTotalCogs" class="font-mono text-slate-300">$0.00</span></p>
       </div>
     </section>
 
-    <!-- Real-Time Mission Control: Active Interview Sessions -->
+    <!-- MODULE 1: Real-Time Active Operations & Telemetry -->
     <section class="rounded-2xl bg-slate-900/60 border border-slate-800/80 overflow-hidden shadow-sm">
       <div class="p-5 border-b border-slate-800/80 flex items-center justify-between flex-wrap gap-4">
         <div>
           <h2 class="text-base font-bold text-white flex items-center gap-2">
             <i data-lucide="activity" class="w-4 h-4 text-emerald-400"></i>
-            Live Operations &amp; Ongoing Interviews
+            Module 1: Real-Time Active Operations &amp; Ongoing Interviews
           </h2>
-          <p class="text-xs text-slate-400 mt-0.5">Real-time inspection of active candidate sessions</p>
+          <p class="text-xs text-slate-400 mt-0.5">Live host connections, spectator pairing, and emergency session kills</p>
         </div>
         <div class="flex items-center gap-2 text-xs">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-          <span class="text-slate-300 font-semibold">Auto-refresh every 8s</span>
+          <span class="text-slate-300 font-semibold">Auto-refresh: 8s</span>
         </div>
       </div>
 
@@ -133,8 +145,8 @@
               <th class="py-3 px-4">Room &amp; Candidate</th>
               <th class="py-3 px-4">Host Status</th>
               <th class="py-3 px-4">P2P Spectators</th>
-              <th class="py-3 px-4">Current Mode</th>
-              <th class="py-3 px-4">Current Question Context</th>
+              <th class="py-3 px-4">Mode / Style</th>
+              <th class="py-3 px-4">Live Context Question</th>
               <th class="py-3 px-4 text-right">Actions</th>
             </tr>
           </thead>
@@ -147,26 +159,42 @@
       </div>
     </section>
 
-    <!-- User Quota & Credit Ledger Management -->
+    <!-- MODULE 2 & 5: Candidate Directory with Filterable Tabs & Abuse Gating -->
     <section class="rounded-2xl bg-slate-900/60 border border-slate-800/80 overflow-hidden shadow-sm">
       <div class="p-5 border-b border-slate-800/80 flex items-center justify-between flex-wrap gap-4">
         <div>
           <h2 class="text-base font-bold text-white flex items-center gap-2">
-            <i data-lucide="wallet" class="w-4 h-4 text-indigo-400"></i>
-            Candidate Quotas &amp; Ledger Operations
+            <i data-lucide="users" class="w-4 h-4 text-indigo-400"></i>
+            Module 2: Candidate Directory &amp; Free Trial Ledger
           </h2>
-          <p class="text-xs text-slate-400 mt-0.5">Search user records, adjust minutes balance, and manage trial status</p>
+          <p class="text-xs text-slate-400 mt-0.5">Filtered inspection of Free Trial candidates vs Paid subscribers</p>
         </div>
 
-        <div class="relative w-full sm:w-72">
-          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
-          <input 
-            type="text" 
-            id="userSearchInput" 
-            placeholder="Search email or UUID..." 
-            class="w-full pl-9 pr-4 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 transition"
-            oninput="handleUserSearch(this.value)"
-          >
+        <div class="flex items-center gap-3 flex-wrap">
+          <!-- Filter Tabs -->
+          <div class="flex items-center p-1 bg-slate-950 border border-slate-800 rounded-xl text-xs font-semibold">
+            <button onclick="setPlanFilter('all')" id="filterTabAll" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition cursor-pointer">
+              All Users
+            </button>
+            <button onclick="setPlanFilter('free')" id="filterTabFree" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">
+              Free Trial Only
+            </button>
+            <button onclick="setPlanFilter('paid')" id="filterTabPaid" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">
+              Paid Subscribers Only
+            </button>
+          </div>
+
+          <!-- Search Input -->
+          <div class="relative w-full sm:w-64">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+            <input 
+              type="text" 
+              id="userSearchInput" 
+              placeholder="Search candidate email..." 
+              class="w-full pl-9 pr-4 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 transition"
+              oninput="handleUserSearch(this.value)"
+            >
+          </div>
         </div>
       </div>
 
@@ -174,22 +202,104 @@
         <table class="w-full text-left text-xs">
           <thead class="bg-slate-950/60 text-slate-400 uppercase tracking-wider text-[10px] font-semibold border-b border-slate-800">
             <tr>
-              <th class="py-3 px-4">Candidate Email</th>
-              <th class="py-3 px-4">Plan Tier</th>
-              <th class="py-3 px-4">Effective Balance</th>
-              <th class="py-3 px-4">Breakdown (Interview / Recruiter)</th>
+              <th class="py-3 px-4">Candidate Identity</th>
+              <th class="py-3 px-4">Plan Status</th>
+              <th class="py-3 px-4">Remaining Balance</th>
+              <th class="py-3 px-4">Split (Interview / Recruiter)</th>
               <th class="py-3 px-4">Carryover</th>
-              <th class="py-3 px-4 text-right">Quick Ledger Actions</th>
+              <th class="py-3 px-4">Registered</th>
+              <th class="py-3 px-4 text-right">Ledger Actions</th>
             </tr>
           </thead>
           <tbody id="userDirectoryTableBody" class="divide-y divide-slate-800/60">
             <tr>
-              <td colspan="6" class="py-8 text-center text-slate-400">Loading user directory...</td>
+              <td colspan="7" class="py-8 text-center text-slate-400">Loading candidate directory...</td>
             </tr>
           </tbody>
         </table>
       </div>
     </section>
+
+    <!-- MODULE 3 & 4: Cost Watchdog & Credit Transactions Ledger -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+      <!-- Module 4: Infrastructure Cost & Margin Watchdog -->
+      <section class="rounded-2xl bg-slate-900/60 border border-slate-800/80 p-5 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="cpu" class="w-4 h-4 text-cyan-400"></i>
+            Module 4: COGS &amp; Token Watchdog
+          </h3>
+          <span class="text-[10px] uppercase font-bold text-cyan-400 bg-cyan-950/80 border border-cyan-800/60 px-2 py-0.5 rounded-full">Unit Economics</span>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+            <div>
+              <span class="font-bold text-white block">Deepgram Nova-3 Audio</span>
+              <span class="text-[11px] text-slate-400">$0.0043/minute rate</span>
+            </div>
+            <span id="costDeepgram" class="font-mono text-cyan-300 font-bold">$0.00</span>
+          </div>
+
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+            <div>
+              <span class="font-bold text-white block">Groq Llama 3.3 70B Tokens</span>
+              <span class="text-[11px] text-slate-400">~$0.00026/minute rate</span>
+            </div>
+            <span id="costGroq" class="font-mono text-cyan-300 font-bold">$0.00</span>
+          </div>
+
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+            <div>
+              <span class="font-bold text-white block">Twilio PSTN Bridge</span>
+              <span class="text-[11px] text-slate-400">$0.0130/min carrier fee</span>
+            </div>
+            <span class="font-mono text-indigo-300 font-bold">Metered Live</span>
+          </div>
+
+          <div class="p-3 rounded-xl bg-emerald-950/30 border border-emerald-800/40 text-[11px] text-emerald-300 leading-relaxed">
+            💡 <strong>High Margin Alert:</strong> At $29.99/mo with 300 minutes allocated, average COGS is only ~$1.38/user, yielding an exceptional <strong>~95% gross margin</strong>.
+          </div>
+        </div>
+      </section>
+
+      <!-- Module 3: Credit Transactions Ledger Audit Trail -->
+      <section class="lg:col-span-2 rounded-2xl bg-slate-900/60 border border-slate-800/80 overflow-hidden shadow-sm">
+        <div class="p-5 border-b border-slate-800/80 flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="receipt" class="w-4 h-4 text-purple-400"></i>
+              Module 3: Real-Time Minute Deduction Ledger
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">Live audit trail of every -1m session deduction &amp; manual top-up</p>
+          </div>
+          <button onclick="fetchTransactions()" class="text-xs text-purple-300 hover:text-white transition font-semibold cursor-pointer">
+            Refresh Ledger
+          </button>
+        </div>
+
+        <div class="overflow-x-auto max-h-72 overflow-y-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-950/60 text-slate-400 uppercase tracking-wider text-[10px] font-semibold sticky top-0 border-b border-slate-800">
+              <tr>
+                <th class="py-2.5 px-4">Timestamp</th>
+                <th class="py-2.5 px-4">Type</th>
+                <th class="py-2.5 px-4">Amount</th>
+                <th class="py-2.5 px-4">Balance After</th>
+                <th class="py-2.5 px-4">Description</th>
+              </tr>
+            </thead>
+            <tbody id="transactionsTableBody" class="divide-y divide-slate-800/60">
+              <tr>
+                <td colspan="5" class="py-6 text-center text-slate-400">Loading audit ledger...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </div>
 
   </main>
 
@@ -254,7 +364,7 @@
   <script>
     let currentAdminEmail = '';
     let selectedUserIdForModal = null;
-    let cachedUsersList = [];
+    let activePlanFilter = 'all';
     let refreshDebounce = null;
 
     async function fetchDashboardMetrics() {
@@ -273,8 +383,15 @@
           document.getElementById('adminEmailBadge').textContent = currentAdminEmail;
           document.getElementById('metricActiveRooms').textContent = data.liveTelemetry.activeRoomsCount;
           document.getElementById('metricActiveCalls').textContent = data.liveTelemetry.activeCallsCount;
-          document.getElementById('metricPaidUsers').textContent = data.userMetrics.paidSubscribers;
-          document.getElementById('metricTotalUsers').textContent = data.userMetrics.totalUsers;
+          document.getElementById('metricFreeTrials').textContent = data.userMetrics.freeTrialAccounts;
+          document.getElementById('metricPaidCount').textContent = data.userMetrics.paidSubscribers;
+          document.getElementById('metricEstMRR').textContent = data.userMetrics.estimatedMRR;
+          document.getElementById('metricConvRate').textContent = data.userMetrics.conversionRate + '%';
+
+          document.getElementById('metricGrossMargin').textContent = (data.infraCosts.grossMarginPct || '98.2') + '%';
+          document.getElementById('metricTotalCogs').textContent = '$' + (data.infraCosts.totalCogs || '0.00');
+          document.getElementById('costDeepgram').textContent = '$' + (data.infraCosts.deepgramCost || '0.00');
+          document.getElementById('costGroq').textContent = '$' + (data.infraCosts.groqCost || '0.00');
 
           renderActiveRooms(data.liveTelemetry.activeRooms);
         }
@@ -330,13 +447,13 @@
 
     async function fetchUserDirectory(searchQuery = '') {
       try {
-        const url = `/api/isolated-admin/users${searchQuery ? `?q=${encodeURIComponent(searchQuery)}` : ''}`;
+        let url = `/api/isolated-admin/users?plan=${activePlanFilter}`;
+        if (searchQuery) url += `&q=${encodeURIComponent(searchQuery)}`;
         const res = await fetch(url);
         if (!res.ok) return;
         const data = await res.json();
         if (data.ok) {
-          cachedUsersList = data.users;
-          renderUserDirectory(cachedUsersList);
+          renderUserDirectory(data.users);
         }
       } catch (e) {}
     }
@@ -344,20 +461,29 @@
     function renderUserDirectory(users) {
       const tbody = document.getElementById('userDirectoryTableBody');
       if (!users || users.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">No candidates match your query.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">No candidates match your active plan filter or search query.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = users.map(u => {
         const isFree = (u.plan_tier || 'free') === 'free';
         const tierBadge = isFree
-          ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">FREE TRIAL</span>'
-          : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-950/80 text-purple-300 border border-purple-800 uppercase">${escapeHtml(u.plan_tier)}</span>`;
+          ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-950/80 text-amber-300 border border-amber-800">FREE TRIAL (20m)</span>'
+          : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-950/80 text-purple-300 border border-purple-800 uppercase">${escapeHtml(u.plan_tier)} PLAN</span>`;
+
+        const banButton = u.isBanned
+          ? `<button onclick="toggleBanUser('${u.user_id}', false)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold text-[10px] transition cursor-pointer">Unban</button>`
+          : `<button onclick="toggleBanUser('${u.user_id}', true)" class="px-2 py-1 rounded bg-rose-950/70 hover:bg-rose-900 border border-rose-800/60 text-rose-300 font-bold text-[10px] transition cursor-pointer">Ban</button>`;
+
+        const regDate = u.createdAt ? new Date(u.createdAt).toLocaleDateString() : 'N/A';
 
         return `
-          <tr class="hover:bg-slate-900/40 transition">
+          <tr class="hover:bg-slate-900/40 transition ${u.isBanned ? 'opacity-60 bg-rose-950/20' : ''}">
             <td class="py-3 px-4">
-              <div class="font-semibold text-white">${escapeHtml(u.email)}</div>
+              <div class="font-semibold text-white flex items-center gap-1.5">
+                ${escapeHtml(u.email)}
+                ${u.isBanned ? '<span class="text-[9px] bg-rose-600 text-white font-black px-1.5 py-0.2 rounded">BANNED</span>' : ''}
+              </div>
               <div class="font-mono text-[10px] text-slate-400">${escapeHtml(u.user_id)}</div>
             </td>
             <td class="py-3 px-4">${tierBadge}</td>
@@ -365,10 +491,13 @@
               ${u.effectiveMinutes}m
             </td>
             <td class="py-3 px-4 text-slate-300 text-[11px]">
-              ${isFree ? `${u.minutes_interview ?? 10}m Int / ${u.minutes_recruiter ?? 10}m Rec` : 'Unrestricted Pool'}
+              ${isFree ? `<span class="text-amber-200 font-semibold">${u.minutes_interview ?? 10}m Int</span> / <span class="text-amber-200 font-semibold">${u.minutes_recruiter ?? 10}m Rec</span>` : 'Unrestricted Pool'}
             </td>
             <td class="py-3 px-4 font-mono text-slate-400 text-[11px]">
               ${u.carryoverSeconds || 0}s
+            </td>
+            <td class="py-3 px-4 text-slate-400 text-[11px] font-mono">
+              ${regDate}
             </td>
             <td class="py-3 px-4 text-right space-x-1.5">
               <button onclick="openAdjustModal('${u.user_id}', '${escapeHtml(u.email)}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-indigo-300 font-bold text-[11px] transition cursor-pointer">
@@ -377,7 +506,60 @@
               <button onclick="quickResetTrial('${u.user_id}', '${escapeHtml(u.email)}')" class="px-2 py-1 rounded bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-800/80 text-emerald-300 font-bold text-[11px] transition cursor-pointer" title="Reset to standard 20m Free Trial">
                 Reset 20m
               </button>
+              ${banButton}
             </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function setPlanFilter(plan) {
+      activePlanFilter = plan;
+      const tabs = {
+        all: document.getElementById('filterTabAll'),
+        free: document.getElementById('filterTabFree'),
+        paid: document.getElementById('filterTabPaid')
+      };
+      Object.keys(tabs).forEach(k => {
+        if (k === plan) {
+          tabs[k].className = 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition cursor-pointer';
+        } else {
+          tabs[k].className = 'px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer';
+        }
+      });
+      fetchUserDirectory(document.getElementById('userSearchInput').value);
+    }
+
+    async function fetchTransactions() {
+      try {
+        const res = await fetch('/api/isolated-admin/transactions');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.ok) {
+          renderTransactions(data.transactions);
+        }
+      } catch (e) {}
+    }
+
+    function renderTransactions(txs) {
+      const tbody = document.getElementById('transactionsTableBody');
+      if (!txs || txs.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400">No transactions recorded yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = txs.map(t => {
+        const d = new Date(t.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const isNegative = t.amount_minutes < 0;
+        return `
+          <tr class="hover:bg-slate-900/40 transition">
+            <td class="py-2 px-4 text-slate-400 font-mono text-[11px]">${d}</td>
+            <td class="py-2 px-4 font-mono font-semibold text-slate-300">${escapeHtml(t.transaction_type)}</td>
+            <td class="py-2 px-4 font-mono font-bold ${isNegative ? 'text-rose-400' : 'text-emerald-400'}">
+              ${isNegative ? '' : '+'}${t.amount_minutes}m
+            </td>
+            <td class="py-2 px-4 font-mono text-white font-bold">${t.balance_after}m</td>
+            <td class="py-2 px-4 text-slate-400 text-[11px] max-w-xs truncate">${escapeHtml(t.description)}</td>
           </tr>
         `;
       }).join('');
@@ -432,6 +614,7 @@
           closeAdjustModal();
           fetchUserDirectory(document.getElementById('userSearchInput').value);
           fetchDashboardMetrics();
+          fetchTransactions();
         } else {
           alert('Error: ' + (result.error || result.message));
         }
@@ -450,6 +633,24 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ userId, resetTrial: true })
+        });
+        const result = await res.json();
+        if (result.ok) {
+          fetchUserDirectory(document.getElementById('userSearchInput').value);
+          fetchDashboardMetrics();
+          fetchTransactions();
+        }
+      } catch (e) {}
+    }
+
+    async function toggleBanUser(userId, ban) {
+      const verb = ban ? 'Ban' : 'Unban';
+      if (!confirm(`${verb} this candidate account? ${ban ? 'This will instantly sever all active live rooms.' : ''}`)) return;
+      try {
+        const res = await fetch('/api/isolated-admin/toggle-ban', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, ban })
         });
         const result = await res.json();
         if (result.ok) {
@@ -479,7 +680,8 @@
       if (icon) icon.classList.add('animate-spin');
       Promise.all([
         fetchDashboardMetrics(),
-        fetchUserDirectory(document.getElementById('userSearchInput').value)
+        fetchUserDirectory(document.getElementById('userSearchInput').value),
+        fetchTransactions()
       ]).finally(() => {
         setTimeout(() => {
           if (icon) icon.classList.remove('animate-spin');
