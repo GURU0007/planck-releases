@@ -159,6 +159,8 @@ test('Isolated Admin Dashboard & Security Vault Tests', async (t) => {
     assert.ok(metrics.deepgram.totalSeconds >= 120);
     assert.ok(metrics.llm.totalTokens >= 5000);
     assert.ok(metrics.traffic.todayUniqueVisitors >= 2);
-    assert.ok(metrics.timeSeries.length > 0, 'Time series array must be generated for Datadog graphs');
+    assert.equal(metrics.timeSeries1d.length, 24, '1 Day timeframe must have 24 hourly buckets');
+    assert.equal(metrics.timeSeries7d.length, 7, '7 Days timeframe must have 7 daily buckets');
+    assert.equal(metrics.timeSeries30d.length, 30, '1 Month timeframe must have 30 daily buckets');
   });
 });

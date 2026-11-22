@@ -200,6 +200,9 @@ function createAdminRouter({
         llmTelemetry: telemetryMetrics.llm,
         trafficTelemetry: telemetryMetrics.traffic,
         timeSeries: telemetryMetrics.timeSeries,
+        timeSeries1d: telemetryMetrics.timeSeries1d,
+        timeSeries7d: telemetryMetrics.timeSeries7d,
+        timeSeries30d: telemetryMetrics.timeSeries30d,
         adminSession: {
           email: req.adminUser.email
         }

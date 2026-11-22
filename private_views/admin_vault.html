@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- Chart.js for High-DPI Executive Visualizations -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- ApexCharts Pure Vector SVG (Zero Pixelation, Crisp on All Displays) -->
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -32,13 +32,34 @@
     ::-webkit-scrollbar-thumb { background: #1F2937; border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: #374151; }
     .glass-card {
-      background: rgba(17, 24, 39, 0.7);
+      background: rgba(17, 24, 39, 0.75);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       border: 1px solid rgba(255, 255, 255, 0.07);
     }
     .glass-card:hover {
       border-color: rgba(255, 255, 255, 0.12);
+    }
+    /* ApexCharts Dark Theme Polish */
+    .apexcharts-tooltip {
+      background: rgba(15, 23, 42, 0.95) !important;
+      backdrop-filter: blur(12px) !important;
+      border: 1px solid rgba(255, 255, 255, 0.12) !important;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5) !important;
+      border-radius: 12px !important;
+      color: #F8FAFC !important;
+    }
+    .apexcharts-tooltip-title {
+      background: rgba(30, 41, 59, 0.8) !important;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+      font-family: 'JetBrains Mono', monospace !important;
+      font-weight: 700 !important;
+    }
+    .apexcharts-xaxistooltip {
+      background: #0F172A !important;
+      border: 1px solid rgba(255, 255, 255, 0.1) !important;
+      color: #94A3B8 !important;
+      border-radius: 6px !important;
     }
   </style>
 </head>
@@ -56,7 +77,7 @@
         <div>
           <div class="flex items-center gap-2">
             <span class="font-extrabold tracking-tight text-white text-sm">Planck Operations</span>
-            <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Executive Telemetry</span>
+            <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Vector SVG Telemetry</span>
           </div>
           <p class="text-[11px] text-slate-400">Zero-Knowledge Mission Control &amp; Financial Governance</p>
         </div>
@@ -67,7 +88,7 @@
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <span id="adminEmailBadge" class="text-slate-300 font-mono text-[11px]">Authenticating...</span>
         </div>
-        <!-- Manual Refresh Button (No annoying 8-sec auto-reload) -->
+        <!-- Manual Refresh Button (Zero annoying auto-reload) -->
         <button onclick="refreshDashboard()" id="manualRefreshBtn" class="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-semibold text-xs transition shadow-md shadow-indigo-600/25 cursor-pointer">
           <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="refreshIcon"></i>
           <span>Refresh Metrics</span>
@@ -161,15 +182,25 @@
 
     </section>
 
-    <!-- PICTURE-PERFECT EXECUTIVE CHARTS (High-DPI Retina, Silky Gradients, Vercel/Stripe Polish) -->
+    <!-- PURE VECTOR SVG CHARTS WITH TIMEFRAME SELECTORS (1 Day, 7 Days, 1 Month) -->
     <section class="space-y-4">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between flex-wrap gap-4">
         <div class="flex items-center gap-2.5">
-          <i data-lucide="trending-up" class="w-4 h-4 text-indigo-400"></i>
-          <h2 class="text-xs font-extrabold text-white uppercase tracking-wider">Performance &amp; Unit Economics Trends</h2>
+          <i data-lucide="activity" class="w-4 h-4 text-indigo-400"></i>
+          <h2 class="text-xs font-extrabold text-white uppercase tracking-wider">Performance Trends &amp; Telemetry Watchdog</h2>
         </div>
-        <div class="flex items-center gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl text-[11px] font-semibold text-slate-400">
-          <span class="px-2.5 py-1 rounded-lg bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 font-mono">14-Day Trajectory</span>
+
+        <!-- Timeframe Selectors: 1 Day, 7 Days, 1 Month -->
+        <div class="flex items-center p-1 bg-slate-900 border border-slate-800 rounded-xl text-xs font-semibold">
+          <button onclick="setTimeframe('1d')" id="tfBtn1d" class="px-3.5 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">
+            1 Day (24h)
+          </button>
+          <button onclick="setTimeframe('7d')" id="tfBtn7d" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white transition cursor-pointer">
+            7 Days
+          </button>
+          <button onclick="setTimeframe('30d')" id="tfBtn30d" class="px-3.5 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">
+            1 Month (30d)
+          </button>
         </div>
       </div>
 
@@ -183,23 +214,22 @@
                 <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
                 <h3 class="text-xs font-bold text-white">Telephony Calls &amp; Talk-Time</h3>
               </div>
-              <p class="text-[11px] text-slate-400 mt-0.5">Completed vs Missed calls &amp; talk-time minutes</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Completed vs Missed calls &amp; talk-time</p>
             </div>
             <div class="text-right">
               <span id="chartPillCallTotal" class="font-mono text-xs font-bold text-emerald-400">0</span>
               <span class="text-[10px] text-slate-400 block">Total Calls</span>
             </div>
           </div>
-          <div class="h-56 relative w-full">
-            <canvas id="callsChart"></canvas>
-          </div>
+          <!-- Pure Vector SVG Container -->
+          <div id="callsChart" class="w-full min-h-[220px]"></div>
           <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/60 text-center text-xs">
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
               <span class="text-slate-400 block text-[10px]">Missed</span>
               <span id="chartPillCallMissed" class="font-mono font-bold text-rose-400">0</span>
             </div>
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
-              <span class="text-slate-400 block text-[10px]">Total Talk-Time</span>
+              <span class="text-slate-400 block text-[10px]">Talk-Time</span>
               <span id="chartPillCallDuration" class="font-mono font-bold text-indigo-300">0.0m</span>
             </div>
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
@@ -224,9 +254,8 @@
               <span class="text-[10px] text-slate-400 block">Total COGS</span>
             </div>
           </div>
-          <div class="h-56 relative w-full">
-            <canvas id="aiBurnChart"></canvas>
-          </div>
+          <!-- Pure Vector SVG Container -->
+          <div id="aiBurnChart" class="w-full min-h-[220px]"></div>
           <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/60 text-center text-xs">
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
               <span class="text-slate-400 block text-[10px]">Audio Secs</span>
@@ -258,9 +287,8 @@
               <span class="text-[10px] text-slate-400 block">Drop-off Rate</span>
             </div>
           </div>
-          <div class="h-56 relative w-full">
-            <canvas id="trafficChart"></canvas>
-          </div>
+          <!-- Pure Vector SVG Container -->
+          <div id="trafficChart" class="w-full min-h-[220px]"></div>
           <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/60 text-center text-xs">
             <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800/50">
               <span class="text-slate-400 block text-[10px]">Pageviews</span>
@@ -285,7 +313,7 @@
       <div class="p-5 border-b border-slate-800/80 flex items-center justify-between flex-wrap gap-4">
         <div>
           <h2 class="text-sm font-bold text-white flex items-center gap-2">
-            <i data-lucide="activity" class="w-4 h-4 text-emerald-400"></i>
+            <i data-lucide="radio" class="w-4 h-4 text-emerald-400"></i>
             Module 1: Real-Time Active Operations &amp; Ongoing Interviews
           </h2>
           <p class="text-xs text-slate-400 mt-0.5">Live host connections, spectator pairing, and emergency session kills</p>
@@ -493,294 +521,216 @@
     let currentSearchQuery = '';
     let targetUserIdForAdjust = null;
     let cachedUsers = [];
+    let currentTimeframe = '7d'; // '1d', '7d', '30d'
+    let rawTelemetryData = null;
     let charts = {};
 
-    // Helper: Build picture-perfect gradient fills
-    function createAreaGradient(ctx, hexColor, alphaTop = 0.22, alphaBottom = 0.0) {
-      const gradient = ctx.createLinearGradient(0, 0, 0, 220);
-      gradient.addColorStop(0, hexToRgba(hexColor, alphaTop));
-      gradient.addColorStop(1, hexToRgba(hexColor, alphaBottom));
-      return gradient;
+    // Common ApexCharts Dark Base Options (Crisp Vector SVG)
+    function getBaseChartOptions() {
+      return {
+        chart: {
+          background: 'transparent',
+          toolbar: { show: false },
+          animations: {
+            enabled: true,
+            easing: 'easeinout',
+            speed: 500,
+            animateGradually: { enabled: true, delay: 100 },
+            dynamicAnimation: { enabled: true, speed: 300 }
+          },
+          dropShadow: {
+            enabled: true,
+            top: 2,
+            left: 0,
+            blur: 4,
+            opacity: 0.15
+          }
+        },
+        theme: { mode: 'dark' },
+        stroke: { curve: 'smooth', width: 2.2 },
+        dataLabels: { enabled: false },
+        grid: {
+          borderColor: 'rgba(255, 255, 255, 0.04)',
+          strokeDashArray: 3,
+          xaxis: { lines: { show: false } },
+          yaxis: { lines: { show: true } }
+        },
+        legend: {
+          position: 'top',
+          horizontalAlign: 'right',
+          fontSize: '11px',
+          fontFamily: '"Plus Jakarta Sans", sans-serif',
+          labels: { colors: '#94A3B8' },
+          markers: { width: 8, height: 8, radius: 12 }
+        },
+        tooltip: {
+          theme: 'dark',
+          shared: true,
+          intersect: false,
+          style: { fontSize: '11px', fontFamily: '"Plus Jakarta Sans", sans-serif' }
+        }
+      };
     }
 
-    function hexToRgba(hex, alpha) {
-      let c;
-      if (/^#([A-Fa-f0-9]{3}){1,2}$/.test(hex)) {
-        c = hex.substring(1).split('');
-        if (c.length === 3) c = [c[0], c[0], c[1], c[1], c[2], c[2]];
-        c = '0x' + c.join('');
-        return 'rgba(' + [(c >> 16) & 255, (c >> 8) & 255, c & 255].join(',') + ',' + alpha + ')';
-      }
-      return hex;
+    // Timeframe selector handler: '1d', '7d', '30d'
+    function setTimeframe(tf) {
+      currentTimeframe = tf;
+      ['tfBtn1d', 'tfBtn7d', 'tfBtn30d'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (id === 'tfBtn' + tf) {
+          el.className = 'px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white transition cursor-pointer font-bold';
+        } else {
+          el.className = 'px-3.5 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer';
+        }
+      });
+      renderAllVectorCharts();
     }
 
-    // Chart.js High-End Executive Theme Configuration
-    Chart.defaults.color = '#94A3B8';
-    Chart.defaults.font.family = '"Plus Jakarta Sans", sans-serif';
-    Chart.defaults.font.size = 11;
-    Chart.defaults.plugins.tooltip.enabled = true;
-    Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(15, 23, 42, 0.96)';
-    Chart.defaults.plugins.tooltip.borderColor = 'rgba(255, 255, 255, 0.12)';
-    Chart.defaults.plugins.tooltip.borderWidth = 1;
-    Chart.defaults.plugins.tooltip.padding = 12;
-    Chart.defaults.plugins.tooltip.cornerRadius = 10;
-    Chart.defaults.plugins.tooltip.titleFont = { family: '"JetBrains Mono", monospace', size: 11, weight: 'bold' };
-    Chart.defaults.plugins.tooltip.bodyFont = { family: '"Plus Jakarta Sans", sans-serif', size: 12 };
-    Chart.defaults.plugins.tooltip.boxPadding = 6;
-    Chart.defaults.plugins.tooltip.usePointStyle = true;
+    function getActiveTimeSeries() {
+      if (!rawTelemetryData) return [];
+      if (currentTimeframe === '1d') return rawTelemetryData.timeSeries1d || [];
+      if (currentTimeframe === '30d') return rawTelemetryData.timeSeries30d || [];
+      return rawTelemetryData.timeSeries7d || rawTelemetryData.timeSeries || [];
+    }
 
-    function renderPicturePerfectCharts(timeSeries) {
-      if (!timeSeries || timeSeries.length === 0) return;
+    function renderAllVectorCharts() {
+      const seriesData = getActiveTimeSeries();
+      if (!seriesData || seriesData.length === 0) return;
 
-      const labels = timeSeries.map(d => d.label);
+      const categories = seriesData.map(d => d.label);
 
-      // 1. Telephony Calls Chart (Completed vs Missed & Duration)
-      const callsCanvas = document.getElementById('callsChart');
-      if (callsCanvas) {
-        const ctx = callsCanvas.getContext('2d');
-        if (charts.calls) charts.calls.destroy();
-
-        charts.calls = new Chart(ctx, {
-          type: 'line',
-          data: {
-            labels,
-            datasets: [
-              {
-                label: 'Completed Calls',
-                data: timeSeries.map(d => d.callsCompleted),
-                borderColor: '#10B981',
-                backgroundColor: createAreaGradient(ctx, '#10B981', 0.22, 0.0),
-                borderWidth: 2.2,
-                tension: 0.4,
-                fill: true,
-                pointRadius: 0,
-                pointHoverRadius: 6,
-                pointHoverBackgroundColor: '#10B981',
-                pointHoverBorderColor: '#ffffff',
-                pointHoverBorderWidth: 2
-              },
-              {
-                label: 'Missed Calls',
-                data: timeSeries.map(d => d.callsMissed),
-                borderColor: '#F43F5E',
-                backgroundColor: createAreaGradient(ctx, '#F43F5E', 0.15, 0.0),
-                borderWidth: 2,
-                borderDash: [3, 3],
-                tension: 0.4,
-                fill: true,
-                pointRadius: 0,
-                pointHoverRadius: 5,
-                pointHoverBackgroundColor: '#F43F5E',
-                pointHoverBorderColor: '#ffffff'
-              },
-              {
-                label: 'Talk Time (Mins)',
-                data: timeSeries.map(d => d.callDurationMinutes),
-                borderColor: '#818CF8',
-                borderWidth: 1.8,
-                tension: 0.4,
-                yAxisID: 'y1',
-                pointRadius: 0,
-                pointHoverRadius: 5,
-                pointHoverBackgroundColor: '#818CF8'
-              }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: {
-              legend: {
-                display: true,
-                position: 'top',
-                align: 'end',
-                labels: { boxWidth: 8, usePointStyle: true, pointStyle: 'circle', color: '#94A3B8', font: { size: 10 } }
-              }
-            },
-            scales: {
-              x: {
-                grid: { color: 'rgba(255, 255, 255, 0.03)' },
-                ticks: { color: '#64748B', font: { family: '"JetBrains Mono", monospace', size: 10 } }
-              },
-              y: {
-                grid: { color: 'rgba(255, 255, 255, 0.03)' },
-                ticks: { color: '#64748B', precision: 0 },
-                title: { display: false }
-              },
-              y1: {
-                position: 'right',
-                grid: { display: false },
-                ticks: { color: '#818CF8', callback: v => v + 'm' }
-              }
+      // 1. Chart 1: Carrier Telephony
+      const callsEl = document.querySelector('#callsChart');
+      if (callsEl) {
+        const callsOptions = {
+          ...getBaseChartOptions(),
+          chart: { ...getBaseChartOptions().chart, type: 'area', height: 230 },
+          colors: ['#10B981', '#F43F5E', '#818CF8'],
+          fill: {
+            type: ['gradient', 'gradient', 'solid'],
+            gradient: {
+              shadeIntensity: 1,
+              opacityFrom: [0.38, 0.25, 0],
+              opacityTo: [0.02, 0.02, 0],
+              stops: [0, 95, 100]
             }
-          }
-        });
+          },
+          series: [
+            { name: 'Completed Calls', type: 'area', data: seriesData.map(d => d.callsCompleted) },
+            { name: 'Missed Calls', type: 'area', data: seriesData.map(d => d.callsMissed) },
+            { name: 'Talk Time (Mins)', type: 'line', data: seriesData.map(d => d.callDurationMinutes) }
+          ],
+          xaxis: {
+            categories,
+            labels: { style: { colors: '#64748B', fontSize: '10px', fontFamily: '"JetBrains Mono", monospace' } },
+            axisBorder: { show: false },
+            axisTicks: { show: false }
+          },
+          yaxis: [
+            {
+              labels: { style: { colors: '#64748B', fontSize: '10px' }, formatter: v => Math.round(v) }
+            },
+            { show: false },
+            {
+              opposite: true,
+              labels: { style: { colors: '#818CF8', fontSize: '10px' }, formatter: v => v + 'm' }
+            }
+          ]
+        };
+
+        if (charts.calls) {
+          charts.calls.destroy();
+        }
+        charts.calls = new ApexCharts(callsEl, callsOptions);
+        charts.calls.render();
       }
 
-      // 2. AI Burn & Infrastructure Cost (STT & LLM)
-      const aiCanvas = document.getElementById('aiBurnChart');
-      if (aiCanvas) {
-        const ctx = aiCanvas.getContext('2d');
-        if (charts.aiBurn) charts.aiBurn.destroy();
-
-        charts.aiBurn = new Chart(ctx, {
-          type: 'line',
-          data: {
-            labels,
-            datasets: [
-              {
-                label: 'Deepgram Audio (Secs)',
-                data: timeSeries.map(d => d.deepgramSeconds),
-                borderColor: '#06B6D4',
-                backgroundColor: createAreaGradient(ctx, '#06B6D4', 0.22, 0.0),
-                borderWidth: 2.2,
-                tension: 0.4,
-                fill: true,
-                pointRadius: 0,
-                pointHoverRadius: 6,
-                pointHoverBackgroundColor: '#06B6D4',
-                pointHoverBorderColor: '#fff',
-                pointHoverBorderWidth: 2
-              },
-              {
-                label: 'Groq Tokens (x100)',
-                data: timeSeries.map(d => Math.round(d.llmTokens / 100)),
-                borderColor: '#A855F7',
-                borderWidth: 1.8,
-                tension: 0.4,
-                pointRadius: 0,
-                pointHoverRadius: 5,
-                pointHoverBackgroundColor: '#A855F7'
-              },
-              {
-                label: 'Total Cost ($)',
-                data: timeSeries.map(d => d.totalCost),
-                borderColor: '#F59E0B',
-                borderWidth: 2.2,
-                tension: 0.4,
-                yAxisID: 'y1',
-                pointRadius: 0,
-                pointHoverRadius: 6,
-                pointHoverBackgroundColor: '#F59E0B'
-              }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: {
-              legend: {
-                display: true,
-                position: 'top',
-                align: 'end',
-                labels: { boxWidth: 8, usePointStyle: true, pointStyle: 'circle', color: '#94A3B8', font: { size: 10 } }
-              }
-            },
-            scales: {
-              x: {
-                grid: { color: 'rgba(255, 255, 255, 0.03)' },
-                ticks: { color: '#64748B', font: { family: '"JetBrains Mono", monospace', size: 10 } }
-              },
-              y: {
-                grid: { color: 'rgba(255, 255, 255, 0.03)' },
-                ticks: { color: '#64748B' }
-              },
-              y1: {
-                position: 'right',
-                grid: { display: false },
-                ticks: { color: '#F59E0B', callback: v => '$' + Number(v).toFixed(2) }
-              }
+      // 2. Chart 2: AI Infrastructure Burn
+      const aiEl = document.querySelector('#aiBurnChart');
+      if (aiEl) {
+        const aiOptions = {
+          ...getBaseChartOptions(),
+          chart: { ...getBaseChartOptions().chart, type: 'area', height: 230 },
+          colors: ['#06B6D4', '#A855F7', '#F59E0B'],
+          fill: {
+            type: ['gradient', 'solid', 'solid'],
+            gradient: {
+              shadeIntensity: 1,
+              opacityFrom: 0.38,
+              opacityTo: 0.02,
+              stops: [0, 95, 100]
             }
-          }
-        });
+          },
+          series: [
+            { name: 'Deepgram Secs', type: 'area', data: seriesData.map(d => d.deepgramSeconds) },
+            { name: 'Groq Tokens (x100)', type: 'line', data: seriesData.map(d => Math.round(d.llmTokens / 100)) },
+            { name: 'Total Cost ($)', type: 'line', data: seriesData.map(d => d.totalCost) }
+          ],
+          xaxis: {
+            categories,
+            labels: { style: { colors: '#64748B', fontSize: '10px', fontFamily: '"JetBrains Mono", monospace' } },
+            axisBorder: { show: false },
+            axisTicks: { show: false }
+          },
+          yaxis: [
+            {
+              labels: { style: { colors: '#64748B', fontSize: '10px' }, formatter: v => Math.round(v) }
+            },
+            { show: false },
+            {
+              opposite: true,
+              labels: { style: { colors: '#F59E0B', fontSize: '10px' }, formatter: v => '$' + Number(v).toFixed(2) }
+            }
+          ]
+        };
+
+        if (charts.aiBurn) {
+          charts.aiBurn.destroy();
+        }
+        charts.aiBurn = new ApexCharts(aiEl, aiOptions);
+        charts.aiBurn.render();
       }
 
-      // 3. Landing Page Traffic & Drop-off Funnel
-      const trafficCanvas = document.getElementById('trafficChart');
-      if (trafficCanvas) {
-        const ctx = trafficCanvas.getContext('2d');
-        if (charts.traffic) charts.traffic.destroy();
-
-        charts.traffic = new Chart(ctx, {
-          type: 'line',
-          data: {
-            labels,
-            datasets: [
-              {
-                label: 'Total Pageviews',
-                data: timeSeries.map(d => d.pageviews),
-                borderColor: '#6366F1',
-                backgroundColor: createAreaGradient(ctx, '#6366F1', 0.22, 0.0),
-                borderWidth: 2.2,
-                tension: 0.4,
-                fill: true,
-                pointRadius: 0,
-                pointHoverRadius: 6,
-                pointHoverBackgroundColor: '#6366F1',
-                pointHoverBorderColor: '#fff',
-                pointHoverBorderWidth: 2
-              },
-              {
-                label: 'Unique Visitors',
-                data: timeSeries.map(d => d.uniqueVisitors),
-                borderColor: '#38BDF8',
-                borderWidth: 2,
-                tension: 0.4,
-                pointRadius: 0,
-                pointHoverRadius: 5,
-                pointHoverBackgroundColor: '#38BDF8'
-              },
-              {
-                label: 'Non-Signup Dropoff',
-                data: timeSeries.map(d => d.unregisteredVisitors),
-                borderColor: '#F59E0B',
-                borderDash: [3, 3],
-                borderWidth: 1.8,
-                tension: 0.4,
-                pointRadius: 0,
-                pointHoverRadius: 5,
-                pointHoverBackgroundColor: '#F59E0B'
-              },
-              {
-                label: 'New Signups',
-                data: timeSeries.map(d => d.signups),
-                borderColor: '#10B981',
-                borderWidth: 2.2,
-                tension: 0.3,
-                pointRadius: 3,
-                pointBackgroundColor: '#10B981',
-                pointBorderColor: '#ffffff',
-                pointBorderWidth: 1.5,
-                pointHoverRadius: 6
-              }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: {
-              legend: {
-                display: true,
-                position: 'top',
-                align: 'end',
-                labels: { boxWidth: 8, usePointStyle: true, pointStyle: 'circle', color: '#94A3B8', font: { size: 10 } }
-              }
-            },
-            scales: {
-              x: {
-                grid: { color: 'rgba(255, 255, 255, 0.03)' },
-                ticks: { color: '#64748B', font: { family: '"JetBrains Mono", monospace', size: 10 } }
-              },
-              y: {
-                grid: { color: 'rgba(255, 255, 255, 0.03)' },
-                ticks: { color: '#64748B', precision: 0 }
-              }
+      // 3. Chart 3: Landing Page Traffic & Drop-off
+      const trafficEl = document.querySelector('#trafficChart');
+      if (trafficEl) {
+        const trafficOptions = {
+          ...getBaseChartOptions(),
+          chart: { ...getBaseChartOptions().chart, type: 'area', height: 230 },
+          colors: ['#6366F1', '#38BDF8', '#F59E0B', '#10B981'],
+          stroke: { curve: 'smooth', width: [2.2, 2.2, 2, 2.5], dashArray: [0, 0, 4, 0] },
+          fill: {
+            type: ['gradient', 'gradient', 'solid', 'solid'],
+            gradient: {
+              shadeIntensity: 1,
+              opacityFrom: [0.35, 0.22, 0, 0],
+              opacityTo: [0.02, 0.02, 0, 0],
+              stops: [0, 95, 100]
             }
+          },
+          series: [
+            { name: 'Total Pageviews', type: 'area', data: seriesData.map(d => d.pageviews) },
+            { name: 'Unique Visitors', type: 'area', data: seriesData.map(d => d.uniqueVisitors) },
+            { name: 'Unregistered Drop', type: 'line', data: seriesData.map(d => d.unregisteredVisitors) },
+            { name: 'Signups', type: 'line', data: seriesData.map(d => d.signups) }
+          ],
+          xaxis: {
+            categories,
+            labels: { style: { colors: '#64748B', fontSize: '10px', fontFamily: '"JetBrains Mono", monospace' } },
+            axisBorder: { show: false },
+            axisTicks: { show: false }
+          },
+          yaxis: {
+            labels: { style: { colors: '#64748B', fontSize: '10px' }, formatter: v => Math.round(v) }
           }
-        });
+        };
+
+        if (charts.traffic) {
+          charts.traffic.destroy();
+        }
+        charts.traffic = new ApexCharts(trafficEl, trafficOptions);
+        charts.traffic.render();
       }
     }
 
@@ -790,6 +740,8 @@
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         if (!data.ok) return;
+
+        rawTelemetryData = data;
 
         // Header Admin Badge
         document.getElementById('adminEmailBadge').textContent = data.adminSession?.email || 'Authorized Executive';
@@ -832,10 +784,8 @@
         // Render Active Rooms Table
         renderActiveRooms(data.liveTelemetry?.activeRooms || []);
 
-        // Render Picture-Perfect Charts
-        if (data.timeSeries) {
-          renderPicturePerfectCharts(data.timeSeries);
-        }
+        // Render Pure Vector SVG Charts
+        renderAllVectorCharts();
       } catch (err) {
         console.warn('Metrics fetch error:', err.message);
       }
