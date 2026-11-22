@@ -3212,6 +3212,15 @@
 
         liveHostWs.onopen = () => {
           console.log('[Live Capture] Host WebSocket active! Setting up audio processor...');
+          if (token || refreshToken) {
+            try {
+              liveHostWs.send(JSON.stringify({
+                type: 'auth_token',
+                token,
+                refreshToken
+              }));
+            } catch (e) {}
+          }
           try {
             liveHostWs.send(JSON.stringify({
               type: 'set_answer_style',
@@ -3255,6 +3264,11 @@
             if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = timeStr;
             const mText = document.getElementById('mobileLiveCaptureText');
             if (mText) mText.textContent = `Stop (${timeStr})`;
+
+            // Real-time 1s audio tick to drive absolute live minute reduction
+            if (liveHostWs && liveHostWs.readyState === WebSocket.OPEN) {
+              liveHostWs.send(JSON.stringify({ type: 'audio_active_tick', elapsedSec }));
+            }
 
             // At every minute boundary (60s, 120s, 180s...), sync remaining quota with server
             if (elapsedSec > 0 && elapsedSec % 60 === 0 && window.PlanckAuth) {
@@ -3493,6 +3507,12 @@
         window._planck_liveAudioStream = null;
       }
       if (liveHostWs) {
+        try {
+          const finalElapsed = liveCaptureStartTime ? Math.floor((Date.now() - liveCaptureStartTime) / 1000) : 0;
+          if (liveHostWs.readyState === WebSocket.OPEN) {
+            liveHostWs.send(JSON.stringify({ type: 'session_stopped', elapsedSec: finalElapsed }));
+          }
+        } catch (e) {}
         liveHostWs.onclose = null;
         liveHostWs.onmessage = null;
         liveHostWs.onerror = null;

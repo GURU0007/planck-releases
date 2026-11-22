@@ -4668,250 +4668,180 @@ wss.on('connection', async (ws, req) => {
     }
   }, 15000);
 
+  // Scoped function for live audio minute deduction (called by binary PCM chunks or 1s audio_active_tick)
+  function recordLiveAudioTick(clientElapsedSec = null) {
+    if (!authUser || !userSub) return true;
+    const isFreeTrial = (userSub.plan_tier || 'free') === 'free';
+    const totalBal = userSub.minutes_balance || 0;
+    const interviewBal = userSub.minutes_interview ?? 10;
+    const recruiterBal = userSub.minutes_recruiter ?? 10;
+
+    // 1. Quota Pre-Check: Total minute balance & 10m per-category hard cap on Free Trial
+    if (totalBal <= 0) {
+      ws.send(JSON.stringify({
+        type: 'quota_depleted',
+        redirect: '/#pricing?reason=quota_depleted',
+        minutesBalance: 0,
+        isFreeTrial: isFreeTrial,
+        message: isFreeTrial
+          ? 'Your 20-minute free trial has ended. Please upgrade to a paid plan at /#pricing to continue using Planck Copilot.'
+          : 'Your minutes balance is depleted. Please top up or upgrade at /#pricing to continue!'
+      }));
+      return false;
+    }
+
+    if (isFreeTrial) {
+      if (currentCategory === 'recruiter' && recruiterBal <= 0) {
+        ws.send(JSON.stringify({
+          type: 'quota_depleted',
+          redirect: '/#pricing?reason=recruiter_trial_depleted',
+          minutesBalance: totalBal,
+          categoryBalance: 0,
+          isFreeTrial: true,
+          message: 'You have reached your 10-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro for unlimited minutes or switch to Interview Copilot.'
+        }));
+        return false;
+      }
+      if (currentCategory === 'interview' && interviewBal <= 0) {
+        ws.send(JSON.stringify({
+          type: 'quota_depleted',
+          redirect: '/#pricing?reason=interview_trial_depleted',
+          minutesBalance: totalBal,
+          categoryBalance: 0,
+          isFreeTrial: true,
+          message: 'You have reached your 10-minute free trial limit for Interview Copilot. Please upgrade to Pro for unlimited minutes or switch to Recruiter Phone Copilot.'
+        }));
+        return false;
+      }
+    }
+
+    const now = Date.now();
+    if (lastAudioTickTime === 0) lastAudioTickTime = now;
+    const deltaSec = (now - lastAudioTickTime) / 1000;
+    if (deltaSec > 0 && deltaSec < 5) {
+      activeAudioSeconds += deltaSec;
+      sessionTotalAudioSeconds += deltaSec;
+    }
+    lastAudioTickTime = now;
+
+    // Real-time live minute deduction at each 60s boundary (10m Interview / 10m Recruiter Caps)
+    while (activeAudioSeconds >= 60) {
+      activeAudioSeconds = Math.max(0, activeAudioSeconds - 60);
+
+      let newInterviewBal = userSub.minutes_interview ?? 10;
+      let newRecruiterBal = userSub.minutes_recruiter ?? 10;
+      let newTotalBal = userSub.minutes_balance || 0;
+
+      if (isFreeTrial) {
+        if (currentCategory === 'recruiter') {
+          newRecruiterBal = Math.max(0, newRecruiterBal - 1);
+        } else {
+          newInterviewBal = Math.max(0, newInterviewBal - 1);
+        }
+        newTotalBal = Math.max(0, newInterviewBal + newRecruiterBal);
+      } else {
+        newTotalBal = Math.max(0, newTotalBal - 1);
+        newInterviewBal = newTotalBal;
+        newRecruiterBal = newTotalBal;
+      }
+
+      userSub.minutes_balance = newTotalBal;
+      userSub.minutes_interview = newInterviewBal;
+      userSub.minutes_recruiter = newRecruiterBal;
+      userSub.minutes_practice = newInterviewBal;
+
+      if (authUser) {
+        userUnbilledSeconds.set(authUser.id, activeAudioSeconds);
+        flushBatchBilling().catch(e => console.warn('[Batch Billing Flush Error]:', e.message));
+      }
+
+      const updatePayload = {
+        minutes_balance: newTotalBal,
+        minutes_interview: newInterviewBal,
+        minutes_recruiter: newRecruiterBal,
+        minutes_practice: newInterviewBal,
+        updated_at: new Date().toISOString()
+      };
+
+      if (isFreeTrial) {
+        console.log(`[Minute Deduct - Free Trial] User ${authUser.email} | ${currentCategory}: -1m | Remaining: ${currentCategory === 'recruiter' ? newRecruiterBal : newInterviewBal}m ${currentCategory} / ${newTotalBal}m total`);
+      } else {
+        console.log(`[Minute Deduct - Paid Subscriber] User ${authUser.email} | -1m unrestricted | Remaining: ${newTotalBal}m (${Math.round(activeAudioSeconds)}s carryover)`);
+      }
+
+      if (supabase && authUser) {
+        const transactionPayload = {
+          user_id: authUser.id,
+          amount_minutes: -1,
+          balance_after: newTotalBal,
+          transaction_type: `usage_${currentCategory}`,
+          description: `1 minute live audio in ${currentCategory} (${isFreeTrial ? 'Free Trial (10m cap)' : 'Paid Plan'})`
+        };
+        queueSubscriptionDeduction(authUser.id, updatePayload, transactionPayload);
+      }
+
+      const currentCatBal = currentCategory === 'recruiter' ? newRecruiterBal : newInterviewBal;
+      const quotaPayload = {
+        type: 'quota_update',
+        isFreeTrial,
+        category: currentCategory,
+        categoryBalance: isFreeTrial ? currentCatBal : newTotalBal,
+        minutesBalance: newTotalBal
+      };
+      ws.send(JSON.stringify(quotaPayload));
+      broadcastToSpectators(quotaPayload);
+
+      if (isFreeTrial && currentCatBal <= 0) {
+        ws.send(JSON.stringify({
+          type: 'quota_depleted',
+          isFreeTrial: true,
+          category: currentCategory,
+          categoryBalance: 0,
+          minutesBalance: newTotalBal,
+          message: `You have completed your 10-minute free trial limit for ${currentCategory === 'recruiter' ? 'Recruiter Phone Copilot' : 'Interview Copilot'}. Please upgrade to Pro to continue!`
+        }));
+      } else if (newTotalBal <= 0) {
+        ws.send(JSON.stringify({
+          type: 'quota_depleted',
+          isFreeTrial,
+          category: currentCategory,
+          categoryBalance: 0,
+          minutesBalance: 0,
+          message: isFreeTrial
+            ? `You have used your 20 free trial minutes across all services. Please upgrade to a monthly plan to continue!`
+            : `Your monthly minute balance has reached 0. Please top up to continue.`
+        }));
+      }
+    }
+    return true;
+  }
+
   // Receive binary PCM audio chunks or control messages directly
   ws.on('message', async (message, isBinary) => {
-    if (!isBinary) {
-      try {
-        const parsed = JSON.parse(message.toString());
-        if (parsed.type === 'auth_token' && (parsed.token || parsed.refreshToken) && supabase) {
-          const authData = await getAuthenticatedUser(parsed.token, parsed.refreshToken);
-          if (authData) {
-            authUser = authData.user;
-            userSub = authData.subscription;
-            if (room) {
-              room.authUser = authUser;
-              room.userSub = userSub;
-            }
-            const isFree = (userSub.plan_tier || 'free') === 'free';
-            const catBal = isFree
-              ? (currentCategory === 'recruiter' ? Math.min(10, userSub.minutes_recruiter ?? 10) : Math.min(10, userSub.minutes_interview ?? 10))
-              : userSub.minutes_balance;
-            console.log(`[WS Host Re-authenticated via token] User: ${authUser.email} (${userSub.minutes_balance}m left, catBal: ${catBal}m)`);
-            ws.send(JSON.stringify({
-              type: 'quota_update',
-              isFreeTrial: isFree,
-              category: currentCategory,
-              categoryBalance: catBal,
-              minutesBalance: userSub.minutes_balance
-            }));
-            if (userSub.minutes_balance <= 0) {
-              ws.send(JSON.stringify({
-                type: 'quota_depleted',
-                isFreeTrial: isFree,
-                minutesBalance: 0,
-                message: 'You have used your 20 free trial minutes across all services. Please upgrade to a monthly plan to continue!'
-              }));
-            }
+    // Ensure async auth check has settled before testing authUser
+    if (!authUser && authPromise) {
+      try { await authPromise; } catch (e) {}
+    }
+
+    // Retry token verification from query or cookie if still null
+    if (!authUser && supabase) {
+      const freshCookies = parseCookies(req.headers.cookie);
+      const retryToken = freshCookies.auth_token || parsedUrl.query.authToken;
+      const retryRefresh = freshCookies.refresh_token || parsedUrl.query.refreshToken;
+      if (retryToken || retryRefresh) {
+        const retryAuth = await getAuthenticatedUser(retryToken, retryRefresh);
+        if (retryAuth) {
+          authUser = retryAuth.user;
+          userSub = retryAuth.subscription;
+          if (room) {
+            room.authUser = authUser;
+            room.userSub = userSub;
           }
         }
-        if (parsed.type === 'p2p_signal' && room && room.spectators) {
-          const targetSpecId = parsed.toSpectatorId;
-          room.spectators.forEach(spec => {
-            if (spec.readyState === WebSocket.OPEN) {
-              if (!targetSpecId || spec.spectatorId === targetSpecId) {
-                spec.send(JSON.stringify({
-                  type: 'p2p_signal',
-                  data: parsed.data
-                }));
-              }
-            }
-          });
-        }
-        if (parsed.type === 'copilot_remote_command' && room && room.spectators) {
-          const cmdPayload = JSON.stringify({
-            type: 'copilot_remote_command',
-            command: parsed.command,
-            payload: parsed.payload || {}
-          });
-          room.spectators.forEach(spec => {
-            if (spec.readyState === WebSocket.OPEN) {
-              spec.send(cmdPayload);
-            }
-          });
-        }
-      } catch (e) {}
-      return;
+      }
     }
 
     if (isBinary) {
-      // Ensure async auth check has settled before testing authUser
-      if (!authUser && authPromise) {
-        await authPromise;
-      }
-
-      // Retry token verification from query or cookie if still null
-      if (!authUser && supabase) {
-        const freshCookies = parseCookies(req.headers.cookie);
-        const retryToken = freshCookies.auth_token || parsedUrl.query.authToken;
-        const retryRefresh = freshCookies.refresh_token || parsedUrl.query.refreshToken;
-        if (retryToken || retryRefresh) {
-          const retryAuth = await getAuthenticatedUser(retryToken, retryRefresh);
-          if (retryAuth) {
-            authUser = retryAuth.user;
-            userSub = retryAuth.subscription;
-          }
-        }
-      }
-
-      // Real-time minute quota metering and mandatory authentication gate
-      if (!authUser && supabase) {
-        ws.send(JSON.stringify({
-          type: 'auth_required',
-          redirect: '/#pricing?reason=auth_required',
-          message: 'Please sign in or create an account to access live audio capture and interview AI features.'
-        }));
-        return;
-      }
-
-      function recordLiveAudioTick() {
-        if (!authUser || !userSub) return true;
-        const isFreeTrial = (userSub.plan_tier || 'free') === 'free';
-        const totalBal = userSub.minutes_balance || 0;
-        const interviewBal = userSub.minutes_interview ?? 10;
-        const recruiterBal = userSub.minutes_recruiter ?? 10;
-
-        // 1. Quota Pre-Check: Total minute balance & 10m per-category hard cap on Free Trial
-        if (totalBal <= 0) {
-          ws.send(JSON.stringify({
-            type: 'quota_depleted',
-            redirect: '/#pricing?reason=quota_depleted',
-            minutesBalance: 0,
-            isFreeTrial: isFreeTrial,
-            message: isFreeTrial
-              ? 'Your 20-minute free trial has ended. Please upgrade to a paid plan at /#pricing to continue using Planck Copilot.'
-              : 'Your minutes balance is depleted. Please top up or upgrade at /#pricing to continue!'
-          }));
-          return false;
-        }
-
-        if (isFreeTrial) {
-          if (currentCategory === 'recruiter' && recruiterBal <= 0) {
-            ws.send(JSON.stringify({
-              type: 'quota_depleted',
-              redirect: '/#pricing?reason=recruiter_trial_depleted',
-              minutesBalance: totalBal,
-              categoryBalance: 0,
-              isFreeTrial: true,
-              message: 'You have reached your 10-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro for unlimited minutes or switch to Interview Copilot.'
-            }));
-            return false;
-          }
-          if (currentCategory === 'interview' && interviewBal <= 0) {
-            ws.send(JSON.stringify({
-              type: 'quota_depleted',
-              redirect: '/#pricing?reason=interview_trial_depleted',
-              minutesBalance: totalBal,
-              categoryBalance: 0,
-              isFreeTrial: true,
-              message: 'You have reached your 10-minute free trial limit for Interview Copilot. Please upgrade to Pro for unlimited minutes or switch to Recruiter Phone Copilot.'
-            }));
-            return false;
-          }
-        }
-
-        const now = Date.now();
-        if (lastAudioTickTime === 0) lastAudioTickTime = now;
-        const deltaSec = (now - lastAudioTickTime) / 1000;
-        if (deltaSec > 0 && deltaSec < 5) {
-          activeAudioSeconds += deltaSec;
-          sessionTotalAudioSeconds += deltaSec;
-        }
-        lastAudioTickTime = now;
-
-        // 2. Real-time live minute deduction at each 60s boundary (10m Interview / 10m Recruiter Caps)
-        if (activeAudioSeconds >= 60) {
-          activeAudioSeconds = Math.max(0, activeAudioSeconds - 60);
-
-          let newInterviewBal = userSub.minutes_interview ?? 10;
-          let newRecruiterBal = userSub.minutes_recruiter ?? 10;
-          let newTotalBal = userSub.minutes_balance || 0;
-
-          if (isFreeTrial) {
-            if (currentCategory === 'recruiter') {
-              newRecruiterBal = Math.max(0, newRecruiterBal - 1);
-            } else {
-              newInterviewBal = Math.max(0, newInterviewBal - 1);
-            }
-            newTotalBal = Math.max(0, newInterviewBal + newRecruiterBal);
-          } else {
-            newTotalBal = Math.max(0, newTotalBal - 1);
-            newInterviewBal = newTotalBal;
-            newRecruiterBal = newTotalBal;
-          }
-
-          userSub.minutes_balance = newTotalBal;
-          userSub.minutes_interview = newInterviewBal;
-          userSub.minutes_recruiter = newRecruiterBal;
-          userSub.minutes_practice = newInterviewBal;
-
-          if (authUser) {
-            userUnbilledSeconds.set(authUser.id, activeAudioSeconds);
-      // Immediately flush pending deductions on session end so quota cannot be restored
-      flushBatchBilling().catch(e => console.warn('[WS Close Billing Flush Error]:', e.message));
-          }
-
-          const updatePayload = {
-            minutes_balance: newTotalBal,
-            minutes_interview: newInterviewBal,
-            minutes_recruiter: newRecruiterBal,
-            minutes_practice: newInterviewBal,
-            updated_at: new Date().toISOString()
-          };
-
-          if (isFreeTrial) {
-            console.log(`[Minute Deduct - Free Trial] User ${authUser.email} | ${currentCategory}: -1m | Remaining: ${currentCategory === 'recruiter' ? newRecruiterBal : newInterviewBal}m ${currentCategory} / ${newTotalBal}m total`);
-          } else {
-            console.log(`[Minute Deduct - Paid Subscriber] User ${authUser.email} | -1m unrestricted | Remaining: ${newTotalBal}m (${Math.round(activeAudioSeconds)}s carryover)`);
-          }
-
-          if (supabase && authUser) {
-            const transactionPayload = {
-              user_id: authUser.id,
-              amount_minutes: -1,
-              balance_after: newTotalBal,
-              transaction_type: `usage_${currentCategory}`,
-              description: `1 minute live audio in ${currentCategory} (${isFreeTrial ? 'Free Trial (10m cap)' : 'Paid Plan'})`
-            };
-            // Batch billing writes across subscribers to eliminate Supabase lock contention
-            queueSubscriptionDeduction(authUser.id, updatePayload, transactionPayload);
-          }
-
-          const currentCatBal = currentCategory === 'recruiter' ? newRecruiterBal : newInterviewBal;
-          const quotaPayload = {
-            type: 'quota_update',
-            isFreeTrial,
-            category: currentCategory,
-            categoryBalance: isFreeTrial ? currentCatBal : newTotalBal,
-            minutesBalance: newTotalBal
-          };
-          ws.send(JSON.stringify(quotaPayload));
-          broadcastToSpectators(quotaPayload);
-
-          if (isFreeTrial && currentCatBal <= 0) {
-            ws.send(JSON.stringify({
-              type: 'quota_depleted',
-              isFreeTrial: true,
-              category: currentCategory,
-              categoryBalance: 0,
-              minutesBalance: newTotalBal,
-              message: `You have completed your 10-minute free trial limit for ${currentCategory === 'recruiter' ? 'Recruiter Phone Copilot' : 'Interview Copilot'}. Please upgrade to Pro to continue!`
-            }));
-          } else if (newTotalBal <= 0) {
-            ws.send(JSON.stringify({
-              type: 'quota_depleted',
-              isFreeTrial,
-              category: currentCategory,
-              categoryBalance: 0,
-              minutesBalance: 0,
-              message: isFreeTrial
-                ? `You have used your 20 free trial minutes across all services. Please upgrade to a monthly plan to continue!`
-                : `Your monthly minute balance has reached 0. Please top up to continue.`
-            }));
-          }
-        }
-        return true;
-      }
-
       if (authUser && userSub) {
         const canProceed = recordLiveAudioTick();
         if (!canProceed) return;
@@ -4936,67 +4866,122 @@ wss.on('connection', async (ws, req) => {
           }
         }
       }
-    } else {
-      try {
-        const parsed = JSON.parse(message.toString());
-        if (parsed.type === 'direct_transcript') {
-          handleIncomingTranscriptTurn(parsed.transcript || parsed.text || '', parsed.isFinal, parsed.speechFinal, parsed.speaker);
-        }
-        if (parsed.type === 'audio_active_tick') {
-          recordLiveAudioTick();
-        }
-        if (parsed.type === 'ping') {
-          ws.send(JSON.stringify({ type: 'pong' }));
-        }
-        if (parsed.type === 'set_generation_mode') {
-          clientGenerationMode = (parsed.mode === 'manual') ? 'manual' : 'auto';
+      return;
+    }
+
+    // Handle text / JSON control messages
+    try {
+      const parsed = JSON.parse(message.toString());
+
+      if (parsed.type === 'auth_token' && (parsed.token || parsed.refreshToken) && supabase) {
+        const authData = await getAuthenticatedUser(parsed.token, parsed.refreshToken);
+        if (authData) {
+          authUser = authData.user;
+          userSub = authData.subscription;
           if (room) {
-            room.generationMode = clientGenerationMode;
-            broadcastToSpectators({ type: 'generation_mode_updated', mode: clientGenerationMode });
+            room.authUser = authUser;
+            room.userSub = userSub;
           }
-          console.log(`[Copilot Mode] Client set mode to: ${clientGenerationMode}`);
-        }
-        if (parsed.type === 'set_room_pin') {
-          if (room) {
-            room.pin = parsed.pin ? parsed.pin.trim() : null;
-            console.log(`[Room] PIN updated for room "${roomId}": ${room.pin ? 'PIN Protected' : 'Public'}`);
-          }
-        }
-        if (parsed.type === 'set_answer_style') {
-          if (room) {
-            room.answerStyle = (parsed.style === 'deep' || parsed.style === 'detailed') ? 'deep' : 'short';
-            console.log(`[Room] Answer style updated for room "${roomId}": ${room.answerStyle}`);
-            broadcastToSpectators({ type: 'answer_style_updated', style: room.answerStyle });
-          }
-        }
-        if (parsed.type === 'clear_speech') {
-          clearRoomSpeechBuffer(roomId);
-          broadcastToRoom(roomId, {
-            type: 'clear_speech',
-            text: '',
-            cumulativeText: ''
-          });
-        }
-        if (parsed.type === 'trigger_manual_answer' || parsed.type === 'steer_answer') {
-          const qText = parsed.text || parsed.question || (room ? room.currentQuestion : '');
-          console.log(`[Copilot Host Trigger Answer] Type: ${parsed.type} | Text: "${qText}" (style: ${parsed.style || room?.answerStyle || 'deep'})`);
-          if (parsed.style && room) {
-            room.answerStyle = parsed.style;
-          }
-          if (userSub && (userSub.minutes_balance || 0) <= 0) {
+          const isFree = (userSub.plan_tier || 'free') === 'free';
+          const catBal = isFree
+            ? (currentCategory === 'recruiter' ? Math.min(10, userSub.minutes_recruiter ?? 10) : Math.min(10, userSub.minutes_interview ?? 10))
+            : userSub.minutes_balance;
+          console.log(`[WS Host Re-authenticated via token] User: ${authUser.email} (${userSub.minutes_balance}m left, catBal: ${catBal}m)`);
+          ws.send(JSON.stringify({
+            type: 'quota_update',
+            isFreeTrial: isFree,
+            category: currentCategory,
+            categoryBalance: catBal,
+            minutesBalance: userSub.minutes_balance
+          }));
+          if (userSub.minutes_balance <= 0) {
             ws.send(JSON.stringify({
               type: 'quota_depleted',
+              isFreeTrial: isFree,
               minutesBalance: 0,
-              message: 'Your 20 free trial minutes have expired. Please upgrade your subscription.'
+              message: 'You have used your 20 free trial minutes across all services. Please upgrade to a monthly plan to continue!'
             }));
-            return;
           }
-          if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
-          clearRoomSpeechBuffer(roomId);
-          if (room) room.currentQuestion = qText;
-          generateInstantAnswer(qText, ws, groq, roomId, parsed.guidance, parsed.style);
         }
-      } catch (e) {}
+      } else if (parsed.type === 'audio_active_tick') {
+        recordLiveAudioTick(parsed.elapsedSec);
+      } else if (parsed.type === 'session_stopped') {
+        if (authUser && sessionTotalAudioSeconds > 0) {
+          flushBatchBilling().catch(e => console.warn('[Session Stop Billing Flush Error]:', e.message));
+        }
+      } else if (parsed.type === 'p2p_signal' && room && room.spectators) {
+        const targetSpecId = parsed.toSpectatorId;
+        room.spectators.forEach(spec => {
+          if (spec.readyState === WebSocket.OPEN) {
+            if (!targetSpecId || spec.spectatorId === targetSpecId) {
+              spec.send(JSON.stringify({
+                type: 'p2p_signal',
+                data: parsed.data
+              }));
+            }
+          }
+        });
+      } else if (parsed.type === 'copilot_remote_command' && room && room.spectators) {
+        const cmdPayload = JSON.stringify({
+          type: 'copilot_remote_command',
+          command: parsed.command,
+          payload: parsed.payload || {}
+        });
+        room.spectators.forEach(spec => {
+          if (spec.readyState === WebSocket.OPEN) {
+            spec.send(cmdPayload);
+          }
+        });
+      } else if (parsed.type === 'direct_transcript') {
+        handleIncomingTranscriptTurn(parsed.transcript || parsed.text || '', parsed.isFinal, parsed.speechFinal, parsed.speaker);
+      } else if (parsed.type === 'ping') {
+        ws.send(JSON.stringify({ type: 'pong' }));
+      } else if (parsed.type === 'set_generation_mode') {
+        clientGenerationMode = (parsed.mode === 'manual') ? 'manual' : 'auto';
+        if (room) {
+          room.generationMode = clientGenerationMode;
+          broadcastToSpectators({ type: 'generation_mode_updated', mode: clientGenerationMode });
+        }
+        console.log(`[Copilot Mode] Client set mode to: ${clientGenerationMode}`);
+      } else if (parsed.type === 'set_room_pin') {
+        if (room) {
+          room.pin = parsed.pin ? parsed.pin.trim() : null;
+          console.log(`[Room] PIN updated for room "${roomId}": ${room.pin ? 'PIN Protected' : 'Public'}`);
+        }
+      } else if (parsed.type === 'set_answer_style') {
+        if (room) {
+          room.answerStyle = (parsed.style === 'deep' || parsed.style === 'detailed') ? 'deep' : 'short';
+          console.log(`[Room] Answer style updated for room "${roomId}": ${room.answerStyle}`);
+          broadcastToSpectators({ type: 'answer_style_updated', style: room.answerStyle });
+        }
+      } else if (parsed.type === 'clear_speech') {
+        clearRoomSpeechBuffer(roomId);
+        broadcastToRoom(roomId, {
+          type: 'clear_speech',
+          text: '',
+          cumulativeText: ''
+        });
+      } else if (parsed.type === 'trigger_manual_answer' || parsed.type === 'steer_answer') {
+        const qText = parsed.text || parsed.question || (room ? room.currentQuestion : '');
+        console.log(`[Copilot Host Trigger Answer] Type: ${parsed.type} | Text: "${qText}" (style: ${parsed.style || room?.answerStyle || 'deep'})`);
+        if (parsed.style && room) {
+          room.answerStyle = parsed.style;
+        }
+        if (userSub && (userSub.minutes_balance || 0) <= 0) {
+          ws.send(JSON.stringify({
+            type: 'quota_depleted',
+            minutesBalance: 0,
+            message: 'Your 20 free trial minutes have expired. Please upgrade your subscription.'
+          }));
+          return;
+        }
+        if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
+        clearRoomSpeechBuffer(roomId);
+        if (room) room.currentQuestion = qText;
+        generateInstantAnswer(qText, ws, groq, roomId, parsed.guidance, parsed.style);
+      }
+    } catch (e) {
+      console.warn('[WS Host Message Handler Exception]:', e.message);
     }
   });
 

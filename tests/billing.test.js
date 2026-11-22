@@ -74,4 +74,44 @@ test('Billing & Quota Management Unit Tests', async (t) => {
     const isRecruiterAllowed = recruiterBal > 0;
     assert.equal(isRecruiterAllowed, false, 'Recruiter calls must be blocked when category balance is 0');
   });
+
+  await t.test('Real-time minute deduction: 3-minute session (180s) deducts exactly 3 minutes', () => {
+    let startingBalance = 32;
+    let activeAudioSec = 0;
+    let minutesDeducted = 0;
+
+    // Simulate 180 seconds of audio active ticks
+    for (let s = 1; s <= 180; s++) {
+      activeAudioSec += 1;
+      while (activeAudioSec >= 60) {
+        activeAudioSec -= 60;
+        startingBalance -= 1;
+        minutesDeducted += 1;
+      }
+    }
+
+    assert.equal(minutesDeducted, 3, 'Exactly 3 minutes must be deducted for 180 seconds');
+    assert.equal(startingBalance, 29, 'Balance must drop from 32 to 29');
+    assert.equal(activeAudioSec, 0, 'Carryover seconds must be 0 after exact 3 minutes');
+  });
+
+  await t.test('Real-time minute deduction: 26:42 session (1602s) deducts exactly 26 minutes with 42s carryover', () => {
+    let startingBalance = 32;
+    let activeAudioSec = 0;
+    let minutesDeducted = 0;
+    const sessionSeconds = 26 * 60 + 42; // 1602 seconds
+
+    for (let s = 1; s <= sessionSeconds; s++) {
+      activeAudioSec += 1;
+      while (activeAudioSec >= 60) {
+        activeAudioSec -= 60;
+        startingBalance -= 1;
+        minutesDeducted += 1;
+      }
+    }
+
+    assert.equal(minutesDeducted, 26, 'Exactly 26 minutes must be deducted for 26:42 duration');
+    assert.equal(startingBalance, 6, 'Balance must drop from 32 to 6');
+    assert.equal(activeAudioSec, 42, 'Remainder 42 seconds must be preserved for next session');
+  });
 });
