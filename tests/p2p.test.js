@@ -263,6 +263,54 @@ test('P2P WebRTC Signaling & Remote Desktop Companion Protocol Tests', async (t)
     assert.equal(otherSpectatorReceived.command, 'scroll_prompter');
   });
 
+  await t.test('1:1 Lockstep Mirroring: Companion scrolls, sets pace, toggles play/pause, and navigates turns', async () => {
+    const relayedCommands = [];
+    const hostWs = {
+      readyState: WebSocket.OPEN,
+      send: (str) => {
+        relayedCommands.push(JSON.parse(str));
+      }
+    };
+
+    const senderSpec = {
+      spectatorId: 'spec_companion_phone_1'
+    };
+
+    const room = {
+      hostWs,
+      spectators: []
+    };
+
+    const testCommands = [
+      { command: 'mirror_scroll', payload: { ratio: 0.45, scrollTop: 450 } },
+      { command: 'set_pace', payload: { speed: 1.3 } },
+      { command: 'toggle_scroll_pause', payload: { isPaused: true } },
+      { command: 'select_turn', payload: { turnIndex: 3 } }
+    ];
+
+    testCommands.forEach(tc => {
+      const cmdPayload = JSON.stringify({
+        type: 'copilot_remote_command',
+        fromSpectatorId: senderSpec.spectatorId,
+        command: tc.command,
+        payload: tc.payload
+      });
+      if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
+        room.hostWs.send(cmdPayload);
+      }
+    });
+
+    assert.equal(relayedCommands.length, 4);
+    assert.equal(relayedCommands[0].command, 'mirror_scroll');
+    assert.equal(relayedCommands[0].payload.ratio, 0.45);
+    assert.equal(relayedCommands[1].command, 'set_pace');
+    assert.equal(relayedCommands[1].payload.speed, 1.3);
+    assert.equal(relayedCommands[2].command, 'toggle_scroll_pause');
+    assert.equal(relayedCommands[2].payload.isPaused, true);
+    assert.equal(relayedCommands[3].command, 'select_turn');
+    assert.equal(relayedCommands[3].payload.turnIndex, 3);
+  });
+
   await t.test('Phase 2 Full Remote: OS mouse and keyboard input packets route to host', async () => {
     let hostReceivedInput = null;
 

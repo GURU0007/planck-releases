@@ -56,7 +56,7 @@
   <!-- Isolated P2P WebRTC Desktop Streamer -->
   <script src="/p2p_streamer.js?v=2.3"></script>
   <!-- Remote Copilot Controller (Companion 0-touch Deck) -->
-  <script src="/remote_copilot_controller.js?v=1.2"></script>
+  <script src="/remote_copilot_controller.js?v=1.3"></script>
   <!-- Remote OS Desktop Input (1:1 Companion Hardware Input Injection) -->
   <script src="/remote_desktop_input.js?v=1.0"></script>
   <style>
@@ -1264,7 +1264,7 @@
 
     adjustFontSize(0);
 
-    function clearActiveTurn() {
+    function clearActiveTurn(broadcast = true) {
       currentAiAnswer = '';
       currentQuestion = '';
       qaAnswerContent.innerHTML = `
@@ -1282,7 +1282,7 @@
       qaAnswerStatusBadge.className = 'text-[10px] text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded-full font-medium border border-slate-700/40';
       syncPiPView();
       if (window.lucide) lucide.createIcons();
-      if (specWs && specWs.readyState === WebSocket.OPEN && window.PlanckRemoteController) {
+      if (broadcast && window.PlanckRemoteController) {
         window.PlanckRemoteController.clearPrompter();
       }
     }
@@ -1936,20 +1936,33 @@
       updatePlayPauseButtonUI();
     }
 
-    function onScrollSpeedSliderChange(val) {
+    function onScrollSpeedSliderChange(val, broadcast = true) {
       scrollSpeedMultiplier = Math.max(0.6, Math.min(1.8, parseFloat(val) || 1.0));
       localStorage.setItem('planck_scroll_speed', scrollSpeedMultiplier.toString());
+      const slider = document.getElementById('qaScrollSpeedSlider');
+      if (slider && parseFloat(slider.value) !== parseFloat(scrollSpeedMultiplier.toFixed(1))) {
+        slider.value = scrollSpeedMultiplier.toFixed(1);
+      }
       const label = document.getElementById('qaScrollSpeedLabel');
       if (label) label.textContent = `${scrollSpeedMultiplier.toFixed(1)}x`;
       recalculateSpeakingPace();
+      if (broadcast && window.PlanckRemoteController) {
+        window.PlanckRemoteController.mirrorPace(scrollSpeedMultiplier);
+      }
     }
     window.onScrollSpeedSliderChange = onScrollSpeedSliderChange;
 
-    function toggleScrollPlayPause() {
+    function toggleScrollPlayPause(broadcast = true) {
       isScrollManuallyPaused = !isScrollManuallyPaused;
+      window.isScrollManuallyPaused = isScrollManuallyPaused;
       updatePlayPauseButtonUI();
       if (!isScrollManuallyPaused && !teleprompterRaf) {
         startTeleprompterAutoScroll(true);
+      } else if (isScrollManuallyPaused) {
+        stopTeleprompterAutoScroll();
+      }
+      if (broadcast && window.PlanckRemoteController) {
+        window.PlanckRemoteController.mirrorPlayPause(isScrollManuallyPaused);
       }
     }
     window.toggleScrollPlayPause = toggleScrollPlayPause;
@@ -2071,18 +2084,54 @@
         resumeScrollTimer = null;
       }
       isUserPausingScroll = false;
+      window.isUserPausingScroll = false;
       updatePlayPauseButtonUI();
     }
 
-    // Attach user scroll listener
+    // Expose AutoScroll primitives for Remote Controller lockstep synchronization
+    window.updatePlayPauseButtonUI = updatePlayPauseButtonUI;
+    window.updateScrollProgressBar = updateScrollProgressBar;
+    window.startTeleprompterAutoScroll = startTeleprompterAutoScroll;
+    window.stopTeleprompterAutoScroll = stopTeleprompterAutoScroll;
+    window.isUserPausingScroll = false;
+    window.isScrollManuallyPaused = false;
+    window.isRemoteApplyingScroll = false;
+
+    // Attach user scroll listener & continuous 1:1 prompter mirror
     if (qaAnswerContent) {
+      let scrollBroadcastTimer = null;
+      let lastBroadcastRatio = -1;
+
+      const handleQaContinuousScroll = () => {
+        if (window.isRemoteApplyingScroll) return;
+
+        if (scrollBroadcastTimer) return;
+        scrollBroadcastTimer = requestAnimationFrame(() => {
+          scrollBroadcastTimer = null;
+          if (!qaAnswerContent) return;
+          const maxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
+          const ratio = maxScroll > 0 ? (qaAnswerContent.scrollTop / maxScroll) : 0;
+          if (Math.abs(ratio - lastBroadcastRatio) > 0.003 || ratio === 0 || ratio === 1) {
+            lastBroadcastRatio = ratio;
+            if (window.PlanckRemoteController) {
+              window.PlanckRemoteController.mirrorScroll(ratio, qaAnswerContent.scrollTop);
+            }
+          }
+        });
+      };
+
       const onUserScroll = () => {
         isUserPausingScroll = true;
+        window.isUserPausingScroll = true;
         if (resumeScrollTimer) clearTimeout(resumeScrollTimer);
         resumeScrollTimer = setTimeout(() => {
           isUserPausingScroll = false;
+          window.isUserPausingScroll = false;
         }, 2500);
+        window.resumeScrollTimer = resumeScrollTimer;
       };
+
+      qaAnswerContent.addEventListener('scroll', handleQaContinuousScroll, { passive: true });
       qaAnswerContent.addEventListener('wheel', onUserScroll, { passive: true });
       qaAnswerContent.addEventListener('touchstart', onUserScroll, { passive: true });
     }
@@ -2120,6 +2169,28 @@
       initAutoScrollUI();
     }
 
+    function selectHistoryTurn(idx, broadcast = true) {
+      if (!pastTurns || !pastTurns[idx]) return;
+      const item = pastTurns[idx];
+      if (qaHistoryModal) qaHistoryModal.classList.add('hidden');
+      if (questionCardLabel) questionCardLabel.textContent = `Question #${pastTurns.length - idx}`;
+      if (qaLiveSpeechText) qaLiveSpeechText.innerHTML = `"${escapeHtml(item.question)}"`;
+      currentQuestion = item.question;
+      currentAiAnswer = item.answer;
+      renderFormattedQaAnswer(item.answer);
+      if (qaAnswerStatusBadge) {
+        qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
+        qaAnswerStatusBadge.textContent = 'From History';
+      }
+      if (qaAnswerContent) qaAnswerContent.scrollTop = 0;
+      startTeleprompterAutoScroll();
+
+      if (broadcast && window.PlanckRemoteController) {
+        window.PlanckRemoteController.mirrorSelectTurn(idx);
+      }
+    }
+    window.selectHistoryTurn = selectHistoryTurn;
+
     function renderPastHistory() {
       if (!pastTurns || pastTurns.length === 0) return;
       qaHistoryCount.textContent = pastTurns.length;
@@ -2138,12 +2209,7 @@
           ${item.summary ? `<p class="text-[11px] text-emerald-400 font-medium italic border-t border-slate-800/60 pt-1 flex items-start gap-1"><span class="shrink-0 text-emerald-500">⚡</span><span>${escapeHtml(item.summary)}</span></p>` : ''}
         `;
         card.onclick = () => {
-          qaHistoryModal.classList.add('hidden');
-          questionCardLabel.textContent = `Question #${pastTurns.length - idx}`;
-          qaLiveSpeechText.innerHTML = `"${escapeHtml(item.question)}"`;
-          renderFormattedQaAnswer(item.answer);
-          qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
-          qaAnswerStatusBadge.textContent = 'From History';
+          selectHistoryTurn(idx, true);
         };
         qaHistoryList.appendChild(card);
       });
@@ -2352,7 +2418,7 @@
       .finally(() => inFlightPrefetches.delete(prefetchKey));
     }
 
-    async function toggleBrevity(mode) {
+    async function toggleBrevity(mode, broadcast = true) {
       const isAllowed = await checkAuthAndQuota();
       if (!isAllowed) return;
 
@@ -2387,7 +2453,7 @@
       if (detailedBtn) {
         detailedBtn.className = !isConcise ? 'px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer' : 'px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer';
       }
-      if (specWs && specWs.readyState === WebSocket.OPEN && window.PlanckRemoteController) {
+      if (broadcast && window.PlanckRemoteController) {
         window.PlanckRemoteController.setStyle(isConcise ? 'short' : 'deep');
       }
 
@@ -2802,6 +2868,7 @@
       if (specWs && specWs.readyState === WebSocket.OPEN) return specWs;
       return null;
     }
+    window.getActiveWs = getActiveWs;
 
     // ========================================================
     // QUICK TEST INTERVIEW QUESTION LOGIC

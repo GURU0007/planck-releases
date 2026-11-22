@@ -43,11 +43,15 @@
      * @param {Object} payload 
      */
     sendCommand(command, payload = {}) {
-      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      let socket = this.ws;
+      if ((!socket || socket.readyState !== WebSocket.OPEN) && typeof window.getActiveWs === 'function') {
+        socket = window.getActiveWs();
+      }
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
         console.warn('[Remote Controller] WebSocket not connected. Cannot send command:', command);
         return false;
       }
-      this.ws.send(JSON.stringify({
+      socket.send(JSON.stringify({
         type: 'copilot_remote_command',
         command,
         payload
@@ -56,8 +60,41 @@
     }
 
     // =========================================================================
-    // COMPANION DISPATCHERS (Triggered by Companion Viewer Buttons)
+    // COMPANION DISPATCHERS (Triggered by Companion Viewer Buttons & Gestures)
     // =========================================================================
+
+    /**
+     * Continuous 1:1 Scroll Mirroring (Finger touch or mouse wheel)
+     * @param {number} ratio Progress ratio (0.0 to 1.0)
+     * @param {number} scrollTop Absolute pixel position fallback
+     */
+    mirrorScroll(ratio, scrollTop) {
+      return this.sendCommand('mirror_scroll', { ratio, scrollTop });
+    }
+
+    /**
+     * Real-time Speaking Pace Multiplier Sync
+     * @param {number} speed e.g. 0.6 to 1.8
+     */
+    mirrorPace(speed) {
+      return this.sendCommand('set_pace', { speed });
+    }
+
+    /**
+     * Play/Pause Auto-Scroll Lockstep Sync
+     * @param {boolean} isPaused
+     */
+    mirrorPlayPause(isPaused) {
+      return this.sendCommand('toggle_scroll_pause', { isPaused });
+    }
+
+    /**
+     * History Turn Navigation Sync (e.g. Turn #2, Question X)
+     * @param {number} turnIndex
+     */
+    mirrorSelectTurn(turnIndex) {
+      return this.sendCommand('select_turn', { turnIndex });
+    }
 
     scrollPrompter(deltaY) {
       return this.sendCommand('scroll_prompter', { deltaY: deltaY || 120 });
@@ -118,6 +155,76 @@
       console.log(`[Remote Controller Host] Executing remote command: "${command}"`, payload);
 
       switch (command) {
+        case 'mirror_scroll': {
+          const ratio = payload?.ratio;
+          const scrollTop = payload?.scrollTop;
+          const qaAnswerContent = document.getElementById('qaAnswerContent');
+          if (qaAnswerContent) {
+            const maxScroll = qaAnswerContent.scrollHeight - qaAnswerContent.clientHeight;
+            let target = 0;
+            if (typeof ratio === 'number' && maxScroll > 0) {
+              target = Math.round(maxScroll * Math.max(0, Math.min(1, ratio)));
+            } else if (typeof scrollTop === 'number') {
+              target = Math.max(0, Math.min(maxScroll, scrollTop));
+            }
+            window.isRemoteApplyingScroll = true;
+            qaAnswerContent.scrollTop = target;
+            if (window.pipAnswerElem) {
+              window.pipAnswerElem.scrollTop = target;
+            }
+            if (typeof window.updateScrollProgressBar === 'function') {
+              const progress = maxScroll > 0 ? (target / maxScroll) : (typeof ratio === 'number' ? ratio : 0);
+              window.updateScrollProgressBar(progress);
+            }
+            // Temporarily pause local auto-scroll so the companion's remote manual scroll takes full authority
+            window.isUserPausingScroll = true;
+            if (window.resumeScrollTimer) clearTimeout(window.resumeScrollTimer);
+            window.resumeScrollTimer = setTimeout(() => {
+              window.isUserPausingScroll = false;
+            }, 3500);
+            setTimeout(() => {
+              window.isRemoteApplyingScroll = false;
+            }, 80);
+          }
+          break;
+        }
+
+        case 'set_pace': {
+          const speed = parseFloat(payload?.speed);
+          if (!isNaN(speed)) {
+            if (typeof window.onScrollSpeedSliderChange === 'function') {
+              window.onScrollSpeedSliderChange(speed, false);
+            }
+            const slider = document.getElementById('qaScrollSpeedSlider');
+            if (slider) slider.value = speed.toFixed(1);
+            const label = document.getElementById('qaScrollSpeedLabel');
+            if (label) label.textContent = `${speed.toFixed(1)}x`;
+          }
+          break;
+        }
+
+        case 'toggle_scroll_pause': {
+          const isPaused = Boolean(payload?.isPaused);
+          window.isScrollManuallyPaused = isPaused;
+          if (typeof window.updatePlayPauseButtonUI === 'function') {
+            window.updatePlayPauseButtonUI();
+          }
+          if (!isPaused && typeof window.startTeleprompterAutoScroll === 'function' && !window.teleprompterRaf) {
+            window.startTeleprompterAutoScroll(true);
+          } else if (isPaused && typeof window.stopTeleprompterAutoScroll === 'function') {
+            window.stopTeleprompterAutoScroll();
+          }
+          break;
+        }
+
+        case 'select_turn': {
+          const turnIndex = parseInt(payload?.turnIndex, 10);
+          if (!isNaN(turnIndex) && typeof window.selectHistoryTurn === 'function') {
+            window.selectHistoryTurn(turnIndex, false);
+          }
+          break;
+        }
+
         case 'scroll_prompter': {
           const delta = payload?.deltaY || 120;
           const scrollContainers = [
@@ -158,9 +265,9 @@
         case 'set_style': {
           const style = payload?.style;
           if (style && typeof window.toggleBrevity === 'function') {
-            window.toggleBrevity(style === 'deep' ? 'detailed' : 'concise');
+            window.toggleBrevity(style === 'deep' ? 'detailed' : 'concise', false);
           } else if (style && typeof window.setActiveBrevity === 'function') {
-            window.setActiveBrevity(style === 'deep' ? 'detailed' : 'concise');
+            window.setActiveBrevity(style === 'deep' ? 'detailed' : 'concise', false);
           }
           break;
         }
@@ -197,7 +304,7 @@
 
         case 'clear_prompter': {
           if (typeof window.clearActiveTurn === 'function') {
-            window.clearActiveTurn();
+            window.clearActiveTurn(false);
           } else {
             const qaAnswerContent = document.getElementById('qaAnswerContent');
             if (qaAnswerContent) qaAnswerContent.innerHTML = '';
