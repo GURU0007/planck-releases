@@ -1001,12 +1001,11 @@
 
   function copyCode() {
     const modal = document.getElementById('planckCodeModal');
-    if (!modal) return;
-    const targetText = activeCodeMode === 'pure' && currentPureCode ? currentPureCode : (currentCodeWithComments || modal.querySelector('pre code')?.innerText || '');
+    const targetText = activeCodeMode === 'pure' && currentPureCode ? currentPureCode : (currentCodeWithComments || modal?.querySelector('pre code')?.innerText || document.querySelector('#qaAnswerContent pre code')?.innerText || '');
     if (targetText) {
       navigator.clipboard.writeText(targetText);
-      const topBtnText = modal.querySelector('#copyBtnText');
-      const innerBtnText = modal.querySelector('#innerCopyBtnText');
+      const topBtnText = modal?.querySelector('#copyBtnText');
+      const innerBtnText = modal?.querySelector('#innerCopyBtnText') || document.querySelector('#qaAnswerContent #innerCopyBtnText');
       if (topBtnText) topBtnText.textContent = 'Copied!';
       if (innerBtnText) innerBtnText.textContent = '✓ Copied!';
       setTimeout(() => {
@@ -1120,7 +1119,13 @@
     open: openCodeModal,
     close: closeCodeModal,
     copyCode,
-    toggleCommentMode
+    toggleCommentMode,
+    parseCodeSolutionMarkdown,
+    renderCodeSolution,
+    renderRemoteSolution: (rawText, lang) => {
+      openCodeModal();
+      renderCodeSolution(rawText, lang || currentLanguage);
+    }
   };
 
 })(window);

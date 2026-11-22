@@ -149,13 +149,44 @@
         }
       }
 
+      // Check if session capture has been started by candidate clicking [Start]
+      const isCapturing = Boolean(window.isCapturingAudio);
+
       // 2. Incoming WebRTC signal from a spectator
       if (msg.type === 'p2p_signal' && msg.fromSpectatorId && msg.data) {
+        if (!isCapturing) {
+          console.warn('[P2P Host] Rejecting stream request: Candidate has not clicked [Start] yet.');
+          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.ws.send(JSON.stringify({
+              type: 'p2p_signal',
+              toSpectatorId: msg.fromSpectatorId,
+              data: {
+                type: 'p2p_session_inactive',
+                message: 'Waiting for candidate to click [Start] on Stealth App.'
+              }
+            }));
+          }
+          return;
+        }
         await this.processHostSignal(msg.fromSpectatorId, msg.data);
       }
 
       // 3. Remote trigger to snap & solve code from spectator
       if (msg.type === 'p2p_remote_snap') {
+        if (!isCapturing) {
+          console.warn('[P2P Host] Remote snap blocked: Candidate has not clicked [Start].');
+          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.ws.send(JSON.stringify({
+              type: 'p2p_signal',
+              toSpectatorId: msg.fromSpectatorId,
+              data: {
+                type: 'p2p_session_inactive',
+                message: 'Session is paused. Click [Start] on the Stealth App to solve code.'
+              }
+            }));
+          }
+          return;
+        }
         console.log('[P2P Host] Remote snap request received from spectator:', msg.fromSpectatorId);
         if (window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.snap === 'function') {
           window.PlanckCodeSnapper.snap();
@@ -287,6 +318,18 @@
     // =========================================================================
 
     async handleSpectatorMessage(msg) {
+      if (msg.type === 'p2p_session_active') {
+        console.log('[P2P Viewer] Candidate clicked Start! Session is active.');
+        const snapBtn = document.getElementById('p2pInlineSnapBtn');
+        if (snapBtn) {
+          snapBtn.disabled = false;
+          snapBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        }
+        if (this.isWatching) {
+          this.initiateSpectatorConnection();
+        }
+      }
+
       if (msg.type === 'session_init' || msg.type === 'spectator_count') {
         const count = msg.count || 1;
         if (this.isWatching) {
@@ -310,6 +353,28 @@
 
       if (msg.type === 'p2p_signal' && msg.data) {
         const data = msg.data;
+        if (data.type === 'p2p_session_inactive') {
+          console.warn('[P2P Viewer] Candidate session inactive:', data.message);
+          this.updateStatus('Session Inactive (Start Required)', 'amber');
+          const placeholder = document.getElementById('p2pInlinePlaceholder');
+          if (placeholder) {
+            placeholder.classList.remove('hidden');
+            placeholder.innerHTML = `
+              <div class="flex flex-col items-center justify-center p-3 text-center">
+                <span class="text-2xl mb-1">⏸️</span>
+                <span class="text-xs font-bold text-amber-300">Candidate Session Inactive</span>
+                <span class="text-[10px] text-slate-300 max-w-xs mt-1">Waiting for candidate to click <strong class="text-emerald-400">[Start]</strong> on their Stealth PC to begin live screen and audio sync.</span>
+              </div>
+            `;
+          }
+          const snapBtn = document.getElementById('p2pInlineSnapBtn');
+          if (snapBtn) {
+            snapBtn.disabled = true;
+            snapBtn.classList.add('opacity-50', 'cursor-not-allowed');
+          }
+          return;
+        }
+
         if (data.type === 'answer' && this.spectatorPeer) {
           console.log('[P2P Viewer] Received WebRTC answer from host');
           await this.spectatorPeer.setRemoteDescription(new RTCSessionDescription(data));

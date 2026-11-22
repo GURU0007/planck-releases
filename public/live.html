@@ -156,20 +156,24 @@
     html.is-stealth-app #mockPracticeNoticeBanner {
       display: none !important;
     }
-    /* HUD Isolation: Hide Start audio capture & Pin buttons when NOT in Stealth App */
+    /* HUD Isolation: Hide Start audio capture, Pin & redundant top Snap buttons when in Companion HUD */
     html:not(.is-stealth-app) #liveCaptureMeetBtn,
     html:not(.is-stealth-app) #mobileLiveCaptureBtn,
     html:not(.is-stealth-app) #snapCameraBtn,
-    html:not(.is-stealth-app) #mobilePinBtn {
+    html:not(.is-stealth-app) #mobilePinBtn,
+    html:not(.is-stealth-app) #snapCodeBtn,
+    html:not(.is-stealth-app) #mobileSnapBtn {
       display: none !important;
     }
-    /* Stealth App Isolation: Explicitly show Start & Pin buttons in Stealth App */
+    /* Stealth App Isolation: Explicitly show Start, Pin & Snap buttons in Stealth App */
     html.is-stealth-app #snapCameraBtn,
-    html.is-stealth-app #liveCaptureMeetBtn {
+    html.is-stealth-app #liveCaptureMeetBtn,
+    html.is-stealth-app #snapCodeBtn {
       display: inline-flex !important;
     }
     html.is-stealth-app #mobilePinBtn,
-    html.is-stealth-app #mobileLiveCaptureBtn {
+    html.is-stealth-app #mobileLiveCaptureBtn,
+    html.is-stealth-app #mobileSnapBtn {
       display: flex !important;
     }
     /* Permanently hide status badge to keep prompter buttons from shifting */
@@ -281,7 +285,7 @@
     </button>
 
     <!-- 3. Snap Code Button -->
-    <button onclick="window.PlanckCodeSnapper.snap()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold py-1.5 px-2 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-indigo-600/25 transition cursor-pointer" title="Snap & Solve">
+    <button id="mobileSnapBtn" onclick="window.PlanckCodeSnapper.snap()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold py-1.5 px-2 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-indigo-600/25 transition cursor-pointer" title="Snap & Solve">
       <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
       <span>Snap</span>
     </button>
@@ -1517,18 +1521,25 @@
 
       // BIDIRECTIONAL CODE SNAPPER SYNC: Reflect solution in Candidate's Stealth App & Prompter
       if (data.type === 'code_solution_ready' && data.solution) {
-        console.log('[Live] Remote code solution received from companion solve:', data.language);
+        const lang = data.language || 'Java';
+        console.log('[Live] Remote code solution received from companion solve:', lang);
         currentAiAnswer = data.solution;
-        currentQuestion = `[Code Snapper] ${data.language || 'Code'} Solution`;
-        if (questionCardLabel) questionCardLabel.textContent = `💻 Coding Solution (${data.language || 'Code'})`;
-        if (qaLiveSpeechText) qaLiveSpeechText.innerHTML = `<span class="text-emerald-300 font-semibold font-mono">⚡ Problem Solved via Vision in ${data.language || 'Python'}</span>`;
-        renderFormattedQaAnswer(data.solution);
+        currentQuestion = `[Code Snapper] ${lang} Solution`;
+        if (questionCardLabel) questionCardLabel.textContent = `💻 Coding Solution (${lang})`;
+        if (qaLiveSpeechText) qaLiveSpeechText.innerHTML = `<span class="text-emerald-300 font-semibold font-mono">⚡ Problem Solved via Vision in ${lang}</span>`;
+        
+        // Render identical rich high-contrast cards (Spoken Script, Complexity, Clean Code, Edge Cases)
+        if (window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.parseCodeSolutionMarkdown === 'function') {
+          qaAnswerContent.innerHTML = window.PlanckCodeSnapper.parseCodeSolutionMarkdown(data.solution, lang);
+        } else {
+          renderFormattedQaAnswer(data.solution);
+        }
         qaAnswerContent.scrollTop = 0;
         startTeleprompterAutoScroll();
 
         // Also update Code Snapper modal if available
         if (window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.renderRemoteSolution === 'function') {
-          window.PlanckCodeSnapper.renderRemoteSolution(data.solution, data.language);
+          window.PlanckCodeSnapper.renderRemoteSolution(data.solution, lang);
         }
       }
 
