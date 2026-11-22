@@ -407,7 +407,7 @@
         </button>
       </div>
 
-      <!-- SLIDE 1: DOWNLOAD .ZIP ON LAPTOP -->
+      <!-- SLIDE 1: DOWNLOAD STANDALONE STEALTH APP -->
       <div id="tourSlide_1" class="space-y-3">
         <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3">
           <div class="flex items-center gap-3">
@@ -415,30 +415,38 @@
               <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             </div>
             <div>
-              <div class="font-bold text-white text-xs sm:text-sm">Download Portable Stealth .zip Package</div>
-              <div class="text-[11px] text-slate-400">Windows 10 &amp; 11 (64-bit) &bull; Standalone Portable Executable</div>
+              <div class="font-bold text-white text-xs sm:text-sm">Download Standalone Stealth App (Direct 1-Click)</div>
+              <div class="text-[11px] text-slate-400">Windows 10/11 (.exe) &bull; macOS Apple Silicon &amp; Intel (.dmg)</div>
             </div>
           </div>
 
           <p class="text-xs text-slate-300 leading-relaxed">
-            Download <strong class="text-white font-mono">Planck-Stealth-Windows.zip</strong> to your laptop or PC. It is 100% portable with zero setup wizards.
+            Download the standalone app directly to your candidate laptop. No setup wizards, no ZIP extraction required.
           </p>
 
-          <a href="/download/stealth-zip" download="Planck-Stealth-Windows.zip" class="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-600/30 transition active:scale-95 cursor-pointer">
-            <svg class="w-4 h-4 text-emerald-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span>Download Planck-Stealth-Windows.zip (150 MB)</span>
-          </a>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <!-- Windows Direct Executable -->
+            <a href="/download/stealth-exe" download="Planck-Stealth-Setup.exe" class="w-full inline-flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm shadow-md transition active:scale-95 cursor-pointer">
+              <span>🪟</span>
+              <span>Windows .exe (1-Click)</span>
+            </a>
+            <!-- macOS Direct App -->
+            <a href="/download/stealth-mac" class="w-full inline-flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm border border-slate-700 shadow-md transition active:scale-95 cursor-pointer">
+              <span>🍏</span>
+              <span>macOS .dmg (Direct)</span>
+            </a>
+          </div>
 
-          <!-- Fully Secure & Clean Verification Box -->
+          <!-- Windows SmartScreen & Mac Gatekeeper 1-time Approval Guidance -->
           <div class="p-2.5 rounded-xl bg-slate-900/90 border border-emerald-900/50 space-y-1.5 text-[11px]">
             <div class="flex items-center gap-1.5 text-emerald-400 font-bold">
               <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
-              <span>100% Fully Secure, Clean &amp; Private</span>
+              <span>1-Time Setup Verification Guidance</span>
             </div>
             <ul class="text-slate-400 space-y-1 pl-4 list-disc text-[10.5px]">
-              <li><strong class="text-slate-200">Zero Administrative Rights Required:</strong> Runs completely within user space.</li>
-              <li><strong class="text-slate-200">Zero Kernel Drivers / Hooks:</strong> Safe to run without triggering IT detection tools.</li>
-              <li><strong class="text-slate-200">DirectX Hardware Exclusion:</strong> Windows Desktop Window Manager automatically hides the app from video call captures.</li>
+              <li><strong class="text-slate-200">On Windows:</strong> If SmartScreen appears, click <span class="text-cyan-300 font-semibold">"More info" ➔ "Run anyway"</span> (Windows remembers approval permanently).</li>
+              <li><strong class="text-slate-200">On Mac:</strong> Right-click (or two-finger tap) the app ➔ click <span class="text-cyan-300 font-semibold">"Open"</span> to approve macOS Gatekeeper.</li>
+              <li><strong class="text-slate-200">Zero Administrative Rights:</strong> Runs strictly in user space with zero kernel drivers or background services.</li>
             </ul>
           </div>
         </div>
@@ -745,10 +753,14 @@
           <span id="p2pInlineStatus" class="text-[10px] text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-full border border-slate-700/60">Connecting...</span>
         </div>
         <div class="flex items-center gap-1.5">
-          <!-- Quick Download Stealth App for Candidate Mac or Windows -->
-          <a href="/download/stealth-mac" class="text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1 shrink-0" title="Download Planck Stealth App for macOS (Apple Silicon &amp; Intel)">
+          <!-- 1-Click Direct Download for Candidate Laptop: Mac .dmg or Windows .exe -->
+          <a href="/download/stealth-mac" class="text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1 shrink-0" title="Download for macOS (.dmg)">
             <span>🍏</span>
-            <span class="hidden sm:inline">Mac Stealth</span>
+            <span class="hidden sm:inline">Mac</span>
+          </a>
+          <a href="/download/stealth-exe" download="Planck-Stealth-Setup.exe" class="text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1 shrink-0" title="Download for Windows (.exe - Single Click)">
+            <span>🪟</span>
+            <span class="hidden sm:inline">Win .exe</span>
           </a>
           <!-- 🎮 Remote OS Control Toggle (1:1 Companion Laptop Mouse/Keyboard Control) -->
           <button id="p2pRemoteControlToggleBtn" onclick="if(window.PlanckRemoteDesktopInput) window.PlanckRemoteDesktopInput.toggleRemoteControl();" type="button" class="text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-white font-bold px-2.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1" title="Toggle 1:1 Remote Mouse and Keyboard OS Control on Candidate Laptop">

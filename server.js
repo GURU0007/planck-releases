@@ -799,12 +799,30 @@ app.get(['/live', '/live.html'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'live.html'));
 });
 
-// Download Standalone Native Stealth ZIP for Windows (Paid subscribers with minutes only)
-app.get(['/download/stealth-zip', '/download/stealth-exe'], requirePaidSubscriber, (req, res) => {
+// Download Standalone Native Stealth Executable / App (Windows .exe and Mac .dmg / app)
+app.get(['/download/stealth-exe', '/download/stealth-zip', '/download/stealth-dmg', '/download/stealth-app'], requirePaidSubscriber, (req, res) => {
   const fs = require('fs');
+  const isMacRequest = req.path.includes('mac') || req.path.includes('dmg') || req.path.includes('app') || req.query.os === 'mac';
+
+  if (isMacRequest) {
+    const macDmgPath = path.join(__dirname, 'dist', 'Planck-Stealth-Mac.dmg');
+    const macZipPath = path.join(__dirname, 'dist', 'Planck-Stealth-Mac.zip');
+    if (fs.existsSync(macDmgPath)) {
+      return res.download(macDmgPath, 'Planck-Stealth-Mac.dmg');
+    }
+    if (fs.existsSync(macZipPath)) {
+      return res.download(macZipPath, 'Planck-Stealth-Mac.zip');
+    }
+    return res.redirect('https://github.com/GURU0007/Planck.ai/releases/latest/download/Planck-Stealth-Mac.dmg');
+  }
+
+  const exePath = path.join(__dirname, 'dist', 'Planck-Stealth-Setup.exe');
+  if (fs.existsSync(exePath)) {
+    return res.download(exePath, 'Planck-Stealth-Setup.exe');
+  }
   const zipPath = path.join(__dirname, 'dist', 'Planck-Stealth-Windows.zip');
   if (fs.existsSync(zipPath)) {
-    return res.download(zipPath, 'Planck-Stealth-Windows.zip');
+    return res.download(zipPath, 'Planck-Stealth-Setup.exe');
   }
   res.redirect('https://github.com/GURU0007/Planck.ai/releases/latest/download/Planck-Stealth-Windows.zip');
 });
