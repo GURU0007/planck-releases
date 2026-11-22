@@ -41,6 +41,8 @@
   <script src="/auth.js?v=5.1"></script>
   <!-- Mobile Pull-To-Refresh -->
   <script src="/pull_to_refresh.js"></script>
+  <!-- Isolated P2P WebRTC Desktop Streamer -->
+  <script src="/p2p_streamer.js?v=1.0"></script>
   <style>
     * {
       -webkit-font-smoothing: antialiased;
@@ -1159,11 +1161,17 @@
             specWs.send(JSON.stringify({ type: 'ping' }));
           }
         }, 10000);
+        if (window.PlanckP2PStreamer) {
+          window.PlanckP2PStreamer.attachWebSocket(specWs);
+        }
       };
 
       specWs.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
+          if (window.PlanckP2PStreamer) {
+            window.PlanckP2PStreamer.handleMessage(data);
+          }
           handleSpectatorMessage(data);
         } catch (e) {
           console.error('[Spectator] Parse error:', e);
@@ -2844,11 +2852,17 @@
             liveStepGuide.innerHTML = `<span class="text-emerald-400 font-bold flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span> Capturing ${sourceLabel} (interviewer voice only) in real time.</span>`;
           }
           if (window.lucide) lucide.createIcons();
+          if (window.PlanckP2PStreamer) {
+            window.PlanckP2PStreamer.attachWebSocket(liveHostWs);
+          }
         };
 
         liveHostWs.onmessage = (event) => {
           try {
             const data = JSON.parse(event.data);
+            if (window.PlanckP2PStreamer) {
+              window.PlanckP2PStreamer.handleMessage(data);
+            }
             handleSpectatorMessage(data); // Feed questions & instant answers directly to HUD!
           } catch (e) {
             console.error('[Live Capture] Parse error:', e);

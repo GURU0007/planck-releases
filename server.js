@@ -3995,6 +3995,7 @@ wss.on('connection', async (ws, req) => {
       return;
     }
 
+    ws.spectatorId = 'spec_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 5);
     room.spectators.add(ws);
 
     const activeSub = room.userSub || check.subscription;
@@ -4005,6 +4006,7 @@ wss.on('connection', async (ws, req) => {
     // Send session init catch-up state
     ws.send(JSON.stringify({
       type: 'session_init',
+      spectatorId: ws.spectatorId,
       roomId: room.hostWs ? (Array.from(liveRooms.entries()).find(([_, r]) => r === room)?.[0] || roomId) : roomId,
       hostActive: Boolean(room.hostWs && room.hostWs.readyState === WebSocket.OPEN),
       history: room.history,
@@ -4021,7 +4023,8 @@ wss.on('connection', async (ws, req) => {
     if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
       room.hostWs.send(JSON.stringify({
         type: 'spectator_count',
-        count: room.spectators.size
+        count: room.spectators.size,
+        spectatorId: ws.spectatorId
       }));
     }
 
@@ -4065,6 +4068,20 @@ wss.on('connection', async (ws, req) => {
             cumulativeText: ''
           });
         }
+        if (parsed.type === 'p2p_signal' && room && room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
+          room.hostWs.send(JSON.stringify({
+            type: 'p2p_signal',
+            fromSpectatorId: ws.spectatorId,
+            data: parsed.data
+          }));
+        }
+        if (parsed.type === 'p2p_remote_snap' && room && room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
+          room.hostWs.send(JSON.stringify({
+            type: 'p2p_remote_snap',
+            fromSpectatorId: ws.spectatorId,
+            mode: parsed.mode || 'solve'
+          }));
+        }
       } catch (e) {}
     });
 
@@ -4073,7 +4090,8 @@ wss.on('connection', async (ws, req) => {
       if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
         room.hostWs.send(JSON.stringify({
           type: 'spectator_count',
-          count: room.spectators.size
+          count: room.spectators.size,
+          disconnectedSpectatorId: ws.spectatorId
         }));
       }
 
@@ -4547,6 +4565,19 @@ wss.on('connection', async (ws, req) => {
               }));
             }
           }
+        }
+        if (parsed.type === 'p2p_signal' && room && room.spectators) {
+          const targetSpecId = parsed.toSpectatorId;
+          room.spectators.forEach(spec => {
+            if (spec.readyState === WebSocket.OPEN) {
+              if (!targetSpecId || spec.spectatorId === targetSpecId) {
+                spec.send(JSON.stringify({
+                  type: 'p2p_signal',
+                  data: parsed.data
+                }));
+              }
+            }
+          });
         }
       } catch (e) {}
       return;
