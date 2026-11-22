@@ -5415,7 +5415,23 @@ if (require.main === module) {
   });
 }
 
+// Mount Isolated Executive Admin Router
+const { createAdminRouter } = require('./admin_service.js');
+const { router: adminRouter, ADMIN_SECRET_SLUG } = createAdminRouter({
+  supabase,
+  liveRooms,
+  activeCallMeters,
+  userUnbilledSeconds,
+  pendingSubscriptionUpdates,
+  queueSubscriptionDeduction,
+  flushBatchBilling,
+  parseCookies,
+  getAuthenticatedUser
+});
+app.use(adminRouter);
+
 module.exports = {
+
   app,
   server,
   liveRooms,

@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Planck Executive Mission Control</title>
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- Top App Navigation Bar -->
+  <header class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur-xl sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-emerald-400 p-[1px] shadow-lg shadow-indigo-500/20">
+          <div class="w-full h-full bg-slate-950 rounded-[11px] flex items-center justify-center">
+            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold tracking-tight text-white text-sm">Planck Operations</span>
+            <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Isolated Vault</span>
+          </div>
+          <p class="text-[11px] text-slate-400">Restricted Executive Command Console</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="adminEmailBadge" class="text-slate-300 font-mono text-[11px]">Authenticating...</span>
+        </div>
+        <button onclick="refreshDashboard()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-semibold text-xs transition shadow-md shadow-indigo-600/20 cursor-pointer">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="refreshIcon"></i>
+          <span>Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+
+    <!-- KPI / Metric Highlights Grid -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-2">
+          <span>Active Live Rooms</span>
+          <i data-lucide="radio" class="w-4 h-4 text-emerald-400"></i>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="metricActiveRooms" class="text-3xl font-extrabold text-white font-mono">0</span>
+          <span class="text-xs text-emerald-400 font-semibold">Real-Time</span>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-1">Host &amp; Companion Sessions</p>
+      </div>
+
+      <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-2">
+          <span>Active Phone Calls</span>
+          <i data-lucide="phone-call" class="w-4 h-4 text-indigo-400"></i>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="metricActiveCalls" class="text-3xl font-extrabold text-white font-mono">0</span>
+          <span class="text-xs text-indigo-400 font-semibold">PSTN Live</span>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-1">Twilio Recruiter Bridges</p>
+      </div>
+
+      <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-2">
+          <span>Paid Subscribers</span>
+          <i data-lucide="award" class="w-4 h-4 text-purple-400"></i>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="metricPaidUsers" class="text-3xl font-extrabold text-white font-mono">0</span>
+          <span class="text-xs text-purple-400 font-semibold">Accounts</span>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-1">Starter, Pro &amp; Elite</p>
+      </div>
+
+      <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-2">
+          <span>Registered Candidates</span>
+          <i data-lucide="users" class="w-4 h-4 text-cyan-400"></i>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="metricTotalUsers" class="text-3xl font-extrabold text-white font-mono">0</span>
+          <span class="text-xs text-cyan-400 font-semibold">Total</span>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-1">Free Trial + Subscriptions</p>
+      </div>
+    </section>
+
+    <!-- Real-Time Mission Control: Active Interview Sessions -->
+    <section class="rounded-2xl bg-slate-900/60 border border-slate-800/80 overflow-hidden shadow-sm">
+      <div class="p-5 border-b border-slate-800/80 flex items-center justify-between flex-wrap gap-4">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="activity" class="w-4 h-4 text-emerald-400"></i>
+            Live Operations &amp; Ongoing Interviews
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Real-time inspection of active candidate sessions</p>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          <span class="text-slate-300 font-semibold">Auto-refresh every 8s</span>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-950/60 text-slate-400 uppercase tracking-wider text-[10px] font-semibold border-b border-slate-800">
+            <tr>
+              <th class="py-3 px-4">Room &amp; Candidate</th>
+              <th class="py-3 px-4">Host Status</th>
+              <th class="py-3 px-4">P2P Spectators</th>
+              <th class="py-3 px-4">Current Mode</th>
+              <th class="py-3 px-4">Current Question Context</th>
+              <th class="py-3 px-4 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="activeRoomsTableBody" class="divide-y divide-slate-800/60">
+            <tr>
+              <td colspan="6" class="py-8 text-center text-slate-400">Loading active rooms...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- User Quota & Credit Ledger Management -->
+    <section class="rounded-2xl bg-slate-900/60 border border-slate-800/80 overflow-hidden shadow-sm">
+      <div class="p-5 border-b border-slate-800/80 flex items-center justify-between flex-wrap gap-4">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="wallet" class="w-4 h-4 text-indigo-400"></i>
+            Candidate Quotas &amp; Ledger Operations
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Search user records, adjust minutes balance, and manage trial status</p>
+        </div>
+
+        <div class="relative w-full sm:w-72">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+          <input 
+            type="text" 
+            id="userSearchInput" 
+            placeholder="Search email or UUID..." 
+            class="w-full pl-9 pr-4 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 transition"
+            oninput="handleUserSearch(this.value)"
+          >
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-950/60 text-slate-400 uppercase tracking-wider text-[10px] font-semibold border-b border-slate-800">
+            <tr>
+              <th class="py-3 px-4">Candidate Email</th>
+              <th class="py-3 px-4">Plan Tier</th>
+              <th class="py-3 px-4">Effective Balance</th>
+              <th class="py-3 px-4">Breakdown (Interview / Recruiter)</th>
+              <th class="py-3 px-4">Carryover</th>
+              <th class="py-3 px-4 text-right">Quick Ledger Actions</th>
+            </tr>
+          </thead>
+          <tbody id="userDirectoryTableBody" class="divide-y divide-slate-800/60">
+            <tr>
+              <td colspan="6" class="py-8 text-center text-slate-400">Loading user directory...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Interactive Quota Adjustment Modal -->
+  <div id="adjustMinutesModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 hidden">
+    <div class="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-5 text-white">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2">
+          <i data-lucide="sliders" class="w-5 h-5 text-indigo-400"></i>
+          <h3 class="text-sm font-bold">Adjust Minutes Balance</h3>
+        </div>
+        <button onclick="closeAdjustModal()" class="text-slate-400 hover:text-white transition cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="text-slate-400 block mb-1">Target Candidate Email</label>
+          <div id="modalTargetEmail" class="font-mono text-white font-semibold bg-slate-950 p-2.5 rounded-xl border border-slate-800">user@example.com</div>
+        </div>
+
+        <div>
+          <label class="text-slate-400 block mb-1">Select Preset Delta or Custom Amount</label>
+          <div class="grid grid-cols-4 gap-2 mb-2">
+            <button type="button" onclick="setPresetDelta(15)" class="py-2 bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold rounded-lg transition">+15m</button>
+            <button type="button" onclick="setPresetDelta(30)" class="py-2 bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold rounded-lg transition">+30m</button>
+            <button type="button" onclick="setPresetDelta(60)" class="py-2 bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold rounded-lg transition">+60m</button>
+            <button type="button" onclick="setPresetDelta(-10)" class="py-2 bg-slate-800 hover:bg-slate-700 text-rose-300 font-bold rounded-lg transition">-10m</button>
+          </div>
+          <input 
+            type="number" 
+            id="modalDeltaMinutesInput" 
+            placeholder="Enter custom minute delta (e.g. +20 or -5)..." 
+            class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+          >
+        </div>
+
+        <div>
+          <label class="text-slate-400 block mb-1">Change Plan Tier (Optional)</label>
+          <select id="modalPlanTierSelect" class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-indigo-500">
+            <option value="">Keep Existing Tier</option>
+            <option value="free">Free Trial (20m cap)</option>
+            <option value="starter">Starter Plan ($19.99)</option>
+            <option value="pro">Pro Plan ($29.99)</option>
+            <option value="elite">Elite Plan ($39.99)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 pt-2">
+        <button type="button" onclick="closeAdjustModal()" class="flex-1 py-2 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-xl text-xs transition cursor-pointer">
+          Cancel
+        </button>
+        <button type="button" id="confirmAdjustBtn" onclick="submitAdjustMinutes()" class="flex-1 py-2 px-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs transition shadow-md shadow-indigo-600/30 cursor-pointer">
+          Apply Adjustment
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentAdminEmail = '';
+    let selectedUserIdForModal = null;
+    let cachedUsersList = [];
+    let refreshDebounce = null;
+
+    async function fetchDashboardMetrics() {
+      try {
+        const res = await fetch('/api/isolated-admin/metrics');
+        if (!res.ok) {
+          if (res.status === 404) {
+            window.location.href = '/';
+            return;
+          }
+          throw new Error('Metrics request failed');
+        }
+        const data = await res.json();
+        if (data.ok) {
+          currentAdminEmail = data.adminSession?.email || 'Admin';
+          document.getElementById('adminEmailBadge').textContent = currentAdminEmail;
+          document.getElementById('metricActiveRooms').textContent = data.liveTelemetry.activeRoomsCount;
+          document.getElementById('metricActiveCalls').textContent = data.liveTelemetry.activeCallsCount;
+          document.getElementById('metricPaidUsers').textContent = data.userMetrics.paidSubscribers;
+          document.getElementById('metricTotalUsers').textContent = data.userMetrics.totalUsers;
+
+          renderActiveRooms(data.liveTelemetry.activeRooms);
+        }
+      } catch (err) {
+        console.warn('Failed to load metrics:', err.message);
+      }
+    }
+
+    function renderActiveRooms(rooms) {
+      const tbody = document.getElementById('activeRoomsTableBody');
+      if (!rooms || rooms.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="py-8 text-center text-slate-400">
+              <i data-lucide="coffee" class="w-6 h-6 mx-auto mb-2 text-slate-400"></i>
+              No active candidate rooms currently interviewing.
+            </td>
+          </tr>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      tbody.innerHTML = rooms.map(r => `
+        <tr class="hover:bg-slate-900/40 transition">
+          <td class="py-3 px-4">
+            <div class="font-bold text-white font-mono">${escapeHtml(r.roomId)}</div>
+            <div class="text-[11px] text-slate-400">${escapeHtml(r.userEmail)}</div>
+          </td>
+          <td class="py-3 px-4">
+            ${r.hostActive 
+              ? '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-950/80 border border-emerald-800 text-emerald-300"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Connected</span>'
+              : '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-900 border border-slate-800 text-slate-400">Idle</span>'}
+          </td>
+          <td class="py-3 px-4">
+            <span class="font-mono text-slate-300">${r.spectators} viewer${r.spectators === 1 ? '' : 's'}</span>
+          </td>
+          <td class="py-3 px-4">
+            <span class="uppercase tracking-wider font-bold text-[10px] px-2 py-0.5 rounded bg-slate-800 text-indigo-300">${escapeHtml(r.generationMode)}</span>
+          </td>
+          <td class="py-3 px-4 max-w-xs truncate text-slate-300 font-mono text-[11px]">
+            ${r.currentQuestion ? escapeHtml(r.currentQuestion) : '<span class="text-slate-400 italic">Listening...</span>'}
+          </td>
+          <td class="py-3 px-4 text-right">
+            <button onclick="killActiveRoom('${escapeHtml(r.roomId)}')" class="px-2.5 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 border border-rose-800/80 text-rose-300 text-[11px] font-bold transition cursor-pointer">
+              Terminate
+            </button>
+          </td>
+        </tr>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    async function fetchUserDirectory(searchQuery = '') {
+      try {
+        const url = `/api/isolated-admin/users${searchQuery ? `?q=${encodeURIComponent(searchQuery)}` : ''}`;
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.ok) {
+          cachedUsersList = data.users;
+          renderUserDirectory(cachedUsersList);
+        }
+      } catch (e) {}
+    }
+
+    function renderUserDirectory(users) {
+      const tbody = document.getElementById('userDirectoryTableBody');
+      if (!users || users.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">No candidates match your query.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = users.map(u => {
+        const isFree = (u.plan_tier || 'free') === 'free';
+        const tierBadge = isFree
+          ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">FREE TRIAL</span>'
+          : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-950/80 text-purple-300 border border-purple-800 uppercase">${escapeHtml(u.plan_tier)}</span>`;
+
+        return `
+          <tr class="hover:bg-slate-900/40 transition">
+            <td class="py-3 px-4">
+              <div class="font-semibold text-white">${escapeHtml(u.email)}</div>
+              <div class="font-mono text-[10px] text-slate-400">${escapeHtml(u.user_id)}</div>
+            </td>
+            <td class="py-3 px-4">${tierBadge}</td>
+            <td class="py-3 px-4 font-mono font-bold text-white text-sm">
+              ${u.effectiveMinutes}m
+            </td>
+            <td class="py-3 px-4 text-slate-300 text-[11px]">
+              ${isFree ? `${u.minutes_interview ?? 10}m Int / ${u.minutes_recruiter ?? 10}m Rec` : 'Unrestricted Pool'}
+            </td>
+            <td class="py-3 px-4 font-mono text-slate-400 text-[11px]">
+              ${u.carryoverSeconds || 0}s
+            </td>
+            <td class="py-3 px-4 text-right space-x-1.5">
+              <button onclick="openAdjustModal('${u.user_id}', '${escapeHtml(u.email)}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-indigo-300 font-bold text-[11px] transition cursor-pointer">
+                Adjust
+              </button>
+              <button onclick="quickResetTrial('${u.user_id}', '${escapeHtml(u.email)}')" class="px-2 py-1 rounded bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-800/80 text-emerald-300 font-bold text-[11px] transition cursor-pointer" title="Reset to standard 20m Free Trial">
+                Reset 20m
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function handleUserSearch(val) {
+      if (refreshDebounce) clearTimeout(refreshDebounce);
+      refreshDebounce = setTimeout(() => {
+        fetchUserDirectory(val);
+      }, 300);
+    }
+
+    function openAdjustModal(userId, email) {
+      selectedUserIdForModal = userId;
+      document.getElementById('modalTargetEmail').textContent = email;
+      document.getElementById('modalDeltaMinutesInput').value = '';
+      document.getElementById('modalPlanTierSelect').value = '';
+      document.getElementById('adjustMinutesModal').classList.remove('hidden');
+    }
+
+    function closeAdjustModal() {
+      selectedUserIdForModal = null;
+      document.getElementById('adjustMinutesModal').classList.add('hidden');
+    }
+
+    function setPresetDelta(mins) {
+      document.getElementById('modalDeltaMinutesInput').value = mins;
+    }
+
+    async function submitAdjustMinutes() {
+      if (!selectedUserIdForModal) return;
+      const rawDelta = document.getElementById('modalDeltaMinutesInput').value.trim();
+      const deltaMinutes = rawDelta !== '' ? parseInt(rawDelta, 10) : undefined;
+      const newTier = document.getElementById('modalPlanTierSelect').value || undefined;
+
+      const confirmBtn = document.getElementById('confirmAdjustBtn');
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'Applying...';
+
+      try {
+        const res = await fetch('/api/isolated-admin/adjust-minutes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: selectedUserIdForModal,
+            deltaMinutes,
+            newTier
+          })
+        });
+        const result = await res.json();
+        if (result.ok) {
+          closeAdjustModal();
+          fetchUserDirectory(document.getElementById('userSearchInput').value);
+          fetchDashboardMetrics();
+        } else {
+          alert('Error: ' + (result.error || result.message));
+        }
+      } catch (e) {
+        alert('Network request failed');
+      } finally {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Apply Adjustment';
+      }
+    }
+
+    async function quickResetTrial(userId, email) {
+      if (!confirm(`Reset candidate ${email} to fresh 20-minute Free Trial?`)) return;
+      try {
+        const res = await fetch('/api/isolated-admin/adjust-minutes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, resetTrial: true })
+        });
+        const result = await res.json();
+        if (result.ok) {
+          fetchUserDirectory(document.getElementById('userSearchInput').value);
+          fetchDashboardMetrics();
+        }
+      } catch (e) {}
+    }
+
+    async function killActiveRoom(roomId) {
+      if (!confirm(`Terminate active room "${roomId}"? This will disconnect host and spectators immediately.`)) return;
+      try {
+        const res = await fetch('/api/isolated-admin/kill-room', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ roomId })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          fetchDashboardMetrics();
+        }
+      } catch (e) {}
+    }
+
+    function refreshDashboard() {
+      const icon = document.getElementById('refreshIcon');
+      if (icon) icon.classList.add('animate-spin');
+      Promise.all([
+        fetchDashboardMetrics(),
+        fetchUserDirectory(document.getElementById('userSearchInput').value)
+      ]).finally(() => {
+        setTimeout(() => {
+          if (icon) icon.classList.remove('animate-spin');
+        }, 500);
+      });
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Auto-refresh cadence: every 8s
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      refreshDashboard();
+      setInterval(fetchDashboardMetrics, 8000);
+    });
+  </script>
+</body>
+</html>
