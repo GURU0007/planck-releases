@@ -143,6 +143,9 @@
     .is-stealth-app #p2pInlineViewer {
       display: none !important;
     }
+    :not(.is-stealth-app) #mobilePinBtn {
+      display: none !important;
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans h-screen h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden selection:bg-indigo-500 selection:text-white">
@@ -193,8 +196,8 @@
         <span class="hidden xs:inline md:hidden">Watch</span>
       </button>
 
-      <!-- 📌 Pin to Webcam Eye-Line Mode (Top-Center Eye-Line Pin) -->
-      <button id="snapCameraBtn" onclick="snapWindowToWebcam()" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer" title="Pin window under Webcam (Eye-Line Mode)">
+      <!-- 📌 Pin to Webcam Eye-Line Mode -->
+      <button id="snapCameraBtn" onclick="snapWindowToWebcam()" class="p-1 sm:p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0 cursor-pointer" title="Pinned">
         <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
       </button>
 
@@ -222,68 +225,66 @@
       </button>
     </div>
 
-    <!-- Mobile Top Bar Right (Screen < 640px) -->
+    <!-- Mobile Top Bar Right (Screen < 640px): Pricing & Profile -->
     <div class="flex sm:hidden items-center gap-1.5 shrink-0">
-      <!-- 📌 Pin to Webcam (Mobile) -->
-      <button onclick="snapWindowToWebcam()" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition cursor-pointer flex items-center justify-center shadow-xs" title="Pin window under Webcam">
-        <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
-      </button>
-
-      <!-- 📄 Resume & Context (Mobile) -->
-      <button onclick="openLiveContextModal()" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-indigo-400 transition cursor-pointer flex items-center gap-1 text-xs font-semibold shadow-xs" title="Upload Resume & Job Context">
-        <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        <span>Resume</span>
-      </button>
-
       <div id="mobileNavbarAuthContainer" class="shrink-0 flex items-center"></div>
-      
-      <!-- Mobile Tools Popover Toggle -->
-      <div class="relative">
-        <button id="mobileToolsBtn" onclick="window.toggleMobileToolsPopover()" type="button" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition cursor-pointer flex items-center justify-center shadow-xs" title="More Tools">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
-        </button>
-
-        <!-- Mobile Tools Dropdown Menu -->
-        <div id="mobileToolsDropdown" class="hidden absolute right-0 mt-2 w-44 bg-slate-900/95 border border-slate-800 rounded-xl shadow-2xl p-1 z-50 text-xs backdrop-blur-xl">
-          <button onclick="window.toggleMobileToolsPopover(); openLiveContextModal();" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-slate-200 hover:bg-slate-800 transition cursor-pointer">
-            <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span class="font-medium">Upload Resume</span>
-          </button>
-          <button onclick="window.toggleMobileToolsPopover(); openInterviewTourModal(1);" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-slate-200 hover:bg-slate-800 transition cursor-pointer">
-            <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            <span class="font-medium">Quick Tour</span>
-          </button>
-          <div class="border-t border-slate-800/80 my-1"></div>
-          <button onclick="window.toggleMobileToolsPopover(); clearActiveTurn();" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-rose-300 hover:bg-rose-950/40 transition cursor-pointer">
-            <svg class="w-3.5 h-3.5 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
-            <span class="font-medium">Clear Screen</span>
-          </button>
-        </div>
-      </div>
     </div>
   </header>
 
-  <!-- MOBILE ACTION PILL BAR (Grouped by function: Watch, Snap, Listen - ONLY ON MOBILE) -->
-  <div class="flex sm:hidden items-center justify-between bg-slate-950/95 border-b border-slate-800/80 px-2 py-1.5 gap-1.5 z-10 shrink-0 backdrop-blur-md">
-    <!-- Watch Screen Button -->
-    <button id="mobileWatchScreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen();" class="flex-1 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-2 rounded-xl text-xs flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer">
+  <!-- MOBILE ACTION PILL BAR (5 items: [Pin/Watch] [Resume] [Snap] [Listen] [More Tools Dropdown]) -->
+  <div class="flex sm:hidden items-center justify-between bg-slate-950/95 border-b border-slate-800/80 px-2 py-1.5 gap-1 z-10 shrink-0 backdrop-blur-md">
+    <!-- 1. Watch Screen (Mobile Companion) / Pin Window (Desktop Stealth App) -->
+    <button id="mobileWatchScreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen();" class="flex-1 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Watch Candidate Screen Live">
       <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
       <span>Watch</span>
     </button>
+    <button id="mobilePinBtn" onclick="snapWindowToWebcam()" class="flex-1 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Pinned">
+      <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
+      <span>Pin</span>
+    </button>
 
-    <!-- Snap Code Button -->
-    <button onclick="window.PlanckCodeSnapper.snap()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold py-1.5 px-2 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer">
+    <!-- 2. Resume & Context -->
+    <button onclick="openLiveContextModal()" class="flex-1 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Upload Resume & Job Context">
+      <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <span>Resume</span>
+    </button>
+
+    <!-- 3. Snap Code Button -->
+    <button onclick="window.PlanckCodeSnapper.snap()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-indigo-600/25 transition cursor-pointer" title="Snap & Solve">
       <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
       <span>Snap</span>
     </button>
 
-    <!-- Listen Live Button -->
-    <button id="mobileLiveCaptureBtn" onclick="window.toggleLiveCaptureClick()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-2 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/25 transition cursor-pointer">
+    <!-- 4. Listen Live Button -->
+    <button id="mobileLiveCaptureBtn" onclick="window.toggleLiveCaptureClick()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-emerald-600/25 transition cursor-pointer" title="Listen to Interviewer">
       <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
       <span id="mobileLiveCaptureText">Listen</span>
     </button>
+
+    <!-- 5. More Tools Dropdown -->
+    <div class="relative shrink-0">
+      <button id="mobileToolsBtn" onclick="window.toggleMobileToolsPopover()" type="button" class="p-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition cursor-pointer flex items-center justify-center shadow-xs" title="More Tools">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+      </button>
+
+      <!-- Mobile Tools Dropdown Menu -->
+      <div id="mobileToolsDropdown" class="hidden absolute right-0 mt-2 w-44 bg-slate-900/95 border border-slate-800 rounded-xl shadow-2xl p-1 z-50 text-xs backdrop-blur-xl">
+        <button onclick="window.toggleMobileToolsPopover(); openLiveContextModal();" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-slate-200 hover:bg-slate-800 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span class="font-medium">Upload Resume</span>
+        </button>
+        <button onclick="window.toggleMobileToolsPopover(); openInterviewTourModal(1);" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-slate-200 hover:bg-slate-800 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span class="font-medium">Quick Tour</span>
+        </button>
+        <div class="border-t border-slate-800/80 my-1"></div>
+        <button onclick="window.toggleMobileToolsPopover(); clearActiveTurn();" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-rose-300 hover:bg-rose-950/40 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+          <span class="font-medium">Clear Screen</span>
+        </button>
+      </div>
+    </div>
   </div>
-  </header>
 
   <!-- PRACTICE NOTICE & STEALTH APP PROMPT BANNER (Hidden automatically in Stealth App or when dismissed) -->
   <script>
@@ -807,13 +808,13 @@
         <!-- Hidden status badge for script state compatibility -->
         <span id="qaAnswerStatusBadge" class="hidden">Ready</span>
 
-        <!-- Left: Brevity Toggle (Concise vs Detailed) -->
+        <!-- Left: Brevity Toggle (Short vs Deep) -->
         <div class="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px] font-semibold shrink-0">
-          <button id="brevityConciseBtn" onclick="toggleBrevity('concise')" class="px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer" title="Re-generate as a punchy 50-70 word answer">
-            <span>⚡ Concise</span>
+          <button id="brevityConciseBtn" onclick="toggleBrevity('concise')" class="px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer" title="Punchy 50-70 word answer">
+            <span>⚡ Short</span>
           </button>
-          <button id="brevityDetailedBtn" onclick="toggleBrevity('detailed')" class="px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer" title="Full 2-paragraph architecture deep dive (max 200w)">
-            <span>🏛️ Detailed</span>
+          <button id="brevityDetailedBtn" onclick="toggleBrevity('detailed')" class="px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer" title="In-depth breakdown">
+            <span>🏛️ Deep</span>
           </button>
         </div>
 
@@ -2152,10 +2153,15 @@
       // Visual indicator remains pinned
       if (snapBtn) {
         snapBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-500');
-        snapBtn.title = 'Pinned Under Webcam (Eye-Line Mode)';
+        snapBtn.title = 'Pinned';
+      }
+      const mobPinBtn = document.getElementById('mobilePinBtn');
+      if (mobPinBtn) {
+        mobPinBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-500');
+        mobPinBtn.title = 'Pinned';
       }
       qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full';
-      qaAnswerStatusBadge.textContent = '📌 Pinned Under Webcam';
+      qaAnswerStatusBadge.textContent = '📌 Pinned';
       setTimeout(() => {
         qaAnswerStatusBadge.textContent = 'Ready';
       }, 1800);
@@ -2165,7 +2171,7 @@
     const initSnapBtn = document.getElementById('snapCameraBtn');
     if (initSnapBtn) {
       initSnapBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-500');
-      initSnapBtn.title = 'Pinned Under Webcam (Eye-Line Mode)';
+      initSnapBtn.title = 'Pinned';
     }
     window.addEventListener('DOMContentLoaded', () => {
       setTimeout(() => {
@@ -2274,7 +2280,7 @@
           renderFormattedQaAnswer(currentAiAnswer);
           qaAnswerContent.scrollTop = 0; // Stick to top immediately!
           qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
-          qaAnswerStatusBadge.textContent = isConcise ? '✓ Ready (Concise <50w)' : '✓ Ready (Detailed 200w)';
+          qaAnswerStatusBadge.textContent = isConcise ? '✓ Ready (Short <50w)' : '✓ Ready (Deep 200w)';
           startTeleprompterAutoScroll();
 
           const targetWs = getActiveWs();
@@ -2294,10 +2300,10 @@
       }
 
       qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full animate-pulse';
-      qaAnswerStatusBadge.textContent = isConcise ? '⚡ Generating Concise Answer (Under 50w)...' : '🏛️ Generating Detailed Breakdown (Max 200w)...';
+      qaAnswerStatusBadge.textContent = isConcise ? '⚡ Generating Short Answer (Under 50w)...' : '🏛️ Generating Deep Breakdown (Max 200w)...';
 
       currentAiAnswer = '';
-      qaAnswerContent.innerHTML = `<p class="text-xs text-indigo-400 italic animate-pulse">⚡ Generating ${isConcise ? 'concise answer (under 50 words)' : 'detailed breakdown (max 200 words)'}...</p>`;
+      qaAnswerContent.innerHTML = `<p class="text-xs text-indigo-400 italic animate-pulse">⚡ Generating ${isConcise ? 'short answer (under 50 words)' : 'deep breakdown (max 200 words)'}...</p>`;
       qaAnswerContent.scrollTop = 0; // Stick to top!
 
       const sendViaRest = () => {
@@ -2322,7 +2328,7 @@
             renderFormattedQaAnswer(currentAiAnswer);
             qaAnswerContent.scrollTop = 0; // Stick to top!
             qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
-            qaAnswerStatusBadge.textContent = isConcise ? '✓ Ready (Concise <50w)' : '✓ Ready (Detailed 200w)';
+            qaAnswerStatusBadge.textContent = isConcise ? '✓ Ready (Short <50w)' : '✓ Ready (Deep 200w)';
             if (normKey) {
               const entry = turnAnswersByStyle.get(normKey) || {};
               entry[styleKey] = currentAiAnswer;
