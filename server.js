@@ -57,8 +57,40 @@ process.on('unhandledRejection', (reason, promise) => {
 // Initialize Supabase Admin Client
 const supabaseUrl = process.env.SUPABASE_URL || 'https://vaygxujyafmbnzsxfbcy.supabase.co';
 const supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '';
-const supabase = (supabaseUrl && supabaseKey) ? createSupabaseClient(supabaseUrl, supabaseKey) : null;
-const supabaseAdmin = supabase;
+let supabase = (supabaseUrl && supabaseKey) ? createSupabaseClient(supabaseUrl, supabaseKey) : null;
+let supabaseAdmin = supabase;
+
+if (!supabase && (process.env.NODE_ENV === 'test' || process.env.TEST)) {
+  const mockSupabase = {
+    auth: {
+      signInWithPassword: async ({ email, password }) => {
+        if (email === 'valid_user@test.com' && password === 'ValidPassword123!') {
+          return { data: { user: { id: 'test_user_id', email }, session: { access_token: 'mock_token', refresh_token: 'mock_refresh' } }, error: null };
+        }
+        return { data: null, error: { message: 'Invalid login credentials' } };
+      },
+      refreshSession: async ({ refresh_token }) => {
+        if (refresh_token === 'valid_refresh_token') {
+          return { data: { session: { access_token: 'mock_refreshed_token', refresh_token: 'valid_refresh_token' } }, error: null };
+        }
+        return { data: null, error: { message: 'Session expired. Please sign in again.' } };
+      },
+      getUser: async (token) => {
+        if (token === 'mock_token') return { data: { user: { id: 'test_user_id' } }, error: null };
+        return { data: null, error: { message: 'Invalid token' } };
+      }
+    },
+    from: () => ({
+      select: () => ({ eq: () => ({ single: async () => ({ data: null, error: null }), order: () => ({ data: [], error: null }) }) }),
+      insert: async () => ({ data: null, error: null }),
+      update: () => ({ eq: async () => ({ data: null, error: null }) })
+    })
+  };
+  supabase = mockSupabase;
+  supabaseAdmin = mockSupabase;
+  console.log('[Supabase Test] Initialized mock Supabase client for zero-dependency CI testing.');
+}
+
 if (supabase) {
   console.log('[Supabase] Initialized with URL:', supabaseUrl);
 } else {
