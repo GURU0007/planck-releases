@@ -57,6 +57,8 @@
   <script src="/p2p_streamer.js?v=2.1"></script>
   <!-- Remote Copilot Controller (Companion 0-touch Deck) -->
   <script src="/remote_copilot_controller.js?v=1.2"></script>
+  <!-- Remote OS Desktop Input (1:1 Companion Hardware Input Injection) -->
+  <script src="/remote_desktop_input.js?v=1.0"></script>
   <style>
     * {
       -webkit-font-smoothing: antialiased;
@@ -743,6 +745,11 @@
           <span id="p2pInlineStatus" class="text-[10px] text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-full border border-slate-700/60">Connecting...</span>
         </div>
         <div class="flex items-center gap-1.5">
+          <!-- 🎮 Remote OS Control Toggle (1:1 Companion Laptop Mouse/Keyboard Control) -->
+          <button id="p2pRemoteControlToggleBtn" onclick="if(window.PlanckRemoteDesktopInput) window.PlanckRemoteDesktopInput.toggleRemoteControl();" type="button" class="text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-white font-bold px-2.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1" title="Toggle 1:1 Remote Mouse and Keyboard OS Control on Candidate Laptop">
+            <span id="p2pRemoteControlToggleIcon">🖱️</span>
+            <span id="p2pRemoteControlToggleText">Control PC</span>
+          </button>
           <button id="p2pAudioToggleBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleAudio();" type="button" class="text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1" title="Toggle Real-Time Audio from Candidate PC">
             <span id="p2pAudioIcon">🔇</span>
             <span id="p2pAudioText">Unmute</span>
@@ -1314,6 +1321,9 @@
         }
         if (window.PlanckRemoteController) {
           window.PlanckRemoteController.attachWebSocket(specWs);
+        }
+        if (window.PlanckRemoteDesktopInput) {
+          window.PlanckRemoteDesktopInput.attachTransport(specWs);
         }
       };
 
@@ -3086,6 +3096,9 @@
           }
           if (window.PlanckRemoteController) {
             window.PlanckRemoteController.attachWebSocket(liveHostWs);
+          }
+          if (window.PlanckRemoteDesktopInput) {
+            window.PlanckRemoteDesktopInput.attachTransport(liveHostWs);
           }
         };
 

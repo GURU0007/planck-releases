@@ -4131,6 +4131,15 @@ wss.on('connection', async (ws, req) => {
             }
           });
         }
+        if (parsed.type === 'os_remote_input' && room) {
+          if (room.hostWs && room.hostWs !== ws && room.hostWs.readyState === WebSocket.OPEN) {
+            room.hostWs.send(JSON.stringify({
+              type: 'os_remote_input',
+              fromSpectatorId: ws.spectatorId,
+              data: parsed.data
+            }));
+          }
+        }
         if (parsed.type === 'p2p_signal' && room) {
           const targetSpecId = parsed.toSpectatorId;
           const signalPayload = JSON.stringify({

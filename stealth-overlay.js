@@ -53,6 +53,20 @@ function createStealthWindow() {
         mainWindow.setOpacity(opacity);
       }
     }
+    if (title && title.startsWith('__OS_INPUT__:')) {
+      try {
+        const rawJson = title.replace('__OS_INPUT__:', '');
+        const inputData = JSON.parse(decodeURIComponent(rawJson));
+        const inputSynth = require('./electron_os_input_synthesizer');
+        const primDisp = screen.getPrimaryDisplay();
+        if (primDisp && primDisp.bounds) {
+          inputSynth.setScreenBounds(primDisp.bounds.width, primDisp.bounds.height);
+        }
+        inputSynth.handleInput(inputData);
+      } catch (err) {
+        console.error('[Stealth OS Input Bridge Error]:', err);
+      }
+    }
     // Always enforce cloaked OS window title against background process/window scrapers (HackerRank/Mercer)
     mainWindow.setTitle('Desktop Window Manager Auxiliary');
   });

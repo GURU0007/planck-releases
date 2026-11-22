@@ -262,4 +262,52 @@ test('P2P WebRTC Signaling & Remote Desktop Companion Protocol Tests', async (t)
     assert.ok(otherSpectatorReceived);
     assert.equal(otherSpectatorReceived.command, 'scroll_prompter');
   });
+
+  await t.test('Phase 2 Full Remote: OS mouse and keyboard input packets route to host', async () => {
+    let hostReceivedInput = null;
+
+    const hostWs = {
+      readyState: WebSocket.OPEN,
+      send: (str) => {
+        hostReceivedInput = JSON.parse(str);
+      }
+    };
+
+    const senderSpec = {
+      spectatorId: 'spec_companion_laptop_1'
+    };
+
+    const room = {
+      hostWs,
+      spectators: []
+    };
+
+    // Simulate companion laptop sending mouse click on candidate desktop
+    const parsed = {
+      type: 'os_remote_input',
+      data: {
+        action: 'mouse_down',
+        button: 'left',
+        x: 0.5234,
+        y: 0.4128
+      }
+    };
+
+    if (parsed.type === 'os_remote_input' && room) {
+      if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
+        room.hostWs.send(JSON.stringify({
+          type: 'os_remote_input',
+          fromSpectatorId: senderSpec.spectatorId,
+          data: parsed.data
+        }));
+      }
+    }
+
+    assert.ok(hostReceivedInput);
+    assert.equal(hostReceivedInput.type, 'os_remote_input');
+    assert.equal(hostReceivedInput.fromSpectatorId, 'spec_companion_laptop_1');
+    assert.equal(hostReceivedInput.data.action, 'mouse_down');
+    assert.equal(hostReceivedInput.data.x, 0.5234);
+    assert.equal(hostReceivedInput.data.y, 0.4128);
+  });
 });

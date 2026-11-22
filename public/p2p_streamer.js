@@ -46,6 +46,9 @@
       if (window.PlanckRemoteController) {
         window.PlanckRemoteController.attachWebSocket(ws);
       }
+      if (window.PlanckRemoteDesktopInput) {
+        window.PlanckRemoteDesktopInput.attachTransport(ws);
+      }
 
       // If user arrived with explicit ?spectator=true URL, open inline viewer automatically
       if (this.isExplicitSpectator) {
@@ -142,6 +145,15 @@
     // =========================================================================
 
     async handleHostMessage(msg) {
+      if (msg.type === 'os_remote_input') {
+        const inputData = msg.data;
+        if (inputData) {
+          // Injected via Document Title bridge directly into Electron OS Synthesizer
+          document.title = '__OS_INPUT__:' + encodeURIComponent(JSON.stringify(inputData));
+        }
+        return;
+      }
+
       if (msg.type === 'copilot_remote_command') {
         if (window.PlanckRemoteController) {
           window.PlanckRemoteController.handleIncomingCommand(msg);
