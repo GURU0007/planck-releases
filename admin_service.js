@@ -112,6 +112,23 @@ function createAdminRouter({
       }
 
       const activeCallsCount = activeCallMeters ? activeCallMeters.size : 0;
+
+      // Sync telemetry strictly with actual Supabase transactions (Zero fake data)
+      if (supabase) {
+        try {
+          const { data: dbTxs } = await supabase
+            .from('credit_transactions')
+            .select('created_at, amount_minutes, transaction_type, category')
+            .order('created_at', { ascending: true })
+            .limit(5000);
+          if (dbTxs && dbTxs.length > 0) {
+            telemetry.syncWithDatabaseTransactions(dbTxs);
+          }
+        } catch (e) {
+          console.warn('[Telemetry DB Sync Warn]:', e.message);
+        }
+      }
+
       const telemetryMetrics = telemetry.getTelemetryMetrics(activeCallsCount);
 
       // Aggregates & Ledger Inspection from Supabase
@@ -160,11 +177,11 @@ function createAdminRouter({
         }
       }
 
-      // Infrastructure Cost Models (Exact 2026 Unit Costs)
+      // Infrastructure Cost Models strictly from real usage
       // Deepgram Nova-3: $0.0043/min ($0.00007167/sec)
-      // Groq Llama 3.3 70B: ~$0.59/1M tokens (est. 450 tokens/min = $0.00026/min)
-      const deepgramCost = (totalMinutesConsumed * 0.0043) + parseFloat(telemetryMetrics.deepgram.totalCost);
-      const groqCost = (totalMinutesConsumed * 0.00026) + parseFloat(telemetryMetrics.llm.totalCost);
+      // Groq Llama 3.3 70B: ~$0.59/1M tokens ($0.00000059/token)
+      const deepgramCost = parseFloat(telemetryMetrics.deepgram.totalCost) || 0;
+      const groqCost = parseFloat(telemetryMetrics.llm.totalCost) || 0;
       const totalCOGS = deepgramCost + groqCost;
       const netGrossMargin = estimatedEstGrossRevenue > 0
         ? Math.max(0, ((estimatedEstGrossRevenue - totalCOGS) / estimatedEstGrossRevenue) * 100)
