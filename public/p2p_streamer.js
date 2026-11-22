@@ -407,6 +407,10 @@
                 <span class="text-2xl mb-1">⏸️</span>
                 <span class="text-xs font-bold text-amber-300">Candidate Session Inactive</span>
                 <span class="text-[10px] text-slate-300 max-w-xs mt-1">Waiting for candidate to click <strong class="text-emerald-400">[Start]</strong> on their Stealth PC to begin live screen and audio sync.</span>
+                <button onclick="if(window.PlanckRemoteController) window.PlanckRemoteController.toggleCapture(true);" class="mt-2 text-xs bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-3 py-1.5 rounded-lg shadow-md transition cursor-pointer flex items-center gap-1.5">
+                  <span>🎙️</span>
+                  <span>Start Candidate PC</span>
+                </button>
               </div>
             `;
           }
@@ -537,6 +541,10 @@
                 <span class="text-2xl mb-1">⏸️</span>
                 <span class="text-xs font-bold text-amber-300">Candidate Session Inactive</span>
                 <span class="text-[10px] text-slate-300 max-w-xs mt-1">Waiting for candidate to click <strong class="text-emerald-400">[Start]</strong> on their Stealth PC to begin live screen and audio sync.</span>
+                <button onclick="if(window.PlanckRemoteController) window.PlanckRemoteController.toggleCapture(true);" class="mt-2 text-xs bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-3 py-1.5 rounded-lg shadow-md transition cursor-pointer flex items-center gap-1.5">
+                  <span>🎙️</span>
+                  <span>Start Candidate PC</span>
+                </button>
               </div>
             `;
           }

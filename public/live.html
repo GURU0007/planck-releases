@@ -54,9 +54,9 @@
   <!-- Mobile Pull-To-Refresh -->
   <script src="/pull_to_refresh.js"></script>
   <!-- Isolated P2P WebRTC Desktop Streamer -->
-  <script src="/p2p_streamer.js?v=2.0"></script>
+  <script src="/p2p_streamer.js?v=2.1"></script>
   <!-- Remote Copilot Controller (Companion 0-touch Deck) -->
-  <script src="/remote_copilot_controller.js?v=1.1"></script>
+  <script src="/remote_copilot_controller.js?v=1.2"></script>
   <style>
     * {
       -webkit-font-smoothing: antialiased;
@@ -767,8 +767,6 @@
           <span class="text-[10px] text-slate-600 max-w-sm">When candidate runs stealth app, their physical monitor streams live here with 0% focus loss.</span>
         </div>
       </div>
-      <!-- Remote Copilot Control Deck (Companion 0-touch Prompter Controller) -->
-      <div id="remoteCompanionDeckContainer" class="w-full"></div>
     </div>
 
     <!-- TOP CARD: COMPACT INTERVIEWER QUESTION -->
@@ -1245,6 +1243,9 @@
       qaAnswerStatusBadge.className = 'text-[10px] text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded-full font-medium border border-slate-700/40';
       syncPiPView();
       if (window.lucide) lucide.createIcons();
+      if (specWs && specWs.readyState === WebSocket.OPEN && window.PlanckRemoteController) {
+        window.PlanckRemoteController.clearPrompter();
+      }
     }
     window.clearActiveTurn = clearActiveTurn;
 
@@ -2343,6 +2344,9 @@
       }
       if (detailedBtn) {
         detailedBtn.className = !isConcise ? 'px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer' : 'px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer';
+      }
+      if (specWs && specWs.readyState === WebSocket.OPEN && window.PlanckRemoteController) {
+        window.PlanckRemoteController.setStyle(isConcise ? 'short' : 'deep');
       }
 
       // 1. Instant Cache Hit (0ms): Swap immediately from RAM!

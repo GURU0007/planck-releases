@@ -237,46 +237,9 @@
      */
     renderCompanionDeck(container) {
       const el = typeof container === 'string' ? document.getElementById(container) : container;
-      if (!el) return;
-
-      el.innerHTML = `
-        <div id="remoteControlDeck" class="bg-slate-900/95 border border-slate-800 rounded-xl p-2.5 my-2 shadow-lg backdrop-blur-md">
-          <div class="flex items-center justify-between pb-1.5 mb-2 border-b border-slate-800/80">
-            <span class="text-[11px] font-bold text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
-              <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-              Remote Stealth PC Deck
-            </span>
-            <span class="text-[10px] text-slate-400">Silent 0-touch prompter control</span>
-          </div>
-
-          <!-- 1. Primary Action Grid: Scroll & Capture -->
-          <div class="grid grid-cols-4 gap-1.5">
-            <!-- Scroll Up -->
-            <button onclick="window.PlanckRemoteController.scrollPrompter(-140)" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold py-1.5 px-1 rounded-lg text-xs flex flex-col items-center justify-center gap-0.5 border border-slate-700/60 shadow-xs transition cursor-pointer" title="Scroll Candidate Prompter Up">
-              <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m18 15-6-6-6 6"/></svg>
-              <span class="text-[10px]">Scroll ▲</span>
-            </button>
-
-            <!-- Scroll Down -->
-            <button onclick="window.PlanckRemoteController.scrollPrompter(140)" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold py-1.5 px-1 rounded-lg text-xs flex flex-col items-center justify-center gap-0.5 border border-slate-700/60 shadow-xs transition cursor-pointer" title="Scroll Candidate Prompter Down">
-              <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
-              <span class="text-[10px]">Scroll ▼</span>
-            </button>
-
-            <!-- Remote Start / Stop Toggle -->
-            <button id="remoteToggleCaptureBtn" onclick="window.PlanckRemoteController.toggleCapture()" class="${this.isCapturing ? 'bg-rose-600 hover:bg-rose-500' : 'bg-emerald-600 hover:bg-emerald-500'} active:scale-95 text-white font-bold py-1.5 px-1 rounded-lg text-xs flex flex-col items-center justify-center gap-0.5 shadow-md transition cursor-pointer" title="Remotely Click Start/Stop on Candidate PC">
-              <span class="text-xs">🎙️</span>
-              <span class="text-[10px]" id="remoteToggleCaptureText">${this.isCapturing ? 'Stop PC' : 'Start PC'}</span>
-            </button>
-
-            <!-- Clear Prompter -->
-            <button onclick="window.PlanckRemoteController.clearPrompter()" class="bg-slate-800 hover:bg-rose-950/60 hover:text-rose-300 active:scale-95 text-slate-300 font-bold py-1.5 px-1 rounded-lg text-xs flex flex-col items-center justify-center gap-0.5 border border-slate-700/60 transition cursor-pointer" title="Clear Candidate Prompter">
-              <svg class="w-3.5 h-3.5 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/></svg>
-              <span class="text-[10px]">Clear</span>
-            </button>
-          </div>
-        </div>
-      `;
+      if (el) {
+        el.innerHTML = '';
+      }
     }
   }
 
