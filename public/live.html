@@ -49,6 +49,8 @@
       document.write('<script src="https://unpkg.com/lucide@latest"><\/script>');
     }
   </script>
+  <!-- Planck Native Reactive Store Engine -->
+  <script src="/store.js?v=2.0"></script>
   <!-- Planck Auth & Subscription Manager -->
   <script src="/auth.js?v=5.2"></script>
   <!-- Mobile Pull-To-Refresh -->
@@ -1164,7 +1166,7 @@
     // State Variables
     let currentAiAnswer = '';
     let currentQuestion = '';
-    let pastTurns = [];
+    let pastTurns = (window.PlanckStore && window.PlanckStore.get('pastTurns')) || [];
     let isInitialWaiting = true;
     let needsSpeechReset = false;
     let accumulatedPromptWords = [];
@@ -1257,6 +1259,9 @@
       const chosenClass = fontSizes[currentFontSizeIdx];
       if (qaAnswerContent) {
         qaAnswerContent.className = `flex-1 overflow-y-auto font-sans ${chosenClass} text-slate-100 leading-relaxed pr-1 space-y-3 select-text`;
+      }
+      if (window.PlanckStore) {
+        window.PlanckStore.set('live_font_size', currentFontSizeIdx);
       }
       localStorage.setItem('planck_live_font_size', currentFontSizeIdx.toString());
     }
@@ -1552,6 +1557,9 @@
 
         if (data.history && data.history.length > 0) {
           pastTurns = data.history;
+          if (window.PlanckStore) {
+            window.PlanckStore.set('pastTurns', pastTurns);
+          }
           renderPastHistory();
         }
       }
@@ -1690,6 +1698,9 @@
           if (pastTurns.length > 30) {
             pastTurns = pastTurns.slice(0, 30);
           }
+        }
+        if (window.PlanckStore) {
+          window.PlanckStore.set('pastTurns', pastTurns);
         }
         renderPastHistory();
         const styleKey = (data.answerStyle === 'deep' || data.answerStyle === 'short')
@@ -1958,10 +1969,16 @@
       if (typeof setGenerationMode === 'function') {
         setGenerationMode(activeGenerationMode, false);
       }
+      if (pastTurns && pastTurns.length > 0) {
+        renderPastHistory();
+      }
     }
 
     function onScrollSpeedSliderChange(val, broadcast = true) {
       scrollSpeedMultiplier = Math.max(0.6, Math.min(1.8, parseFloat(val) || 1.0));
+      if (window.PlanckStore) {
+        window.PlanckStore.set('scroll_speed', scrollSpeedMultiplier);
+      }
       localStorage.setItem('planck_scroll_speed', scrollSpeedMultiplier.toString());
       const slider = document.getElementById('qaScrollSpeedSlider');
       if (slider && parseFloat(slider.value) !== parseFloat(scrollSpeedMultiplier.toFixed(1))) {
@@ -2401,6 +2418,9 @@
         return;
       }
       activeGenerationMode = normalizedMode;
+      if (window.PlanckStore) {
+        window.PlanckStore.set('generation_mode', activeGenerationMode);
+      }
       localStorage.setItem('planck_generation_mode', activeGenerationMode);
 
       const autoBtn = document.getElementById('genModeAutoBtn');
@@ -2443,6 +2463,33 @@
       }
     }
     window.setGenerationMode = setGenerationMode;
+
+    // Planck Reactive Store State Listeners (Multi-tab mirror & memory safety)
+    if (window.PlanckStore) {
+      window.PlanckStore.subscribe('generation_mode', (newMode) => {
+        if (newMode && newMode !== activeGenerationMode) {
+          setGenerationMode(newMode, false);
+        }
+      });
+      window.PlanckStore.subscribe('scroll_speed', (newSpeed) => {
+        const speed = parseFloat(newSpeed);
+        if (speed && Math.abs(speed - scrollSpeedMultiplier) > 0.05) {
+          onScrollSpeedSliderChange(speed, false);
+        }
+      });
+      window.PlanckStore.subscribe('live_font_size', (newSize) => {
+        const sizeIdx = parseInt(newSize, 10);
+        if (!isNaN(sizeIdx) && sizeIdx !== currentFontSizeIdx) {
+          adjustFontSize(sizeIdx - currentFontSizeIdx);
+        }
+      });
+      window.PlanckStore.subscribe('pastTurns', (updatedTurns) => {
+        if (Array.isArray(updatedTurns) && updatedTurns.length > 0) {
+          pastTurns = updatedTurns;
+          renderPastHistory();
+        }
+      });
+    }
 
     function triggerManualAnswerForCurrentQuestion() {
       const q = (currentQuestion || qaLiveSpeechText?.innerText || '').replace(/^["'“”‘’\s]+|["'“”‘’\s]+$/g, '').trim();
