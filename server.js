@@ -21,6 +21,20 @@ if (isClusteringEnabled && isClusterPrimary && targetWorkers > 1) {
     cluster.fork();
   }
 
+  // Relay inter-worker broadcasts across cluster workers with zero Redis dependency
+  cluster.on('message', (worker, msg) => {
+    if (msg && msg.type === 'planck:cluster_broadcast') {
+      for (const id in cluster.workers) {
+        const targetWorker = cluster.workers[id];
+        if (targetWorker && targetWorker !== worker && targetWorker.isConnected()) {
+          try {
+            targetWorker.send(msg);
+          } catch (e) {}
+        }
+      }
+    }
+  });
+
   cluster.on('exit', (worker, code, signal) => {
     console.warn(`[Planck Cluster] Worker ${worker.process.pid} exited (${signal || code}). Respawning replacement...`);
     cluster.fork();
@@ -2883,7 +2897,19 @@ function broadcastToRoom(roomId, payload, senderWs = null) {
     // 1. Deliver to local room connections on this worker process immediately
     deliverPayloadToLocalRoom(roomId, payload, senderId);
 
-    // 2. Publish to Redis so all other worker instances forward to their connected sockets
+    // 2. Inter-Worker Cluster IPC relay (Delivers <0.1ms to companion/host on sibling processes)
+    if (cluster.isWorker && typeof process.send === 'function') {
+      try {
+        process.send({
+          type: 'planck:cluster_broadcast',
+          roomId,
+          payload,
+          senderId
+        });
+      } catch (e) {}
+    }
+
+    // 3. Publish to Redis so all other multi-server instances forward to their connected sockets
     if (isRedisConnected && redisPub) {
       redisPub.publish('planck:room_broadcast', JSON.stringify({ roomId, payload, senderId, originWorker: currentWorkerId })).catch(e => {
         console.warn('[Redis Pub Error]:', e.message);
@@ -2892,6 +2918,14 @@ function broadcastToRoom(roomId, payload, senderWs = null) {
   } catch (err) {
     console.warn('[broadcastToRoom error]:', err.message);
   }
+}
+
+if (cluster.isWorker) {
+  process.on('message', (msg) => {
+    if (msg && msg.type === 'planck:cluster_broadcast') {
+      deliverPayloadToLocalRoom(msg.roomId, msg.payload, msg.senderId);
+    }
+  });
 }
 
 // Twilio Master Integration is declared globally above
@@ -4089,7 +4123,9 @@ wss.on('connection', async (ws, req) => {
 
     const activeSub = room.userSub || check.subscription;
     const isFree = (activeSub?.plan_tier || 'free') === 'free';
-    const recBal = isFree ? (activeSub?.minutes_recruiter ?? 10) : (activeSub?.minutes_balance || 0);
+    const isRecruiter = roomId.startsWith('recruiter_') || roomId === 'main_room';
+    const specCategory = isRecruiter ? 'recruiter' : 'interview';
+    const catBal = isFree ? (isRecruiter ? (activeSub?.minutes_recruiter ?? 10) : (activeSub?.minutes_interview ?? 10)) : (activeSub?.minutes_balance || 0);
     const totBal = activeSub?.minutes_balance ?? (isFree ? 20 : 0);
 
     // Send session init catch-up state
@@ -4103,10 +4139,10 @@ wss.on('connection', async (ws, req) => {
       currentAnswer: room.currentAnswer,
       answerStyle: room.answerStyle || 'short',
       generationMode: room.generationMode || 'auto',
-      category: 'recruiter',
-      categoryBalance: recBal,
+      category: specCategory,
+      categoryBalance: catBal,
       minutesBalance: totBal,
-      remainingFormatted: `${recBal} mins`
+      remainingFormatted: `${catBal} mins`
     }));
 
     // Inform all other peers in room of updated spectator count
@@ -4303,12 +4339,17 @@ wss.on('connection', async (ws, req) => {
   const cookies = parseCookies(req.headers.cookie);
   const authToken = cookies.auth_token || parsedUrl.query.authToken;
   const refreshToken = cookies.refresh_token || parsedUrl.query.refreshToken;
-  let authUser = null;
-  let userSub = null;
+  let authUser = check.user || null;
+  let userSub = check.subscription || null;
   let activeAudioSeconds = 0;
   let sessionTotalAudioSeconds = 0;
   let lastAudioTickTime = 0;
   const sessionStartTime = Date.now();
+
+  if (authUser && userUnbilledSeconds.has(authUser.id)) {
+    activeAudioSeconds = userUnbilledSeconds.get(authUser.id) || 0;
+    console.log(`[Audio Ledger] Resumed with ${Math.round(activeAudioSeconds)}s carryover for user ${authUser.email}`);
+  }
 
   let authPromise = Promise.resolve(null);
   if ((authToken || refreshToken) && supabase) {
@@ -4406,16 +4447,9 @@ wss.on('connection', async (ws, req) => {
     }
   }
 
-  // Helper function to broadcast to all spectators in this room (excluding host ws)
+  // Helper function to broadcast to all spectators in this room across local worker & cluster
   function broadcastToSpectators(obj) {
-    const r = liveRooms.get(roomId);
-    if (!r) return;
-    const msg = JSON.stringify(obj);
-    r.spectators.forEach(s => {
-      if (s !== ws && s.readyState === WebSocket.OPEN) {
-        s.send(msg);
-      }
-    });
+    broadcastToRoom(roomId, obj, ws);
   }
 
   // Notify spectators that host is active

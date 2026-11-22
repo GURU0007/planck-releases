@@ -1555,6 +1555,17 @@
           if (hostStatusText) hostStatusText.textContent = 'Listening to Call';
         }
 
+        // Active turn catch-up for companion prompter
+        if (data.currentQuestion && qaLiveSpeechText && (!currentQuestion || currentQuestion === 'Waiting for interviewer\'s question...')) {
+          currentQuestion = data.currentQuestion;
+          qaLiveSpeechText.innerHTML = `"${escapeHtml(data.currentQuestion)}"`;
+          if (questionCardLabel) questionCardLabel.textContent = 'Detected Interviewer Question';
+        }
+        if (data.currentAnswer && qaAnswerContent && !currentAiAnswer) {
+          currentAiAnswer = data.currentAnswer;
+          renderFormattedQaAnswer(data.currentAnswer);
+        }
+
         if (data.history && data.history.length > 0) {
           pastTurns = data.history;
           if (window.PlanckStore) {
@@ -3485,7 +3496,8 @@
           const now = Date.now();
           if (now - lastAudioTickSent >= 1000) {
             lastAudioTickSent = now;
-            liveHostWs.send(JSON.stringify({ type: 'audio_active_tick' }));
+            const elapsed = Math.floor((now - (liveCaptureStartTime || now)) / 1000);
+            liveHostWs.send(JSON.stringify({ type: 'audio_active_tick', elapsedSec: elapsed }));
           }
         } else {
           // Graceful fallback to server WebSocket audio relay

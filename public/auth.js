@@ -1773,8 +1773,8 @@
       localStorage.setItem('planck_subscription', JSON.stringify(currentSubscription));
     } catch (e) {}
 
-    const pill = document.getElementById('navMinutesDisplay');
-    if (pill) {
+    const pills = document.querySelectorAll('#navMinutesDisplay');
+    pills.forEach(pill => {
       const isRecruiterPage = window.location.pathname.includes('recruiter');
       const isFree = (currentSubscription.planTier || 'free') === 'free';
       const bal = currentSubscription.minutesBalance !== undefined ? Math.max(0, currentSubscription.minutesBalance) : (isFree ? 20 : 0);
@@ -1786,7 +1786,7 @@
       }
       pill.classList.add('text-emerald-300', 'font-black');
       setTimeout(() => pill.classList.remove('text-emerald-300', 'font-black'), 1500);
-    }
+    });
   }
 
   function getUser() {
