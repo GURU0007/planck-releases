@@ -2395,7 +2395,12 @@
     let activeGenerationMode = localStorage.getItem('planck_generation_mode') || 'auto';
 
     function setGenerationMode(mode, broadcast = true) {
-      activeGenerationMode = (mode === 'manual') ? 'manual' : 'auto';
+      const normalizedMode = (mode === 'manual') ? 'manual' : 'auto';
+      // Guard against infinite echo ping-pong loops
+      if (normalizedMode === activeGenerationMode && !broadcast) {
+        return;
+      }
+      activeGenerationMode = normalizedMode;
       localStorage.setItem('planck_generation_mode', activeGenerationMode);
 
       const autoBtn = document.getElementById('genModeAutoBtn');
@@ -2421,18 +2426,20 @@
         }
       }
 
-      const targetWs = getActiveWs();
-      if (targetWs && targetWs.readyState === WebSocket.OPEN) {
-        try {
-          targetWs.send(JSON.stringify({
-            type: 'set_generation_mode',
-            mode: activeGenerationMode
-          }));
-        } catch(e) {}
-      }
+      if (broadcast) {
+        const targetWs = getActiveWs();
+        if (targetWs && targetWs.readyState === WebSocket.OPEN) {
+          try {
+            targetWs.send(JSON.stringify({
+              type: 'set_generation_mode',
+              mode: activeGenerationMode
+            }));
+          } catch(e) {}
+        }
 
-      if (broadcast && window.PlanckRemoteController) {
-        window.PlanckRemoteController.setGenerationMode(activeGenerationMode);
+        if (window.PlanckRemoteController) {
+          window.PlanckRemoteController.setGenerationMode(activeGenerationMode);
+        }
       }
     }
     window.setGenerationMode = setGenerationMode;
