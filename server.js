@@ -40,6 +40,7 @@ const Groq = require('groq-sdk');
 const crypto = require('crypto');
 const { createClient: createSupabaseClient } = require('@supabase/supabase-js');
 const Redis = require('ioredis');
+const { telemetry } = require('./telemetry_service.js');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
@@ -174,6 +175,7 @@ function queueSubscriptionDeduction(userId, updatePayload, transactionPayload) {
   pendingSubscriptionUpdates.set(userId, updatePayload);
   if (transactionPayload) {
     pendingTransactionInserts.push(transactionPayload);
+    telemetry.recordDeepgramAudio(60);
   }
   // Immediately flush to Supabase to prevent stale reads on fast page navigation or session stop
   flushBatchBilling().catch(e => console.warn('[Batch Billing Immediate Flush Error]:', e.message));
@@ -709,6 +711,20 @@ async function requirePaidSubscriber(req, res, next) {
   next();
 }
 
+// Helper: Track landing page visitors (Unique vs Registered)
+function trackLandingVisitor(req, res) {
+  try {
+    let visitorId = req.cookies?.pk_vid;
+    if (!visitorId) {
+      visitorId = 'v_' + crypto.randomBytes(8).toString('hex');
+      const isHttps = req.secure || req.headers?.['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+      res.cookie('pk_vid', visitorId, { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, secure: Boolean(isHttps), sameSite: 'lax' });
+    }
+    const isRegistered = Boolean(req.cookies?.auth_token || req.cookies?.refresh_token);
+    telemetry.recordVisitor({ visitorId, isRegistered });
+  } catch (e) {}
+}
+
 // 1. First Landing Page (Product Overview & Features)
 // Electron Stealth Desktop App automatically opens the direct Interview Copilot HUD!
 app.get('/', (req, res) => {
@@ -716,11 +732,13 @@ app.get('/', (req, res) => {
   if (isElectron || req.query.stealth === 'true') {
     return res.sendFile(path.join(__dirname, 'public', 'live.html'));
   }
+  trackLandingVisitor(req, res);
   res.sendFile(path.join(__dirname, 'public', 'landing.html'));
 });
 
 // Explicit Landing Page Route
 app.get('/landing', (req, res) => {
+  trackLandingVisitor(req, res);
   res.sendFile(path.join(__dirname, 'public', 'landing.html'));
 });
 
@@ -2419,6 +2437,8 @@ app.post('/api/auth/signup', async (req, res) => {
     // Register phone in account mapping
     if (data.user) {
       registerUserPhone(data.user.id, normalizedPhone, cleanEmail);
+      telemetry.recordSignup(data.user.id);
+      telemetry.recordLogin(data.user.id);
 
       // Resilient Clamp: Guarantee 20 Free Trial Minutes across 2 services (10m Interview + 10m Recruiter)
       if (supabase) {
@@ -2506,6 +2526,7 @@ app.post('/api/auth/login', async (req, res) => {
 
     // Reset failed counter upon successful authentication
     clearLoginLockout(clientIp);
+    telemetry.recordLogin(data.user.id);
 
     res.cookie('auth_token', data.session.access_token, getAuthCookieOptions(req));
     if (data.session.refresh_token) {
@@ -3192,7 +3213,11 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) =>
 app.post(['/api/twilio/status', '/api/telecom/twilio/status'], (req, res) => {
   const callSid = req.body?.CallSid;
   const callStatus = req.body?.CallStatus;
-  console.log(`[Twilio Status] Call: ${callSid} | Status: ${callStatus}`);
+  const callDuration = parseInt(req.body?.CallDuration, 10) || 0;
+  console.log(`[Twilio Status] Call: ${callSid} | Status: ${callStatus} | Duration: ${callDuration}s`);
+  if (callStatus) {
+    telemetry.recordCallEnd({ status: callStatus, durationSeconds: callDuration, reason: callStatus });
+  }
   if (callStatus === 'completed' || callStatus === 'canceled' || callStatus === 'failed') {
     const activeMeter = activeCallMeters.get(callSid);
     if (activeMeter) {
@@ -5311,6 +5336,8 @@ ${optimizedContext}`
       if (tokensReceived === 0) {
         throw new Error(`Model ${modelToUse} produced 0 content tokens`);
       }
+
+      telemetry.recordLlmTokens(tokensReceived + 250);
 
       accumulatedText = accumulatedText
         .replace(/[\s,;:—-]+(?:and|or|but|with|as|so)[\s,;:—-]*$/i, '.')

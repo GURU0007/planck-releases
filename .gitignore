@@ -28,6 +28,7 @@ list_*.js
 parse_*.js
 check_*.js
 *.har
+.telemetry_cache.json
 
 
 # Electron Desktop Builds & Distribution Archives

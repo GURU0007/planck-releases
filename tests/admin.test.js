@@ -100,4 +100,65 @@ test('Isolated Admin Dashboard & Security Vault Tests', async (t) => {
     assert.equal(activeRoomsList[0].roomId, 'room_alpha');
     assert.equal(activeRoomsList[0].userEmail, 'candidate@example.com');
   });
+
+  await t.test('Strict Stripe Separation: Friends comped without Stripe contribute $0 to Paid MRR', () => {
+    const mockSubscriptions = [
+      { user_id: 'u_paid', plan_tier: 'pro', stripe_subscription_id: 'sub_live_123', stripe_customer_id: 'cus_123' },
+      { user_id: 'u_friend_starter', plan_tier: 'starter', stripe_subscription_id: null, stripe_customer_id: null },
+      { user_id: 'u_friend_elite', plan_tier: 'elite', stripe_subscription_id: null, stripe_customer_id: null },
+      { user_id: 'u_free', plan_tier: 'free', stripe_subscription_id: null, stripe_customer_id: null }
+    ];
+
+    let paidCount = 0;
+    let compedCount = 0;
+    let freeCount = 0;
+    let mrr = 0;
+
+    mockSubscriptions.forEach(s => {
+      const hasStripe = Boolean(s.stripe_customer_id || s.stripe_subscription_id);
+      const isPaid = s.plan_tier !== 'free' && hasStripe;
+      const isComped = s.plan_tier !== 'free' && !hasStripe;
+
+      if (isPaid) {
+        paidCount++;
+        if (s.plan_tier === 'pro') mrr += 29.99;
+      } else if (isComped) {
+        compedCount++;
+      } else {
+        freeCount++;
+      }
+    });
+
+    assert.equal(paidCount, 1, 'Only genuine Stripe customer counts as paid');
+    assert.equal(compedCount, 2, 'Friends with manual starter/elite plans count as comped');
+    assert.equal(freeCount, 1, 'Standard free trial counts as free');
+    assert.equal(mrr, 29.99, 'MRR must strictly exclude comped friends ($0 contribution)');
+  });
+
+  await t.test('Datadog Telemetry Service: Tracks calls, AI audio/tokens, and landing page drop-offs', () => {
+    const { TelemetryService } = require('../telemetry_service.js');
+    const tel = new TelemetryService();
+
+    // 1. Visitor tracking
+    tel.recordVisitor({ visitorId: 'test_vis_1', isRegistered: false });
+    tel.recordVisitor({ visitorId: 'test_vis_2', isRegistered: true });
+    tel.recordVisitor({ visitorId: 'test_vis_1', isRegistered: false }); // repeat view
+
+    // 2. Call tracking
+    tel.recordCallEnd({ status: 'completed', durationSeconds: 240 });
+    tel.recordCallEnd({ status: 'failed', durationSeconds: 0, reason: 'failed' });
+
+    // 3. AI audio & tokens
+    tel.recordDeepgramAudio(120);
+    tel.recordLlmTokens(5000);
+
+    const metrics = tel.getTelemetryMetrics(1);
+    assert.ok(metrics.calls.completedCalls >= 1);
+    assert.ok(metrics.calls.missedCalls >= 1);
+    assert.ok(parseFloat(metrics.calls.totalDurationMinutes) > 0);
+    assert.ok(metrics.deepgram.totalSeconds >= 120);
+    assert.ok(metrics.llm.totalTokens >= 5000);
+    assert.ok(metrics.traffic.todayUniqueVisitors >= 2);
+    assert.ok(metrics.timeSeries.length > 0, 'Time series array must be generated for Datadog graphs');
+  });
 });

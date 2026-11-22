@@ -3,13 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Planck Executive Mission Control</title>
+  <title>Planck Executive Mission Control &amp; Datadog Telemetry</title>
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Chart.js for High-Precision Datadog-style Visualizations -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -18,11 +20,33 @@
           fontFamily: {
             sans: ['"Plus Jakarta Sans"', 'sans-serif'],
             mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            datadog: {
+              dark: '#0B0F19',
+              card: '#111827',
+              border: '#1F2937',
+              purple: '#6366F1',
+              cyan: '#06B6D4',
+              emerald: '#10B981',
+              rose: '#F43F5E',
+              amber: '#F59E0B'
+            }
           }
         }
       }
     }
   </script>
+  <style>
+    /* Datadog dark scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0B0F19; }
+    ::-webkit-scrollbar-thumb { background: #1F2937; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #374151; }
+    .glow-cyan { box-shadow: 0 0 20px -5px rgba(6, 182, 212, 0.15); }
+    .glow-purple { box-shadow: 0 0 20px -5px rgba(99, 102, 241, 0.15); }
+    .glow-emerald { box-shadow: 0 0 20px -5px rgba(16, 185, 129, 0.15); }
+  </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans selection:bg-indigo-500/30 selection:text-indigo-200">
 
@@ -30,7 +54,7 @@
   <header class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur-xl sticky top-0 z-40">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-emerald-400 p-[1px] shadow-lg shadow-indigo-500/20">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 via-cyan-500 to-emerald-400 p-[1px] shadow-lg shadow-indigo-500/20">
           <div class="w-full h-full bg-slate-950 rounded-[11px] flex items-center justify-center">
             <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
           </div>
@@ -38,9 +62,9 @@
         <div>
           <div class="flex items-center gap-2">
             <span class="font-extrabold tracking-tight text-white text-sm">Planck Operations</span>
-            <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">All 5 Modules Active</span>
+            <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Datadog Telemetry Active</span>
           </div>
-          <p class="text-[11px] text-slate-400">Zero-Knowledge Executive Control Vault</p>
+          <p class="text-[11px] text-slate-400">Isolated Executive Control Vault &amp; Live Time-Series</p>
         </div>
       </div>
 
@@ -59,20 +83,23 @@
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
 
-    <!-- KPI / Metric Highlights Grid (Modules 1, 2, 3 & 4) -->
-    <section class="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+    <!-- KPI / Metric Highlights Grid -->
+    <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+      
+      <!-- Card 1: Active Live Sessions -->
       <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
         <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
-          <span>Active Live Rooms</span>
+          <span>Live Rooms</span>
           <i data-lucide="radio" class="w-4 h-4 text-emerald-400"></i>
         </div>
         <div class="flex items-baseline gap-2">
           <span id="metricActiveRooms" class="text-2xl font-extrabold text-white font-mono">0</span>
           <span class="text-[11px] text-emerald-400 font-semibold">Live</span>
         </div>
-        <p class="text-[10px] text-slate-400 mt-1">Host &amp; Companion Sessions</p>
+        <p class="text-[10px] text-slate-400 mt-1">Host &amp; Spectator Hubs</p>
       </div>
 
+      <!-- Card 2: Telephony Calls & Missed Calls -->
       <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
         <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
           <span>Active Calls</span>
@@ -80,45 +107,173 @@
         </div>
         <div class="flex items-baseline gap-2">
           <span id="metricActiveCalls" class="text-2xl font-extrabold text-white font-mono">0</span>
-          <span class="text-[11px] text-indigo-400 font-semibold">Twilio</span>
+          <span class="text-[11px] text-rose-400 font-semibold"><span id="metricMissedCalls">0</span> Missed</span>
         </div>
-        <p class="text-[10px] text-slate-400 mt-1">Recruiter Phone Bridges</p>
+        <p class="text-[10px] text-slate-400 mt-1">Total Duration: <span id="metricTotalDurationMins" class="font-mono text-slate-300">0.0m</span></p>
       </div>
 
+      <!-- Card 3: Deepgram STT Processed -->
       <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
         <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
-          <span>Free Trial Users</span>
-          <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+          <span>Deepgram STT</span>
+          <i data-lucide="mic" class="w-4 h-4 text-cyan-400"></i>
         </div>
-        <div class="flex items-baseline gap-2">
-          <span id="metricFreeTrials" class="text-2xl font-extrabold text-white font-mono">0</span>
-          <span class="text-[11px] text-amber-400 font-semibold">20m Trials</span>
+        <div class="flex items-baseline gap-1.5">
+          <span id="metricDgSeconds" class="text-xl font-extrabold text-white font-mono">0</span>
+          <span class="text-[10px] text-cyan-400 font-mono">secs</span>
         </div>
-        <p class="text-[10px] text-slate-400 mt-1">Active Pipeline</p>
+        <p class="text-[10px] text-slate-400 mt-1">Cost: <span id="metricDgCost" class="font-mono text-cyan-300 font-bold">$0.00</span></p>
       </div>
 
+      <!-- Card 4: Groq LLM Tokens -->
       <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
         <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
-          <span>Paid MRR</span>
-          <i data-lucide="dollar-sign" class="w-4 h-4 text-purple-400"></i>
+          <span>Groq 70B LLM</span>
+          <i data-lucide="cpu" class="w-4 h-4 text-purple-400"></i>
         </div>
-        <div class="flex items-baseline gap-2">
-          <span class="text-xs text-purple-400 font-mono font-bold">$</span>
+        <div class="flex items-baseline gap-1.5">
+          <span id="metricLlmTokens" class="text-xl font-extrabold text-white font-mono">0</span>
+          <span class="text-[10px] text-purple-400 font-mono">toks</span>
+        </div>
+        <p class="text-[10px] text-slate-400 mt-1">Cost: <span id="metricLlmCost" class="font-mono text-purple-300 font-bold">$0.00</span></p>
+      </div>
+
+      <!-- Card 5: Strict Stripe Paid MRR -->
+      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
+          <span>Stripe MRR</span>
+          <i data-lucide="credit-card" class="w-4 h-4 text-emerald-400"></i>
+        </div>
+        <div class="flex items-baseline gap-1">
+          <span class="text-xs text-emerald-400 font-mono font-bold">$</span>
           <span id="metricEstMRR" class="text-2xl font-extrabold text-white font-mono">0.00</span>
         </div>
-        <p class="text-[10px] text-slate-400 mt-1"><span id="metricPaidCount">0</span> Subscribers (<span id="metricConvRate">0%</span> Conv)</p>
+        <p class="text-[10px] text-slate-400 mt-1"><span id="metricPaidCount" class="font-bold text-emerald-400">0</span> Paid | <span id="metricCompedCount" class="text-indigo-400 font-semibold">0</span> Comped</p>
       </div>
 
-      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden col-span-2 lg:col-span-1">
+      <!-- Card 6: Landing Page Traffic & Drop-off -->
+      <div class="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm relative overflow-hidden">
         <div class="flex items-center justify-between text-slate-400 text-xs font-semibold mb-1">
-          <span>Gross Margin</span>
-          <i data-lucide="trending-up" class="w-4 h-4 text-cyan-400"></i>
+          <span>Unique Visitors</span>
+          <i data-lucide="eye" class="w-4 h-4 text-amber-400"></i>
         </div>
         <div class="flex items-baseline gap-2">
-          <span id="metricGrossMargin" class="text-2xl font-extrabold text-white font-mono">98.2%</span>
-          <span class="text-[11px] text-cyan-400 font-semibold">Net Profit</span>
+          <span id="metricUniqueVisitors" class="text-2xl font-extrabold text-white font-mono">0</span>
+          <span class="text-[11px] text-amber-400 font-semibold">Today</span>
         </div>
-        <p class="text-[10px] text-slate-400 mt-1">COGS: <span id="metricTotalCogs" class="font-mono text-slate-300">$0.00</span></p>
+        <p class="text-[10px] text-slate-400 mt-1">Non-Signup Drop: <span id="metricNonSignupDrop" class="font-mono text-amber-300">0%</span></p>
+      </div>
+
+    </section>
+
+    <!-- DATADOG TIME-SERIES VISUALIZERS (Interactive Charts) -->
+    <section class="space-y-6">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="line-chart" class="w-5 h-5 text-indigo-400"></i>
+          <h2 class="text-sm font-bold text-white uppercase tracking-wider">Datadog Telemetry Time-Series &amp; Burn Watchdogs</h2>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-mono text-slate-400">
+          <span class="inline-block w-2 h-2 rounded-full bg-indigo-500"></span>
+          <span>14-Day Rolling History</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        <!-- Chart 1: Telephony / Phone Calls (Datadog style) -->
+        <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <h3 class="text-xs font-bold text-white flex items-center gap-2">
+                <i data-lucide="phone" class="w-3.5 h-3.5 text-indigo-400"></i>
+                Calls &amp; Duration (Minutes)
+              </h3>
+              <p class="text-[11px] text-slate-400">Completed vs Missed calls &amp; talk-time</p>
+            </div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800/50">Twilio Audio</span>
+          </div>
+          <div class="h-56 relative">
+            <canvas id="callsChart"></canvas>
+          </div>
+          <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/60 text-center text-xs">
+            <div>
+              <span class="text-slate-400 block text-[10px]">Total Calls</span>
+              <span id="chartStatCallsTotal" class="font-mono font-bold text-white">0</span>
+            </div>
+            <div>
+              <span class="text-slate-400 block text-[10px]">Missed Calls</span>
+              <span id="chartStatCallsMissed" class="font-mono font-bold text-rose-400">0</span>
+            </div>
+            <div>
+              <span class="text-slate-400 block text-[10px]">Avg Duration</span>
+              <span id="chartStatAvgDuration" class="font-mono font-bold text-indigo-300">0s</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chart 2: Deepgram Audio & LLM Tokens Burn -->
+        <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <h3 class="text-xs font-bold text-white flex items-center gap-2">
+                <i data-lucide="zap" class="w-3.5 h-3.5 text-cyan-400"></i>
+                AI Burn: STT &amp; LLM Tokens
+              </h3>
+              <p class="text-[11px] text-slate-400">Audio seconds + tokens + total expense ($)</p>
+            </div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-950 text-cyan-300 border border-cyan-800/50">Unit Economics</span>
+          </div>
+          <div class="h-56 relative">
+            <canvas id="aiBurnChart"></canvas>
+          </div>
+          <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/60 text-center text-xs">
+            <div>
+              <span class="text-slate-400 block text-[10px]">Deepgram Secs</span>
+              <span id="chartStatDgSecs" class="font-mono font-bold text-cyan-300">0</span>
+            </div>
+            <div>
+              <span class="text-slate-400 block text-[10px]">Groq Tokens</span>
+              <span id="chartStatLlmToks" class="font-mono font-bold text-purple-300">0</span>
+            </div>
+            <div>
+              <span class="text-slate-400 block text-[10px]">Total COGS</span>
+              <span id="chartStatCogs" class="font-mono font-bold text-emerald-400">$0.00</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chart 3: Landing Page Traffic & Drop-off Funnel -->
+        <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <h3 class="text-xs font-bold text-white flex items-center gap-2">
+                <i data-lucide="users" class="w-3.5 h-3.5 text-amber-400"></i>
+                Landing Page &amp; Non-Signup Drop-off
+              </h3>
+              <p class="text-[11px] text-slate-400">Pageviews, unique visitors &amp; conversions</p>
+            </div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-950 text-amber-300 border border-amber-800/50">Funnel</span>
+          </div>
+          <div class="h-56 relative">
+            <canvas id="trafficChart"></canvas>
+          </div>
+          <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/60 text-center text-xs">
+            <div>
+              <span class="text-slate-400 block text-[10px]">Daily Pageviews</span>
+              <span id="chartStatPageviews" class="font-mono font-bold text-indigo-300">0</span>
+            </div>
+            <div>
+              <span class="text-slate-400 block text-[10px]">Unreg Visitors</span>
+              <span id="chartStatUnreg" class="font-mono font-bold text-amber-300">0</span>
+            </div>
+            <div>
+              <span class="text-slate-400 block text-[10px]">New Signups</span>
+              <span id="chartStatSignups" class="font-mono font-bold text-emerald-400">0</span>
+            </div>
+          </div>
+        </div>
+
       </div>
     </section>
 
@@ -159,15 +314,15 @@
       </div>
     </section>
 
-    <!-- MODULE 2 & 5: Candidate Directory with Filterable Tabs & Abuse Gating -->
+    <!-- MODULE 2 & 5: Candidate Directory with Strict Stripe Paid vs Comped Friends -->
     <section class="rounded-2xl bg-slate-900/60 border border-slate-800/80 overflow-hidden shadow-sm">
       <div class="p-5 border-b border-slate-800/80 flex items-center justify-between flex-wrap gap-4">
         <div>
           <h2 class="text-base font-bold text-white flex items-center gap-2">
             <i data-lucide="users" class="w-4 h-4 text-indigo-400"></i>
-            Module 2: Candidate Directory &amp; Free Trial Ledger
+            Module 2 &amp; 5: Candidate Directory &amp; Quota Governance
           </h2>
-          <p class="text-xs text-slate-400 mt-0.5">Filtered inspection of Free Trial candidates vs Paid subscribers</p>
+          <p class="text-xs text-slate-400 mt-0.5">Strict Stripe verification: Comped friends receive free tiers without inflating Paid MRR</p>
         </div>
 
         <div class="flex items-center gap-3 flex-wrap">
@@ -177,10 +332,13 @@
               All Users
             </button>
             <button onclick="setPlanFilter('free')" id="filterTabFree" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">
-              Free Trial Only
+              Free Trial &amp; Comped
             </button>
             <button onclick="setPlanFilter('paid')" id="filterTabPaid" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">
-              Paid Subscribers Only
+              Paid (Stripe Only)
+            </button>
+            <button onclick="setPlanFilter('comped')" id="filterTabComped" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">
+              Friends Comped
             </button>
           </div>
 
@@ -190,7 +348,7 @@
             <input 
               type="text" 
               id="userSearchInput" 
-              placeholder="Search candidate email..." 
+              placeholder="Search email or Stripe ID..." 
               class="w-full pl-9 pr-4 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 transition"
               oninput="handleUserSearch(this.value)"
             >
@@ -203,11 +361,11 @@
           <thead class="bg-slate-950/60 text-slate-400 uppercase tracking-wider text-[10px] font-semibold border-b border-slate-800">
             <tr>
               <th class="py-3 px-4">Candidate Identity</th>
-              <th class="py-3 px-4">Plan Status</th>
+              <th class="py-3 px-4">Plan &amp; Payment Status</th>
               <th class="py-3 px-4">Remaining Balance</th>
               <th class="py-3 px-4">Split (Interview / Recruiter)</th>
               <th class="py-3 px-4">Carryover</th>
-              <th class="py-3 px-4">Registered</th>
+              <th class="py-3 px-4">Registered / Sign-In</th>
               <th class="py-3 px-4 text-right">Ledger Actions</th>
             </tr>
           </thead>
@@ -220,86 +378,40 @@
       </div>
     </section>
 
-    <!-- MODULE 3 & 4: Cost Watchdog & Credit Transactions Ledger -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-
-      <!-- Module 4: Infrastructure Cost & Margin Watchdog -->
-      <section class="rounded-2xl bg-slate-900/60 border border-slate-800/80 p-5 space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+    <!-- MODULE 3: Live Real-Time Minute Deduction Ledger -->
+    <section class="rounded-2xl bg-slate-900/60 border border-slate-800/80 overflow-hidden shadow-sm">
+      <div class="p-5 border-b border-slate-800/80 flex items-center justify-between">
+        <div>
           <h3 class="text-sm font-bold text-white flex items-center gap-2">
-            <i data-lucide="cpu" class="w-4 h-4 text-cyan-400"></i>
-            Module 4: COGS &amp; Token Watchdog
+            <i data-lucide="receipt" class="w-4 h-4 text-purple-400"></i>
+            Module 3: Real-Time Minute Deduction &amp; Top-Up Ledger
           </h3>
-          <span class="text-[10px] uppercase font-bold text-cyan-400 bg-cyan-950/80 border border-cyan-800/60 px-2 py-0.5 rounded-full">Unit Economics</span>
+          <p class="text-xs text-slate-400 mt-0.5">Live audit trail of minute deductions and manual top-ups</p>
         </div>
+        <button onclick="fetchTransactions()" class="text-xs text-purple-300 hover:text-white transition font-semibold cursor-pointer">
+          Refresh Ledger
+        </button>
+      </div>
 
-        <div class="space-y-3 text-xs">
-          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-            <div>
-              <span class="font-bold text-white block">Deepgram Nova-3 Audio</span>
-              <span class="text-[11px] text-slate-400">$0.0043/minute rate</span>
-            </div>
-            <span id="costDeepgram" class="font-mono text-cyan-300 font-bold">$0.00</span>
-          </div>
-
-          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-            <div>
-              <span class="font-bold text-white block">Groq Llama 3.3 70B Tokens</span>
-              <span class="text-[11px] text-slate-400">~$0.00026/minute rate</span>
-            </div>
-            <span id="costGroq" class="font-mono text-cyan-300 font-bold">$0.00</span>
-          </div>
-
-          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-            <div>
-              <span class="font-bold text-white block">Twilio PSTN Bridge</span>
-              <span class="text-[11px] text-slate-400">$0.0130/min carrier fee</span>
-            </div>
-            <span class="font-mono text-indigo-300 font-bold">Metered Live</span>
-          </div>
-
-          <div class="p-3 rounded-xl bg-emerald-950/30 border border-emerald-800/40 text-[11px] text-emerald-300 leading-relaxed">
-            💡 <strong>High Margin Alert:</strong> At $29.99/mo with 300 minutes allocated, average COGS is only ~$1.38/user, yielding an exceptional <strong>~95% gross margin</strong>.
-          </div>
-        </div>
-      </section>
-
-      <!-- Module 3: Credit Transactions Ledger Audit Trail -->
-      <section class="lg:col-span-2 rounded-2xl bg-slate-900/60 border border-slate-800/80 overflow-hidden shadow-sm">
-        <div class="p-5 border-b border-slate-800/80 flex items-center justify-between">
-          <div>
-            <h3 class="text-sm font-bold text-white flex items-center gap-2">
-              <i data-lucide="receipt" class="w-4 h-4 text-purple-400"></i>
-              Module 3: Real-Time Minute Deduction Ledger
-            </h3>
-            <p class="text-xs text-slate-400 mt-0.5">Live audit trail of every -1m session deduction &amp; manual top-up</p>
-          </div>
-          <button onclick="fetchTransactions()" class="text-xs text-purple-300 hover:text-white transition font-semibold cursor-pointer">
-            Refresh Ledger
-          </button>
-        </div>
-
-        <div class="overflow-x-auto max-h-72 overflow-y-auto">
-          <table class="w-full text-left text-xs">
-            <thead class="bg-slate-950/60 text-slate-400 uppercase tracking-wider text-[10px] font-semibold sticky top-0 border-b border-slate-800">
-              <tr>
-                <th class="py-2.5 px-4">Timestamp</th>
-                <th class="py-2.5 px-4">Type</th>
-                <th class="py-2.5 px-4">Amount</th>
-                <th class="py-2.5 px-4">Balance After</th>
-                <th class="py-2.5 px-4">Description</th>
-              </tr>
-            </thead>
-            <tbody id="transactionsTableBody" class="divide-y divide-slate-800/60">
-              <tr>
-                <td colspan="5" class="py-6 text-center text-slate-400">Loading audit ledger...</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-    </div>
+      <div class="overflow-x-auto max-h-72 overflow-y-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-950/60 text-slate-400 uppercase tracking-wider text-[10px] font-semibold sticky top-0 border-b border-slate-800">
+            <tr>
+              <th class="py-2.5 px-4">Timestamp</th>
+              <th class="py-2.5 px-4">Type</th>
+              <th class="py-2.5 px-4">Amount</th>
+              <th class="py-2.5 px-4">Balance After</th>
+              <th class="py-2.5 px-4">Description</th>
+            </tr>
+          </thead>
+          <tbody id="transactionsTableBody" class="divide-y divide-slate-800/60">
+            <tr>
+              <td colspan="5" class="py-6 text-center text-slate-400">Loading audit ledger...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
   </main>
 
@@ -309,7 +421,7 @@
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <div class="flex items-center gap-2">
           <i data-lucide="sliders" class="w-5 h-5 text-indigo-400"></i>
-          <h3 class="text-sm font-bold">Adjust Minutes Balance</h3>
+          <h3 class="text-sm font-bold">Adjust Minutes Balance &amp; Tier</h3>
         </div>
         <button onclick="closeAdjustModal()" class="text-slate-400 hover:text-white transition cursor-pointer">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -343,191 +455,375 @@
           <select id="modalPlanTierSelect" class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-indigo-500">
             <option value="">Keep Existing Tier</option>
             <option value="free">Free Trial (20m cap)</option>
-            <option value="starter">Starter Plan ($19.99)</option>
-            <option value="pro">Pro Plan ($29.99)</option>
-            <option value="elite">Elite Plan ($39.99)</option>
+            <option value="starter">Starter Plan</option>
+            <option value="pro">Pro Plan</option>
+            <option value="elite">Elite Plan</option>
           </select>
         </div>
-      </div>
 
-      <div class="flex items-center gap-3 pt-2">
-        <button type="button" onclick="closeAdjustModal()" class="flex-1 py-2 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-xl text-xs transition cursor-pointer">
-          Cancel
-        </button>
-        <button type="button" id="confirmAdjustBtn" onclick="submitAdjustMinutes()" class="flex-1 py-2 px-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs transition shadow-md shadow-indigo-600/30 cursor-pointer">
-          Apply Adjustment
-        </button>
+        <div class="pt-2 border-t border-slate-800">
+          <label class="flex items-start gap-2.5 cursor-pointer text-slate-300">
+            <input type="checkbox" id="modalMarkCompedCheckbox" class="mt-0.5 rounded border-slate-700 text-indigo-600 focus:ring-0">
+            <span class="text-[11px] leading-tight">
+              <strong>Comped Friend Account:</strong> Grant free tier minutes without requiring Stripe. Does NOT inflate Paid MRR ($0 revenue contribution).
+            </span>
+          </label>
+        </div>
+
+        <div id="modalStatusMsg" class="text-center font-medium hidden"></div>
+
+        <div class="flex items-center justify-end gap-2 pt-3">
+          <button type="button" onclick="closeAdjustModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition cursor-pointer">
+            Cancel
+          </button>
+          <button type="button" onclick="submitAdjustMinutes()" id="modalSubmitBtn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold transition shadow-md shadow-indigo-600/30 cursor-pointer">
+            Apply Adjustment
+          </button>
+        </div>
       </div>
     </div>
   </div>
 
   <script>
-    let currentAdminEmail = '';
-    let selectedUserIdForModal = null;
-    let activePlanFilter = 'all';
-    let refreshDebounce = null;
+    // State
+    let currentPlanFilter = 'all';
+    let currentSearchQuery = '';
+    let targetUserIdForAdjust = null;
+    let cachedUsers = [];
+    let charts = {};
 
-    async function fetchDashboardMetrics() {
+    // Chart.js Datadog Global Configuration
+    Chart.defaults.color = '#94A3B8';
+    Chart.defaults.font.family = '"JetBrains Mono", monospace';
+    Chart.defaults.font.size = 10;
+    Chart.defaults.plugins.tooltip.backgroundColor = '#0B0F19';
+    Chart.defaults.plugins.tooltip.borderColor = '#334155';
+    Chart.defaults.plugins.tooltip.borderWidth = 1;
+    Chart.defaults.plugins.tooltip.padding = 10;
+
+    function initCharts(timeSeries) {
+      if (!timeSeries || timeSeries.length === 0) return;
+
+      const labels = timeSeries.map(d => d.label);
+
+      // 1. Calls Chart
+      const callsCtx = document.getElementById('callsChart')?.getContext('2d');
+      if (callsCtx) {
+        if (charts.calls) charts.calls.destroy();
+        charts.calls = new Chart(callsCtx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'Completed Calls',
+                data: timeSeries.map(d => d.callsCompleted),
+                borderColor: '#10B981',
+                backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.3
+              },
+              {
+                label: 'Missed Calls',
+                data: timeSeries.map(d => d.callsMissed),
+                borderColor: '#F43F5E',
+                backgroundColor: 'rgba(244, 63, 94, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.3
+              },
+              {
+                label: 'Duration (Mins)',
+                data: timeSeries.map(d => d.callDurationMinutes),
+                borderColor: '#6366F1',
+                borderDash: [4, 4],
+                borderWidth: 2,
+                yAxisID: 'y1',
+                tension: 0.3
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              x: { grid: { color: 'rgba(255, 255, 255, 0.04)' } },
+              y: { grid: { color: 'rgba(255, 255, 255, 0.04)' }, title: { display: false } },
+              y1: { position: 'right', grid: { display: false }, title: { display: false } }
+            }
+          }
+        });
+      }
+
+      // 2. AI Burn Chart (STT & LLM)
+      const aiCtx = document.getElementById('aiBurnChart')?.getContext('2d');
+      if (aiCtx) {
+        if (charts.aiBurn) charts.aiBurn.destroy();
+        charts.aiBurn = new Chart(aiCtx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              {
+                type: 'line',
+                label: 'Total Cost ($)',
+                data: timeSeries.map(d => d.totalCost),
+                borderColor: '#F59E0B',
+                backgroundColor: 'rgba(245, 158, 11, 0.15)',
+                borderWidth: 2,
+                yAxisID: 'y1',
+                tension: 0.3
+              },
+              {
+                label: 'Deepgram Secs',
+                data: timeSeries.map(d => d.deepgramSeconds),
+                backgroundColor: '#06B6D4',
+                borderRadius: 4
+              },
+              {
+                label: 'LLM Tokens (x100)',
+                data: timeSeries.map(d => Math.round(d.llmTokens / 100)),
+                backgroundColor: '#6366F1',
+                borderRadius: 4
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              x: { grid: { color: 'rgba(255, 255, 255, 0.04)' } },
+              y: { grid: { color: 'rgba(255, 255, 255, 0.04)' } },
+              y1: { position: 'right', grid: { display: false }, ticks: { callback: v => '$' + v } }
+            }
+          }
+        });
+      }
+
+      // 3. Traffic & Funnel Chart
+      const trafficCtx = document.getElementById('trafficChart')?.getContext('2d');
+      if (trafficCtx) {
+        if (charts.traffic) charts.traffic.destroy();
+        charts.traffic = new Chart(trafficCtx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'Pageviews',
+                data: timeSeries.map(d => d.pageviews),
+                borderColor: '#6366F1',
+                backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.3
+              },
+              {
+                label: 'Unique Visitors',
+                data: timeSeries.map(d => d.uniqueVisitors),
+                borderColor: '#06B6D4',
+                borderWidth: 2,
+                tension: 0.3
+              },
+              {
+                label: 'Non-Signup Dropoff',
+                data: timeSeries.map(d => d.unregisteredVisitors),
+                borderColor: '#F59E0B',
+                borderDash: [3, 3],
+                borderWidth: 2,
+                tension: 0.3
+              },
+              {
+                label: 'New Signups',
+                data: timeSeries.map(d => d.signups),
+                borderColor: '#10B981',
+                borderWidth: 2,
+                tension: 0.3
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              x: { grid: { color: 'rgba(255, 255, 255, 0.04)' } },
+              y: { grid: { color: 'rgba(255, 255, 255, 0.04)' } }
+            }
+          }
+        });
+      }
+    }
+
+    async function fetchMetrics() {
       try {
         const res = await fetch('/api/isolated-admin/metrics');
-        if (!res.ok) {
-          if (res.status === 404) {
-            window.location.href = '/';
-            return;
-          }
-          throw new Error('Metrics request failed');
-        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
-        if (data.ok) {
-          currentAdminEmail = data.adminSession?.email || 'Admin';
-          document.getElementById('adminEmailBadge').textContent = currentAdminEmail;
-          document.getElementById('metricActiveRooms').textContent = data.liveTelemetry.activeRoomsCount;
-          document.getElementById('metricActiveCalls').textContent = data.liveTelemetry.activeCallsCount;
-          document.getElementById('metricFreeTrials').textContent = data.userMetrics.freeTrialAccounts;
-          document.getElementById('metricPaidCount').textContent = data.userMetrics.paidSubscribers;
-          document.getElementById('metricEstMRR').textContent = data.userMetrics.estimatedMRR;
-          document.getElementById('metricConvRate').textContent = data.userMetrics.conversionRate + '%';
+        if (!data.ok) return;
 
-          document.getElementById('metricGrossMargin').textContent = (data.infraCosts.grossMarginPct || '98.2') + '%';
-          document.getElementById('metricTotalCogs').textContent = '$' + (data.infraCosts.totalCogs || '0.00');
-          document.getElementById('costDeepgram').textContent = '$' + (data.infraCosts.deepgramCost || '0.00');
-          document.getElementById('costGroq').textContent = '$' + (data.infraCosts.groqCost || '0.00');
+        // Header Admin Badge
+        document.getElementById('adminEmailBadge').textContent = data.adminSession?.email || 'Authorized Executive';
 
-          renderActiveRooms(data.liveTelemetry.activeRooms);
+        // 6 Top Metric Cards
+        document.getElementById('metricActiveRooms').textContent = data.liveTelemetry?.activeRoomsCount ?? 0;
+        document.getElementById('metricActiveCalls').textContent = data.callsTelemetry?.activeCalls ?? (data.liveTelemetry?.activeCallsCount ?? 0);
+        document.getElementById('metricMissedCalls').textContent = data.callsTelemetry?.missedCalls ?? 0;
+        document.getElementById('metricTotalDurationMins').textContent = (data.callsTelemetry?.totalDurationMinutes ?? '0.0') + 'm';
+
+        document.getElementById('metricDgSeconds').textContent = data.deepgramTelemetry?.totalSeconds ?? 0;
+        document.getElementById('metricDgCost').textContent = '$' + (data.deepgramTelemetry?.totalCost ?? '0.00');
+
+        document.getElementById('metricLlmTokens').textContent = data.llmTelemetry?.totalTokens?.toLocaleString() ?? 0;
+        document.getElementById('metricLlmCost').textContent = '$' + (data.llmTelemetry?.totalCost ?? '0.00');
+
+        document.getElementById('metricEstMRR').textContent = data.userMetrics?.estimatedMRR ?? '0.00';
+        document.getElementById('metricPaidCount').textContent = data.userMetrics?.paidSubscribers ?? 0;
+        document.getElementById('metricCompedCount').textContent = data.userMetrics?.compedFriends ?? 0;
+
+        document.getElementById('metricUniqueVisitors').textContent = data.trafficTelemetry?.todayUniqueVisitors ?? 0;
+        document.getElementById('metricNonSignupDrop').textContent = (data.trafficTelemetry?.landingPageDropoffRate ?? '0') + '%';
+
+        // Bottom Sparkline stats
+        document.getElementById('chartStatCallsTotal').textContent = data.callsTelemetry?.completedCalls ?? 0;
+        document.getElementById('chartStatCallsMissed').textContent = data.callsTelemetry?.missedCalls ?? 0;
+        document.getElementById('chartStatAvgDuration').textContent = (data.callsTelemetry?.avgDurationSeconds ?? 0) + 's';
+
+        document.getElementById('chartStatDgSecs').textContent = data.deepgramTelemetry?.totalSeconds ?? 0;
+        document.getElementById('chartStatLlmToks').textContent = data.llmTelemetry?.totalTokens?.toLocaleString() ?? 0;
+        document.getElementById('chartStatCogs').textContent = '$' + (data.infraCosts?.totalCogs ?? '0.00');
+
+        document.getElementById('chartStatPageviews').textContent = data.trafficTelemetry?.todayPageviews ?? 0;
+        document.getElementById('chartStatUnreg').textContent = data.trafficTelemetry?.todayUnregisteredVisitors ?? 0;
+        document.getElementById('chartStatSignups').textContent = data.trafficTelemetry?.todaySignups ?? 0;
+
+        // Render Active Rooms Table
+        renderActiveRooms(data.liveTelemetry?.activeRooms || []);
+
+        // Initialize / Update Charts
+        if (data.timeSeries) {
+          initCharts(data.timeSeries);
         }
       } catch (err) {
-        console.warn('Failed to load metrics:', err.message);
+        console.warn('Metrics fetch error:', err.message);
       }
     }
 
     function renderActiveRooms(rooms) {
       const tbody = document.getElementById('activeRoomsTableBody');
       if (!rooms || rooms.length === 0) {
-        tbody.innerHTML = `
-          <tr>
-            <td colspan="6" class="py-8 text-center text-slate-400">
-              <i data-lucide="coffee" class="w-6 h-6 mx-auto mb-2 text-slate-400"></i>
-              No active candidate rooms currently interviewing.
-            </td>
-          </tr>
-        `;
-        lucide.createIcons();
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">No active interview rooms currently in session.</td></tr>`;
         return;
       }
-
       tbody.innerHTML = rooms.map(r => `
-        <tr class="hover:bg-slate-900/40 transition">
+        <tr class="hover:bg-slate-900/50 transition">
           <td class="py-3 px-4">
-            <div class="font-bold text-white font-mono">${escapeHtml(r.roomId)}</div>
-            <div class="text-[11px] text-slate-400">${escapeHtml(r.userEmail)}</div>
+            <span class="font-mono text-white font-bold block">${escapeHtml(r.roomId)}</span>
+            <span class="text-[11px] text-slate-400 font-mono">${escapeHtml(r.userEmail)}</span>
           </td>
           <td class="py-3 px-4">
             ${r.hostActive 
-              ? '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-950/80 border border-emerald-800 text-emerald-300"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Connected</span>'
-              : '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-900 border border-slate-800 text-slate-400">Idle</span>'}
+              ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Connected</span>`
+              : `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-400">Disconnected</span>`}
           </td>
           <td class="py-3 px-4">
-            <span class="font-mono text-slate-300">${r.spectators} viewer${r.spectators === 1 ? '' : 's'}</span>
+            <span class="font-mono text-white">${r.spectators} active</span>
           </td>
           <td class="py-3 px-4">
-            <span class="uppercase tracking-wider font-bold text-[10px] px-2 py-0.5 rounded bg-slate-800 text-indigo-300">${escapeHtml(r.generationMode)}</span>
+            <span class="uppercase text-[10px] font-bold text-slate-300 px-1.5 py-0.5 rounded bg-slate-800">${escapeHtml(r.answerStyle || 'short')}</span>
           </td>
-          <td class="py-3 px-4 max-w-xs truncate text-slate-300 font-mono text-[11px]">
-            ${r.currentQuestion ? escapeHtml(r.currentQuestion) : '<span class="text-slate-400 italic">Listening...</span>'}
+          <td class="py-3 px-4 max-w-xs truncate text-slate-300">
+            ${r.currentQuestion ? escapeHtml(r.currentQuestion) : '<span class="text-slate-400 italic">Listening for recruiter...</span>'}
           </td>
           <td class="py-3 px-4 text-right">
-            <button onclick="killActiveRoom('${escapeHtml(r.roomId)}')" class="px-2.5 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 border border-rose-800/80 text-rose-300 text-[11px] font-bold transition cursor-pointer">
-              Terminate
+            <button onclick="killRoom('${r.roomId}')" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/30 text-[11px] font-semibold transition cursor-pointer">
+              Kill
             </button>
           </td>
         </tr>
       `).join('');
-      lucide.createIcons();
     }
 
-    async function fetchUserDirectory(searchQuery = '') {
+    async function fetchUsers() {
       try {
-        let url = `/api/isolated-admin/users?plan=${activePlanFilter}`;
-        if (searchQuery) url += `&q=${encodeURIComponent(searchQuery)}`;
-        const res = await fetch(url);
-        if (!res.ok) return;
+        const queryParams = new URLSearchParams();
+        if (currentPlanFilter) queryParams.set('plan', currentPlanFilter);
+        if (currentSearchQuery) queryParams.set('q', currentSearchQuery);
+
+        const res = await fetch('/api/isolated-admin/users?' + queryParams.toString());
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
-        if (data.ok) {
-          renderUserDirectory(data.users);
-        }
-      } catch (e) {}
+        if (!data.ok) return;
+
+        cachedUsers = data.users || [];
+        renderUsers(cachedUsers);
+      } catch (err) {
+        console.warn('Users fetch error:', err.message);
+      }
     }
 
-    function renderUserDirectory(users) {
+    function renderUsers(users) {
       const tbody = document.getElementById('userDirectoryTableBody');
       if (!users || users.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">No candidates match your active plan filter or search query.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">No candidates match the selected filter.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = users.map(u => {
-        const isFree = (u.plan_tier || 'free') === 'free';
-        const tierBadge = isFree
-          ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-950/80 text-amber-300 border border-amber-800">FREE TRIAL (20m)</span>'
-          : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-950/80 text-purple-300 border border-purple-800 uppercase">${escapeHtml(u.plan_tier)} PLAN</span>`;
+        // Strict Stripe Badge vs Comped Friend vs Free Trial
+        let planBadge = '';
+        if (u.isPaidSubscriber) {
+          planBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/30" title="Stripe Verified: ${escapeHtml(u.stripe_customer_id || '')}"><i data-lucide="check-circle" class="w-3 h-3 text-emerald-400"></i> Stripe Paid (${escapeHtml(u.plan_tier)})</span>`;
+        } else if (u.isCompedFriend) {
+          planBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/30" title="Comped Friend: $0 MRR"><i data-lucide="gift" class="w-3 h-3 text-indigo-400"></i> Comped Friend (${escapeHtml(u.plan_tier)})</span>`;
+        } else {
+          planBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30"><i data-lucide="sparkles" class="w-3 h-3 text-amber-400"></i> Free Trial (20m)</span>`;
+        }
 
-        const banButton = u.isBanned
-          ? `<button onclick="toggleBanUser('${u.user_id}', false)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold text-[10px] transition cursor-pointer">Unban</button>`
-          : `<button onclick="toggleBanUser('${u.user_id}', true)" class="px-2 py-1 rounded bg-rose-950/70 hover:bg-rose-900 border border-rose-800/60 text-rose-300 font-bold text-[10px] transition cursor-pointer">Ban</button>`;
-
-        const regDate = u.createdAt ? new Date(u.createdAt).toLocaleDateString() : 'N/A';
+        const effectiveMins = u.effectiveMinutes !== undefined ? u.effectiveMinutes : (u.minutes_balance || 0);
+        const regDate = u.createdAt ? new Date(u.createdAt).toLocaleDateString() : 'Unknown';
+        const lastSignIn = u.lastSignInAt ? new Date(u.lastSignInAt).toLocaleDateString() : 'Never';
 
         return `
-          <tr class="hover:bg-slate-900/40 transition ${u.isBanned ? 'opacity-60 bg-rose-950/20' : ''}">
+          <tr class="hover:bg-slate-900/50 transition ${u.isBanned ? 'opacity-40 bg-rose-950/20' : ''}">
             <td class="py-3 px-4">
-              <div class="font-semibold text-white flex items-center gap-1.5">
-                ${escapeHtml(u.email)}
-                ${u.isBanned ? '<span class="text-[9px] bg-rose-600 text-white font-black px-1.5 py-0.2 rounded">BANNED</span>' : ''}
-              </div>
-              <div class="font-mono text-[10px] text-slate-400">${escapeHtml(u.user_id)}</div>
+              <span class="font-bold text-white block">${escapeHtml(u.email)}</span>
+              <span class="text-[10px] text-slate-400 font-mono">${escapeHtml(u.user_id)}</span>
             </td>
-            <td class="py-3 px-4">${tierBadge}</td>
-            <td class="py-3 px-4 font-mono font-bold text-white text-sm">
-              ${u.effectiveMinutes}m
+            <td class="py-3 px-4">
+              ${planBadge}
+              ${u.isBanned ? `<span class="ml-1 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-600 text-white">Banned</span>` : ''}
             </td>
-            <td class="py-3 px-4 text-slate-300 text-[11px]">
-              ${isFree ? `<span class="text-amber-200 font-semibold">${u.minutes_interview ?? 10}m Int</span> / <span class="text-amber-200 font-semibold">${u.minutes_recruiter ?? 10}m Rec</span>` : 'Unrestricted Pool'}
+            <td class="py-3 px-4 font-mono font-bold ${effectiveMins > 0 ? 'text-white' : 'text-rose-400'}">
+              ${effectiveMins} mins
+            </td>
+            <td class="py-3 px-4 text-slate-300 font-mono text-[11px]">
+              ${u.minutes_interview ?? 10}m Int / ${u.minutes_recruiter ?? 10}m Rec
             </td>
             <td class="py-3 px-4 font-mono text-slate-400 text-[11px]">
               ${u.carryoverSeconds || 0}s
             </td>
-            <td class="py-3 px-4 text-slate-400 text-[11px] font-mono">
-              ${regDate}
+            <td class="py-3 px-4 text-slate-400 text-[11px]">
+              <span class="block text-slate-300">Reg: ${regDate}</span>
+              <span class="text-[10px]">Login: ${lastSignIn}</span>
             </td>
-            <td class="py-3 px-4 text-right space-x-1.5">
-              <button onclick="openAdjustModal('${u.user_id}', '${escapeHtml(u.email)}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-indigo-300 font-bold text-[11px] transition cursor-pointer">
-                Adjust
-              </button>
-              <button onclick="quickResetTrial('${u.user_id}', '${escapeHtml(u.email)}')" class="px-2 py-1 rounded bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-800/80 text-emerald-300 font-bold text-[11px] transition cursor-pointer" title="Reset to standard 20m Free Trial">
-                Reset 20m
-              </button>
-              ${banButton}
+            <td class="py-3 px-4 text-right">
+              <div class="flex items-center justify-end gap-1.5">
+                <button onclick="openAdjustModal('${u.user_id}', '${escapeHtml(u.email)}')" class="px-2 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white text-[11px] font-semibold transition cursor-pointer">
+                  Adjust
+                </button>
+                <button onclick="quickResetTrial('${u.user_id}')" class="px-2 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white text-[11px] font-semibold transition cursor-pointer" title="Reset to standard 20m free trial">
+                  Reset 20m
+                </button>
+                <button onclick="toggleUserBan('${u.user_id}', ${!u.isBanned})" class="px-2 py-1 rounded-lg ${u.isBanned ? 'bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600' : 'bg-rose-600/20 text-rose-300 hover:bg-rose-600'} hover:text-white text-[11px] font-semibold transition cursor-pointer">
+                  ${u.isBanned ? 'Unban' : 'Ban'}
+                </button>
+              </div>
             </td>
           </tr>
         `;
       }).join('');
-    }
-
-    function setPlanFilter(plan) {
-      activePlanFilter = plan;
-      const tabs = {
-        all: document.getElementById('filterTabAll'),
-        free: document.getElementById('filterTabFree'),
-        paid: document.getElementById('filterTabPaid')
-      };
-      Object.keys(tabs).forEach(k => {
-        if (k === plan) {
-          tabs[k].className = 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition cursor-pointer';
-        } else {
-          tabs[k].className = 'px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer';
-        }
-      });
-      fetchUserDirectory(document.getElementById('userSearchInput').value);
+      lucide.createIcons();
     }
 
     async function fetchTransactions() {
@@ -535,133 +831,153 @@
         const res = await fetch('/api/isolated-admin/transactions');
         if (!res.ok) return;
         const data = await res.json();
-        if (data.ok) {
-          renderTransactions(data.transactions);
+        if (!data.ok) return;
+
+        const tbody = document.getElementById('transactionsTableBody');
+        if (!data.transactions || data.transactions.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400">No transactions recorded yet.</td></tr>`;
+          return;
         }
-      } catch (e) {}
-    }
 
-    function renderTransactions(txs) {
-      const tbody = document.getElementById('transactionsTableBody');
-      if (!txs || txs.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400">No transactions recorded yet.</td></tr>`;
-        return;
+        tbody.innerHTML = data.transactions.map(t => {
+          const isNegative = t.amount_minutes < 0;
+          return `
+            <tr class="hover:bg-slate-900/50 transition">
+              <td class="py-2.5 px-4 font-mono text-slate-400 text-[11px]">${new Date(t.created_at).toLocaleString()}</td>
+              <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-800 text-slate-300">${escapeHtml(t.transaction_type)}</span></td>
+              <td class="py-2.5 px-4 font-mono font-bold ${isNegative ? 'text-rose-400' : 'text-emerald-400'}">${t.amount_minutes > 0 ? '+' : ''}${t.amount_minutes}m</td>
+              <td class="py-2.5 px-4 font-mono text-white">${t.balance_after ?? 'N/A'}m</td>
+              <td class="py-2.5 px-4 text-slate-300 max-w-xs truncate">${escapeHtml(t.description || 'Automatic ledger deduction')}</td>
+            </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        console.warn('Transactions fetch error:', err.message);
       }
-
-      tbody.innerHTML = txs.map(t => {
-        const d = new Date(t.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        const isNegative = t.amount_minutes < 0;
-        return `
-          <tr class="hover:bg-slate-900/40 transition">
-            <td class="py-2 px-4 text-slate-400 font-mono text-[11px]">${d}</td>
-            <td class="py-2 px-4 font-mono font-semibold text-slate-300">${escapeHtml(t.transaction_type)}</td>
-            <td class="py-2 px-4 font-mono font-bold ${isNegative ? 'text-rose-400' : 'text-emerald-400'}">
-              ${isNegative ? '' : '+'}${t.amount_minutes}m
-            </td>
-            <td class="py-2 px-4 font-mono text-white font-bold">${t.balance_after}m</td>
-            <td class="py-2 px-4 text-slate-400 text-[11px] max-w-xs truncate">${escapeHtml(t.description)}</td>
-          </tr>
-        `;
-      }).join('');
     }
 
+    function setPlanFilter(filter) {
+      currentPlanFilter = filter;
+      ['filterTabAll', 'filterTabFree', 'filterTabPaid', 'filterTabComped'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (id === 'filterTab' + capitalize(filter)) {
+          el.className = 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition cursor-pointer';
+        } else {
+          el.className = 'px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer';
+        }
+      });
+      fetchUsers();
+    }
+
+    function capitalize(str) {
+      return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    let searchTimer = null;
     function handleUserSearch(val) {
-      if (refreshDebounce) clearTimeout(refreshDebounce);
-      refreshDebounce = setTimeout(() => {
-        fetchUserDirectory(val);
-      }, 300);
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        currentSearchQuery = val;
+        fetchUsers();
+      }, 250);
     }
 
     function openAdjustModal(userId, email) {
-      selectedUserIdForModal = userId;
+      targetUserIdForAdjust = userId;
       document.getElementById('modalTargetEmail').textContent = email;
       document.getElementById('modalDeltaMinutesInput').value = '';
       document.getElementById('modalPlanTierSelect').value = '';
+      document.getElementById('modalMarkCompedCheckbox').checked = false;
+      document.getElementById('modalStatusMsg').classList.add('hidden');
       document.getElementById('adjustMinutesModal').classList.remove('hidden');
     }
 
     function closeAdjustModal() {
-      selectedUserIdForModal = null;
       document.getElementById('adjustMinutesModal').classList.add('hidden');
+      targetUserIdForAdjust = null;
     }
 
-    function setPresetDelta(mins) {
-      document.getElementById('modalDeltaMinutesInput').value = mins;
+    function setPresetDelta(amount) {
+      document.getElementById('modalDeltaMinutesInput').value = amount;
     }
 
     async function submitAdjustMinutes() {
-      if (!selectedUserIdForModal) return;
-      const rawDelta = document.getElementById('modalDeltaMinutesInput').value.trim();
-      const deltaMinutes = rawDelta !== '' ? parseInt(rawDelta, 10) : undefined;
-      const newTier = document.getElementById('modalPlanTierSelect').value || undefined;
+      if (!targetUserIdForAdjust) return;
+      const deltaMinutes = parseInt(document.getElementById('modalDeltaMinutesInput').value, 10);
+      const newTier = document.getElementById('modalPlanTierSelect').value;
+      const markComped = document.getElementById('modalMarkCompedCheckbox').checked;
 
-      const confirmBtn = document.getElementById('confirmAdjustBtn');
-      confirmBtn.disabled = true;
-      confirmBtn.textContent = 'Applying...';
+      const submitBtn = document.getElementById('modalSubmitBtn');
+      const statusMsg = document.getElementById('modalStatusMsg');
+      submitBtn.disabled = true;
 
       try {
         const res = await fetch('/api/isolated-admin/adjust-minutes', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            userId: selectedUserIdForModal,
-            deltaMinutes,
-            newTier
+            userId: targetUserIdForAdjust,
+            deltaMinutes: isNaN(deltaMinutes) ? undefined : deltaMinutes,
+            newTier: newTier || undefined,
+            markComped
           })
         });
-        const result = await res.json();
-        if (result.ok) {
-          closeAdjustModal();
-          fetchUserDirectory(document.getElementById('userSearchInput').value);
-          fetchDashboardMetrics();
-          fetchTransactions();
+        const data = await res.json();
+        if (data.ok) {
+          statusMsg.textContent = 'Adjustment saved successfully!';
+          statusMsg.className = 'text-center font-medium text-emerald-400 block';
+          setTimeout(() => {
+            closeAdjustModal();
+            refreshDashboard();
+          }, 700);
         } else {
-          alert('Error: ' + (result.error || result.message));
+          statusMsg.textContent = data.error || 'Failed to adjust';
+          statusMsg.className = 'text-center font-medium text-rose-400 block';
         }
-      } catch (e) {
-        alert('Network request failed');
+      } catch (err) {
+        statusMsg.textContent = err.message;
+        statusMsg.className = 'text-center font-medium text-rose-400 block';
       } finally {
-        confirmBtn.disabled = false;
-        confirmBtn.textContent = 'Apply Adjustment';
+        submitBtn.disabled = false;
       }
     }
 
-    async function quickResetTrial(userId, email) {
-      if (!confirm(`Reset candidate ${email} to fresh 20-minute Free Trial?`)) return;
+    async function quickResetTrial(userId) {
+      if (!confirm('Reset this candidate back to standard 20m Free Trial?')) return;
       try {
         const res = await fetch('/api/isolated-admin/adjust-minutes', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ userId, resetTrial: true })
         });
-        const result = await res.json();
-        if (result.ok) {
-          fetchUserDirectory(document.getElementById('userSearchInput').value);
-          fetchDashboardMetrics();
-          fetchTransactions();
-        }
-      } catch (e) {}
+        const data = await res.json();
+        if (data.ok) refreshDashboard();
+        else alert(data.error);
+      } catch (e) {
+        alert(e.message);
+      }
     }
 
-    async function toggleBanUser(userId, ban) {
-      const verb = ban ? 'Ban' : 'Unban';
-      if (!confirm(`${verb} this candidate account? ${ban ? 'This will instantly sever all active live rooms.' : ''}`)) return;
+    async function toggleUserBan(userId, ban) {
+      const action = ban ? 'BAN and revoke access for' : 'UNBAN';
+      if (!confirm(`Are you sure you want to ${action} this candidate?`)) return;
       try {
         const res = await fetch('/api/isolated-admin/toggle-ban', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ userId, ban })
         });
-        const result = await res.json();
-        if (result.ok) {
-          fetchUserDirectory(document.getElementById('userSearchInput').value);
-          fetchDashboardMetrics();
-        }
-      } catch (e) {}
+        const data = await res.json();
+        if (data.ok) refreshDashboard();
+        else alert(data.error);
+      } catch (e) {
+        alert(e.message);
+      }
     }
 
-    async function killActiveRoom(roomId) {
-      if (!confirm(`Terminate active room "${roomId}"? This will disconnect host and spectators immediately.`)) return;
+    async function killRoom(roomId) {
+      if (!confirm(`Terminate active room session "${roomId}" immediately?`)) return;
       try {
         const res = await fetch('/api/isolated-admin/kill-room', {
           method: 'POST',
@@ -669,23 +985,21 @@
           body: JSON.stringify({ roomId })
         });
         const data = await res.json();
-        if (data.ok) {
-          fetchDashboardMetrics();
-        }
-      } catch (e) {}
+        if (data.ok) refreshDashboard();
+        else alert(data.error);
+      } catch (e) {
+        alert(e.message);
+      }
     }
 
     function refreshDashboard() {
       const icon = document.getElementById('refreshIcon');
       if (icon) icon.classList.add('animate-spin');
-      Promise.all([
-        fetchDashboardMetrics(),
-        fetchUserDirectory(document.getElementById('userSearchInput').value),
-        fetchTransactions()
-      ]).finally(() => {
+      Promise.all([fetchMetrics(), fetchUsers(), fetchTransactions()]).finally(() => {
         setTimeout(() => {
           if (icon) icon.classList.remove('animate-spin');
-        }, 500);
+          lucide.createIcons();
+        }, 400);
       });
     }
 
@@ -698,11 +1012,15 @@
         .replace(/"/g, '&quot;');
     }
 
-    // Auto-refresh cadence: every 8s
+    // Auto-refresh timer every 8 seconds
+    setInterval(() => {
+      fetchMetrics();
+      fetchTransactions();
+    }, 8000);
+
+    // Initial load
     window.addEventListener('DOMContentLoaded', () => {
-      lucide.createIcons();
       refreshDashboard();
-      setInterval(fetchDashboardMetrics, 8000);
     });
   </script>
 </body>

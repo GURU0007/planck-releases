@@ -5,16 +5,18 @@
  * 1. Independent middleware and handlers that do not mutate or interrupt existing live copilot flows.
  * 2. Unauthenticated / non-admin requests receive a plain 404 Not Found to prevent route enumeration.
  * 3. Mounts cleanly without touching Deepgram, WebRTC, P2P, or prompter pipelines.
- * 4. Implements ALL 5 specification modules:
+ * 4. Implements ALL 5 specification modules + Advanced Datadog Telemetry:
  *    - Module 1: Real-Time Active Operations & Telemetry
- *    - Module 2: User Directory & Quotas (Dedicated Free Trial vs Paid filter)
+ *    - Module 2: User Directory & Quotas (Strict Stripe Paid vs Comped Friends vs Free Trial filter)
  *    - Module 3: Financials, Subscriptions & Credit Ledger Audit
- *    - Module 4: Infrastructure Cost & LLM/STT Burn Watchdog
+ *    - Module 4: Infrastructure Cost & LLM/STT Burn Watchdog (Deepgram Nova-3 & Groq LLM)
  *    - Module 5: Fraud, Multi-Accounting & IP/Session Anomaly Detection
+ *    - Telemetry: Calls (active, missed, duration), Traffic (unique vs non-signup visitors, logins, signups)
  */
 
 const express = require('express');
 const path = require('path');
+const { telemetry } = require('./telemetry_service.js');
 
 function createAdminRouter({
   supabase,
@@ -84,7 +86,7 @@ function createAdminRouter({
     res.sendFile(path.join(__dirname, 'private_views', 'admin_vault.html'));
   });
 
-  // 3. API: Module 1 & 4 - System Metrics, Infrastructure Burn & Active Operations
+  // 3. API: Module 1, 4 & Datadog Telemetry - System Metrics, Infrastructure Burn, Calls & Funnel
   router.get('/api/isolated-admin/metrics', requireAdmin, async (req, res) => {
     try {
       // Live In-Memory Telemetry
@@ -110,10 +112,12 @@ function createAdminRouter({
       }
 
       const activeCallsCount = activeCallMeters ? activeCallMeters.size : 0;
+      const telemetryMetrics = telemetry.getTelemetryMetrics(activeCallsCount);
 
       // Aggregates & Ledger Inspection from Supabase
       let totalUsersCount = 0;
       let paidUsersCount = 0;
+      let compedFriendsCount = 0;
       let freeTrialsCount = 0;
       let totalMinutesGranted = 0;
       let totalMinutesConsumed = 0;
@@ -123,17 +127,31 @@ function createAdminRouter({
         const { count: uCount } = await supabase.from('user_subscriptions').select('*', { count: 'exact', head: true });
         totalUsersCount = uCount || 0;
 
-        const { data: subs } = await supabase.from('user_subscriptions').select('plan_tier, minutes_balance, total_minutes_granted').limit(2000);
+        const { data: subs } = await supabase
+          .from('user_subscriptions')
+          .select('plan_tier, minutes_balance, total_minutes_granted, stripe_customer_id, stripe_subscription_id')
+          .limit(3000);
+
         if (subs && subs.length > 0) {
           subs.forEach(s => {
-            if (s.plan_tier === 'free') {
-              freeTrialsCount++;
-            } else {
+            // STRICT STRIPE CLASSIFICATION:
+            // Only add revenue and classify as paid if user has an active Stripe payment ID!
+            // Friends given starter/pro manually without Stripe contribute $0 MRR and fall under Comped/Trial.
+            const hasStripePayment = Boolean(s.stripe_customer_id || s.stripe_subscription_id);
+            const isPaidPlan = s.plan_tier && s.plan_tier !== 'free';
+
+            if (isPaidPlan && hasStripePayment) {
               paidUsersCount++;
               if (s.plan_tier === 'starter') estimatedEstGrossRevenue += 19.99;
               else if (s.plan_tier === 'pro') estimatedEstGrossRevenue += 29.99;
               else if (s.plan_tier === 'elite') estimatedEstGrossRevenue += 39.99;
+            } else if (isPaidPlan && !hasStripePayment) {
+              compedFriendsCount++;
+              // Comped friend accounts contribute $0 to MRR
+            } else {
+              freeTrialsCount++;
             }
+
             const granted = s.total_minutes_granted || (s.plan_tier === 'free' ? 20 : 0);
             const remaining = s.minutes_balance || 0;
             totalMinutesGranted += granted;
@@ -143,13 +161,14 @@ function createAdminRouter({
       }
 
       // Infrastructure Cost Models (Exact 2026 Unit Costs)
-      // Deepgram Nova-3: $0.0043/min
+      // Deepgram Nova-3: $0.0043/min ($0.00007167/sec)
       // Groq Llama 3.3 70B: ~$0.59/1M tokens (est. 450 tokens/min = $0.00026/min)
-      // Total COGS: ~$0.0046 per active minute
-      const estimatedDeepgramCost = (totalMinutesConsumed * 0.0043);
-      const estimatedGroqCost = (totalMinutesConsumed * 0.00026);
-      const totalCOGS = estimatedDeepgramCost + estimatedGroqCost;
-      const netGrossMargin = estimatedEstGrossRevenue > 0 ? ((estimatedEstGrossRevenue - totalCOGS) / estimatedEstGrossRevenue) * 100 : 0;
+      const deepgramCost = (totalMinutesConsumed * 0.0043) + parseFloat(telemetryMetrics.deepgram.totalCost);
+      const groqCost = (totalMinutesConsumed * 0.00026) + parseFloat(telemetryMetrics.llm.totalCost);
+      const totalCOGS = deepgramCost + groqCost;
+      const netGrossMargin = estimatedEstGrossRevenue > 0
+        ? Math.max(0, ((estimatedEstGrossRevenue - totalCOGS) / estimatedEstGrossRevenue) * 100)
+        : 0;
 
       return res.json({
         ok: true,
@@ -162,18 +181,25 @@ function createAdminRouter({
         userMetrics: {
           totalUsers: totalUsersCount,
           paidSubscribers: paidUsersCount,
-          freeTrialAccounts: freeTrialsCount,
+          compedFriends: compedFriendsCount,
+          freeTrialAccounts: freeTrialsCount + compedFriendsCount, // Total non-paying accounts
+          pureFreeTrials: freeTrialsCount,
           totalMinutesGranted,
           totalMinutesConsumed,
           estimatedMRR: estimatedEstGrossRevenue.toFixed(2),
           conversionRate: totalUsersCount > 0 ? ((paidUsersCount / totalUsersCount) * 100).toFixed(1) : 0
         },
         infraCosts: {
-          deepgramCost: estimatedDeepgramCost.toFixed(2),
-          groqCost: estimatedGroqCost.toFixed(2),
+          deepgramCost: deepgramCost.toFixed(2),
+          groqCost: groqCost.toFixed(2),
           totalCogs: totalCOGS.toFixed(2),
           grossMarginPct: netGrossMargin.toFixed(1)
         },
+        callsTelemetry: telemetryMetrics.calls,
+        deepgramTelemetry: telemetryMetrics.deepgram,
+        llmTelemetry: telemetryMetrics.llm,
+        trafficTelemetry: telemetryMetrics.traffic,
+        timeSeries: telemetryMetrics.timeSeries,
         adminSession: {
           email: req.adminUser.email
         }
@@ -184,30 +210,23 @@ function createAdminRouter({
     }
   });
 
-  // 4. API: Module 2 & 5 - Search Users, Filter by Free Trial vs Paid, Multi-Account Fraud Inspection
+  // 4. API: Module 2 & 5 - Search Users, Strict Stripe vs Comped Friends filter, Multi-Account Fraud Inspection
   router.get('/api/isolated-admin/users', requireAdmin, async (req, res) => {
     try {
       if (!supabase) return res.status(500).json({ ok: false, error: 'Database not initialized' });
       const query = (req.query.q || '').trim().toLowerCase();
-      const planFilter = (req.query.plan || 'all').toLowerCase(); // 'all', 'free', 'paid'
-      const limit = Math.min(100, parseInt(req.query.limit, 10) || 50);
+      const planFilter = (req.query.plan || 'all').toLowerCase(); // 'all', 'free', 'paid', 'comped'
+      const limit = Math.min(200, parseInt(req.query.limit, 10) || 100);
 
-      let subQuery = supabase
+      const { data: subs, error } = await supabase
         .from('user_subscriptions')
-        .select('user_id, plan_tier, minutes_balance, minutes_interview, minutes_recruiter, total_minutes_granted, created_at, updated_at')
+        .select('user_id, plan_tier, minutes_balance, minutes_interview, minutes_recruiter, total_minutes_granted, stripe_customer_id, stripe_subscription_id, created_at, updated_at')
         .order('updated_at', { ascending: false })
         .limit(limit);
 
-      if (planFilter === 'free') {
-        subQuery = subQuery.eq('plan_tier', 'free');
-      } else if (planFilter === 'paid') {
-        subQuery = subQuery.neq('plan_tier', 'free');
-      }
-
-      const { data: subs, error } = await subQuery;
       if (error) throw error;
 
-      // Augment subscriptions with user emails and metadata from auth
+      // Augment subscriptions with user emails, metadata from auth, and strict Stripe payment classification
       const augmented = await Promise.all((subs || []).map(async (s) => {
         let email = 'Unknown';
         let createdAt = s.created_at;
@@ -226,6 +245,12 @@ function createAdminRouter({
         const pending = pendingSubscriptionUpdates?.get(s.user_id);
         const effectiveMinutes = pending?.minutes_balance !== undefined ? pending.minutes_balance : s.minutes_balance;
 
+        // Strict classification:
+        const hasStripe = Boolean(s.stripe_customer_id || s.stripe_subscription_id);
+        const isPaidSubscriber = s.plan_tier !== 'free' && hasStripe;
+        const isCompedFriend = s.plan_tier !== 'free' && !hasStripe;
+        const isFreeTrial = s.plan_tier === 'free';
+
         return {
           ...s,
           email,
@@ -233,13 +258,33 @@ function createAdminRouter({
           lastSignInAt,
           isBanned,
           effectiveMinutes,
-          carryoverSeconds: userUnbilledSeconds?.get(s.user_id) || 0
+          carryoverSeconds: userUnbilledSeconds?.get(s.user_id) || 0,
+          hasStripe,
+          isPaidSubscriber,
+          isCompedFriend,
+          isFreeTrial,
+          userCategory: isPaidSubscriber ? 'paid' : (isCompedFriend ? 'comped' : 'free')
         };
       }));
 
-      const filtered = query
-        ? augmented.filter(u => u.email.toLowerCase().includes(query) || u.user_id.toLowerCase().includes(query))
-        : augmented;
+      // Filter by plan category strictly
+      let filtered = augmented;
+      if (planFilter === 'paid') {
+        filtered = filtered.filter(u => u.isPaidSubscriber);
+      } else if (planFilter === 'free') {
+        // Free Trial candidates & Comped friends without Stripe payment fall here
+        filtered = filtered.filter(u => u.isFreeTrial || u.isCompedFriend);
+      } else if (planFilter === 'comped') {
+        filtered = filtered.filter(u => u.isCompedFriend);
+      }
+
+      if (query) {
+        filtered = filtered.filter(u =>
+          u.email.toLowerCase().includes(query) ||
+          u.user_id.toLowerCase().includes(query) ||
+          (u.stripe_customer_id && u.stripe_customer_id.toLowerCase().includes(query))
+        );
+      }
 
       return res.json({ ok: true, users: filtered });
     } catch (err) {
@@ -267,11 +312,11 @@ function createAdminRouter({
     }
   });
 
-  // 6. API: Adjust User Minutes / Reset Trial
+  // 6. API: Adjust User Minutes / Reset Trial / Mark Comped Friend
   router.post('/api/isolated-admin/adjust-minutes', requireAdmin, async (req, res) => {
     try {
       if (!supabase) return res.status(500).json({ ok: false, error: 'Database unavailable' });
-      const { userId, deltaMinutes, newTier, resetTrial } = req.body;
+      const { userId, deltaMinutes, newTier, resetTrial, markComped } = req.body;
       if (!userId) return res.status(400).json({ ok: false, error: 'userId is required' });
 
       const { data: existingSub, error: fetchErr } = await supabase
@@ -288,6 +333,8 @@ function createAdminRouter({
       let newInterview = existingSub.minutes_interview ?? 10;
       let newRecruiter = existingSub.minutes_recruiter ?? 10;
       let planTier = existingSub.plan_tier || 'free';
+      let stripeCustomerId = existingSub.stripe_customer_id;
+      let stripeSubId = existingSub.stripe_subscription_id;
 
       if (resetTrial) {
         newBal = 20;
@@ -303,6 +350,11 @@ function createAdminRouter({
         if (newTier) {
           planTier = newTier;
         }
+        if (markComped) {
+          // If marking as friend/comped, clear Stripe IDs so they never falsely inflate MRR
+          stripeCustomerId = null;
+          stripeSubId = null;
+        }
       }
 
       const updatePayload = {
@@ -310,6 +362,8 @@ function createAdminRouter({
         minutes_interview: newInterview,
         minutes_recruiter: newRecruiter,
         plan_tier: planTier,
+        stripe_customer_id: stripeCustomerId,
+        stripe_subscription_id: stripeSubId,
         updated_at: new Date().toISOString()
       };
 
@@ -333,12 +387,12 @@ function createAdminRouter({
         amount_minutes: deltaMinutes || (resetTrial ? 20 : 0),
         balance_after: newBal,
         transaction_type: resetTrial ? 'admin_reset_trial' : 'admin_adjustment',
-        description: `Manual adjustment by admin (${req.adminUser.email}): ${resetTrial ? 'Reset to 20m trial' : `${deltaMinutes > 0 ? '+' : ''}${deltaMinutes} mins`}`
+        description: `Manual adjustment by admin (${req.adminUser.email}): ${resetTrial ? 'Reset to 20m trial' : `${deltaMinutes > 0 ? '+' : ''}${deltaMinutes} mins`}${markComped ? ' (Comped Friend - $0 MRR)' : ''}`
       }).catch(e => console.warn('[Admin Audit Log Warn]:', e.message));
 
       return res.json({
         ok: true,
-        message: `Successfully updated user. Balance: ${newBal} mins, Tier: ${planTier}`,
+        message: `Successfully updated user. Balance: ${newBal} mins, Tier: ${planTier}${markComped ? ' (Comped Friend)' : ''}`,
         subscription: updated
       });
     } catch (err) {
