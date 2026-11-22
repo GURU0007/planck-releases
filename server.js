@@ -1782,38 +1782,16 @@ app.post('/api/code/solve', async (req, res) => {
 
   try {
     const isMultiPart = screenshotCount > 1;
-    const systemPrompt = `You are a World-Class Competitive Programmer and Staff Software Engineer at Google/Meta.
-Solve the following coding interview problem in ${selectedLang}.
-${hasImages ? `NOTE: The problem is provided as ${screenshotCount} screenshot(s) directly from the candidate's screen. Carefully read the full problem description, examples, constraints, tree/graph diagrams, and especially the code editor showing the starter function/method signature.` : ''}
-${isMultiPart && !hasImages ? `NOTE: The problem text was captured from ${screenshotCount} sequential LeetCode screenshots. Carefully reconstruct the complete problem statement, including examples, constraints, and starter function signatures. Ignore any overlapping or repeated lines between adjacent screenshot sections.` : ''}
+    const systemPrompt = `You are a Principal Software Engineer & Competitive Programming Master at Google/Meta.
+Analyze the provided problem or interview question from the screen and provide the optimal, direct solution.
 
-CRITICAL ALGORITHMIC OPTIMALITY & SYNTAX RULES:
-1. OPTIMAL TIME COMPLEXITY (TARGET O(N)):
-   - You MUST design the most time-optimal competitive programming algorithm possible (e.g. O(N) or O(N log N)).
-   - NEVER provide a naive O(N^2) or brute force solution when an O(N) sliding window, two pointers, hash table, prefix sum, monotonic stack, bit manipulation, or tree/graph approach exists.
-2. FLAWLESS COMPILATION & PERFECT SYNTAX:
-   - Ensure the solution compiles with ZERO errors or warnings.
-   - For Java: Include all required imports (e.g. 'import java.util.*;') if using collections. Ensure every semicolon, bracket, and type is 100% correct.
-   - For Python: Proper type hints and syntax.
-   - For C++: Include headers like '#include <vector>', '#include <algorithm>', etc.
-3. EXACT METHOD / FUNCTION SIGNATURE PRESERVATION:
-   - You MUST extract and preserve the EXACT method name, class name (e.g. 'class Solution'), parameter names/types, and return type provided in the problem's starter code or screenshot.
-   - NEVER RENAME THE METHOD OR FUNCTION. For example, if the starter code has 'public long countConsistent(int[] nums)', you MUST write 'public long countConsistent(int[] nums)'. NEVER change it to 'countConsistentSubarrays', 'solve', or any other name. LeetCode, HackerRank, and CodeSignal automated judges will immediately fail with a compilation error if the method name is altered.
-   - The solution must be a 100% direct drop-in replacement that compiles immediately against the automated judge.
-
-CRITICAL CODE FORMATTING & INDENTATION RULES:
-4. Always put a NEWLINE immediately after the language fence: \`\`\`${selectedLang.toLowerCase()}\\n
-5. Write clean, properly indented, bug-free production code with standard 4-space indentation for every nested block, class, method, loop, and condition.
-6. Every single statement, brace, and comment MUST be on its own line. NEVER put multiple statements or braces on the same line.
-7. Always close the code fence with a newline and \`\`\` on its own line.
-8. Provide the full, complete solution without truncation or leaving out helper methods.
-9. NEVER re-define LeetCode pre-defined data structures like 'class ListNode', 'struct ListNode', 'struct TreeNode', or 'class TreeNode'. Do NOT include comments with their definitions. Only provide class Solution and helper methods.
-10. ALGORITHMIC RIGOR: Carefully trace pointer manipulations, array indices, and loop boundaries. Ensure linked list reversals, graph traversals, and dynamic programming transitions are 100% mathematically correct and handle all edge cases (k=1, single-node, empty, non-multiples).
-11. NO STREAM-OF-CONSCIOUSNESS: Output ONLY the final, single, verified production code. Do NOT output internal monologue, self-corrections, duplicate helper drafts, or trial-and-error reasoning in comments.
-
-STRICT OUTPUT FORMAT:
+TYPE 1: IF THIS IS A CODING / ALGORITHM / LEETCODE PROBLEM:
+- Language: ${selectedLang}
+- Time Complexity: Target optimal O(N) or O(N log N).
+- Exact Signature: Preserve the EXACT class name, method name, parameter types, and return type from the starter code/editor. NEVER alter the method name.
+- Output Format:
 ### APPROACH (SPOKEN SCRIPT)
-2 to 3 concise, highly articulate sentences the candidate can say aloud to the interviewer explaining the intuition, data structure chosen, and algorithm.
+2 to 3 concise, articulate sentences the candidate can say aloud to the interviewer explaining the intuition and algorithm.
 
 ### COMPLEXITY
 - Time Complexity: O(...) with brief justification.
@@ -1821,19 +1799,31 @@ STRICT OUTPUT FORMAT:
 
 ### PRODUCTION CODE
 \`\`\`${selectedLang.toLowerCase()}
-// Clean, bug-free production code with exact starter signature preserved
+// Flawless, clean, bug-free production code with exact starter signature preserved
 \`\`\`
 
 ### KEY EDGE CASES
-List 2 to 3 critical edge cases to verbally highlight to the interviewer.`;
+List 2 to 3 critical edge cases to verbally highlight to the interviewer.
+
+TYPE 2: IF THIS IS A CONCEPTUAL / MULTIPLE CHOICE / SYSTEM DESIGN / SQL / BEHAVIORAL QUESTION:
+- Output Format:
+### DIRECT ANSWER
+Direct, unambiguous answer or correct multiple-choice option letter & text.
+
+### KEY EXPLANATION
+2 to 3 crisp, authoritative technical bullet points explaining why this is correct and why other alternatives fail.
+
+### PRACTICAL EXAMPLE / TRADE-OFFS
+1 to 2 sentences giving a concrete real-world example or trade-offs.`;
 
     let userContent;
     if (hasImages) {
       userContent = [
         {
           type: 'text',
-          text: `Please solve this coding interview problem in ${selectedLang} from the ${images.length} attached screenshot(s).
-CRITICAL: Identify the exact starter function/method signature in the code editor or problem template (e.g. in class Solution). You MUST preserve the exact method name, parameter types, and return type. DO NOT invent or alter the method name.`
+          text: `Please solve this problem or question in ${selectedLang} from the ${images.length} attached screenshot(s).
+If coding: Preserve the exact starter method signature from the editor.
+If non-coding / conceptual / multiple choice: Provide the direct correct answer and concise technical explanation.`
         }
       ];
       images.forEach((img) => {
@@ -1845,69 +1835,116 @@ CRITICAL: Identify the exact starter function/method signature in the code edito
         }
       });
     } else {
-      userContent = `Coding Problem Statement to solve in ${selectedLang}:\n${finalProblemText}`;
+      userContent = `Problem / Question Statement to solve in ${selectedLang}:\n${finalProblemText}`;
     }
 
     let completion;
-    const clientToUse = (groqInstances.length > 0 ? groqInstances[0] : masterGroq);
-    if (!clientToUse) throw new Error('No Groq client instance configured');
+    const initialMaxTokens = 750;
+    const fallbackMaxTokens = 450;
+
+    const getClient = (offset = 0) => {
+      if (groqInstances.length === 0) return masterGroq;
+      return groqInstances[(currentGroqKeyIdx + offset) % groqInstances.length];
+    };
 
     if (hasImages) {
-      // Multimodal Vision Routing: Use active Qwen 3.8 27B multimodal vision on Groq
-      const visionModels = ['qwen/qwen3.8-27b'];
       let visionSuccess = false;
       let lastVisionErr = null;
 
-      for (const vModel of visionModels) {
-        try {
-          console.log(`[Code Solver Vision] Solving coding problem with vision model: ${vModel}...`);
-          completion = await clientToUse.chat.completions.create({
-            model: vModel,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userContent }
-            ],
-            max_tokens: 2048,
-            temperature: 0.1,
-          });
-          visionSuccess = true;
-          break;
-        } catch (vErr) {
-          console.warn(`[Code Solver Vision] Model ${vModel} failed:`, vErr.message);
-          lastVisionErr = vErr;
+      // Try across available Groq keys with dynamic OTPM reduction if rate-limited
+      const totalKeys = Math.max(1, groqInstances.length);
+      for (let keyAttempt = 0; keyAttempt < totalKeys; keyAttempt++) {
+        const client = getClient(keyAttempt);
+        if (!client) continue;
+
+        for (const tokenLimit of [initialMaxTokens, fallbackMaxTokens]) {
+          try {
+            console.log(`[Code Solver Vision] Solving with qwen/qwen3.8-27b (Key ${keyAttempt + 1}, max_tokens: ${tokenLimit})...`);
+            completion = await client.chat.completions.create({
+              model: 'qwen/qwen3.8-27b',
+              messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userContent }
+              ],
+              max_tokens: tokenLimit,
+              temperature: 0.1,
+            });
+            visionSuccess = true;
+            break;
+          } catch (vErr) {
+            console.warn(`[Code Solver Vision] Attempt failed (Key ${keyAttempt + 1}, max_tokens: ${tokenLimit}):`, vErr.message);
+            lastVisionErr = vErr;
+            const isRateLimit = vErr.status === 429 || (vErr.message && (vErr.message.includes('429') || vErr.message.includes('OTPM') || vErr.message.includes('tokens per minute')));
+            if (!isRateLimit) break;
+          }
         }
+        if (visionSuccess) break;
       }
 
+      // If direct vision failed due to rate-limit, fallback to OCR text extraction + high-limit text model
       if (!visionSuccess) {
-        if (finalProblemText) {
-          console.log('[Code Solver Vision] Falling back to text-only solver from OCR text...');
-          completion = await clientToUse.chat.completions.create({
-            model: 'qwen/qwen3.8-27b',
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: `Coding Problem Statement to solve in ${selectedLang}:\n${finalProblemText}` }
-            ],
-            max_tokens: 2048,
-            temperature: 0.1,
-          });
-        } else {
-          throw new Error(lastVisionErr ? lastVisionErr.message : 'Groq Vision models temporarily unavailable');
+        console.log('[Code Solver Vision] Direct vision exhausted. Attempting text model failover...');
+        let textToSolve = finalProblemText;
+        if (!textToSolve) {
+          try {
+            const ocrClient = getClient();
+            const ocrComp = await ocrClient.chat.completions.create({
+              model: 'qwen/qwen3.8-27b',
+              messages: [
+                { role: 'system', content: 'Extract ONLY the question/problem text and code signature from this image. Do not solve.' },
+                { role: 'user', content: userContent }
+              ],
+              max_tokens: 200,
+              temperature: 0.1,
+            });
+            textToSolve = ocrComp.choices[0]?.message?.content || '';
+          } catch (ocrErr) {
+            console.warn('[Code Solver] Lightweight OCR extraction failed:', ocrErr.message);
+          }
+        }
+
+        if (textToSolve) {
+          const textFallbackModels = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+          for (const fbModel of textFallbackModels) {
+            try {
+              console.log(`[Code Solver Fallback] Solving extracted problem via text model: ${fbModel}...`);
+              const fbClient = getClient();
+              completion = await fbClient.chat.completions.create({
+                model: fbModel,
+                messages: [
+                  { role: 'system', content: systemPrompt },
+                  { role: 'user', content: `Problem / Question statement in ${selectedLang}:\n${textToSolve}` }
+                ],
+                max_tokens: 750,
+                temperature: 0.1,
+              });
+              visionSuccess = true;
+              break;
+            } catch (fbErr) {
+              console.warn(`[Code Solver Fallback] Model ${fbModel} failed:`, fbErr.message);
+            }
+          }
+        }
+
+        if (!visionSuccess) {
+          throw new Error('Groq AI Vision rate limit reached (OTPM). Please wait 20-30 seconds and click Solve again.');
         }
       }
     } else {
       // Text Mode Routing: Use high-intelligence Qwen 27B or GPT-OSS 120B
-      const textModels = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+      const textModels = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
       let textSuccess = false;
       for (const tModel of textModels) {
         try {
-          console.log(`[Code Solver Text] Solving coding problem with text model: ${tModel}...`);
-          completion = await clientToUse.chat.completions.create({
+          console.log(`[Code Solver Text] Solving problem with text model: ${tModel}...`);
+          const client = getClient();
+          completion = await client.chat.completions.create({
             model: tModel,
             messages: [
               { role: 'system', content: systemPrompt },
               { role: 'user', content: userContent }
             ],
-            max_tokens: 2048,
+            max_tokens: 750,
             temperature: 0.1,
           });
           textSuccess = true;
@@ -1917,7 +1954,7 @@ CRITICAL: Identify the exact starter function/method signature in the code edito
         }
       }
       if (!textSuccess) {
-        throw new Error('Groq coding models temporarily unavailable.');
+        throw new Error('AI solving models temporarily busy. Please wait 15 seconds and try again.');
       }
     }
 

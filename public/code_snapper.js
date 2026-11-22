@@ -87,8 +87,8 @@
     const canvas = document.createElement('canvas');
     let w = videoEl.videoWidth || 1280;
     let h = videoEl.videoHeight || 720;
-    if (w > 1920) {
-      const scale = 1920 / w;
+    if (w > 1280) {
+      const scale = 1280 / w;
       w = Math.round(w * scale);
       h = Math.round(h * scale);
     }
@@ -98,7 +98,7 @@
     ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
     const black = isBlackCanvas(canvas);
     return {
-      dataUrl: canvas.toDataURL('image/jpeg', 0.88),
+      dataUrl: canvas.toDataURL('image/jpeg', 0.82),
       isBlack: black
     };
   }
@@ -744,7 +744,17 @@
     const alert = modal.querySelector('#codeErrorAlert');
     const msg = modal.querySelector('#codeErrorMsg');
     if (alert && msg) {
-      msg.textContent = errText;
+      let friendlyText = errText;
+      if (errText && (errText.includes('429') || errText.includes('tokens per minute') || errText.includes('OTPM'))) {
+        friendlyText = '⚡ AI rate limit reached (tokens per minute). Please wait 20-30 seconds and click Solve again.';
+      } else if (errText && errText.includes('{')) {
+        try {
+          const jsonStart = errText.indexOf('{');
+          const parsed = JSON.parse(errText.substring(jsonStart));
+          friendlyText = parsed.error?.message || parsed.message || parsed.error || errText;
+        } catch (e) {}
+      }
+      msg.textContent = friendlyText;
       alert.classList.remove('hidden');
     }
   }
