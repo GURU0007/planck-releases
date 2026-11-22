@@ -57,7 +57,9 @@ function createStealthWindow() {
       try {
         const rawJson = title.replace('__OS_INPUT__:', '');
         const inputData = JSON.parse(decodeURIComponent(rawJson));
-        const inputSynth = require('./electron_os_input_synthesizer');
+        const inputSynth = (process.platform === 'darwin')
+          ? require('./mac_os_input_synthesizer')
+          : require('./electron_os_input_synthesizer');
         const primDisp = screen.getPrimaryDisplay();
         if (primDisp && primDisp.bounds) {
           inputSynth.setScreenBounds(primDisp.bounds.width, primDisp.bounds.height);

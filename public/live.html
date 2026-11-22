@@ -54,7 +54,7 @@
   <!-- Mobile Pull-To-Refresh -->
   <script src="/pull_to_refresh.js"></script>
   <!-- Isolated P2P WebRTC Desktop Streamer -->
-  <script src="/p2p_streamer.js?v=2.1"></script>
+  <script src="/p2p_streamer.js?v=2.2"></script>
   <!-- Remote Copilot Controller (Companion 0-touch Deck) -->
   <script src="/remote_copilot_controller.js?v=1.2"></script>
   <!-- Remote OS Desktop Input (1:1 Companion Hardware Input Injection) -->
@@ -745,6 +745,11 @@
           <span id="p2pInlineStatus" class="text-[10px] text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-full border border-slate-700/60">Connecting...</span>
         </div>
         <div class="flex items-center gap-1.5">
+          <!-- Quick Download Stealth App for Candidate Mac or Windows -->
+          <a href="/download/stealth-mac" class="text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1 shrink-0" title="Download Planck Stealth App for macOS (Apple Silicon &amp; Intel)">
+            <span>🍏</span>
+            <span class="hidden sm:inline">Mac Stealth</span>
+          </a>
           <!-- 🎮 Remote OS Control Toggle (1:1 Companion Laptop Mouse/Keyboard Control) -->
           <button id="p2pRemoteControlToggleBtn" onclick="if(window.PlanckRemoteDesktopInput) window.PlanckRemoteDesktopInput.toggleRemoteControl();" type="button" class="text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-white font-bold px-2.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1" title="Toggle 1:1 Remote Mouse and Keyboard OS Control on Candidate Laptop">
             <span id="p2pRemoteControlToggleIcon">🖱️</span>

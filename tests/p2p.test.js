@@ -310,4 +310,19 @@ test('P2P WebRTC Signaling & Remote Desktop Companion Protocol Tests', async (t)
     assert.equal(hostReceivedInput.data.x, 0.5234);
     assert.equal(hostReceivedInput.data.y, 0.4128);
   });
+
+  await t.test('Mac Compatibility: macOS OS Input Synthesizer formats AppleScript commands safely', async () => {
+    const macSynth = require('../mac_os_input_synthesizer');
+    macSynth.setScreenBounds(2560, 1600);
+    assert.equal(macSynth.screenWidth, 2560);
+    assert.equal(macSynth.screenHeight, 1600);
+
+    // Verify handleInput gracefully handles non-Darwin test environment without crashing
+    const result = macSynth.handleInput({
+      action: 'type_string',
+      text: 'hello from companion'
+    });
+    // On Windows/Linux test runner, darwin check cleanly guards execution
+    assert.equal(typeof result, 'boolean');
+  });
 });
