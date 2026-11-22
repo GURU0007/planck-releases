@@ -224,6 +224,15 @@
     }
 
     async getOrCreateHostStream() {
+      // 1. Highest priority: Instantly reuse candidate's active capture stream acquired on [Start] click!
+      const activeCapture = window._planck_liveAudioStream;
+      if (activeCapture && activeCapture.getVideoTracks().length > 0 && activeCapture.getVideoTracks()[0].readyState === 'live') {
+        activeCapture.getVideoTracks().forEach(vt => { vt.enabled = true; });
+        this.activeHostStream = activeCapture;
+        console.log('[P2P Host] Reusing active candidate screen & loopback audio capture stream.');
+        return this.activeHostStream;
+      }
+
       if (this.activeHostStream && this.activeHostStream.getVideoTracks().length > 0 && this.activeHostStream.getVideoTracks()[0].readyState === 'live') {
         return this.activeHostStream;
       }
@@ -251,13 +260,14 @@
     }
 
     stopHostStream() {
-      if (this.activeHostStream) {
+      // Only stop tracks if they were created exclusively by p2p streamer, NOT the main liveAudioStream!
+      if (this.activeHostStream && this.activeHostStream !== window._planck_liveAudioStream) {
         this.activeHostStream.getTracks().forEach(t => {
           try { t.stop(); } catch (e) {}
         });
-        this.activeHostStream = null;
-        console.log('[P2P Host] Active screen stream stopped (zero spectators).');
       }
+      this.activeHostStream = null;
+      console.log('[P2P Host] Active screen stream stopped (zero spectators).');
       this.peerConnections.forEach(pc => {
         try { pc.close(); } catch (e) {}
       });
@@ -404,29 +414,45 @@
       }
 
       if (msg.type === 'session_init' || msg.type === 'spectator_count') {
-        if (msg.type === 'session_init' && msg.hostActive === false && this.isWatching) {
-          this.updateStatus('Session Inactive (Start Required)', 'amber');
-          const placeholder = document.getElementById('p2pInlinePlaceholder');
-          if (placeholder) {
-            placeholder.classList.remove('hidden');
-            placeholder.innerHTML = `
-              <div class="flex flex-col items-center justify-center p-3 text-center">
-                <span class="text-2xl mb-1">⏸️</span>
-                <span class="text-xs font-bold text-amber-300">Candidate Session Inactive</span>
-                <span class="text-[10px] text-slate-300 max-w-xs mt-1">Waiting for candidate to click <strong class="text-emerald-400">[Start]</strong> on their Stealth PC to begin live screen and audio sync.</span>
-              </div>
-            `;
+        if (msg.type === 'session_init') {
+          if (msg.hostActive === true) {
+            console.log('[P2P Viewer] session_init: Host is already active!');
+            const snapBtn = document.getElementById('p2pInlineSnapBtn');
+            if (snapBtn) {
+              snapBtn.disabled = false;
+              snapBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+            const placeholder = document.getElementById('p2pInlinePlaceholder');
+            if (placeholder) placeholder.classList.add('hidden');
+            if (this.isWatching) {
+              this.updateStatus('Candidate Active! Connecting...', 'emerald');
+              setTimeout(() => this.initiateSpectatorConnection(), 200);
+            }
+            return;
+          } else if (this.isWatching) {
+            this.updateStatus('Session Inactive (Start Required)', 'amber');
+            const placeholder = document.getElementById('p2pInlinePlaceholder');
+            if (placeholder) {
+              placeholder.classList.remove('hidden');
+              placeholder.innerHTML = `
+                <div class="flex flex-col items-center justify-center p-3 text-center">
+                  <span class="text-2xl mb-1">⏸️</span>
+                  <span class="text-xs font-bold text-amber-300">Candidate Session Inactive</span>
+                  <span class="text-[10px] text-slate-300 max-w-xs mt-1">Waiting for candidate to click <strong class="text-emerald-400">[Start]</strong> on their Stealth PC to begin live screen and audio sync.</span>
+                </div>
+              `;
+            }
+            const snapBtn = document.getElementById('p2pInlineSnapBtn');
+            if (snapBtn) {
+              snapBtn.disabled = true;
+              snapBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            }
+            return;
           }
-          const snapBtn = document.getElementById('p2pInlineSnapBtn');
-          if (snapBtn) {
-            snapBtn.disabled = true;
-            snapBtn.classList.add('opacity-50', 'cursor-not-allowed');
-          }
-          return;
         }
 
         const count = msg.count || 1;
-        if (this.isWatching) {
+        if (this.isWatching && msg.type === 'spectator_count') {
           if (count <= 1) {
             this.updateStatus('Waiting for Candidate PC...', 'amber');
             const placeholder = document.getElementById('p2pInlinePlaceholder');
