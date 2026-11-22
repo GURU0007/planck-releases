@@ -185,8 +185,8 @@
       <!-- 🎙️ Capture Inbound Laptop Audio Button (Google Meet / Zoom / Speaker output only) -->
       <button id="liveCaptureMeetBtn" onclick="window.toggleLiveCaptureClick()" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0" title="Listen to Inbound Laptop / Meeting Audio Only (Google Meet, Zoom, Teams - Candidate Voice Isolated)">
         <svg id="liveCaptureBtnIcon" class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
-        <span id="liveCaptureBtnText" class="hidden md:inline">Listen Live</span>
-        <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Listen</span>
+        <span id="liveCaptureBtnText" class="hidden md:inline">Start</span>
+        <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Start</span>
       </button>
 
       <!-- 🖥️ Watch Screen / Companion View Toggle -->
@@ -255,10 +255,10 @@
       <span>Snap</span>
     </button>
 
-    <!-- 4. Listen Live Button -->
-    <button id="mobileLiveCaptureBtn" onclick="window.toggleLiveCaptureClick()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-emerald-600/25 transition cursor-pointer" title="Listen to Interviewer">
+    <!-- 4. Start Live Capture Button -->
+    <button id="mobileLiveCaptureBtn" onclick="window.toggleLiveCaptureClick()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-emerald-600/25 transition cursor-pointer" title="Start Listening to Interviewer">
       <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
-      <span id="mobileLiveCaptureText">Listen</span>
+      <span id="mobileLiveCaptureText">Start</span>
     </button>
 
     <!-- 5. More Tools Dropdown -->
@@ -757,7 +757,7 @@
             <span>Clear</span>
           </button>
           
-          <span id="questionTimestamp" class="text-slate-500 font-normal">Listening</span>
+          <span id="questionTimestamp" class="hidden"></span>
         </div>
       </div>
 
@@ -2805,15 +2805,25 @@
       if (liveCaptureMeetBtn) {
         liveCaptureMeetBtn.className = 'bg-amber-600 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-amber-600/30 transition cursor-pointer shrink-0 animate-pulse';
       }
+      const mobBtn = document.getElementById('mobileLiveCaptureBtn');
+      const mobText = document.getElementById('mobileLiveCaptureText');
+      if (mobBtn) {
+        mobBtn.className = 'flex-1 bg-amber-600 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-amber-600/30 transition cursor-pointer animate-pulse';
+      }
+      if (mobText) mobText.textContent = 'Connecting...';
 
       const isAllowed = await checkAuthAndQuota();
       if (!isAllowed) {
         if (liveCaptureMeetBtn) {
           liveCaptureMeetBtn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0';
-          if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Listen Live';
+          if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Start';
           const liveCaptureBtnTextShort = document.getElementById('liveCaptureBtnTextShort');
-          if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Listen';
+          if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Start';
         }
+        if (mobBtn) {
+          mobBtn.className = 'flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-emerald-600/25 transition cursor-pointer';
+        }
+        if (mobText) mobText.textContent = 'Start';
         return;
       }
       await startLiveCapture();
@@ -2937,11 +2947,18 @@
           isStartingLiveCapture = false;
           liveCaptureStartTime = Date.now();
           if (liveCaptureMeetBtn) {
-            liveCaptureMeetBtn.className = 'bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/30 transition cursor-pointer shrink-0';
+            liveCaptureMeetBtn.className = 'bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/30 transition cursor-pointer shrink-0 animate-pulse';
           }
           if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Stop (0:00)';
           const liveCaptureBtnTextShort = document.getElementById('liveCaptureBtnTextShort');
           if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = '0:00';
+
+          const mobBtn = document.getElementById('mobileLiveCaptureBtn');
+          const mobText = document.getElementById('mobileLiveCaptureText');
+          if (mobBtn) {
+            mobBtn.className = 'flex-1 bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-rose-600/30 transition cursor-pointer animate-pulse';
+          }
+          if (mobText) mobText.textContent = 'Stop (0:00)';
 
           // Real-time live session timer: updates every second & syncs minutes every 60s
           if (liveCaptureTimerInterval) clearInterval(liveCaptureTimerInterval);
@@ -2957,6 +2974,8 @@
             const timeStr = `${m}:${s < 10 ? '0' : ''}${s}`;
             if (liveCaptureBtnText) liveCaptureBtnText.textContent = `Stop (${timeStr})`;
             if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = timeStr;
+            const mText = document.getElementById('mobileLiveCaptureText');
+            if (mText) mText.textContent = `Stop (${timeStr})`;
 
             // At every minute boundary (60s, 120s, 180s...), sync remaining quota with server
             if (elapsedSec > 0 && elapsedSec % 60 === 0 && window.PlanckAuth) {
@@ -3147,10 +3166,16 @@
 
       if (liveCaptureMeetBtn) {
         liveCaptureMeetBtn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer shrink-0';
-        if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Listen Live';
+        if (liveCaptureBtnText) liveCaptureBtnText.textContent = 'Start';
         const liveCaptureBtnTextShort = document.getElementById('liveCaptureBtnTextShort');
-        if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Listen';
+        if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Start';
       }
+      const mobBtn = document.getElementById('mobileLiveCaptureBtn');
+      const mobText = document.getElementById('mobileLiveCaptureText');
+      if (mobBtn) {
+        mobBtn.className = 'flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-emerald-600/25 transition cursor-pointer';
+      }
+      if (mobText) mobText.textContent = 'Start';
 
       // 2. Hide audio visualizer meter
       const qaAudioMeterContainer = document.getElementById('qaAudioMeterContainer');
