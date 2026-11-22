@@ -101,10 +101,12 @@
     handleMessage(msg) {
       if (!msg || !msg.type) return;
 
-      // Handle Host (candidate) events
-      this.handleHostMessage(msg);
+      // Handle Host (candidate) events ONLY if this client is NOT currently in watching mode
+      if (!this.isWatching) {
+        this.handleHostMessage(msg);
+      }
 
-      // Handle Viewer (spectator) events
+      // Handle Viewer (spectator) events if in watching mode
       if (this.isWatching || this.isExplicitSpectator) {
         this.handleSpectatorMessage(msg);
       }
@@ -251,9 +253,24 @@
     // =========================================================================
 
     async handleSpectatorMessage(msg) {
-      if (msg.type === 'session_init' || (msg.type === 'spectator_count' && msg.count > 0)) {
+      if (msg.type === 'session_init' || msg.type === 'spectator_count') {
+        const count = msg.count || 1;
         if (this.isWatching) {
-          setTimeout(() => this.initiateSpectatorConnection(), 500);
+          if (count <= 1) {
+            this.updateStatus('Waiting for Candidate PC...', 'amber');
+            const placeholder = document.getElementById('p2pInlinePlaceholder');
+            if (placeholder) {
+              placeholder.classList.remove('hidden');
+              placeholder.innerHTML = `
+                <svg class="w-8 h-8 text-amber-400/80 mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                <span class="text-xs font-bold text-amber-300">Candidate Laptop Not Connected</span>
+                <span class="text-[10px] text-slate-400 max-w-xs text-center">Open Planck Stealth App (npm run stealth) on your laptop with this account.</span>
+              `;
+            }
+          } else {
+            this.updateStatus('Connecting to Candidate...', 'amber');
+            setTimeout(() => this.initiateSpectatorConnection(), 400);
+          }
         }
       }
 

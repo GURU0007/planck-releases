@@ -4019,14 +4019,20 @@ wss.on('connection', async (ws, req) => {
       remainingFormatted: `${recBal} mins`
     }));
 
-    // Inform host of updated spectator count
+    // Inform all other peers in room of updated spectator count
+    const countPayload = JSON.stringify({
+      type: 'spectator_count',
+      count: room.spectators.size,
+      spectatorId: ws.spectatorId
+    });
     if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
-      room.hostWs.send(JSON.stringify({
-        type: 'spectator_count',
-        count: room.spectators.size,
-        spectatorId: ws.spectatorId
-      }));
+      room.hostWs.send(countPayload);
     }
+    room.spectators.forEach(spec => {
+      if (spec !== ws && spec.readyState === WebSocket.OPEN) {
+        spec.send(countPayload);
+      }
+    });
 
     ws.on('message', async (msg) => {
       try {
@@ -4068,32 +4074,60 @@ wss.on('connection', async (ws, req) => {
             cumulativeText: ''
           });
         }
-        if (parsed.type === 'p2p_signal' && room && room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
-          room.hostWs.send(JSON.stringify({
+        if (parsed.type === 'p2p_signal' && room) {
+          const targetSpecId = parsed.toSpectatorId;
+          const signalPayload = JSON.stringify({
             type: 'p2p_signal',
             fromSpectatorId: ws.spectatorId,
+            toSpectatorId: targetSpecId || null,
             data: parsed.data
-          }));
+          });
+          if (room.hostWs && room.hostWs !== ws && room.hostWs.readyState === WebSocket.OPEN) {
+            if (!targetSpecId || room.hostWs.spectatorId === targetSpecId) {
+              room.hostWs.send(signalPayload);
+            }
+          }
+          room.spectators.forEach(spec => {
+            if (spec !== ws && spec.readyState === WebSocket.OPEN) {
+              if (!targetSpecId || spec.spectatorId === targetSpecId) {
+                spec.send(signalPayload);
+              }
+            }
+          });
         }
-        if (parsed.type === 'p2p_remote_snap' && room && room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
-          room.hostWs.send(JSON.stringify({
+        if (parsed.type === 'p2p_remote_snap' && room) {
+          const snapPayload = JSON.stringify({
             type: 'p2p_remote_snap',
             fromSpectatorId: ws.spectatorId,
             mode: parsed.mode || 'solve'
-          }));
+          });
+          if (room.hostWs && room.hostWs !== ws && room.hostWs.readyState === WebSocket.OPEN) {
+            room.hostWs.send(snapPayload);
+          }
+          room.spectators.forEach(spec => {
+            if (spec !== ws && spec.readyState === WebSocket.OPEN) {
+              spec.send(snapPayload);
+            }
+          });
         }
       } catch (e) {}
     });
 
     ws.on('close', () => {
       room.spectators.delete(ws);
+      const discPayload = JSON.stringify({
+        type: 'spectator_count',
+        count: room.spectators.size,
+        disconnectedSpectatorId: ws.spectatorId
+      });
       if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN) {
-        room.hostWs.send(JSON.stringify({
-          type: 'spectator_count',
-          count: room.spectators.size,
-          disconnectedSpectatorId: ws.spectatorId
-        }));
+        room.hostWs.send(discPayload);
       }
+      room.spectators.forEach(spec => {
+        if (spec !== ws && spec.readyState === WebSocket.OPEN) {
+          spec.send(discPayload);
+        }
+      });
 
       // If user closed their recruiter dashboard tab while a call was ringing or active, immediately terminate the carrier call!
       if (roomId.startsWith('recruiter_') && room.spectators.size === 0) {

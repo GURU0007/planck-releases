@@ -218,6 +218,17 @@
 
     <!-- Mobile Top Bar Right (Screen < 640px) -->
     <div class="flex sm:hidden items-center gap-1.5 shrink-0">
+      <!-- 📌 Pin to Webcam (Mobile) -->
+      <button onclick="snapWindowToWebcam()" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition cursor-pointer flex items-center justify-center shadow-xs" title="Pin window under Webcam">
+        <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
+      </button>
+
+      <!-- 📄 Resume & Context (Mobile) -->
+      <button onclick="openLiveContextModal()" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-indigo-400 transition cursor-pointer flex items-center gap-1 text-xs font-semibold shadow-xs" title="Upload Resume & Job Context">
+        <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Resume</span>
+      </button>
+
       <div id="mobileNavbarAuthContainer" class="shrink-0 flex items-center"></div>
       
       <!-- Mobile Tools Popover Toggle -->
