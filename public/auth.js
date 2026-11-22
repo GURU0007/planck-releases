@@ -519,6 +519,11 @@
       if (heroIcon) heroIcon.setAttribute('data-lucide', 'gift');
     }
 
+    const mobileAuthContainer = document.getElementById('mobileNavbarAuthContainer');
+    if (mobileAuthContainer && authContainer) {
+      mobileAuthContainer.innerHTML = authContainer.innerHTML;
+    }
+
     if (window.lucide) {
       window.lucide.createIcons();
     }

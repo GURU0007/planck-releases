@@ -18,15 +18,14 @@
 
   class PlanckP2PStreamer {
     constructor() {
-      this.isSpectator = new URLSearchParams(window.location.search).get('spectator') === 'true';
-      this.isHost = !this.isSpectator;
+      this.isExplicitSpectator = new URLSearchParams(window.location.search).get('spectator') === 'true';
+      this.isElectronHost = Boolean(window._isElectronStealthApp || window.location.search.includes('stealth'));
+      this.isWatching = false;
       this.ws = null;
-      this.activeStream = null;
+      this.activeHostStream = null;
       this.peerConnections = new Map(); // specId -> RTCPeerConnection (Host mode)
-      this.spectatorPeer = null;         // RTCPeerConnection (Spectator mode)
+      this.spectatorPeer = null;         // RTCPeerConnection (Viewer mode)
       this.videoElement = null;
-      this.container = null;
-      this.initialized = false;
     }
 
     /**
@@ -36,11 +35,62 @@
     attachWebSocket(ws) {
       if (!ws) return;
       this.ws = ws;
-      console.log(`[P2P Streamer] Attached to WebSocket (Role: ${this.isSpectator ? 'Spectator' : 'Host'})`);
+      console.log(`[P2P Streamer] Attached to WebSocket (Electron Host: ${this.isElectronHost}, Explicit Spectator: ${this.isExplicitSpectator})`);
 
-      // Automatically initialize UI container if in spectator mode
-      if (this.isSpectator) {
-        this.ensureSpectatorUI();
+      // If user arrived with explicit ?spectator=true URL, open inline viewer automatically
+      if (this.isExplicitSpectator) {
+        setTimeout(() => this.toggleWatchScreen(true), 300);
+      }
+    }
+
+    /**
+     * Toggle the inline Live Screen Viewer directly inside the HUD
+     * @param {boolean|undefined} forceState
+     */
+    toggleWatchScreen(forceState) {
+      const viewer = document.getElementById('p2pInlineViewer');
+      const toggleBtn = document.getElementById('p2pWatchScreenBtn');
+      const mobileToggleBtn = document.getElementById('mobileWatchScreenBtn');
+      if (!viewer) return;
+
+      const shouldOpen = typeof forceState === 'boolean' ? forceState : viewer.classList.contains('hidden');
+
+      if (shouldOpen) {
+        viewer.classList.remove('hidden');
+        this.isWatching = true;
+        this.videoElement = document.getElementById('p2pInlineVideo');
+
+        if (toggleBtn) {
+          toggleBtn.classList.remove('bg-slate-900', 'text-slate-300', 'border-slate-700/80');
+          toggleBtn.classList.add('bg-cyan-600', 'text-white', 'border-cyan-400', 'shadow-md', 'shadow-cyan-600/30');
+        }
+        if (mobileToggleBtn) {
+          mobileToggleBtn.classList.remove('bg-slate-900', 'text-slate-300', 'border-slate-800');
+          mobileToggleBtn.classList.add('bg-cyan-600', 'text-white', 'border-cyan-400', 'shadow-md', 'shadow-cyan-600/30');
+        }
+
+        this.initiateSpectatorConnection();
+      } else {
+        viewer.classList.add('hidden');
+        this.isWatching = false;
+
+        if (toggleBtn) {
+          toggleBtn.classList.remove('bg-cyan-600', 'text-white', 'border-cyan-400', 'shadow-md', 'shadow-cyan-600/30');
+          toggleBtn.classList.add('bg-slate-900', 'text-slate-300', 'border-slate-700/80');
+        }
+        if (mobileToggleBtn) {
+          mobileToggleBtn.classList.remove('bg-cyan-600', 'text-white', 'border-cyan-400', 'shadow-md', 'shadow-cyan-600/30');
+          mobileToggleBtn.classList.add('bg-slate-900', 'text-slate-300', 'border-slate-800');
+        }
+
+        if (this.spectatorPeer) {
+          try { this.spectatorPeer.close(); } catch (e) {}
+          this.spectatorPeer = null;
+        }
+
+        if (this.videoElement) {
+          this.videoElement.srcObject = null;
+        }
       }
     }
 
@@ -51,9 +101,11 @@
     handleMessage(msg) {
       if (!msg || !msg.type) return;
 
-      if (this.isHost) {
-        this.handleHostMessage(msg);
-      } else {
+      // Handle Host (candidate) events
+      this.handleHostMessage(msg);
+
+      // Handle Viewer (spectator) events
+      if (this.isWatching || this.isExplicitSpectator) {
         this.handleSpectatorMessage(msg);
       }
     }
@@ -93,13 +145,13 @@
     }
 
     async getOrCreateHostStream() {
-      if (this.activeStream && this.activeStream.getVideoTracks().length > 0 && this.activeStream.getVideoTracks()[0].readyState === 'live') {
-        return this.activeStream;
+      if (this.activeHostStream && this.activeHostStream.getVideoTracks().length > 0 && this.activeHostStream.getVideoTracks()[0].readyState === 'live') {
+        return this.activeHostStream;
       }
 
       try {
         // Request desktop stream from Electron (silent, no browser prompts due to setDisplayMediaRequestHandler)
-        this.activeStream = await navigator.mediaDevices.getDisplayMedia({
+        this.activeHostStream = await navigator.mediaDevices.getDisplayMedia({
           video: {
             frameRate: { ideal: 15, max: 20 },
             cursor: 'always'
@@ -108,11 +160,11 @@
         });
 
         // Listen for track end (e.g. user manually stops sharing)
-        this.activeStream.getVideoTracks()[0].onended = () => {
+        this.activeHostStream.getVideoTracks()[0].onended = () => {
           this.stopHostStream();
         };
 
-        return this.activeStream;
+        return this.activeHostStream;
       } catch (err) {
         console.warn('[P2P Host] Unable to acquire desktop stream:', err.message);
         return null;
@@ -120,11 +172,11 @@
     }
 
     stopHostStream() {
-      if (this.activeStream) {
-        this.activeStream.getTracks().forEach(t => {
+      if (this.activeHostStream) {
+        this.activeHostStream.getTracks().forEach(t => {
           try { t.stop(); } catch (e) {}
         });
-        this.activeStream = null;
+        this.activeHostStream = null;
         console.log('[P2P Host] Active screen stream stopped (zero spectators).');
       }
       this.peerConnections.forEach(pc => {
@@ -195,80 +247,27 @@
     }
 
     // =========================================================================
-    // SPECTATOR (HELPER) LOGIC — Live Monitor & Remote Snapper
+    // VIEWER (SPECTATOR) LOGIC — Inline HUD Screen Player & Remote Snapper
     // =========================================================================
-
-    ensureSpectatorUI() {
-      if (document.getElementById('p2pSpectatorPanel')) return;
-
-      const panel = document.createElement('div');
-      panel.id = 'p2pSpectatorPanel';
-      panel.className = 'w-full mb-4 bg-slate-900/95 border border-indigo-500/30 rounded-2xl p-3 shadow-xl overflow-hidden backdrop-blur';
-      panel.innerHTML = `
-        <div class="flex items-center justify-between mb-2">
-          <div class="flex items-center gap-2">
-            <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Candidate Live Screen (Underneath Overlay)</span>
-            <span id="p2pStreamStatus" class="text-[10px] text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-full">Connecting...</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <button id="p2pReconnectBtn" type="button" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white px-2.5 py-1 rounded-lg transition cursor-pointer font-semibold flex items-center gap-1" title="Refresh Live Stream">
-              ↻ Refresh Feed
-            </button>
-            <button id="p2pRemoteSnapBtn" type="button" class="text-xs bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-3 py-1 rounded-lg shadow-md shadow-indigo-600/30 transition cursor-pointer flex items-center gap-1.5" title="Snap current screen and solve with AI">
-              📸 Remote Snap & Solve
-            </button>
-          </div>
-        </div>
-        <div class="relative w-full aspect-video bg-black/90 rounded-xl overflow-hidden flex items-center justify-center border border-slate-800 shadow-inner group">
-          <video id="p2pSpectatorVideo" autoplay playsinline muted class="w-full h-full object-contain"></video>
-          <div id="p2pPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-500 gap-2 p-4 text-center">
-            <svg class="w-8 h-8 opacity-40 animate-spin" fill="none" viewBox="0 0 24 24">
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
-            </svg>
-            <span class="text-xs font-medium">Waiting for candidate desktop stream...</span>
-            <span class="text-[10px] text-slate-600 max-w-sm">When the candidate launches their stealth app, their physical monitor will stream live here with 0% focus loss on their exam.</span>
-          </div>
-        </div>
-      `;
-
-      // Insert at the top of the main content container in live.html
-      const mainContainer = document.querySelector('main') || document.body;
-      mainContainer.insertBefore(panel, mainContainer.firstChild);
-
-      this.videoElement = document.getElementById('p2pSpectatorVideo');
-
-      // Bind snap action button
-      const snapBtn = document.getElementById('p2pRemoteSnapBtn');
-      if (snapBtn) {
-        snapBtn.onclick = () => this.triggerRemoteSnap();
-      }
-
-      // Bind reconnect button
-      const recBtn = document.getElementById('p2pReconnectBtn');
-      if (recBtn) {
-        recBtn.onclick = () => this.initiateSpectatorConnection();
-      }
-    }
 
     async handleSpectatorMessage(msg) {
       if (msg.type === 'session_init' || (msg.type === 'spectator_count' && msg.count > 0)) {
-        // If host is active, initiate WebRTC offer
-        setTimeout(() => this.initiateSpectatorConnection(), 500);
+        if (this.isWatching) {
+          setTimeout(() => this.initiateSpectatorConnection(), 500);
+        }
       }
 
       if (msg.type === 'p2p_signal' && msg.data) {
         const data = msg.data;
         if (data.type === 'answer' && this.spectatorPeer) {
-          console.log('[P2P Spectator] Received WebRTC answer from host');
+          console.log('[P2P Viewer] Received WebRTC answer from host');
           await this.spectatorPeer.setRemoteDescription(new RTCSessionDescription(data));
           this.updateStatus('Live Connected (15 FPS)', 'emerald');
         } else if (data.type === 'candidate' && this.spectatorPeer && this.spectatorPeer.remoteDescription) {
           try {
             await this.spectatorPeer.addIceCandidate(new RTCIceCandidate(data.candidate));
           } catch (e) {
-            console.warn('[P2P Spectator] Candidate add error:', e.message);
+            console.warn('[P2P Viewer] Candidate add error:', e.message);
           }
         }
       }
@@ -290,10 +289,11 @@
       pc.addTransceiver('video', { direction: 'recvonly' });
 
       pc.ontrack = (event) => {
-        console.log('[P2P Spectator] Video track received from candidate!');
-        if (this.videoElement && event.streams && event.streams[0]) {
-          this.videoElement.srcObject = event.streams[0];
-          const placeholder = document.getElementById('p2pPlaceholder');
+        console.log('[P2P Viewer] Video track received from candidate!');
+        const video = this.videoElement || document.getElementById('p2pInlineVideo');
+        if (video && event.streams && event.streams[0]) {
+          video.srcObject = event.streams[0];
+          const placeholder = document.getElementById('p2pInlinePlaceholder');
           if (placeholder) placeholder.classList.add('hidden');
           this.updateStatus('Live Stream Active (15 FPS)', 'emerald');
         }
@@ -309,12 +309,12 @@
       };
 
       pc.onconnectionstatechange = () => {
-        console.log('[P2P Spectator] Connection state:', pc.connectionState);
+        console.log('[P2P Viewer] Connection state:', pc.connectionState);
         if (pc.connectionState === 'connected') {
           this.updateStatus('Live Connected (15 FPS)', 'emerald');
         } else if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
           this.updateStatus('Stream Disconnected', 'rose');
-          const placeholder = document.getElementById('p2pPlaceholder');
+          const placeholder = document.getElementById('p2pInlinePlaceholder');
           if (placeholder) placeholder.classList.remove('hidden');
         }
       };
@@ -329,7 +329,7 @@
     }
 
     updateStatus(text, color) {
-      const el = document.getElementById('p2pStreamStatus');
+      const el = document.getElementById('p2pInlineStatus');
       if (!el) return;
       el.textContent = text;
       el.className = `text-[10px] px-2 py-0.5 rounded-full ${
@@ -343,24 +343,22 @@
      * Grabs frame directly from the live video element and runs multimodal solver
      */
     triggerRemoteSnap() {
-      // Direct high-resolution frame capture from video element
-      if (this.videoElement && this.videoElement.videoWidth > 0) {
-        console.log(`[P2P Remote Snap] Capturing frame from video (${this.videoElement.videoWidth}x${this.videoElement.videoHeight})...`);
+      const video = this.videoElement || document.getElementById('p2pInlineVideo');
+      if (video && video.videoWidth > 0) {
+        console.log(`[P2P Remote Snap] Capturing frame from video (${video.videoWidth}x${video.videoHeight})...`);
         const canvas = document.createElement('canvas');
-        canvas.width = this.videoElement.videoWidth;
-        canvas.height = this.videoElement.videoHeight;
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
         const ctx = canvas.getContext('2d');
-        ctx.drawImage(this.videoElement, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
 
         if (window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.solveImage === 'function') {
           window.PlanckCodeSnapper.solveImage(dataUrl);
         } else if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-          // Tell host to snap
           this.ws.send(JSON.stringify({ type: 'p2p_remote_snap', mode: 'solve' }));
         }
       } else if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        // Fallback: request host to capture desktop
         this.ws.send(JSON.stringify({ type: 'p2p_remote_snap', mode: 'solve' }));
       }
     }

@@ -161,8 +161,8 @@
       </div>
     </div>
 
-    <!-- Essential Actions Toolbar (Fully Responsive, Never Hidden) -->
-    <div class="flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap justify-end">
+    <!-- Essential Actions Toolbar (Desktop: Screen >= 640px) -->
+    <div class="hidden sm:flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap justify-end">
       <!-- Minutes Balance & Auth Controls -->
       <div id="navbarAuthContainer" class="shrink-0 flex items-center"></div>
 
@@ -178,6 +178,13 @@
         <svg id="liveCaptureBtnIcon" class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
         <span id="liveCaptureBtnText" class="hidden md:inline">Listen Live</span>
         <span id="liveCaptureBtnTextShort" class="hidden xs:inline md:hidden">Listen</span>
+      </button>
+
+      <!-- 🖥️ Watch Screen / Companion View Toggle -->
+      <button id="p2pWatchScreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen();" class="bg-slate-900 hover:bg-slate-800 border border-slate-700/80 active:scale-95 text-slate-300 hover:text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 transition shrink-0 cursor-pointer shadow-xs" title="Watch Candidate Screen Live (Underneath Stealth Overlay)">
+        <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+        <span class="hidden md:inline">Watch Screen</span>
+        <span class="hidden xs:inline md:hidden">Watch</span>
       </button>
 
       <!-- 📌 Pin to Webcam Eye-Line Mode (Top-Center Eye-Line Pin) -->
@@ -208,6 +215,57 @@
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
       </button>
     </div>
+
+    <!-- Mobile Top Bar Right (Screen < 640px) -->
+    <div class="flex sm:hidden items-center gap-1.5 shrink-0">
+      <div id="mobileNavbarAuthContainer" class="shrink-0 flex items-center"></div>
+      
+      <!-- Mobile Tools Popover Toggle -->
+      <div class="relative">
+        <button id="mobileToolsBtn" onclick="window.toggleMobileToolsPopover()" type="button" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition cursor-pointer flex items-center justify-center shadow-xs" title="More Tools">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+        </button>
+
+        <!-- Mobile Tools Dropdown Menu -->
+        <div id="mobileToolsDropdown" class="hidden absolute right-0 mt-2 w-44 bg-slate-900/95 border border-slate-800 rounded-xl shadow-2xl p-1 z-50 text-xs backdrop-blur-xl">
+          <button onclick="window.toggleMobileToolsPopover(); openLiveContextModal();" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-slate-200 hover:bg-slate-800 transition cursor-pointer">
+            <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span class="font-medium">Upload Resume</span>
+          </button>
+          <button onclick="window.toggleMobileToolsPopover(); openInterviewTourModal(1);" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-slate-200 hover:bg-slate-800 transition cursor-pointer">
+            <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span class="font-medium">Quick Tour</span>
+          </button>
+          <div class="border-t border-slate-800/80 my-1"></div>
+          <button onclick="window.toggleMobileToolsPopover(); clearActiveTurn();" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-rose-300 hover:bg-rose-950/40 transition cursor-pointer">
+            <svg class="w-3.5 h-3.5 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+            <span class="font-medium">Clear Screen</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MOBILE ACTION PILL BAR (Grouped by function: Watch, Snap, Listen - ONLY ON MOBILE) -->
+  <div class="flex sm:hidden items-center justify-between bg-slate-950/95 border-b border-slate-800/80 px-2 py-1.5 gap-1.5 z-10 shrink-0 backdrop-blur-md">
+    <!-- Watch Screen Button -->
+    <button id="mobileWatchScreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen();" class="flex-1 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-2 rounded-xl text-xs flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer">
+      <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+      <span>Watch</span>
+    </button>
+
+    <!-- Snap Code Button -->
+    <button onclick="window.PlanckCodeSnapper.snap()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold py-1.5 px-2 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer">
+      <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+      <span>Snap</span>
+    </button>
+
+    <!-- Listen Live Button -->
+    <button id="mobileLiveCaptureBtn" onclick="window.toggleLiveCaptureClick()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-2 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/25 transition cursor-pointer">
+      <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+      <span id="mobileLiveCaptureText">Listen</span>
+    </button>
+  </div>
   </header>
 
   <!-- PRACTICE NOTICE & STEALTH APP PROMPT BANNER (Hidden automatically in Stealth App or when dismissed) -->
@@ -622,6 +680,37 @@
   <!-- VIEW 1: DEDICATED Q&A COPILOT (CLEAN MINIMALIST INTERVIEW HUD) -->
   <main id="qaViewContainer" class="flex-1 min-h-0 w-full overflow-hidden flex flex-col p-2.5 sm:p-4 gap-2.5 bg-slate-950">
     
+    <!-- INLINE LIVE CANDIDATE DESKTOP DRAWER (Toggled by [Watch Screen] button) -->
+    <div id="p2pInlineViewer" class="hidden shrink-0 w-full bg-slate-900/95 border border-cyan-500/40 rounded-2xl p-2.5 sm:p-3 shadow-2xl backdrop-blur-md transition-all">
+      <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
+          <span class="text-xs font-bold uppercase tracking-wider text-cyan-300">Candidate Live Screen (Underneath Overlay)</span>
+          <span id="p2pInlineStatus" class="text-[10px] text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-full border border-slate-700/60">Connecting...</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="p2pInlineSnapBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.triggerRemoteSnap();" type="button" class="text-xs bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-3 py-1 rounded-lg shadow-md shadow-indigo-600/30 transition cursor-pointer flex items-center gap-1.5" title="Snap current screen and solve with AI">
+            <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            <span>Snap & Solve</span>
+          </button>
+          <button onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen(false);" type="button" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition cursor-pointer" title="Close Screen View">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="relative w-full aspect-video max-h-[45vh] bg-black/90 rounded-xl overflow-hidden flex items-center justify-center border border-slate-800 shadow-inner">
+        <video id="p2pInlineVideo" autoplay playsinline muted class="w-full h-full object-contain"></video>
+        <div id="p2pInlinePlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-500 gap-2 p-4 text-center">
+          <svg class="w-7 h-7 opacity-40 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
+          </svg>
+          <span class="text-xs font-medium">Waiting for candidate desktop stream...</span>
+          <span class="text-[10px] text-slate-600 max-w-sm">When candidate runs stealth app, their physical monitor streams live here with 0% focus loss.</span>
+        </div>
+      </div>
+    </div>
+
     <!-- TOP CARD: COMPACT INTERVIEWER QUESTION -->
     <div id="interviewerQuestionCard" class="bg-slate-900/60 border border-slate-800/60 rounded-xl px-3.5 py-2.5 backdrop-blur-md shadow-sm shrink-0 transition">
       <div class="flex items-center justify-between mb-1 text-[11px] font-mono text-indigo-400 flex-wrap gap-1.5">
@@ -2329,6 +2418,18 @@
       const modal = document.getElementById('liveContextModal');
       if (modal) modal.classList.add('hidden');
     }
+
+    window.toggleMobileToolsPopover = function() {
+      const d = document.getElementById('mobileToolsDropdown');
+      if (d) d.classList.toggle('hidden');
+    };
+    document.addEventListener('click', function(e) {
+      const btn = document.getElementById('mobileToolsBtn');
+      const d = document.getElementById('mobileToolsDropdown');
+      if (d && !d.classList.contains('hidden') && btn && !btn.contains(e.target) && !d.contains(e.target)) {
+        d.classList.add('hidden');
+      }
+    });
 
     function updateContextWordCount() {
       const textarea = document.getElementById('liveContextInput');
