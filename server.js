@@ -3484,10 +3484,16 @@ app.post('/api/dodo/webhook', async (req, res) => {
 
             const prevBalance = currentSub?.minutes_balance || 0;
             const newBalance = Math.max(0, prevBalance - minutesToDeduct);
-            const newInterview = Math.max(0, (currentSub?.minutes_interview || 0) - minutesToDeduct);
-            const newRecruiter = Math.max(0, (currentSub?.minutes_recruiter || 0) - minutesToDeduct);
+            const isFullRefund = !originalTotalAmount || !eventData.amount || (eventData.amount >= originalTotalAmount);
+            const remainingTier = isFullRefund ? 'free' : (newBalance > 0 ? (currentSub?.plan_tier || 'free') : 'free');
+            
+            let newInterview = Math.max(0, (currentSub?.minutes_interview || 0) - minutesToDeduct);
+            let newRecruiter = Math.max(0, (currentSub?.minutes_recruiter || 0) - minutesToDeduct);
+            if (remainingTier === 'free') {
+              newInterview = Math.min(10, Math.min(newBalance, Math.ceil(newBalance / 2)));
+              newRecruiter = Math.min(10, Math.max(0, newBalance - newInterview));
+            }
             const newTotalGranted = Math.max(0, (currentSub?.total_minutes_granted || 0) - minutesToDeduct);
-            const remainingTier = newBalance > 0 ? (currentSub?.plan_tier || 'free') : 'free';
 
             await supabase
               .from('user_subscriptions')
