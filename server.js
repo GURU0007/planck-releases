@@ -21,9 +21,9 @@ if (isClusteringEnabled && isClusterPrimary && targetWorkers > 1) {
     cluster.fork();
   }
 
-  // Relay inter-worker broadcasts across cluster workers with zero Redis dependency
+  // Relay inter-worker broadcasts & presence sync across cluster workers with zero Redis dependency
   cluster.on('message', (worker, msg) => {
-    if (msg && msg.type === 'planck:cluster_broadcast') {
+    if (msg && (msg.type === 'planck:cluster_broadcast' || msg.type === 'planck:room_presence')) {
       for (const id in cluster.workers) {
         const targetWorker = cluster.workers[id];
         if (targetWorker && targetWorker !== worker && targetWorker.isConnected()) {
@@ -146,9 +146,9 @@ if (REDIS_URL) {
 
     redisSub.on('connect', () => {
       console.log(`[Redis Cluster] Worker ${process.pid} connected to Redis Sub`);
-      redisSub.subscribe('planck:room_broadcast', (err, count) => {
+      redisSub.subscribe('planck:room_broadcast', 'planck:room_presence', (err, count) => {
         if (err) console.error('[Redis Sub Error]:', err.message);
-        else console.log(`[Redis Sub] Subscribed to planck:room_broadcast (${count} channels)`);
+        else console.log(`[Redis Sub] Subscribed to planck channels (${count} active)`);
       });
     });
     redisSub.on('error', (err) => {
@@ -169,6 +169,21 @@ if (REDIS_URL) {
         } catch (e) {
           console.error('[Redis Broadcast Parse Error]:', e.message);
         }
+      } else if (channel === 'planck:room_presence') {
+        try {
+          const { roomId, active, originWorker } = JSON.parse(message);
+          if (originWorker === currentWorkerId) return;
+          if (active) {
+            clusterActiveRooms.add(roomId);
+          } else {
+            const localRoom = liveRooms.get(roomId);
+            const hasLocal = localRoom && (
+              (localRoom.hostWs && localRoom.hostWs.readyState === WebSocket.OPEN) ||
+              (localRoom.spectators && localRoom.spectators.size > 0)
+            );
+            if (!hasLocal) clusterActiveRooms.delete(roomId);
+          }
+        } catch (e) {}
       }
     });
   } catch (err) {
@@ -981,6 +996,57 @@ app.use(express.static(path.join(__dirname, 'public'), {
 // Real-Time Live Session Rooms Network
 // Map: roomId -> { hostWs, spectators: Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null }
 const liveRooms = new Map();
+const clusterActiveRooms = new Set(); // Global active recruiter room IDs synced across cluster & Redis
+
+function markRoomPresence(roomId, active) {
+  if (!roomId || !roomId.startsWith('recruiter_')) return;
+  if (active) {
+    clusterActiveRooms.add(roomId);
+  } else {
+    const localRoom = liveRooms.get(roomId);
+    const hasLocal = localRoom && (
+      (localRoom.hostWs && localRoom.hostWs.readyState === WebSocket.OPEN) ||
+      (localRoom.spectators && localRoom.spectators.size > 0)
+    );
+    if (!hasLocal) {
+      clusterActiveRooms.delete(roomId);
+    }
+  }
+
+  // Inter-Worker Cluster IPC relay
+  if (cluster.isWorker && typeof process.send === 'function') {
+    try {
+      process.send({ type: 'planck:room_presence', roomId, active });
+    } catch (e) {}
+  }
+
+  // Redis Pub/Sub relay for multi-server setups
+  if (isRedisConnected && redisPub) {
+    redisPub.publish('planck:room_presence', JSON.stringify({ roomId, active, originWorker: currentWorkerId })).catch(() => {});
+  }
+}
+
+function isRoomOnline(rId) {
+  if (!rId) return false;
+  if (clusterActiveRooms.has(rId)) return true;
+  const r = liveRooms.get(rId);
+  if (r && ((r.hostWs && r.hostWs.readyState === WebSocket.OPEN) || (r.spectators && r.spectators.size > 0))) {
+    return true;
+  }
+  return false;
+}
+
+function getAnyActiveRecruiterRoom() {
+  for (const rId of clusterActiveRooms) {
+    if (rId.startsWith('recruiter_')) return rId;
+  }
+  for (const [rId, roomObj] of liveRooms.entries()) {
+    if (rId.startsWith('recruiter_') && ((roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) || (roomObj.spectators && roomObj.spectators.size > 0))) {
+      return rId;
+    }
+  }
+  return null;
+}
 
 // Periodic Memory Scavenger: Cleans up abandoned rooms & stale calls to keep RAM usage low (<40%)
 const roomScavengerTimer = setInterval(() => {
@@ -2924,6 +2990,17 @@ if (cluster.isWorker) {
   process.on('message', (msg) => {
     if (msg && msg.type === 'planck:cluster_broadcast') {
       deliverPayloadToLocalRoom(msg.roomId, msg.payload, msg.senderId);
+    } else if (msg && msg.type === 'planck:room_presence') {
+      if (msg.active) {
+        clusterActiveRooms.add(msg.roomId);
+      } else {
+        const localRoom = liveRooms.get(msg.roomId);
+        const hasLocal = localRoom && (
+          (localRoom.hostWs && localRoom.hostWs.readyState === WebSocket.OPEN) ||
+          (localRoom.spectators && localRoom.spectators.size > 0)
+        );
+        if (!hasLocal) clusterActiveRooms.delete(msg.roomId);
+      }
     }
   });
 }
@@ -3116,41 +3193,30 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) =>
     }
 
     // 2. Active recruiter room discovery:
-    // If targetRoomId has no active spectator or host, search liveRooms for ANY active recruiter room!
-    const targetRoomActive = targetRoomId && liveRooms.has(targetRoomId) && Boolean(
-      (liveRooms.get(targetRoomId).hostWs && liveRooms.get(targetRoomId).hostWs.readyState === WebSocket.OPEN) ||
-      (liveRooms.get(targetRoomId).spectators && liveRooms.get(targetRoomId).spectators.size > 0)
-    );
+    let targetRoomActive = isRoomOnline(targetRoomId);
 
     if (!targetRoomActive) {
-      if (req.query.roomId && req.query.roomId !== 'main_room' && liveRooms.has(req.query.roomId)) {
+      if (req.query.roomId && req.query.roomId !== 'main_room' && isRoomOnline(req.query.roomId)) {
         targetRoomId = req.query.roomId;
+        targetRoomActive = true;
       } else {
-        // Find ANY active recruiter room with open browser connection
-        for (const [rId, roomObj] of liveRooms.entries()) {
-          if (rId.startsWith('recruiter_') && ((roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) || (roomObj.spectators && roomObj.spectators.size > 0))) {
-            targetRoomId = rId;
-            console.log(`[Twilio Room Fallback] Routing incoming call ${callSid} to active online recruiter room "${targetRoomId}"`);
-            break;
-          }
+        // Fallback: route to ANY active online recruiter room across cluster & multi-server
+        const fallbackRoom = getAnyActiveRecruiterRoom();
+        if (fallbackRoom) {
+          console.log(`[Twilio Smart Routing] targetRoom "${targetRoomId || 'none'}" is inactive, routing call ${callSid} to active online recruiter room "${fallbackRoom}"`);
+          targetRoomId = fallbackRoom;
+          targetRoomActive = true;
         }
       }
     }
 
     // 3. STRICT PRE-ANSWER FILTER: Is candidate ACTIVELY online in recruiter copilot?
-    let isCandidateOnline = false;
-    if (targetRoomId && liveRooms.has(targetRoomId)) {
-      const roomObj = liveRooms.get(targetRoomId);
-      isCandidateOnline = Boolean(
-        (roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) ||
-        (roomObj.spectators && roomObj.spectators.size > 0)
-      );
-    }
+    const isCandidateOnline = targetRoomActive;
 
-    // If candidate is offline (sleeping, away from computer, bot call, wrong number):
+    // If candidate is offline across all cluster workers and multi-server (sleeping, away from computer, bot call):
     // REJECT IMMEDIATELY with SIP 486 (Busy). Twilio cost: $0.00 (Zero billable seconds)!
     if (!isCandidateOnline) {
-      console.log(`[Twilio Auto-Reject] Candidate is OFFLINE in room "${targetRoomId || 'none'}". Rejecting call ${callSid} with SIP 486 (Busy). Twilio charge: $0.00.`);
+      console.log(`[Twilio Auto-Reject] Candidate is OFFLINE across all cluster workers in room "${targetRoomId || 'none'}". Rejecting call ${callSid} with SIP 486 (Busy). Twilio charge: $0.00.`);
       const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Reject reason="busy"/>
@@ -4120,6 +4186,7 @@ wss.on('connection', async (ws, req) => {
 
     ws.spectatorId = 'spec_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 5);
     room.spectators.add(ws);
+    markRoomPresence(roomId, true);
 
     const activeSub = room.userSub || check.subscription;
     const isFree = (activeSub?.plan_tier || 'free') === 'free';
@@ -4281,6 +4348,7 @@ wss.on('connection', async (ws, req) => {
     ws.on('close', () => {
       room.spectators.delete(ws);
       if (room.spectators.size === 0 && (!room.hostWs || room.hostWs.readyState !== WebSocket.OPEN)) {
+        markRoomPresence(roomId, false);
         if (roomId !== 'main_room' && roomId !== 'session_default') {
           liveRooms.delete(roomId);
         }
@@ -4418,6 +4486,7 @@ wss.on('connection', async (ws, req) => {
     if (providedPin) room.pin = providedPin;
     if (!room.answerStyle) room.answerStyle = 'short';
   }
+  markRoomPresence(roomId, true);
   if (authUser && userSub) {
     room.authUser = authUser;
     room.userSub = userSub;
@@ -5070,6 +5139,7 @@ wss.on('connection', async (ws, req) => {
       room.hostWs = null;
       broadcastToSpectators({ type: 'host_status', active: false });
       if (!room.spectators || room.spectators.size === 0) {
+        markRoomPresence(roomId, false);
         if (roomId !== 'main_room' && roomId !== 'session_default') {
           liveRooms.delete(roomId);
         }
