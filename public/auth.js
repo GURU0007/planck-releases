@@ -1932,6 +1932,7 @@
   }
 
   // Show global toast notification (e.g. for checkout success)
+  // Show global toast notification (supports success, error, info)
   function showToastNotification(message, type = 'success') {
     let toast = document.getElementById('planckGlobalToast');
     if (!toast) {
@@ -1939,11 +1940,20 @@
       toast.id = 'planckGlobalToast';
       document.body.appendChild(toast);
     }
-    toast.className = 'fixed top-5 right-5 z-[9999] flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl border text-sm font-semibold transition-all duration-300 transform translate-y-0 opacity-100 bg-emerald-950/95 border-emerald-500/80 text-emerald-200';
-    toast.innerHTML = `
-      <svg class="w-5 h-5 flex-shrink-0 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-      <span>${message}</span>
-    `;
+
+    let colorClasses = 'bg-emerald-950/95 border-emerald-500/80 text-emerald-200';
+    let iconSvg = '<svg class="w-5 h-5 flex-shrink-0 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>';
+
+    if (type === 'error') {
+      colorClasses = 'bg-rose-950/95 border-rose-500/80 text-rose-200';
+      iconSvg = '<svg class="w-5 h-5 flex-shrink-0 text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>';
+    } else if (type === 'info') {
+      colorClasses = 'bg-slate-900/95 border-slate-700 text-slate-200';
+      iconSvg = '<svg class="w-5 h-5 flex-shrink-0 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
+    }
+
+    toast.className = `fixed top-5 right-5 z-[9999] flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl border text-sm font-semibold transition-all duration-300 transform translate-y-0 opacity-100 ${colorClasses}`;
+    toast.innerHTML = `${iconSvg}<span>${message}</span>`;
     setTimeout(() => {
       if (toast) {
         toast.classList.add('opacity-0', '-translate-y-2');
@@ -1953,12 +1963,34 @@
   }
 
   // Handle return redirect from Dodo Payments checkout
-  function checkPaymentReturn() {
+  async function checkPaymentReturn() {
     try {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('payment') === 'success') {
-        const planName = (params.get('plan') || 'pro').toUpperCase();
-        showToastNotification(`🎉 Payment Successful! Your ${planName} plan is now active.`);
+      const status = (params.get('status') || params.get('payment') || '').toLowerCase();
+      const planName = (params.get('plan') || 'pro').toUpperCase();
+
+      if (!status) return;
+
+      if (status === 'succeeded' || status === 'active' || status === 'success') {
+        showToastNotification(`🎉 Payment Successful! Syncing your ${planName} plan minutes...`, 'success');
+        
+        // Clean URL params so refreshing doesn't re-trigger
+        const cleanUrl = window.location.pathname + window.location.hash;
+        window.history.replaceState({}, document.title, cleanUrl);
+
+        // Fetch fresh subscription session immediately
+        await checkSession();
+        // Webhooks may take 1-2s to reach Render from Dodo: poll once more to guarantee balance update
+        setTimeout(async () => {
+          await checkSession();
+          showToastNotification(`✨ ${planName} Plan is Active! Loaded minutes are ready to use.`, 'success');
+        }, 2500);
+      } else if (status === 'failed' || status === 'error') {
+        showToastNotification(`Payment was not completed. Your card was not charged.`, 'error');
+        const cleanUrl = window.location.pathname + window.location.hash;
+        window.history.replaceState({}, document.title, cleanUrl);
+      } else if (status === 'cancelled') {
+        showToastNotification(`Checkout was cancelled. No charges were made.`, 'info');
         const cleanUrl = window.location.pathname + window.location.hash;
         window.history.replaceState({}, document.title, cleanUrl);
       }

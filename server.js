@@ -3053,10 +3053,10 @@ app.post(['/api/subscription/upgrade', '/api/subscription/checkout'], async (req
     const dodoEnv = process.env.DODO_PAYMENTS_ENV || 'test';
     const baseUrl = dodoEnv === 'live' ? 'https://live.dodopayments.com' : 'https://test.dodopayments.com';
 
-    // Construct dynamic return URL
+    // Construct dynamic return URL pointing strictly to landing page root
     const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
     const host = req.get('host') || 'planck-ai.onrender.com';
-    const returnUrl = `${protocol}://${host}/app?payment=success&plan=${selectedPlan.tier}`;
+    const returnUrl = `${protocol}://${host}/?plan=${selectedPlan.tier}`;
 
     const customerName = authData.user.user_metadata?.full_name || authData.user.email.split('@')[0] || 'Planck Candidate';
 
