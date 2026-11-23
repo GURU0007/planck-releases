@@ -114,4 +114,58 @@ test('Billing & Quota Management Unit Tests', async (t) => {
     assert.equal(startingBalance, 6, 'Balance must drop from 32 to 6');
     assert.equal(activeAudioSec, 42, 'Remainder 42 seconds must be preserved for next session');
   });
+
+  await t.test('Session-level ledger consolidation: exactly 1 audit row generated at session completion with cumulative deducted minutes', () => {
+    let sessionMinutesDeducted = 0;
+    const sessionSeconds = 47 * 60 + 12; // 47m 12s
+    let activeAudioSec = 0;
+
+    for (let s = 1; s <= sessionSeconds; s++) {
+      activeAudioSec += 1;
+      while (activeAudioSec >= 60) {
+        activeAudioSec -= 60;
+        sessionMinutesDeducted += 1;
+      }
+    }
+
+    assert.equal(sessionMinutesDeducted, 47, '47 full minutes consumed');
+
+    // Simulate session end consolidation
+    const ledgerInserts = [];
+    if (sessionMinutesDeducted > 0) {
+      ledgerInserts.push({
+        amount_minutes: -sessionMinutesDeducted,
+        transaction_type: 'usage_interview',
+        description: `Live session completed. Duration: 47:12 (${sessionMinutesDeducted}m deducted, ${activeAudioSec}s carryover)`
+      });
+    }
+
+    assert.equal(ledgerInserts.length, 1, 'Exactly 1 consolidated audit row must be created instead of 47 individual rows');
+    assert.equal(ledgerInserts[0].amount_minutes, -47);
+  });
+
+  await t.test('Zero-minute filter: short sessions without deducted minutes produce 0 audit ledger rows', () => {
+    let sessionMinutesDeducted = 0;
+    const sessionSeconds = 18; // Short 18-second connection
+    let activeAudioSec = 0;
+
+    for (let s = 1; s <= sessionSeconds; s++) {
+      activeAudioSec += 1;
+      while (activeAudioSec >= 60) {
+        activeAudioSec -= 60;
+        sessionMinutesDeducted += 1;
+      }
+    }
+
+    assert.equal(sessionMinutesDeducted, 0);
+
+    const ledgerInserts = [];
+    if (sessionMinutesDeducted > 0) {
+      ledgerInserts.push({
+        amount_minutes: -sessionMinutesDeducted
+      });
+    }
+
+    assert.equal(ledgerInserts.length, 0, 'No redundant zero-minute rows should be written to the ledger');
+  });
 });

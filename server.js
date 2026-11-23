@@ -4151,6 +4151,8 @@ telecomWss.on('connection', (ws, req) => {
   let turnDebounceTimer = null;
   let meterInterval = null;
   let activeAudioSeconds = 0;
+  let callElapsedSeconds = 0;
+  let telecomSessionMinutesDeducted = 0;
   let callUserId = null;
   let targetRoom = null;
   let hasCallCleanedUp = false;
@@ -4177,13 +4179,28 @@ telecomWss.on('connection', (ws, req) => {
             unbilled_seconds: finalCarryover
           }
         }).catch(e => console.warn('[Unbilled Seconds Persist Warn]:', e.message));
+
+        // Consolidate telecom session into 1 audit row if minutes were consumed
+        if (telecomSessionMinutesDeducted > 0) {
+          const callMins = Math.floor(callElapsedSeconds / 60);
+          const callRemainder = callElapsedSeconds % 60;
+          const callDurationFormatted = `${callMins}:${callRemainder < 10 ? '0' : ''}${callRemainder}`;
+          supabase.from('credit_transactions').insert({
+            user_id: callUserId,
+            amount_minutes: -telecomSessionMinutesDeducted,
+            balance_after: targetRoom?.userSub?.minutes_balance ?? 0,
+            transaction_type: 'usage_recruiter',
+            session_id: `telecom_${callControlId}`,
+            description: `Recruiter phone call completed. Duration: ${callDurationFormatted} (${telecomSessionMinutesDeducted}m deducted)`
+          }).then(() => {}).catch(e => console.warn('[Telecom Session Log Error]:', e.message));
+        }
       }
     }
     const isFreeTrial = (targetRoom?.userSub?.plan_tier || 'free') === 'free';
     const curMins = isFreeTrial
       ? (targetRoom?.userSub?.minutes_recruiter ?? 10)
       : (targetRoom?.userSub?.minutes_balance || 0);
-    console.log(`[Telecom Call Stopped] Final balance: ${curMins} mins for user ${callUserId || 'guest'}`);
+    console.log(`[Telecom Call Stopped] Final balance: ${curMins} mins for user ${callUserId || 'guest'} (Deducted: ${telecomSessionMinutesDeducted}m)`);
 
     broadcastToRoom(roomId, {
       type: 'quota_update',
@@ -4379,7 +4396,8 @@ telecomWss.on('connection', (ws, req) => {
           }
 
           // Metering tick every 1 second of call elapsed time
-          let callElapsedSeconds = 0;
+          callElapsedSeconds = 0;
+          telecomSessionMinutesDeducted = 0;
           if (meterInterval) clearInterval(meterInterval);
           meterInterval = setInterval(async () => {
             // Self-terminating guard: immediately kill timer if call ended or socket disconnected
@@ -4446,15 +4464,10 @@ telecomWss.on('connection', (ws, req) => {
                   minutes_interview: curInterviewBal,
                   updated_at: new Date().toISOString()
                 };
-                const currentBilledMinute = (callElapsedSeconds === 1) ? 1 : Math.ceil(callElapsedSeconds / 60);
-                const telecomTxPayload = {
-                  user_id: callUserId,
-                  amount_minutes: -1,
-                  balance_after: curTotalBal,
-                  transaction_type: 'usage_recruiter',
-                  description: `Minute ${currentBilledMinute} live phone audio (${isFreeTrial ? 'Free Trial' : 'Paid Plan'})`
-                };
-                queueSubscriptionDeduction(callUserId, subUpdatePayload, telecomTxPayload);
+                telecomSessionMinutesDeducted += 1;
+                try { telemetry.recordDeepgramAudio(60); } catch (e) {}
+                // Queue real-time subscription update without per-minute ledger spam
+                queueSubscriptionDeduction(callUserId, subUpdatePayload, null);
               }
 
               console.log(`[Telecom Minute Deduct] Elapsed: ${callElapsedSeconds}s. Billed Minute: ${(callElapsedSeconds === 1) ? 1 : Math.ceil(callElapsedSeconds / 60)}. New balance: ${curRecruiterBal} mins`);
@@ -4865,6 +4878,8 @@ wss.on('connection', async (ws, req) => {
   let userSub = check.subscription || null;
   let activeAudioSeconds = 0;
   let sessionTotalAudioSeconds = 0;
+  let sessionMinutesDeducted = 0;
+  let hasLoggedSessionEnd = false;
   let lastAudioTickTime = 0;
   const sessionStartTime = Date.now();
 
@@ -5369,14 +5384,10 @@ wss.on('connection', async (ws, req) => {
       }
 
       if (supabase && authUser) {
-        const transactionPayload = {
-          user_id: authUser.id,
-          amount_minutes: -1,
-          balance_after: newTotalBal,
-          transaction_type: `usage_${currentCategory}`,
-          description: `1 minute live audio in ${currentCategory} (${isFreeTrial ? 'Free Trial (10m cap)' : 'Paid Plan'})`
-        };
-        queueSubscriptionDeduction(authUser.id, updatePayload, transactionPayload);
+        sessionMinutesDeducted += 1;
+        try { telemetry.recordDeepgramAudio(60); } catch (e) {}
+        // Persist minute deduction in real-time to user_subscriptions without per-minute ledger spam
+        queueSubscriptionDeduction(authUser.id, updatePayload, null);
       }
 
       const currentCatBal = currentCategory === 'recruiter' ? newRecruiterBal : newInterviewBal;
@@ -5414,6 +5425,36 @@ wss.on('connection', async (ws, req) => {
     }
     return true;
   }
+
+  const logSessionEndAudit = () => {
+    if (hasLoggedSessionEnd) return;
+    hasLoggedSessionEnd = true;
+
+    if (authUser && sessionTotalAudioSeconds > 0) {
+      const totalSec = Math.round(sessionTotalAudioSeconds);
+      const totalMins = Math.floor(totalSec / 60);
+      const remainderSec = totalSec % 60;
+      const durationFormatted = `${totalMins}:${remainderSec < 10 ? '0' : ''}${remainderSec}`;
+
+      userUnbilledSeconds.set(authUser.id, activeAudioSeconds);
+      // Immediately flush pending deductions on session end so quota cannot be restored
+      flushBatchBilling().catch(e => console.warn('[Session End Billing Flush Error]:', e.message));
+
+      console.log(`[Session Recorded] User: ${authUser.email} | Duration: ${durationFormatted} (${totalSec}s) | Carryover: ${Math.round(activeAudioSeconds)}s | Deducted: ${sessionMinutesDeducted}m | Final Balance: ${userSub?.minutes_balance || 0}m`);
+
+      // Persist exactly 1 consolidated audit transaction row if any minutes were deducted
+      if (supabase && sessionMinutesDeducted > 0) {
+        supabase.from('credit_transactions').insert({
+          user_id: authUser.id,
+          amount_minutes: -sessionMinutesDeducted,
+          balance_after: userSub ? userSub.minutes_balance : 0,
+          transaction_type: `usage_${currentCategory}`,
+          session_id: `session_${sessionStartTime}`,
+          description: `Live session completed. Exact duration: ${durationFormatted} (${totalSec}s total, ${Math.round(activeAudioSeconds)}s carryover)`
+        }).then(() => {}).catch(e => console.warn('[Session Log Error]:', e.message));
+      }
+    }
+  };
 
   // Receive binary PCM audio chunks or control messages directly
   ws.on('message', async (message, isBinary) => {
@@ -5506,10 +5547,7 @@ wss.on('connection', async (ws, req) => {
         recordLiveAudioTick(parsed.elapsedSec);
       } else if (parsed.type === 'session_stopped') {
         telemetry.recordSessionEnd();
-        if (authUser && sessionTotalAudioSeconds > 0) {
-          userUnbilledSeconds.set(authUser.id, activeAudioSeconds);
-          flushBatchBilling().catch(e => console.warn('[Session Stop Billing Flush Error]:', e.message));
-        }
+        logSessionEndAudit();
       } else if (parsed.type === 'p2p_signal' && room && room.spectators) {
         const targetSpecId = parsed.toSpectatorId;
         room.spectators.forEach(spec => {
@@ -5606,31 +5644,7 @@ wss.on('connection', async (ws, req) => {
     }
 
     try { telemetry.recordSessionEnd(); } catch (e) {}
-
-    // Record exact session duration (minutes + seconds) in audit trail & save carryover seconds
-    if (authUser && sessionTotalAudioSeconds > 0) {
-      const totalSec = Math.round(sessionTotalAudioSeconds);
-      const totalMins = Math.floor(totalSec / 60);
-      const remainderSec = totalSec % 60;
-      const durationFormatted = `${totalMins}:${remainderSec < 10 ? '0' : ''}${remainderSec}`;
-      
-      userUnbilledSeconds.set(authUser.id, activeAudioSeconds);
-      // Immediately flush pending deductions on session end so quota cannot be restored
-      flushBatchBilling().catch(e => console.warn('[WS Close Billing Flush Error]:', e.message));
-
-      console.log(`[Session Recorded] User: ${authUser.email} | Duration: ${durationFormatted} (${totalSec}s) | Carryover: ${Math.round(activeAudioSeconds)}s | Final Balance: ${userSub?.minutes_balance || 0}m`);
-
-      if (supabase) {
-        supabase.from('credit_transactions').insert({
-          user_id: authUser.id,
-          amount_minutes: 0,
-          balance_after: userSub ? userSub.minutes_balance : 0,
-          transaction_type: `session_end_${currentCategory}`,
-          session_id: `session_${sessionStartTime}`,
-          description: `Live session completed. Exact duration: ${durationFormatted} (${totalSec}s total, ${Math.round(activeAudioSeconds)}s carryover)`
-        }).then(() => {}).catch(e => console.warn('[Session Log Error]:', e.message));
-      }
-    }
+    logSessionEndAudit();
   });
 });
 
