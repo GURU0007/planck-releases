@@ -1998,7 +1998,7 @@
       if (window.lucide) lucide.createIcons();
     }
 
-    async function hangupActiveCall() {
+    async function hangupActiveCall(skipSessionCheck = false) {
       const mobileBottomHangupBtn = document.getElementById('mobileBottomHangupBtn');
       if (mobileBottomHangupBtn) {
         mobileBottomHangupBtn.disabled = true;
@@ -2023,7 +2023,7 @@
       stopRingtoneLoop();
       stopCallTimer();
       setCallActiveUI(false);
-      if (window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
+      if (!skipSessionCheck && window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
         window.PlanckAuth.checkSession();
       }
     }

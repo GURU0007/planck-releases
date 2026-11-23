@@ -87,7 +87,23 @@
   }
 
   // 1. Check current authentication session via secure HttpOnly cookie + Bearer token with silent auto-refresh
+  let isLoggingOut = false;
+
   async function checkSession() {
+    if (isLoggingOut || window.location.search.includes('logged_out=')) {
+      currentUser = null;
+      currentSubscription = null;
+      try {
+        localStorage.removeItem('planck_auth_token');
+        localStorage.removeItem('planck_refresh_token');
+        localStorage.removeItem('planck_user');
+        localStorage.removeItem('planck_subscription');
+        localStorage.removeItem('planck_candidate_phone');
+        localStorage.removeItem('planck_room_id');
+      } catch (e) {}
+      renderNavAuthUI(false);
+      return { user: null, subscription: null };
+    }
     try {
       const storedToken = localStorage.getItem('planck_auth_token') || '';
       const storedRefreshToken = localStorage.getItem('planck_refresh_token') || '';
@@ -264,11 +280,28 @@
 
   // 4. Sign Out - Immediately Stops All Phone Calls, Media Capture, and Sessions
   async function logout() {
+    if (isLoggingOut) return;
+    isLoggingOut = true;
     console.log('[PlanckAuth] Signing out user: terminating active calls, audio recording, screen captures, and WebSockets...');
 
-    // 1. Immediately stop any active telecom phone calls in the browser
+    // 1. Synchronously purge all client authentication tokens & cookies immediately
+    currentUser = null;
+    currentSubscription = null;
+    try {
+      localStorage.removeItem('planck_auth_token');
+      localStorage.removeItem('planck_refresh_token');
+      localStorage.removeItem('planck_user');
+      localStorage.removeItem('planck_subscription');
+      localStorage.removeItem('planck_candidate_phone');
+      localStorage.removeItem('planck_room_id');
+      sessionStorage.clear();
+      document.cookie = 'auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
+      document.cookie = 'refresh_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
+    } catch (e) {}
+
+    // 2. Immediately stop any active telecom phone calls in the browser (skip session check)
     if (typeof window.hangupActiveCall === 'function') {
-      try { window.hangupActiveCall(); } catch (e) {}
+      try { window.hangupActiveCall(true); } catch (e) {}
     }
     try {
       fetch('/api/telecom/hangup', {
@@ -278,7 +311,7 @@
       }).catch(() => {});
     } catch (e) {}
 
-    // 2. Immediately stop any live screen capture & audio recording
+    // 3. Immediately stop any live screen capture & audio recording
     if (typeof window.stopLiveCapture === 'function') {
       try { window.stopLiveCapture(); } catch (e) {}
     }
@@ -289,7 +322,7 @@
       try { window.PlanckCodeSnapper.close(); } catch (e) {}
     }
 
-    // 3. Force stop any lingering MediaStream tracks (microphone, tab audio, display media)
+    // 4. Force stop any lingering MediaStream tracks (microphone, tab audio, display media)
     try {
       if (window.liveAudioStream && typeof window.liveAudioStream.getTracks === 'function') {
         window.liveAudioStream.getTracks().forEach(t => { try { t.stop(); } catch(e){} });
@@ -299,7 +332,7 @@
       }
     } catch (e) {}
 
-    // 4. Force disconnect any open WebSockets immediately
+    // 5. Force disconnect any open WebSockets immediately
     try {
       if (window.socket && window.socket.readyState === WebSocket.OPEN) {
         window.socket.close();
@@ -312,44 +345,21 @@
       }
     } catch (e) {}
 
-    // 5. Send server logout request to cut carrier calls, meters & clear cookies
-    const currentToken = localStorage.getItem('planck_auth_token') || '';
-    const currentRefreshToken = localStorage.getItem('planck_refresh_token') || '';
+    // 6. Send server logout request to cut carrier calls, meters & clear cookies
     try {
       await fetch('/api/auth/logout', {
         method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': currentToken ? `Bearer ${currentToken}` : '',
-          'x-refresh-token': currentRefreshToken
-        }
+        credentials: 'same-origin'
       });
     } catch (e) {
       console.warn('[PlanckAuth] Logout network error:', e);
     }
 
-    // 6. Clear all client cookies and storage
-    try {
-      document.cookie = 'auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
-      document.cookie = 'refresh_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
-    } catch (e) {}
-
-    currentUser = null;
-    currentSubscription = null;
-    localStorage.removeItem('planck_auth_token');
-    localStorage.removeItem('planck_refresh_token');
-    localStorage.removeItem('planck_user');
-    localStorage.removeItem('planck_subscription');
-    localStorage.removeItem('planck_candidate_phone');
-    localStorage.removeItem('planck_room_id');
-    try { sessionStorage.clear(); } catch (e) {}
-
     renderNavAuthUI(false);
     notifyListeners();
 
-    // 7. Hard redirect to landing page to completely purge JS execution state
-    window.location.href = '/';
+    // 7. Hard redirect to landing page with clean signed out state
+    window.location.replace('/?logged_out=' + Date.now());
   }
 
   // 5. Update UI Navigation Controls
@@ -453,7 +463,7 @@
 
           <!-- User Profile & Sign Out Dropdown -->
           <div class="relative group">
-            <button class="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 p-1.5 sm:px-2 rounded-xl text-xs font-semibold transition cursor-pointer" title="${safeEmail}">
+            <button type="button" onclick="window.PlanckAuth.toggleUserDropdown(event)" class="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 p-1.5 sm:px-2 rounded-xl text-xs font-semibold transition cursor-pointer" title="${safeEmail}">
               <div class="w-6 h-6 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-xs text-white font-bold uppercase shadow-sm">
                 ${shortEmail.charAt(0)}
               </div>
@@ -461,7 +471,7 @@
             </button>
 
             <!-- Dropdown Menu -->
-            <div class="absolute right-0 mt-1 w-64 bg-slate-900 border border-slate-800 rounded-xl shadow-xl py-1.5 hidden group-hover:block hover:block z-50 backdrop-blur-md">
+            <div id="planckUserDropdownMenu" class="absolute right-0 mt-1 w-64 bg-slate-900 border border-slate-800 rounded-xl shadow-xl py-1.5 hidden group-hover:block hover:block z-50 backdrop-blur-md">
               <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
                 ${safeEmail}
                 <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">
@@ -524,7 +534,7 @@
     if (isAuthenticated && currentUser) {
       const activeSub = currentSubscription || getSubscription() || {};
       const tier = String(activeSub.planTier || activeSub.tier || 'free').toLowerCase();
-      const isPaid = (activeSub.status === 'active' || activeSub.status === 'trialing') && tier !== 'free';
+      const isPaid = tier !== 'free';
       const bal = activeSub.minutesBalance !== undefined ? Math.max(0, activeSub.minutesBalance) : (isPaid ? 520 : 20);
       const recBal = activeSub.minutesRecruiter !== undefined ? Math.max(0, activeSub.minutesRecruiter) : (isPaid ? bal : Math.min(10, bal));
 
@@ -570,6 +580,27 @@
     if (window.lucide) {
       window.lucide.createIcons();
     }
+  }
+
+  function toggleUserDropdown(e) {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const menus = document.querySelectorAll('#planckUserDropdownMenu');
+    menus.forEach(menu => {
+      menu.classList.toggle('!block');
+    });
+  }
+
+  if (!window.__planckDropdownListenerAttached) {
+    window.__planckDropdownListenerAttached = true;
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.group')) {
+        const menus = document.querySelectorAll('#planckUserDropdownMenu');
+        menus.forEach(menu => menu.classList.remove('!block'));
+      }
+    });
   }
 
   // 6. Auth Modal (Pure JavaScript, Zero Native Form Navigations)
@@ -2614,7 +2645,8 @@
     getCandidatePhone,
     setCandidatePhone,
     openPhoneUpdateModal,
-    closePhoneUpdateModal
+    closePhoneUpdateModal,
+    toggleUserDropdown
   };
 
 })(window);

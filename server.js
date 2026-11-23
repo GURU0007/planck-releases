@@ -2813,17 +2813,10 @@ app.post('/api/auth/logout', async (req, res) => {
   }
 
   // 4. Properly clear HttpOnly cookies with NO maxAge so browser immediately deletes them
-  const isHttps = req
-    ? (req.secure || req.headers?.['x-forwarded-proto'] === 'https')
-    : (process.env.NODE_ENV === 'production' || process.env.RENDER === 'true');
-  const clearCookieOpts = {
-    path: '/',
-    httpOnly: true,
-    secure: Boolean(isHttps),
-    sameSite: 'lax'
-  };
-  res.clearCookie('auth_token', clearCookieOpts);
-  res.clearCookie('refresh_token', clearCookieOpts);
+  res.clearCookie('auth_token', { path: '/', httpOnly: true, secure: true, sameSite: 'lax' });
+  res.clearCookie('auth_token', { path: '/', httpOnly: true, secure: false, sameSite: 'lax' });
+  res.clearCookie('refresh_token', { path: '/', httpOnly: true, secure: true, sameSite: 'lax' });
+  res.clearCookie('refresh_token', { path: '/', httpOnly: true, secure: false, sameSite: 'lax' });
 
   return res.json({ ok: true, message: 'Logged out and terminated active calls' });
 });
