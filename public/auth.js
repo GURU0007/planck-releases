@@ -2511,33 +2511,74 @@
   async function checkPaymentReturn() {
     try {
       const params = new URLSearchParams(window.location.search);
-      const status = (params.get('status') || params.get('payment') || '').toLowerCase();
+      const status = (params.get('status') || params.get('payment') || params.get('checkout') || '').toLowerCase();
       const planName = (params.get('plan') || 'pro').toUpperCase();
+      const paymentId = params.get('payment_id');
+      const subscriptionId = params.get('subscription_id');
 
-      if (!status) return;
+      if (!status && !paymentId && !subscriptionId) return;
 
-      if (status === 'succeeded' || status === 'active' || status === 'success') {
-        showToastNotification(`🎉 Payment Successful! Syncing your ${planName} plan minutes...`, 'success');
-        
+      if (status === 'succeeded' || status === 'active' || status === 'success' || paymentId || subscriptionId) {
+        showToastNotification(`🎉 Payment Successful! Activating your ${planName} plan minutes...`, 'success');
+
+        // Immediately verify checkout and credit account synchronously via backend
+        try {
+          const storedToken = localStorage.getItem('planck_auth_token') || '';
+          const storedRefreshToken = localStorage.getItem('planck_refresh_token') || '';
+          const headers = {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          };
+          if (storedToken) headers['Authorization'] = `Bearer ${storedToken}`;
+          if (storedRefreshToken) headers['x-refresh-token'] = storedRefreshToken;
+
+          const verifyRes = await fetch('/api/subscription/verify-checkout', {
+            method: 'POST',
+            headers,
+            credentials: 'same-origin',
+            body: JSON.stringify({
+              paymentId,
+              subscriptionId,
+              token: storedToken,
+              refreshToken: storedRefreshToken
+            })
+          });
+
+          if (verifyRes.ok) {
+            const verifyData = await verifyRes.json();
+            if (verifyData.ok) {
+              console.log('[PlanckAuth] Checkout verified instantly:', verifyData);
+            }
+          }
+        } catch (verifyErr) {
+          console.warn('[PlanckAuth] Direct checkout verification exception:', verifyErr);
+        }
+
         // Clean URL params so refreshing doesn't re-trigger
         const cleanUrl = window.location.pathname + window.location.hash;
         window.history.replaceState({}, document.title, cleanUrl);
 
         // Fetch fresh subscription session immediately
-        await checkSession();
-        // Webhooks may take 2-5s to reach Render from Dodo: poll until upgraded
-        let pollAttempts = 0;
-        const pollForUpgradedPlan = async () => {
-          pollAttempts++;
-          const sessionData = await checkSession();
-          const currentTier = (sessionData?.subscription?.planTier || '').toLowerCase();
-          if (currentTier === planName.toLowerCase() || (sessionData?.subscription?.minutesBalance || 0) > 20) {
-            showToastNotification(`✨ ${planName} Plan is Active! Loaded minutes are ready to use.`, 'success');
-          } else if (pollAttempts < 5) {
-            setTimeout(pollForUpgradedPlan, 2000);
-          }
-        };
-        setTimeout(pollForUpgradedPlan, 2000);
+        const sessionData = await checkSession();
+        const currentTier = (sessionData?.subscription?.planTier || '').toLowerCase();
+        const currentBal = sessionData?.subscription?.minutesBalance || 0;
+        if (currentTier === planName.toLowerCase() || currentBal > 20) {
+          showToastNotification(`✨ ${planName} Plan is Active! ${currentBal} minutes are ready to use.`, 'success');
+        } else {
+          // Fallback poll: in case webhook or verification was slightly delayed
+          let pollAttempts = 0;
+          const pollForUpgradedPlan = async () => {
+            pollAttempts++;
+            const sData = await checkSession();
+            const t = (sData?.subscription?.planTier || '').toLowerCase();
+            if (t === planName.toLowerCase() || (sData?.subscription?.minutesBalance || 0) > 20) {
+              showToastNotification(`✨ ${planName} Plan is Active! Loaded minutes are ready to use.`, 'success');
+            } else if (pollAttempts < 4) {
+              setTimeout(pollForUpgradedPlan, 2000);
+            }
+          };
+          setTimeout(pollForUpgradedPlan, 2000);
+        }
       } else if (status === 'failed' || status === 'error') {
         showToastNotification(`Payment was not completed. Your card was not charged.`, 'error');
         const cleanUrl = window.location.pathname + window.location.hash;

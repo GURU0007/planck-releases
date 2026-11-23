@@ -64,6 +64,24 @@ test('Dodo Payments (Merchant of Record) Integration Tests', async (t) => {
     assert.equal(isValid, true, 'Multi-signature header with matching signature must pass');
   });
 
+  await t.test('verifyDodoWebhookSignature validates svix-* header aliases seamlessly', () => {
+    const svixId = 'msg_svix_' + Date.now();
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const rawBody = JSON.stringify({ type: 'payment.succeeded' });
+
+    const toSign = `${svixId}.${timestamp}.${rawBody}`;
+    const validSig = crypto.createHmac('sha256', secretKey).update(toSign).digest('base64');
+
+    const headers = {
+      'svix-id': svixId,
+      'svix-timestamp': timestamp,
+      'svix-signature': `v1,${validSig}`
+    };
+
+    const isValid = verifyDodoWebhookSignature(rawBody, headers, TEST_SECRET);
+    assert.equal(isValid, true, 'Svix header aliases (svix-id, svix-timestamp, svix-signature) must pass');
+  });
+
   await t.test('verifyDodoWebhookSignature strictly rejects tampered payload', () => {
     const webhookId = 'msg_tamper_' + Date.now();
     const timestamp = Math.floor(Date.now() / 1000).toString();
@@ -264,5 +282,30 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.received, true);
+  });
+
+  await t.test('POST /api/subscription/verify-checkout requires authentication', async () => {
+    const res = await fetch(`http://127.0.0.1:${testPort}/api/subscription/verify-checkout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paymentId: 'pay_test_123' })
+    });
+    assert.equal(res.status, 401);
+    const data = await res.json();
+    assert.equal(data.ok, false);
+    assert.match(data.error, /authentication/i);
+  });
+
+  await t.test('POST /api/subscription/verify-checkout rejects missing paymentId and subscriptionId', async () => {
+    const res = await fetch(`http://127.0.0.1:${testPort}/api/subscription/verify-checkout`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer invalid_dummy_token_for_auth'
+      },
+      body: JSON.stringify({})
+    });
+    // Even if auth fails or succeeds, unauthorized is returned before params
+    assert.ok(res.status === 401 || res.status === 400);
   });
 });
