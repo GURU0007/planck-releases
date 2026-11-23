@@ -672,6 +672,7 @@ function registerUserPhone(userId, rawPhone, email = '') {
   if (!userId || !rawPhone) return '';
   const normalized = normalizePhoneNumber(rawPhone);
   if (!normalized) return '';
+  const raw10 = String(rawPhone).replace(/\D/g, '').slice(-10);
   const accountRoomId = getAccountRoomId(userId, 'user');
   const recruiterRoomId = getAccountRoomId(userId, 'recruiter');
   const accountObj = {
@@ -682,14 +683,47 @@ function registerUserPhone(userId, rawPhone, email = '') {
     phone: normalized
   };
   phoneToAccountMap.set(normalized, accountObj);
+  if (raw10) phoneToAccountMap.set(raw10, accountObj);
   userPhoneMap.set(userId, normalized);
   if (cluster.isWorker && typeof process.send === 'function') {
     try {
-      process.send({ type: 'planck:phone_account_mapping', phone: normalized, account: accountObj });
+      process.send({ type: 'planck:phone_account_mapping', phone: normalized, raw10, account: accountObj });
     } catch (e) {}
   }
   console.log(`[Account Phone Registered] User ${userId} (${email || 'no-email'}) mapped to phone ${normalized} -> Recruiter Room: ${recruiterRoomId}`);
   return normalized;
+}
+
+async function findAccountByPhone(phoneStr) {
+  if (!phoneStr) return null;
+  const norm = normalizePhoneNumber(phoneStr);
+  const raw10 = String(phoneStr).replace(/\D/g, '').slice(-10);
+
+  if (norm && phoneToAccountMap.has(norm)) return phoneToAccountMap.get(norm);
+  if (raw10 && phoneToAccountMap.has(raw10)) return phoneToAccountMap.get(raw10);
+
+  // Fallback: search Supabase user directory
+  if (supabase) {
+    try {
+      const { data: usersData } = await supabase.auth.admin.listUsers({ perPage: 1000 });
+      if (usersData?.users) {
+        for (const u of usersData.users) {
+          const uPhone = u.user_metadata?.candidate_phone || u.phone;
+          if (uPhone) {
+            const uNorm = normalizePhoneNumber(uPhone);
+            const u10 = String(uPhone).replace(/\D/g, '').slice(-10);
+            if ((norm && uNorm === norm) || (raw10 && u10 === raw10)) {
+              registerUserPhone(u.id, uPhone, u.email);
+              return phoneToAccountMap.get(uNorm) || phoneToAccountMap.get(u10);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('[Find Account By Phone Warn]:', e.message);
+    }
+  }
+  return null;
 }
 
 // ========================================================
@@ -707,8 +741,9 @@ async function verifySubscriberEligibility(req) {
   const queryToken = req.query?.authToken || parsedReqUrl?.query?.authToken;
   const queryRefreshToken = req.query?.refreshToken || parsedReqUrl?.query?.refreshToken;
 
-  const token = cookies?.auth_token || bearerToken || queryToken;
-  const refreshToken = cookies?.refresh_token || req.headers?.['x-refresh-token'] || queryRefreshToken;
+  // Strict priority: explicit request bearer token or query parameter ALWAYS precedes shared browser cookie!
+  const token = bearerToken || queryToken || cookies?.auth_token;
+  const refreshToken = req.headers?.['x-refresh-token'] || queryRefreshToken || cookies?.refresh_token;
 
   if (!token && !refreshToken) {
     return { ok: false, reason: 'auth_required', redirect: '/?reason=auth_required#pricing' };
@@ -1092,25 +1127,7 @@ function isRoomOnline(rId) {
   return false;
 }
 
-function getAnyActiveRecruiterRoom() {
-  for (const rId of clusterActiveRooms) {
-    if (rId.startsWith('recruiter_')) return rId;
-  }
-  for (const [rId, roomObj] of liveRooms.entries()) {
-    if (rId.startsWith('recruiter_') && ((roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) || (roomObj.spectators && roomObj.spectators.size > 0))) {
-      return rId;
-    }
-  }
-  for (const rId of clusterActiveRooms) {
-    if (rId.startsWith('user_')) return rId;
-  }
-  for (const [rId, roomObj] of liveRooms.entries()) {
-    if (rId.startsWith('user_') && ((roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) || (roomObj.spectators && roomObj.spectators.size > 0))) {
-      return rId;
-    }
-  }
-  return null;
-}
+// Strict Room Isolation: Generic fallback across accounts is strictly disabled to prevent cross-account call bleeding.
 
 // Periodic Memory Scavenger: Cleans up abandoned rooms & stale calls to keep RAM usage low (<40%)
 const roomScavengerTimer = setInterval(() => {
@@ -2847,10 +2864,12 @@ app.post('/api/auth/refresh', async (req, res) => {
 
 // GET /api/auth/me (Returns user profile and real-time remaining minutes with auto session refresh)
 app.get('/api/auth/me', async (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
-  const token = req.cookies?.auth_token || bearerToken;
-  const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'] || req.query.refreshToken;
+  const queryToken = req.query?.token || req.query?.authToken;
+  const token = bearerToken || queryToken || req.cookies?.auth_token;
+  const refreshToken = req.headers['x-refresh-token'] || req.query?.refreshToken || req.cookies?.refresh_token;
 
   if (!token && !refreshToken) {
     return res.json({ authenticated: false });
@@ -3535,15 +3554,7 @@ const activeCallMeters = new Map(); // callControlId -> { stop, ws }
 const pendingTwilioWebhookResponses = new Map(); // callSid -> Express res (Answer-on-Click Zero Cost Architecture)
 
 function deliverPayloadToLocalRoom(roomId, payload, senderId = null) {
-  let room = liveRooms.get(roomId);
-  if (!room || (room.spectators.size === 0 && !room.hostWs)) {
-    for (const [rId, rObj] of liveRooms.entries()) {
-      if (rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
-        room = rObj;
-        break;
-      }
-    }
-  }
+  const room = liveRooms.get(roomId);
   if (!room) return;
   const msg = JSON.stringify(payload);
   if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN && (!senderId || room.hostWs.__socketId !== senderId)) {
@@ -3783,65 +3794,26 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) =>
     let targetRoomId = null;
     let matchedAccount = null;
 
-    const normalizedFrom = normalizePhoneNumber(from);
-    const normalizedForward = normalizePhoneNumber(forwardedFrom);
-
-    // 1. Account-specific routing: check if forwarded number or caller is tied to a specific account
-    if (normalizedForward) {
-      matchedAccount = phoneToAccountMap.get(normalizedForward);
+    // 1. Account-specific routing: match forwarded number or caller to candidate account
+    if (forwardedFrom) {
+      matchedAccount = await findAccountByPhone(forwardedFrom);
     }
-    if (!matchedAccount && normalizedFrom) {
-      matchedAccount = phoneToAccountMap.get(normalizedFrom);
+    if (!matchedAccount && from) {
+      matchedAccount = await findAccountByPhone(from);
     }
 
-    // On-demand Supabase lookup if not found in memory (e.g. fresh boot or server restart)
-    if (!matchedAccount && normalizedForward && supabase) {
-      try {
-        const { data: usersData } = await supabase.auth.admin.listUsers({ perPage: 1000 });
-        if (usersData?.users) {
-          for (const u of usersData.users) {
-            const uPhone = u.user_metadata?.candidate_phone || u.phone;
-            if (uPhone && normalizePhoneNumber(uPhone) === normalizedForward) {
-              registerUserPhone(u.id, uPhone, u.email);
-              matchedAccount = phoneToAccountMap.get(normalizedForward);
-              break;
-            }
-          }
-        }
-      } catch (e) {
-        console.warn('[Twilio Supabase Lookup Warn]:', e.message);
-      }
+    if (!matchedAccount) {
+      console.warn(`[Twilio Inbound Rejected] No candidate account matches phone: ForwardedFrom="${forwardedFrom}", From="${from}". Rejecting with 486 Busy.`);
+      const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n  <Reject reason="busy"/>\n</Response>`;
+      res.setHeader('Content-Type', 'text/xml');
+      return res.send(rejectTwiml);
     }
 
-    if (matchedAccount) {
-      targetRoomId = matchedAccount.recruiterRoomId || matchedAccount.accountRoomId;
-      console.log(`[Twilio Voice Match] Matched incoming call to user account: ${matchedAccount.userId} -> Room: ${targetRoomId}`);
-    }
+    targetRoomId = matchedAccount.recruiterRoomId;
+    console.log(`[Twilio Voice Match] Matched incoming call to user account: ${matchedAccount.userId} (${matchedAccount.phone}) -> Dedicated Room: ${targetRoomId}`);
 
-    // 2. Active recruiter room discovery:
-    let targetRoomActive = isRoomOnline(targetRoomId);
-
-    if (!targetRoomActive) {
-      if (req.query.roomId && req.query.roomId !== 'main_room' && isRoomOnline(req.query.roomId)) {
-        targetRoomId = req.query.roomId;
-        targetRoomActive = true;
-      } else {
-        // Fallback: route to ANY active online recruiter room across cluster & multi-server
-        const fallbackRoom = getAnyActiveRecruiterRoom();
-        if (fallbackRoom) {
-          console.log(`[Twilio Smart Routing] targetRoom "${targetRoomId || 'none'}" is inactive, routing call ${callSid} to active online recruiter room "${fallbackRoom}"`);
-          targetRoomId = fallbackRoom;
-          targetRoomActive = true;
-        }
-      }
-    }
-
-    if (!targetRoomId) {
-      targetRoomId = 'recruiter_default';
-    }
-
-    // 4. STRICT BALANCE FILTER: Reject if user has 0 remaining recruiter minutes
-    const effectiveUserId = matchedAccount?.userId || roomToUserIdMap.get(targetRoomId) || liveRooms.get(targetRoomId)?.authUser?.id;
+    // 2. STRICT BALANCE FILTER: Reject if user has 0 remaining recruiter minutes
+    const effectiveUserId = matchedAccount.userId;
     if (effectiveUserId && supabase) {
       try {
         const { data: sub } = await supabase
@@ -3894,29 +3866,24 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) =>
       callControlId: callSid,
       from,
       to,
+      userId: matchedAccount.userId,
       roomId: targetRoomId,
       status: 'ringing',
       startTime: Date.now(),
       ringTimeoutTimer
     });
 
-    // Notify recruiter dashboard with incoming ring alert modal
+    // Notify candidate's dedicated recruiter room with incoming ring alert modal
     const alertPayload = {
       type: 'telecom_incoming_call',
       callControlId: callSid,
       from,
       to,
+      userId: matchedAccount.userId,
       roomId: targetRoomId,
       timestamp: new Date().toISOString()
     };
     broadcastToRoom(targetRoomId, alertPayload);
-
-    // Extra safety broadcast: If there are other active recruiter rooms (e.g. recruiter_default), broadcast alert so candidate dashboard is 100% notified
-    for (const [rId, rObj] of liveRooms.entries()) {
-      if (rId !== targetRoomId && rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
-        broadcastToRoom(rId, alertPayload);
-      }
-    }
   } catch (err) {
     console.error('[Twilio Voice Webhook Fatal Error]', err);
     res.setHeader('Content-Type', 'text/xml');
@@ -4453,11 +4420,6 @@ telecomWss.on('connection', (ws, req) => {
         isPhoneCall: true
       };
       broadcastToRoom(roomId, tPayload);
-      for (const [rId, rObj] of liveRooms.entries()) {
-        if (rId !== roomId && rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
-          broadcastToRoom(rId, tPayload);
-        }
-      }
     } else {
       // Send interim words without wiping accumulator
       const interimPayload = {
@@ -4468,11 +4430,6 @@ telecomWss.on('connection', (ws, req) => {
         isPhoneCall: true
       };
       broadcastToRoom(roomId, interimPayload);
-      for (const [rId, rObj] of liveRooms.entries()) {
-        if (rId !== roomId && rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
-          broadcastToRoom(rId, interimPayload);
-        }
-      }
     }
   });
 
@@ -4533,10 +4490,9 @@ telecomWss.on('connection', (ws, req) => {
         (async () => {
           if (callUserId && supabase) {
             try {
-              if (!targetRoom.userSub) {
-                const { data: sub } = await supabase.from('user_subscriptions').select('*').eq('user_id', callUserId).maybeSingle();
-                if (sub) targetRoom.userSub = sub;
-              }
+              // Always fetch latest authoritative subscription from Supabase for this call!
+              const { data: sub } = await supabase.from('user_subscriptions').select('*').eq('user_id', callUserId).maybeSingle();
+              if (sub) targetRoom.userSub = sub;
               if (!targetRoom.authUser) {
                 const { data: uData } = await supabase.auth.admin.getUserById(callUserId).catch(() => ({ data: null }));
                 if (uData?.user) targetRoom.authUser = uData.user;
@@ -4561,6 +4517,7 @@ telecomWss.on('connection', (ws, req) => {
           if (curRecruiterBal <= 0) {
             broadcastToRoom(roomId, {
               type: 'quota_depleted',
+              userId: callUserId,
               isFreeTrial,
               category: 'recruiter',
               minutesBalance: 0,
@@ -4578,6 +4535,7 @@ telecomWss.on('connection', (ws, req) => {
           // Broadcast initial connected balance to dashboard (e.g. "10 mins")
           broadcastToRoom(roomId, {
             type: 'quota_update',
+            userId: callUserId,
             isFreeTrial,
             category: 'recruiter',
             categoryBalance: curRecruiterBal,
@@ -4675,6 +4633,7 @@ telecomWss.on('connection', (ws, req) => {
 
               broadcastToRoom(roomId, {
                 type: 'quota_update',
+                userId: callUserId,
                 isFreeTrial,
                 category: 'recruiter',
                 categoryBalance: curRecruiterBal,
@@ -4694,17 +4653,12 @@ telecomWss.on('connection', (ws, req) => {
             pendingAudioQueue.push(audioBuffer);
           }
         }
-        // Forward audio chunk to candidate's browser to play caller voice through laptop speakers!
+        // Forward audio chunk strictly to candidate's dedicated room
         const chunkPayload = {
           type: 'audio_stream_chunk',
           payload: data.media.payload
         };
         broadcastToRoom(roomId, chunkPayload);
-        for (const [rId, rObj] of liveRooms.entries()) {
-          if (rId !== roomId && rId.startsWith('recruiter_') && rObj.spectators && rObj.spectators.size > 0) {
-            broadcastToRoom(rId, chunkPayload);
-          }
-        }
       } else if (data.event === 'stop') {
         console.log(`[Twilio Stream Stopped] Call: ${callControlId}`);
         stopCallCleanup();

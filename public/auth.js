@@ -99,9 +99,10 @@
         headers['x-refresh-token'] = storedRefreshToken;
       }
 
-      const res = await fetch('/api/auth/me', {
+      const res = await fetch(`/api/auth/me?t=${Date.now()}`, {
         method: 'GET',
         headers,
+        cache: 'no-store',
         credentials: 'same-origin'
       });
 
@@ -521,17 +522,42 @@
     const heroIcon = document.getElementById('heroBannerIcon');
 
     if (isAuthenticated && currentUser) {
-      if (heroBtn) heroBtn.textContent = 'Launch Copilot';
-      if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
-      if (heroSubBadge) heroSubBadge.innerHTML = 'Trial Active • 20 Minutes Ready';
-      if (heroHeading) heroHeading.innerHTML = 'Free Trial Active — <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">20 Mins Ready</span>';
-      if (heroDesc) heroDesc.textContent = 'Your 20-minute free trial is active. Select your copilot workspace below to launch immediately.';
-      if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
+      const activeSub = currentSubscription || getSubscription() || {};
+      const tier = String(activeSub.planTier || activeSub.tier || 'free').toLowerCase();
+      const isPaid = (activeSub.status === 'active' || activeSub.status === 'trialing') && tier !== 'free';
+      const bal = activeSub.minutesBalance !== undefined ? Math.max(0, activeSub.minutesBalance) : (isPaid ? 520 : 20);
+      const recBal = activeSub.minutesRecruiter !== undefined ? Math.max(0, activeSub.minutesRecruiter) : (isPaid ? bal : Math.min(10, bal));
+
+      if (isPaid) {
+        const tierName = tier.charAt(0).toUpperCase() + tier.slice(1);
+        if (heroBtn) heroBtn.textContent = 'Launch Copilot';
+        if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
+        if (heroSubBadge) heroSubBadge.innerHTML = `${tier.toUpperCase()} PLAN &bull; ${bal} MINS READY`;
+        if (heroHeading) heroHeading.innerHTML = `${tierName} Plan Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
+        if (heroDesc) heroDesc.textContent = `Your ${tierName} plan is active with ${bal} minutes remaining. Select your copilot workspace below to launch immediately.`;
+        if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
+      } else {
+        if (bal > 0) {
+          if (heroBtn) heroBtn.textContent = 'Launch Copilot';
+          if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
+          if (heroSubBadge) heroSubBadge.innerHTML = `TRIAL ACTIVE &bull; ${bal} MINS READY`;
+          if (heroHeading) heroHeading.innerHTML = `Free Trial Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
+          if (heroDesc) heroDesc.textContent = `Your free trial is active with ${bal} minutes available (${recBal}m Recruiter / ${Math.max(0, bal - recBal)}m Interview). Select your copilot workspace below to launch immediately.`;
+          if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
+        } else {
+          if (heroBtn) heroBtn.textContent = 'Upgrade Plan';
+          if (heroBtnMobile) heroBtnMobile.textContent = 'Upgrade Plan';
+          if (heroSubBadge) heroSubBadge.innerHTML = 'TRIAL EXPIRED &bull; 0 MINS';
+          if (heroHeading) heroHeading.innerHTML = 'Free Trial Expired &mdash; <span class="bg-gradient-to-r from-rose-300 via-amber-200 to-indigo-300 bg-clip-text text-transparent">Upgrade for More Minutes</span>';
+          if (heroDesc) heroDesc.textContent = 'Your 20-minute free trial has ended. Choose a plan below to continue using Recruiter Phone & Technical Interview Copilots.';
+          if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
+        }
+      }
     } else {
       if (heroBtn) heroBtn.textContent = 'Claim 20 Free Minutes';
       if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 20 Free Minutes';
-      if (heroSubBadge) heroSubBadge.innerHTML = 'Launch Offer <span class="hidden sm:inline">• No Credit Card Required</span>';
-      if (heroHeading) heroHeading.innerHTML = 'Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">20 Mins Free Trial</span><span class="hidden sm:inline"> — Instant Activation</span>';
+      if (heroSubBadge) heroSubBadge.innerHTML = 'Launch Offer <span class="hidden sm:inline">&bull; No Credit Card Required</span>';
+      if (heroHeading) heroHeading.innerHTML = 'Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">20 Mins Free Trial</span><span class="hidden sm:inline"> &mdash; Instant Activation</span>';
       if (heroDesc) heroDesc.textContent = 'Experience real-time AI spoken reference, low-distraction desktop HUD, and 1-click coding problem solving with zero commitment.';
       if (heroIcon) heroIcon.setAttribute('data-lucide', 'gift');
     }
@@ -2290,8 +2316,13 @@
 
   // Update minute counter in real-time when WebSocket emits quota_update or quota_tick
   function updateMinutesBalance(payload) {
+    if (!payload) return;
+    if (payload.userId && currentUser && payload.userId !== currentUser.id) {
+      console.warn('[Quota Update] Ignored payload intended for different user:', payload.userId);
+      return;
+    }
     if (!currentSubscription) {
-      currentSubscription = { minutesBalance: 20, planTier: 'free' };
+      currentSubscription = getSubscription() || { minutesBalance: 0, planTier: 'free' };
     }
 
     if (typeof payload === 'number') {
@@ -2329,6 +2360,11 @@
       pill.classList.add('text-emerald-300', 'font-black');
       setTimeout(() => pill.classList.remove('text-emerald-300', 'font-black'), 1500);
     });
+
+    // If call ended or stopped, query authoritative database to sync minutes
+    if (payload && (payload.isStopped || payload.type === 'telecom_call_ended')) {
+      checkSession();
+    }
   }
 
   function getUser() {

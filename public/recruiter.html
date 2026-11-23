@@ -1648,6 +1648,9 @@
         activeCallControlId = null;
         setCallActiveUI(false);
         stopCallTimer();
+        if (window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
+          window.PlanckAuth.checkSession();
+        }
       }
 
       // 3.5 Clear Live Speech Buffer (Sync with server & manual answer generation)
@@ -2020,6 +2023,9 @@
       stopRingtoneLoop();
       stopCallTimer();
       setCallActiveUI(false);
+      if (window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
+        window.PlanckAuth.checkSession();
+      }
     }
     window.hangupActiveCall = hangupActiveCall;
 
@@ -2072,6 +2078,9 @@
             });
           } catch (e) {}
           activeCallControlId = null;
+        }
+        if (window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
+          window.PlanckAuth.checkSession();
         }
       };
     }
