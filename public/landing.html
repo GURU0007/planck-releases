@@ -158,7 +158,7 @@
         </a>
         <a href="#developer-console" onclick="switchDevTab('interview')" class="text-cyan-400 hover:text-cyan-300 transition flex items-center gap-1.5 font-bold">
           <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
-          <span>Interview Teleprompter</span>
+          <span>Interview Copilot</span>
         </a>
       </nav>
     </div>
@@ -214,7 +214,7 @@
 
     </div>
 
-    <!-- THE CENTERPIECE: DUAL-TAB COPILOT CONSOLE (TAB 1: RECRUITER PHONE COPILOT | TAB 2: INTERVIEW TELEPROMPTER) -->
+    <!-- THE CENTERPIECE: DUAL-TAB COPILOT CONSOLE (TAB 1: RECRUITER PHONE COPILOT | TAB 2: INTERVIEW COPILOT) -->
     <div id="developer-console" class="w-full max-w-5xl mx-auto mb-16 relative scroll-mt-24">
       
       <!-- The Window Frame -->
@@ -241,8 +241,8 @@
               </button>
               <button type="button" onclick="switchDevTab('interview')" id="devTab_interview" class="flex-1 sm:flex-initial px-3.5 sm:px-4 py-2 rounded-lg font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-900/60 border border-transparent flex items-center justify-center gap-2 cursor-pointer text-xs whitespace-nowrap">
                 <i data-lucide="shield-check" class="w-3.5 h-3.5 text-cyan-400 shrink-0"></i>
-                <span class="sm:hidden">Teleprompter</span>
-                <span class="hidden sm:inline">Interview Teleprompter</span>
+                <span class="sm:hidden">Interview Copilot</span>
+                <span class="hidden sm:inline">Interview Copilot</span>
               </button>
             </div>
           </div>
@@ -480,10 +480,10 @@
 
         </div>
 
-        <!-- TAB 2 CONTENT: LIVE INTERVIEW TELEPROMPTER (EYE-LINE HUD) -->
+        <!-- TAB 2 CONTENT: LIVE INTERVIEW COPILOT (EYE-LINE HUD) -->
         <div id="devView_interview" class="hidden p-3 sm:p-6 space-y-4 sm:space-y-5">
           
-          <!-- Private Eye-Line Teleprompter Platform Banner (Hidden on mobile to save vertical space) -->
+          <!-- Private Eye-Line Interview Copilot Platform Banner (Hidden on mobile to save vertical space) -->
           <div class="hidden sm:flex flex-col sm:flex-row items-start sm:items-center justify-between p-2.5 sm:p-3 rounded-xl bg-cyan-950/40 border border-cyan-800/40 text-xs gap-2">
             <div class="flex items-center gap-2.5">
               <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-cyan-600 flex items-center justify-center text-white font-bold shrink-0">
@@ -491,7 +491,7 @@
               </div>
               <div class="text-left">
                 <div class="font-bold text-white flex items-center gap-2 text-xs sm:text-sm">
-                  <span>Interview Teleprompter HUD (Zero Distraction &bull; Private Eye-Line)</span>
+                  <span>Interview Copilot HUD (Zero Distraction &bull; Private Eye-Line)</span>
                   <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                 </div>
                 <div class="text-[10px] sm:text-[11px] text-slate-400">Streamlined low-distraction desktop HUD. Local loopback audio with zero microphone injection.</div>
@@ -530,7 +530,7 @@
 
               <div class="text-[9px] text-slate-400 font-mono hidden sm:flex items-center gap-1">
                 <span class="text-emerald-400">&bull;</span>
-                <span>Optimized Desktop Teleprompter</span>
+                <span>Optimized Desktop Copilot</span>
               </div>
             </div>
 
@@ -648,14 +648,14 @@
 
               </div>
 
-              <!-- FLOATING TELEPROMPTER WINDOW (PINNED DIRECTLY IN CENTER BELOW THE WEBCAM) -->
+              <!-- FLOATING INTERVIEW COPILOT WINDOW (PINNED DIRECTLY IN CENTER BELOW THE WEBCAM) -->
               <div class="absolute inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 top-11 z-30 w-auto sm:w-[580px] md:w-[620px] rounded-xl bg-slate-950/98 border border-cyan-500/40 shadow-2xl shadow-cyan-950/60 p-2.5 sm:p-3 space-y-2 backdrop-blur-md">
                 
                 <!-- Window Title Bar -->
                 <div class="flex items-center justify-between pb-1.5 border-b border-slate-800/90 text-[10px] font-mono select-none">
                   <div class="flex items-center gap-2 min-w-0">
                     <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse"></span>
-                    <span class="font-bold text-white tracking-wide truncate">planck.ai &mdash; Interview Teleprompter</span>
+                    <span class="font-bold text-white tracking-wide truncate">planck.ai &mdash; Interview Copilot</span>
                     <span class="hidden sm:inline px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-300 border border-cyan-800/40 text-[8px] font-bold">MINIMAL HUD</span>
                   </div>
                   <div class="hidden sm:flex items-center gap-2.5 text-slate-400 text-[9px]">
@@ -764,7 +764,7 @@
                   <span class="bg-slate-950 px-2 py-0.5 rounded text-[8px] border border-slate-800 text-slate-400">Search</span>
                   <span class="text-[10px]">&#128193;</span>
                   <span class="text-[10px]">&#127760;</span>
-                  <span class="text-[8px] text-slate-500 font-mono hidden sm:inline">&bull; Planck Teleprompter Active</span>
+                  <span class="text-[8px] text-slate-500 font-mono hidden sm:inline">&bull; Planck Interview Copilot Active</span>
                 </div>
                 <div class="flex items-center gap-2 text-[8px] font-mono text-slate-400">
                   <span class="text-emerald-400">&lt;120ms</span>
@@ -774,9 +774,9 @@
 
             </div>
 
-            <!-- Low Distraction Teleprompter Note -->
+            <!-- Low Distraction Copilot Note -->
             <div class="text-[9px] font-mono text-center text-slate-400 mt-2">
-              <span class="text-emerald-400">&bull;</span> Low-Distraction Eyeline Teleprompter for Zoom, Teams, Google Meet &amp; Practice Sessions
+              <span class="text-emerald-400">&bull;</span> Low-Distraction Eyeline Copilot for Zoom, Teams, Google Meet &amp; Practice Sessions
             </div>
 
           </div>
@@ -790,11 +790,11 @@
                   Low Latency &bull; Instant Reference Speed
                 </span>
                 <h3 class="text-lg sm:text-2xl font-bold text-white tracking-tight mt-1">
-                  How the Interview Teleprompter Works
+                  How the Interview Copilot Works
                 </h3>
               </div>
               <p class="hidden sm:block text-xs sm:text-sm text-slate-400 max-w-md">
-                Get real-time speech reference and live code solutions the moment technical questions are discussed. Runs inside a floating desktop teleprompter pinned at your webcam line.
+                Get real-time speech reference and live code solutions the moment technical questions are discussed. Runs inside a floating desktop copilot pinned at your webcam line.
               </p>
             </div>
 
@@ -1128,10 +1128,10 @@
             <div class="flex items-center gap-2">
               <div class="w-6 h-6 rounded-md bg-indigo-600 flex items-center justify-center text-white text-xs font-black shadow-sm">P</div>
               <span class="font-bold text-white text-sm">planck<span class="text-indigo-400">.ai</span></span>
-              <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300">Carrier Voice &amp; AI Teleprompter</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300">Carrier Voice &amp; AI Interview Copilot</span>
             </div>
             <p class="text-[11px] text-slate-400 leading-relaxed">
-              Enterprise-grade speech teleprompter and real-time carrier audio assistant designed for interview preparation, executive communication, and phone screening rehearsal.
+              Enterprise-grade real-time interview copilot and carrier audio assistant designed for interview preparation, executive communication, and phone screening rehearsal.
             </p>
           </div>
 
@@ -1258,8 +1258,8 @@
         `
       },
       stealth: {
-        title: 'Interview Teleprompter',
-        subtitle: 'Natural eye-contact teleprompter with zero audio echo',
+        title: 'Interview Copilot',
+        subtitle: 'Natural eye-contact copilot with zero audio echo',
         icon: 'shield-check',
         colorClass: 'text-emerald-400',
         bgClass: 'bg-emerald-950 border-emerald-700/60',
@@ -1275,8 +1275,8 @@
               <div class="flex items-start gap-3">
                 <span class="w-6 h-6 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center text-xs shrink-0 mt-0.5">1</span>
                 <div>
-                  <strong class="text-white">Launch the Standalone Teleprompter Window:</strong>
-                  <p class="text-slate-400 text-xs mt-0.5">Click <em>Launch Interview Teleprompter</em> (or run <code>planck-desktop.bat</code>). It runs in clean, standalone mode with zero browser address bars or navigation clutter.</p>
+                  <strong class="text-white">Launch the Standalone Interview Copilot Window:</strong>
+                  <p class="text-slate-400 text-xs mt-0.5">Click <em>Launch Interview Copilot</em> (or run <code>planck-desktop.bat</code>). It runs in clean, standalone mode with zero browser address bars or navigation clutter.</p>
                 </div>
               </div>
 
@@ -1299,7 +1299,7 @@
 
             <div class="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-1 text-xs">
               <strong class="text-white">Clean Window Presentation:</strong>
-              <p class="text-slate-400">When presenting your screen in Zoom or Google Meet, choose <strong>"Share Window"</strong> (your IDE/browser tab) to keep your notes and teleprompter private and clutter-free.</p>
+              <p class="text-slate-400">When presenting your screen in Zoom or Google Meet, choose <strong>"Share Window"</strong> (your IDE/browser tab) to keep your notes and copilot private and clutter-free.</p>
             </div>
           </div>
         `

@@ -266,23 +266,36 @@
           <div id="recruiterAnswerContent" class="text-slate-100 hidden"></div>
         </div>
 
-        <!-- Bottom Action Bar: [Resume (Enlarged)] + [Generate Answer] + [Single End Call Button] -->
-        <div id="bottomActionBarContainer" class="w-full max-w-full overflow-hidden flex items-center gap-2 mt-2 pt-2.5 pb-2 mb-1 border-t border-slate-800/80 shrink-0">
+        <!-- Quick Keyboard Input Bar (Above Generate Answer on Mobile & Web) -->
+        <div id="quickKeyboardBar" class="w-full flex items-center gap-2 mt-2 pt-2 border-t border-slate-800/80 shrink-0">
+          <div class="flex-1 relative flex items-center rounded-xl bg-slate-950/90 border border-slate-800 focus-within:border-indigo-500/80 focus-within:ring-1 focus-within:ring-indigo-500/30 transition shadow-inner">
+            <div class="pl-3 pr-2 text-slate-400 flex items-center pointer-events-none">
+              <i data-lucide="keyboard" class="w-4 h-4 text-indigo-400"></i>
+            </div>
+            <input id="recruiterKeyboardInput" type="text" placeholder="Type a recruiter question or prompt (press Enter)..." class="w-full py-2.5 pr-8 bg-transparent text-slate-100 text-xs sm:text-sm placeholder:text-slate-500 placeholder:italic focus:outline-none font-sans" autocomplete="off" />
+            <button id="clearKeyboardInputBtn" type="button" onclick="clearKeyboardInput()" class="hidden absolute right-2.5 p-1 text-slate-400 hover:text-white rounded-md transition cursor-pointer" title="Clear input">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom Action Bar: [Resume (Enlarged Mobile)] + [Generate Answer (Mobile & Web)] + [Single End Call Button] -->
+        <div id="bottomActionBarContainer" class="w-full max-w-full overflow-hidden flex items-center gap-2 mt-1.5 pb-1 mb-1 shrink-0">
           <!-- 1. Upload Resume (Only in Mobile) - Enlarged Tap Target -->
-          <button type="button" onclick="openResumeModal()" class="sm:hidden py-3 px-4 rounded-xl bg-slate-950 hover:bg-slate-800 active:scale-95 text-indigo-300 hover:text-white border border-indigo-700/60 font-bold text-xs flex items-center justify-center gap-2 shadow-md transition cursor-pointer shrink-0 min-h-[48px]" title="Upload or View Resume Context">
+          <button type="button" onclick="openResumeModal()" class="sm:hidden py-2.5 sm:py-3 px-3.5 sm:px-4 rounded-xl bg-slate-950 hover:bg-slate-800 active:scale-95 text-indigo-300 hover:text-white border border-indigo-700/60 font-bold text-xs flex items-center justify-center gap-2 shadow-md transition cursor-pointer shrink-0 min-h-[44px]" title="Upload or View Resume Context">
             <i data-lucide="file-up" class="w-4 h-4 text-indigo-400 shrink-0"></i>
             <span>Resume</span>
           </button>
 
-          <!-- 2. Generate Answer (Only in Mobile) - Balanced Reduced Width -->
-          <button id="mobileAnswerBottomGenerateBtn" type="button" onclick="generateAnswerNow()" class="sm:hidden flex-1 min-w-0 py-3 px-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 active:scale-[0.98] text-white font-extrabold text-xs sm:text-sm shadow-xl shadow-emerald-500/25 flex items-center justify-center gap-1.5 cursor-pointer transition border border-emerald-400/40 select-none min-h-[48px]">
+          <!-- 2. Generate Answer (Visible on Mobile & Web directly below Keyboard) -->
+          <button id="mobileAnswerBottomGenerateBtn" type="button" onclick="generateAnswerFromBottom()" class="flex-1 min-w-0 py-2.5 sm:py-3 px-3.5 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 hover:from-emerald-400 hover:to-indigo-500 active:scale-[0.98] text-white font-extrabold text-xs sm:text-sm shadow-xl shadow-emerald-500/25 flex items-center justify-center gap-1.5 cursor-pointer transition border border-emerald-400/40 select-none min-h-[44px]">
             <i data-lucide="zap" class="w-4 h-4 text-amber-300 fill-amber-300 animate-pulse shrink-0"></i>
             <span class="truncate">Generate Answer</span>
             <span class="text-[9px] font-mono bg-black/40 px-1.5 py-0.5 rounded-full text-emerald-200 border border-white/20 shrink-0 hidden xs:inline">Fast</span>
           </button>
 
           <!-- 3. Single End Call Button (Active during calls on both Mobile and Web) -->
-          <button id="mobileBottomHangupBtn" type="button" onclick="hangupActiveCall()" class="hidden py-3 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/30 transition cursor-pointer shrink-0 min-h-[48px] border border-rose-400/40 animate-pulse whitespace-nowrap" title="End Phone Call">
+          <button id="mobileBottomHangupBtn" type="button" onclick="hangupActiveCall()" class="hidden py-2.5 sm:py-3 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/30 transition cursor-pointer shrink-0 min-h-[44px] border border-rose-400/40 animate-pulse whitespace-nowrap" title="End Phone Call">
             <i data-lucide="phone-off" class="w-4 h-4 shrink-0"></i>
             <span>End Call</span>
           </button>
@@ -1859,24 +1872,74 @@
       }
     }
 
+    function clearKeyboardInput() {
+      const input = document.getElementById('recruiterKeyboardInput');
+      const clearBtn = document.getElementById('clearKeyboardInputBtn');
+      if (input) {
+        input.value = '';
+        input.focus();
+      }
+      if (clearBtn) clearBtn.classList.add('hidden');
+    }
+
+    function generateAnswerFromBottom() {
+      const input = document.getElementById('recruiterKeyboardInput');
+      const typed = input ? input.value.trim() : '';
+      if (typed) {
+        const speechBox = document.getElementById('recruiterSpeechBox');
+        if (speechBox) speechBox.value = typed;
+        generateAnswerNow(null, typed);
+      } else {
+        generateAnswerNow();
+      }
+    }
+
+    // Bind keyboard input real-time controls
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+      const kbInput = document.getElementById('recruiterKeyboardInput');
+      const clearBtn = document.getElementById('clearKeyboardInputBtn');
+      if (kbInput) {
+        kbInput.addEventListener('input', () => {
+          if (clearBtn) {
+            if (kbInput.value.length > 0) clearBtn.classList.remove('hidden');
+            else clearBtn.classList.add('hidden');
+          }
+        });
+        kbInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            generateAnswerFromBottom();
+          }
+        });
+      }
+    });
+
     // Keyboard Shortcuts: Press Space or Enter to generate answer
     document.addEventListener('keydown', (e) => {
       // If user is inside resume modal, do not intercept
       const resumeModal = document.getElementById('resumeModal');
       if (resumeModal && !resumeModal.classList.contains('hidden')) return;
 
+      const activeEl = document.activeElement;
+      const isInputFocused = activeEl && (
+        activeEl.tagName === 'INPUT' ||
+        activeEl.tagName === 'TEXTAREA' ||
+        activeEl.isContentEditable
+      );
+
       const speechBox = document.getElementById('recruiterSpeechBox');
-      const isFocused = (document.activeElement === speechBox);
+      const isSpeechBoxFocused = (activeEl === speechBox);
 
       // In speech box: press Enter to immediately generate answer
-      if (e.key === 'Enter' && isFocused && !e.shiftKey) {
+      if (e.key === 'Enter' && isSpeechBoxFocused && !e.shiftKey) {
         e.preventDefault();
         generateAnswerNow();
         return;
       }
 
-      // Anywhere on screen: press Spacebar to generate answer
-      if (e.code === 'Space' && !isFocused) {
+      // Anywhere on screen (when not typing in an input): press Spacebar to generate answer
+      if (e.code === 'Space' && !isInputFocused) {
         e.preventDefault();
         generateAnswerNow();
       }

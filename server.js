@@ -23,7 +23,7 @@ if (isClusteringEnabled && isClusterPrimary && targetWorkers > 1) {
 
   // Relay inter-worker broadcasts & presence sync across cluster workers with zero Redis dependency
   cluster.on('message', (worker, msg) => {
-    if (msg && (msg.type === 'planck:cluster_broadcast' || msg.type === 'planck:room_presence' || msg.type === 'planck:cluster_call_hangup')) {
+    if (msg && (msg.type === 'planck:cluster_broadcast' || msg.type === 'planck:room_presence' || msg.type === 'planck:cluster_call_hangup' || msg.type === 'planck:room_user_mapping' || msg.type === 'planck:phone_account_mapping')) {
       for (const id in cluster.workers) {
         const targetWorker = cluster.workers[id];
         if (targetWorker && targetWorker !== worker && targetWorker.isConnected()) {
@@ -599,6 +599,10 @@ async function syncRegisteredPhonesFromSupabase() {
     if (!error && data?.users) {
       let count = 0;
       for (const u of data.users) {
+        const clean = String(u.id).replace(/[^a-zA-Z0-9]/g, '').substring(0, 12);
+        cleanIdToUserIdMap.set(clean, u.id);
+        roomToUserIdMap.set(`recruiter_${clean}`, u.id);
+        roomToUserIdMap.set(`user_${clean}`, u.id);
         const uPhone = u.user_metadata?.candidate_phone || u.phone;
         if (uPhone) {
           const norm = registerUserPhone(u.id, uPhone, u.email);
@@ -616,12 +620,25 @@ if (!isTestEnv) {
 }
 
 const roomToUserIdMap = new Map();
+const cleanIdToUserIdMap = new Map();
+
+function mapRoomToUser(roomId, userId) {
+  if (!roomId || !userId) return;
+  roomToUserIdMap.set(roomId, userId);
+  const clean = String(userId).replace(/[^a-zA-Z0-9]/g, '').substring(0, 12);
+  cleanIdToUserIdMap.set(clean, userId);
+  if (cluster.isWorker && typeof process.send === 'function') {
+    try {
+      process.send({ type: 'planck:room_user_mapping', roomId, userId });
+    } catch (e) {}
+  }
+}
 
 function getAccountRoomId(userId, prefix = 'user') {
   if (!userId) return `${prefix}_default`;
   const clean = String(userId).replace(/[^a-zA-Z0-9]/g, '').substring(0, 12);
   const roomId = `${prefix}_${clean}`;
-  roomToUserIdMap.set(roomId, userId);
+  mapRoomToUser(roomId, userId);
   return roomId;
 }
 
@@ -657,14 +674,20 @@ function registerUserPhone(userId, rawPhone, email = '') {
   if (!normalized) return '';
   const accountRoomId = getAccountRoomId(userId, 'user');
   const recruiterRoomId = getAccountRoomId(userId, 'recruiter');
-  phoneToAccountMap.set(normalized, {
+  const accountObj = {
     userId,
     email,
     accountRoomId,
     recruiterRoomId,
     phone: normalized
-  });
+  };
+  phoneToAccountMap.set(normalized, accountObj);
   userPhoneMap.set(userId, normalized);
+  if (cluster.isWorker && typeof process.send === 'function') {
+    try {
+      process.send({ type: 'planck:phone_account_mapping', phone: normalized, account: accountObj });
+    } catch (e) {}
+  }
   console.log(`[Account Phone Registered] User ${userId} (${email || 'no-email'}) mapped to phone ${normalized} -> Recruiter Room: ${recruiterRoomId}`);
   return normalized;
 }
@@ -3306,6 +3329,7 @@ app.post('/api/dodo/webhook', async (req, res) => {
               plan_tier: planConfig.tier,
               minutes_balance: newMinutes,
               minutes_interview: (currentSub?.minutes_interview || 0) + minutesToGrant,
+              minutes_recruiter: (currentSub?.minutes_recruiter || 0) + minutesToGrant,
               total_minutes_granted: newTotalGranted,
               expires_at: newExpiresAt,
               updated_at: new Date().toISOString()
@@ -3589,6 +3613,19 @@ if (cluster.isWorker) {
       if (callData && callData.ringTimeoutTimer) {
         clearTimeout(callData.ringTimeoutTimer);
         callData.ringTimeoutTimer = null;
+      }
+    } else if (msg && msg.type === 'planck:room_user_mapping') {
+      if (msg.roomId && msg.userId) {
+        roomToUserIdMap.set(msg.roomId, msg.userId);
+        const clean = String(msg.userId).replace(/[^a-zA-Z0-9]/g, '').substring(0, 12);
+        cleanIdToUserIdMap.set(clean, msg.userId);
+        const r = liveRooms.get(msg.roomId);
+        if (r && !r.userId) r.userId = msg.userId;
+      }
+    } else if (msg && msg.type === 'planck:phone_account_mapping') {
+      if (msg.phone && msg.account) {
+        phoneToAccountMap.set(msg.phone, msg.account);
+        if (msg.account.userId) userPhoneMap.set(msg.account.userId, msg.phone);
       }
     }
   });
@@ -4293,7 +4330,7 @@ telecomWss.on('connection', (ws, req) => {
   let targetRoom = null;
   let hasCallCleanedUp = false;
 
-  function stopCallCleanup() {
+  async function stopCallCleanup() {
     if (hasCallCleanedUp) return;
     hasCallCleanedUp = true;
     if (meterInterval) {
@@ -4302,8 +4339,24 @@ telecomWss.on('connection', (ws, req) => {
     }
     activeCallMeters.delete(callControlId);
 
+    // Synchronously persist final balance to Supabase
+    if (supabase && callUserId && targetRoom?.userSub) {
+      const finalPayload = {
+        minutes_balance: targetRoom.userSub.minutes_balance,
+        minutes_recruiter: targetRoom.userSub.minutes_recruiter,
+        minutes_interview: targetRoom.userSub.minutes_interview,
+        updated_at: new Date().toISOString()
+      };
+      try {
+        await supabase.from('user_subscriptions').update(finalPayload).eq('user_id', callUserId);
+        console.log(`[Telecom Call Stopped] Persisted final balance in Supabase for user ${callUserId}: ${targetRoom.userSub.minutes_balance} mins`);
+      } catch (e) {
+        console.warn('[Telecom Call Stop Persist Error]:', e.message);
+      }
+    }
+
     // Immediately flush pending deductions so quota is permanently persisted in Supabase
-    flushBatchBilling().catch(e => console.warn('[Call Stop Billing Flush Error]:', e.message));
+    await flushBatchBilling().catch(e => console.warn('[Call Stop Billing Flush Error]:', e.message));
 
     const finalCarryover = Math.floor(activeAudioSeconds % 60);
     if (callUserId) {
@@ -4465,9 +4518,16 @@ telecomWss.on('connection', (ws, req) => {
             }
           }
         }
+        // Fallback: resolve from cleanId in roomId (e.g. recruiter_b577f2035a85)
+        if (!callUserId && roomId && (roomId.startsWith('recruiter_') || roomId.startsWith('user_'))) {
+          const cleanId = roomId.split('_')[1];
+          if (cleanId && cleanId !== 'default' && cleanId !== 'guest') {
+            callUserId = cleanIdToUserIdMap.get(cleanId);
+          }
+        }
         if (callUserId) {
           targetRoom.userId = callUserId;
-          roomToUserIdMap.set(roomId, callUserId);
+          mapRoomToUser(roomId, callUserId);
         }
 
         (async () => {
@@ -4602,6 +4662,11 @@ telecomWss.on('connection', (ws, req) => {
                 };
                 telecomSessionMinutesDeducted += 1;
                 try { telemetry.recordDeepgramAudio(60); } catch (e) {}
+                // Persist directly and synchronously to Supabase
+                supabase.from('user_subscriptions')
+                  .update(subUpdatePayload)
+                  .eq('user_id', callUserId)
+                  .catch(e => console.warn('[Telecom Minute Direct Persist Warn]:', e.message));
                 // Queue real-time subscription update without per-minute ledger spam
                 queueSubscriptionDeduction(callUserId, subUpdatePayload, null);
               }
@@ -4721,9 +4786,9 @@ wss.on('connection', async (ws, req) => {
   if (check.user) {
     const uId = check.user.id;
     ws.__userId = uId;
-    roomToUserIdMap.set(roomId, uId);
-    roomToUserIdMap.set(getAccountRoomId(uId, 'user'), uId);
-    roomToUserIdMap.set(getAccountRoomId(uId, 'recruiter'), uId);
+    mapRoomToUser(roomId, uId);
+    mapRoomToUser(getAccountRoomId(uId, 'user'), uId);
+    mapRoomToUser(getAccountRoomId(uId, 'recruiter'), uId);
 
     let roomObj = liveRooms.get(roomId);
     if (!roomObj) {
