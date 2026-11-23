@@ -3247,6 +3247,8 @@ app.post('/api/dodo/webhook', async (req, res) => {
               .update({
                 plan_tier: 'free',
                 minutes_balance: 0,
+                minutes_interview: 0,
+                minutes_recruiter: 0,
                 updated_at: new Date().toISOString()
               })
               .eq('user_id', subUserId);
