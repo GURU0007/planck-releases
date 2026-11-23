@@ -78,6 +78,17 @@ let supabaseAdmin = supabase;
 if (!supabase && (process.env.NODE_ENV === 'test' || process.env.TEST)) {
   const mockSupabase = {
     auth: {
+      admin: {
+        listUsers: async () => ({
+          data: {
+            users: [
+              { id: 'test_user_id', email: 'refund_candidate@planck.ai' },
+              { id: 'non_existent_test_user_id', email: 'unit_test_candidate@planck.ai' }
+            ]
+          },
+          error: null
+        })
+      },
       signInWithPassword: async ({ email, password }) => {
         if (email === 'valid_user@test.com' && password === 'ValidPassword123!') {
           return { data: { user: { id: 'test_user_id', email }, session: { access_token: 'mock_token', refresh_token: 'mock_refresh' } }, error: null };
@@ -3226,14 +3237,45 @@ app.post('/api/dodo/webhook', async (req, res) => {
         }
       }
     } else if (eventType === 'refund.succeeded') {
-      const metadata = eventData.metadata || {};
-      const targetUserId = metadata.user_id;
-      const targetEmail = eventData.customer?.email;
+      let metadata = eventData.metadata || {};
+      let targetUserId = metadata.user_id;
+      let targetEmail = eventData.customer?.email || metadata.user_email;
+      let planMinutes = parseInt(metadata.minutes, 10);
+      let planTier = (metadata.plan_id || metadata.plan_tier || '').toLowerCase();
+      let originalTotalAmount = null;
 
-      // Determine exact minutes to deduct based on metadata or refunded amount
-      let minutesToDeduct = parseInt(metadata.minutes, 10);
-      if (isNaN(minutesToDeduct) || minutesToDeduct <= 0) {
-        const planTier = (metadata.plan_id || metadata.plan_tier || '').toLowerCase();
+      // If metadata is empty (e.g. refund initiated from Dodo Dashboard), look up original payment
+      if ((!targetUserId || isNaN(planMinutes) || planMinutes <= 0) && eventData.payment_id) {
+        try {
+          const apiKey = process.env.DODO_PAYMENTS_API_KEY || 'dodo_test_r5lRTyzPM_lYH5zG.fcgSpm-Nj5wkQRf4KdhfvVpb0WL2_zm5T2daS1DzVXX_xI1S';
+          const dodoEnv = process.env.DODO_PAYMENTS_ENV || 'test';
+          const baseUrl = dodoEnv === 'live' ? 'https://live.dodopayments.com' : 'https://test.dodopayments.com';
+          const payRes = await fetch(`${baseUrl}/payments/${eventData.payment_id}`, {
+            headers: { 'Authorization': `Bearer ${apiKey}` }
+          });
+          if (payRes.ok) {
+            const payData = await payRes.json();
+            originalTotalAmount = payData.total_amount;
+            if (payData.metadata) {
+              metadata = { ...payData.metadata, ...metadata };
+              if (!targetUserId) targetUserId = payData.metadata.user_id;
+              if (isNaN(planMinutes) || planMinutes <= 0) planMinutes = parseInt(payData.metadata.minutes, 10);
+              if (!planTier) planTier = (payData.metadata.plan_id || payData.metadata.plan_tier || '').toLowerCase();
+            }
+            if (!targetEmail && payData.customer?.email) {
+              targetEmail = payData.customer.email;
+            }
+          }
+        } catch (fetchErr) {
+          console.warn('[Dodo Webhook] Could not fetch original payment for refund:', fetchErr.message);
+        }
+      }
+
+      // Calculate minutes to deduct (proportional if partial refund, else full plan minutes)
+      let minutesToDeduct = planMinutes;
+      if (originalTotalAmount && eventData.amount && eventData.amount < originalTotalAmount && !isNaN(planMinutes) && planMinutes > 0) {
+        minutesToDeduct = Math.round((eventData.amount / originalTotalAmount) * planMinutes);
+      } else if (isNaN(minutesToDeduct) || minutesToDeduct <= 0) {
         if (DODO_PRODUCTS[planTier]) {
           minutesToDeduct = DODO_PRODUCTS[planTier].minutes;
         } else if (eventData.amount) {
@@ -3250,12 +3292,15 @@ app.post('/api/dodo/webhook', async (req, res) => {
         try {
           let subUserId = targetUserId;
           if (!subUserId && targetEmail) {
-            const { data: u } = await supabase
-              .from('user_subscriptions')
-              .select('user_id')
-              .eq('user_email', targetEmail)
-              .maybeSingle();
-            if (u) subUserId = u.user_id;
+            try {
+              if (supabase.auth?.admin?.listUsers) {
+                const { data: usersData } = await supabase.auth.admin.listUsers();
+                const matched = usersData?.users?.find(u => u.email?.toLowerCase() === targetEmail.toLowerCase());
+                if (matched) subUserId = matched.id;
+              }
+            } catch (uErr) {
+              console.warn('[Dodo Webhook] auth.admin user lookup exception:', uErr.message);
+            }
           }
 
           if (subUserId) {
@@ -3270,11 +3315,12 @@ app.post('/api/dodo/webhook', async (req, res) => {
             const newInterview = Math.max(0, (currentSub?.minutes_interview || 0) - minutesToDeduct);
             const newRecruiter = Math.max(0, (currentSub?.minutes_recruiter || 0) - minutesToDeduct);
             const newTotalGranted = Math.max(0, (currentSub?.total_minutes_granted || 0) - minutesToDeduct);
+            const remainingTier = newBalance > 0 ? (currentSub?.plan_tier || 'free') : 'free';
 
             await supabase
               .from('user_subscriptions')
               .update({
-                plan_tier: 'free',
+                plan_tier: remainingTier,
                 minutes_balance: newBalance,
                 minutes_interview: newInterview,
                 minutes_recruiter: newRecruiter,
@@ -3284,7 +3330,9 @@ app.post('/api/dodo/webhook', async (req, res) => {
               .eq('user_id', subUserId);
 
             pendingSubscriptionUpdates.delete(subUserId);
-            console.log(`[Dodo Webhook Refund] Deducted ${minutesToDeduct}m from user ${subUserId} (Balance: ${prevBalance}m -> ${newBalance}m, Plan -> free)`);
+            console.log(`[Dodo Webhook Refund] Deducted ${minutesToDeduct}m from user ${subUserId} (Balance: ${prevBalance}m -> ${newBalance}m, Plan: ${remainingTier})`);
+          } else {
+            console.warn(`[Dodo Webhook Refund] Could not resolve user_id for refund: email=${targetEmail}`);
           }
         } catch (rErr) {
           console.error('[Dodo Webhook Refund Exception]:', rErr);
