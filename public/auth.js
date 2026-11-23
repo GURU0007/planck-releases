@@ -1835,13 +1835,25 @@
         </div>
 
         <!-- Automated Card Deduction Transparency Notice -->
-        <div class="bg-indigo-950/40 border border-indigo-500/20 rounded-xl p-3.5 mb-5 text-[11px] leading-relaxed text-indigo-200/90 flex items-start gap-2.5">
+        <div class="bg-indigo-950/40 border border-indigo-500/20 rounded-xl p-3.5 mb-4 text-[11px] leading-relaxed text-indigo-200/90 flex items-start gap-2.5">
           <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
           <div>
             <strong class="text-white block mb-0.5">Automated Monthly Deduction Active</strong>
             <span id="subModalAutoDebitExplainer">
               Your card is securely tied via Dodo Payments. On your monthly renewal date, your card will be automatically charged and your quota instantly replenished so your interviews are never interrupted.
             </span>
+          </div>
+        </div>
+
+        <!-- Self-Serve Auto-Renewal Cancellation (No Self-Serve Refunds) -->
+        <div id="subModalCancelContainer" class="mb-5 flex flex-col items-center justify-center text-center">
+          <button type="button" id="subModalCancelAutoRenewBtn" onclick="window.PlanckAuth.openCancelAutoRenewalModal()" class="text-[11.5px] text-slate-400 hover:text-rose-400 transition cursor-pointer underline flex items-center gap-1.5 py-1">
+            <i data-lucide="calendar-x" class="w-3.5 h-3.5"></i>
+            <span>Cancel Auto-Renewal for Next Month</span>
+          </button>
+          <div id="subModalCanceledNotice" class="hidden w-full text-[11px] font-semibold text-amber-300 bg-amber-950/70 border border-amber-600/40 p-2.5 rounded-xl flex items-center justify-center gap-2">
+            <i data-lucide="info" class="w-4 h-4 text-amber-400 shrink-0"></i>
+            <span id="subModalCanceledNoticeText">Auto-renewal is canceled. Card will not be charged next month.</span>
           </div>
         </div>
 
@@ -1985,6 +1997,43 @@
       if (autoDebitEl) {
         autoDebitEl.textContent = 'Your card is securely tied via Dodo Payments. On your monthly renewal date, your card will be automatically charged and your quota instantly replenished so your interviews are never interrupted.';
       }
+
+      // Check if auto-renewal has been canceled
+      if (s.cancelAtPeriodEnd) {
+        if (badgeEl) {
+          badgeEl.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-950 border border-amber-600/50 text-amber-400 uppercase tracking-wider flex items-center gap-1';
+          badgeEl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Cancels at Cycle End';
+        }
+        priceRate = priceRate.replace('• Auto-Renews', '• Cancels at Period End');
+        if (autoDebitEl) {
+          autoDebitEl.textContent = 'Auto-renewal has been canceled. Your card will NOT be debited next month. All remaining minutes stay active and usable until your renewal date.';
+        }
+      }
+    }
+
+    const cancelContainer = modal.querySelector('#subModalCancelContainer');
+    const cancelBtn = modal.querySelector('#subModalCancelAutoRenewBtn');
+    const canceledNotice = modal.querySelector('#subModalCanceledNotice');
+    const canceledNoticeText = modal.querySelector('#subModalCanceledNoticeText');
+
+    if (cancelContainer) {
+      if (isFree) {
+        cancelContainer.classList.add('hidden');
+      } else {
+        cancelContainer.classList.remove('hidden');
+        if (s.cancelAtPeriodEnd) {
+          if (cancelBtn) cancelBtn.classList.add('hidden');
+          if (canceledNotice) {
+            canceledNotice.classList.remove('hidden');
+            if (canceledNoticeText && renewalDateEl) {
+              canceledNoticeText.textContent = `Auto-renewal canceled. Card will not be charged next month. Minutes active through ${renewalDateEl.textContent}.`;
+            }
+          }
+        } else {
+          if (cancelBtn) cancelBtn.classList.remove('hidden');
+          if (canceledNotice) canceledNotice.classList.add('hidden');
+        }
+      }
     }
 
     if (planNameEl) planNameEl.textContent = planDisplayName;
@@ -2001,6 +2050,168 @@
   function closeSubscriptionDetailsModal() {
     const modal = document.getElementById('planckSubscriptionDetailsModal');
     if (modal) modal.classList.add('hidden');
+  }
+
+  // -------------------------------------------------------------------------
+  // Confirmation Modal for Canceling Auto-Renewal (No Self-Serve Refunds)
+  // -------------------------------------------------------------------------
+  function ensureCancelAutoRenewalModal() {
+    let modal = document.getElementById('planckCancelAutoRenewalModal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'planckCancelAutoRenewalModal';
+    modal.className = 'fixed inset-0 z-[110] hidden flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md transition-opacity duration-200 font-sans';
+    modal.innerHTML = `
+      <div class="relative w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col text-left">
+        <!-- Close Button -->
+        <button type="button" onclick="window.PlanckAuth.closeCancelAutoRenewalModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800 transition cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Header -->
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+            <i data-lucide="calendar-x" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-extrabold text-white tracking-tight">Cancel Next Month's Auto-Renewal?</h3>
+            <p class="text-xs text-slate-400">Stop recurring card deductions</p>
+          </div>
+        </div>
+
+        <!-- Explainer 1: Retain remaining minutes -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 mb-3 text-xs text-slate-300 space-y-1.5">
+          <div class="flex items-center gap-2 text-emerald-400 font-bold">
+            <i data-lucide="check-circle" class="w-4 h-4"></i>
+            <span>Keep All Remaining Minutes</span>
+          </div>
+          <p class="text-slate-400 text-[11.5px] leading-relaxed">
+            You will retain 100% of your remaining minutes (<strong class="text-white" id="cancelModalMinutesBal">-- mins</strong>) to use through your renewal date on <strong class="text-white" id="cancelModalRenewalDate">--</strong>.
+          </p>
+        </div>
+
+        <!-- Explainer 2: Explicit No Self-Serve Refund Policy -->
+        <div class="bg-rose-950/30 border border-rose-500/30 rounded-xl p-3.5 mb-4 text-xs text-rose-200/90 space-y-1">
+          <div class="flex items-center gap-1.5 font-bold text-rose-300">
+            <i data-lucide="shield-alert" class="w-4 h-4 text-rose-400 shrink-0"></i>
+            <span>Strict No-Refund Policy</span>
+          </div>
+          <p class="text-[11px] leading-relaxed text-rose-200/80">
+            Canceling auto-renewal stops <strong>future monthly billing cycles only</strong>. The current month’s fee is non-refundable. For refund requests, billing disputes, or extenuating circumstances, you must contact customer support directly at <a href="mailto:support@planck.ai" class="text-rose-300 underline font-semibold">support@planck.ai</a>.
+          </p>
+        </div>
+
+        <div id="cancelAutoRenewAlert" class="hidden mb-3 p-2.5 rounded-xl text-xs font-semibold"></div>
+
+        <!-- Action Buttons -->
+        <div class="flex flex-col gap-2">
+          <button type="button" id="confirmCancelAutoRenewBtn" onclick="window.PlanckAuth.confirmCancelAutoRenewal()" class="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-98 text-white font-bold text-xs transition shadow-md shadow-rose-600/30 flex items-center justify-center gap-2 cursor-pointer">
+            <i data-lucide="calendar-x" class="w-4 h-4"></i>
+            <span id="confirmCancelAutoRenewBtnText">Confirm: Stop Next Month's Renewal</span>
+          </button>
+          <button type="button" onclick="window.PlanckAuth.closeCancelAutoRenewalModal()" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold text-xs transition cursor-pointer">
+            Keep Subscription Active
+          </button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  function openCancelAutoRenewalModal() {
+    const modal = ensureCancelAutoRenewalModal();
+    const sub = currentSubscription || getSubscription() || {};
+    const balEl = modal.querySelector('#cancelModalMinutesBal');
+    const dateEl = modal.querySelector('#cancelModalRenewalDate');
+    const alertEl = modal.querySelector('#cancelAutoRenewAlert');
+    const btn = modal.querySelector('#confirmCancelAutoRenewBtn');
+    const btnText = modal.querySelector('#confirmCancelAutoRenewBtnText');
+
+    if (alertEl) alertEl.classList.add('hidden');
+    if (btn) btn.disabled = false;
+    if (btnText) btnText.textContent = "Confirm: Stop Next Month's Renewal";
+
+    if (balEl) balEl.textContent = `${sub.minutesBalance || 0} mins`;
+    if (dateEl) {
+      if (sub.expiresAt) {
+        try {
+          const exp = new Date(sub.expiresAt);
+          dateEl.textContent = exp.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        } catch (e) {
+          dateEl.textContent = 'cycle end';
+        }
+      } else {
+        dateEl.textContent = 'cycle end';
+      }
+    }
+
+    modal.classList.remove('hidden');
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function closeCancelAutoRenewalModal() {
+    const modal = document.getElementById('planckCancelAutoRenewalModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  async function confirmCancelAutoRenewal() {
+    const modal = document.getElementById('planckCancelAutoRenewalModal');
+    const btn = modal ? modal.querySelector('#confirmCancelAutoRenewBtn') : null;
+    const btnText = modal ? modal.querySelector('#confirmCancelAutoRenewBtnText') : null;
+    const alertEl = modal ? modal.querySelector('#cancelAutoRenewAlert') : null;
+
+    if (btn) btn.disabled = true;
+    if (btnText) btnText.innerHTML = '<svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline-block" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg> Canceling Auto-Renewal...';
+
+    try {
+      const token = getToken();
+      const res = await fetch('/api/subscription/cancel-auto-renewal', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': token ? `Bearer ${token}` : ''
+        },
+        credentials: 'same-origin'
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Failed to cancel auto-renewal. Please contact support@planck.ai.');
+      }
+
+      // Update in-memory state
+      if (!currentSubscription) currentSubscription = {};
+      currentSubscription.cancelAtPeriodEnd = true;
+      try {
+        localStorage.setItem('planck_subscription', JSON.stringify(currentSubscription));
+      } catch (e) {}
+
+      if (alertEl) {
+        alertEl.className = 'mb-3 p-3 rounded-xl text-xs font-semibold bg-emerald-950/90 border border-emerald-600 text-emerald-200';
+        alertEl.textContent = 'Auto-renewal successfully canceled! Your card will NOT be debited next month. Remaining minutes stay active until your renewal date.';
+        alertEl.classList.remove('hidden');
+      }
+
+      setTimeout(() => {
+        closeCancelAutoRenewalModal();
+        const subModal = document.getElementById('planckSubscriptionDetailsModal');
+        if (subModal) {
+          renderSubscriptionModalContent(subModal, currentUser || getUser(), currentSubscription);
+          if (window.lucide) window.lucide.createIcons();
+        }
+      }, 1500);
+    } catch (err) {
+      if (alertEl) {
+        alertEl.className = 'mb-3 p-3 rounded-xl text-xs font-semibold bg-rose-950/90 border border-rose-600 text-rose-200';
+        alertEl.textContent = err.message || 'Error occurred. Please contact support@planck.ai.';
+        alertEl.classList.remove('hidden');
+      }
+      if (btn) btn.disabled = false;
+      if (btnText) btnText.textContent = "Confirm: Stop Next Month's Renewal";
+    }
   }
 
   async function upgradePlan(planId) {
@@ -2347,6 +2558,9 @@
     closePricingModal,
     openSubscriptionDetailsModal,
     closeSubscriptionDetailsModal,
+    openCancelAutoRenewalModal,
+    closeCancelAutoRenewalModal,
+    confirmCancelAutoRenewal,
     openTermsModal,
     closeTermsModal,
     upgradePlan,

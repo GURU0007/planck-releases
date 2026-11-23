@@ -158,6 +158,18 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
     assert.equal(data.ok, false);
   });
 
+  await t.test('POST /api/subscription/cancel-auto-renewal requires authentication', async () => {
+    const res = await fetch(`http://127.0.0.1:${testPort}/api/subscription/cancel-auto-renewal`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    assert.equal(res.status, 401);
+    const data = await res.json();
+    assert.equal(data.ok, false);
+    assert.match(data.error, /authentication/i);
+  });
+
   await t.test('POST /api/dodo/webhook rejects requests with invalid or missing signature', async () => {
     const res = await fetch(`http://127.0.0.1:${testPort}/api/dodo/webhook`, {
       method: 'POST',

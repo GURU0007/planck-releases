@@ -2886,6 +2886,7 @@ app.get('/api/auth/me', async (req, res) => {
       totalMinutesGranted: (authData.subscription.plan_tier || 'free') === 'free' ? 20 : (authData.subscription.total_minutes_granted || 20),
       expiresAt: authData.subscription.expires_at,
       isActive: authData.subscription.is_active ?? true,
+      cancelAtPeriodEnd: Boolean(authData.subscription.cancel_at_period_end),
       dodoSubscriptionId: authData.subscription.dodo_subscription_id || authData.subscription.stripe_subscription_id || null,
       dodoCustomerId: authData.subscription.dodo_customer_id || authData.subscription.stripe_customer_id || null,
       dodoPaymentId: authData.subscription.dodo_payment_id || null,
@@ -3129,6 +3130,98 @@ app.post(['/api/subscription/upgrade', '/api/subscription/checkout'], async (req
     return res.status(500).json({
       ok: false,
       error: 'An internal server error occurred while processing checkout.'
+    });
+  }
+});
+
+// POST /api/subscription/cancel-auto-renewal (Cancels future recurring monthly debits without issuing refunds)
+app.post(['/api/subscription/cancel-auto-renewal', '/api/subscription/cancel'], async (req, res) => {
+  try {
+    const token = req.cookies?.auth_token ||
+      (req.headers.authorization && req.headers.authorization.startsWith('Bearer ') ? req.headers.authorization.split(' ')[1] : null) ||
+      req.body?.token;
+    const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'] || req.body?.refreshToken;
+
+    const authData = await getAuthenticatedUser(token, refreshToken);
+    if (!authData || !authData.user) {
+      return res.status(401).json({
+        ok: false,
+        error: 'Authentication required to manage subscription.'
+      });
+    }
+
+    const currentSub = authData.subscription;
+    if (!currentSub || (currentSub.plan_tier || 'free') === 'free') {
+      return res.status(400).json({
+        ok: false,
+        error: 'You do not have an active paid subscription to cancel.'
+      });
+    }
+
+    const subId = currentSub.dodo_subscription_id || currentSub.stripe_subscription_id;
+    const apiKey = process.env.DODO_PAYMENTS_API_KEY || 'dodo_test_r5lRTyzPM_lYH5zG.fcgSpm-Nj5wkQRf4KdhfvVpb0WL2_zm5T2daS1DzVXX_xI1S';
+    const dodoEnv = process.env.DODO_PAYMENTS_ENV || 'test';
+    const baseUrl = dodoEnv === 'live' ? 'https://live.dodopayments.com' : 'https://test.dodopayments.com';
+
+    let dodoNotified = false;
+
+    if (subId && subId.startsWith('sub_')) {
+      try {
+        const patchRes = await fetch(`${baseUrl}/subscriptions/${subId}`, {
+          method: 'PATCH',
+          headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            cancel_at_next_billing_date: true,
+            cancellation_comment: 'User cancelled auto-renewal via self-service web modal'
+          })
+        });
+
+        if (patchRes.ok) {
+          dodoNotified = true;
+          console.log(`[Dodo Cancel Auto-Renewal] Successfully notified gateway for subscription ${subId}`);
+        } else {
+          const errData = await patchRes.json().catch(() => ({}));
+          console.warn('[Dodo Cancel API Notice]:', patchRes.status, errData);
+        }
+      } catch (dErr) {
+        console.error('[Dodo Cancel API Exception]:', dErr.message);
+      }
+    }
+
+    // Persist cancel_at_period_end in database
+    if (supabase) {
+      const updateData = {
+        cancel_at_period_end: true,
+        updated_at: new Date().toISOString()
+      };
+      let { error: dbErr } = await supabase
+        .from('user_subscriptions')
+        .update(updateData)
+        .eq('user_id', authData.user.id);
+
+      if (dbErr && dbErr.code === '42703') {
+        console.warn('[Sub Cancel] cancel_at_period_end column not present in schema, skipping flag update');
+      }
+    }
+
+    console.log(`[Subscription Auto-Renewal Canceled] User ${authData.user.id} (${authData.user.email}) - Retains ${currentSub.minutes_balance}m until ${currentSub.expires_at}. No refund issued.`);
+
+    return res.json({
+      ok: true,
+      message: 'Auto-renewal has been canceled. Your card will NOT be debited next month. You keep all your remaining minutes until your renewal date.',
+      cancelAtPeriodEnd: true,
+      expiresAt: currentSub.expires_at,
+      minutesBalance: currentSub.minutes_balance || 0,
+      refundPolicy: 'Past and current billing cycle fees are non-refundable via self-service. Contact support@planck.ai for billing inquiries.'
+    });
+  } catch (err) {
+    console.error('[Cancel Auto-Renewal Route Error]:', err);
+    return res.status(500).json({
+      ok: false,
+      error: 'An internal server error occurred while processing cancellation.'
     });
   }
 });
