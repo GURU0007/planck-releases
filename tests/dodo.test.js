@@ -211,4 +211,46 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
     const data = await res.json();
     assert.equal(data.received, true);
   });
+
+  await t.test('POST /api/dodo/webhook processes refund.succeeded cleanly', async () => {
+    const webhookSecret = process.env.DODO_WEBHOOK_SECRET || 'whsec_xdeolj1TS+75NQ3XkRgz+KHLHrb2NSbn';
+    const cleanSecret = webhookSecret.replace(/^whsec_/, '');
+    const secretKey = Buffer.from(cleanSecret, 'base64');
+
+    const webhookId = 'ep_test_refund_' + Date.now();
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const payload = JSON.stringify({
+      business_id: 'bus_test',
+      type: 'refund.succeeded',
+      timestamp: new Date().toISOString(),
+      data: {
+        refund_id: 'ref_test_' + Date.now(),
+        payment_id: 'pay_test_' + Date.now(),
+        status: 'succeeded',
+        amount: 2999,
+        customer: { email: 'refund_candidate@planck.ai' },
+        metadata: {
+          user_id: 'non_existent_test_user_id'
+        }
+      }
+    });
+
+    const toSign = `${webhookId}.${timestamp}.${payload}`;
+    const sig = crypto.createHmac('sha256', secretKey).update(toSign).digest('base64');
+
+    const res = await fetch(`http://127.0.0.1:${testPort}/api/dodo/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'webhook-id': webhookId,
+        'webhook-timestamp': timestamp,
+        'webhook-signature': `v1,${sig}`
+      },
+      body: payload
+    });
+
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.received, true);
+  });
 });

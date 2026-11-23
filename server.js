@@ -3225,6 +3225,38 @@ app.post('/api/dodo/webhook', async (req, res) => {
           console.error('[Dodo Webhook Database Exception]:', dbErr);
         }
       }
+    } else if (eventType === 'refund.succeeded') {
+      const metadata = eventData.metadata || {};
+      const targetUserId = metadata.user_id;
+      const targetEmail = eventData.customer?.email;
+
+      if (supabase && (targetUserId || targetEmail)) {
+        try {
+          let subUserId = targetUserId;
+          if (!subUserId && targetEmail) {
+            const { data: u } = await supabase
+              .from('user_subscriptions')
+              .select('user_id')
+              .eq('user_email', targetEmail)
+              .maybeSingle();
+            if (u) subUserId = u.user_id;
+          }
+          if (subUserId) {
+            await supabase
+              .from('user_subscriptions')
+              .update({
+                plan_tier: 'free',
+                minutes_balance: 0,
+                updated_at: new Date().toISOString()
+              })
+              .eq('user_id', subUserId);
+            pendingSubscriptionUpdates.delete(subUserId);
+            console.log(`[Dodo Webhook Refund] Revoked paid access for refunded user ${subUserId}`);
+          }
+        } catch (rErr) {
+          console.error('[Dodo Webhook Refund Exception]:', rErr);
+        }
+      }
     } else if (eventType === 'subscription.cancelled' || eventType === 'subscription.expired') {
       const targetUserId = eventData.metadata?.user_id;
       if (supabase && targetUserId) {
