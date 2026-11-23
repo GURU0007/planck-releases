@@ -3197,6 +3197,10 @@ app.post('/api/dodo/webhook', async (req, res) => {
             const newTotalGranted = (currentSub?.total_minutes_granted || 0) + minutesToGrant;
             const newExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
+            const dodoCustId = eventData.customer?.customer_id || null;
+            const dodoSubId = eventData.subscription_id || null;
+            const dodoPayId = eventData.payment_id || null;
+
             const updatedSubData = {
               plan_tier: planConfig.tier,
               minutes_balance: newMinutes,
@@ -3206,20 +3210,51 @@ app.post('/api/dodo/webhook', async (req, res) => {
               updated_at: new Date().toISOString()
             };
 
+            // Populate both Dodo IDs and legacy Stripe columns for maximum compatibility
+            if (dodoCustId) {
+              updatedSubData.dodo_customer_id = dodoCustId;
+              updatedSubData.stripe_customer_id = dodoCustId;
+            }
+            if (dodoSubId || dodoPayId) {
+              updatedSubData.dodo_subscription_id = dodoSubId || dodoPayId;
+              updatedSubData.dodo_payment_id = dodoPayId;
+              updatedSubData.stripe_subscription_id = dodoSubId || dodoPayId;
+            }
+
             let updateErr = null;
             if (currentSub) {
-              const res = await supabase
+              let res = await supabase
                 .from('user_subscriptions')
                 .update(updatedSubData)
                 .eq('user_id', subUserId);
+
+              // If update failed because dodo_* columns don't exist yet, retry without dodo_* columns
+              if (res.error && res.error.code === '42703') {
+                const { dodo_customer_id, dodo_subscription_id, dodo_payment_id, ...fallbackData } = updatedSubData;
+                res = await supabase
+                  .from('user_subscriptions')
+                  .update(fallbackData)
+                  .eq('user_id', subUserId);
+              }
               updateErr = res.error;
             } else {
-              const res = await supabase
+              let res = await supabase
                 .from('user_subscriptions')
                 .insert({
                   user_id: subUserId,
                   ...updatedSubData
                 });
+
+              // If insert failed because dodo_* columns don't exist yet, retry without dodo_* columns
+              if (res.error && res.error.code === '42703') {
+                const { dodo_customer_id, dodo_subscription_id, dodo_payment_id, ...fallbackData } = updatedSubData;
+                res = await supabase
+                  .from('user_subscriptions')
+                  .insert({
+                    user_id: subUserId,
+                    ...fallbackData
+                  });
+              }
               updateErr = res.error;
             }
 

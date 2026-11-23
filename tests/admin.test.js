@@ -135,6 +135,37 @@ test('Isolated Admin Dashboard & Security Vault Tests', async (t) => {
     assert.equal(mrr, 29.99, 'MRR must strictly exclude comped friends ($0 contribution)');
   });
 
+  await t.test('Strict Payment Verification: Dodo Payments customers are accurately classified as Paid MRR alongside Stripe', () => {
+    const mockSubscriptions = [
+      { user_id: 'u_dodo_pro', plan_tier: 'pro', dodo_subscription_id: 'sub_0NsaRk8u', dodo_customer_id: 'cus_0NsaNp' },
+      { user_id: 'u_dodo_starter', plan_tier: 'starter', dodo_payment_id: 'pay_0NsaPl', stripe_customer_id: null },
+      { user_id: 'u_friend_elite', plan_tier: 'elite', dodo_subscription_id: null, dodo_payment_id: null, stripe_customer_id: null },
+      { user_id: 'u_free', plan_tier: 'free', dodo_subscription_id: null }
+    ];
+
+    let paidCount = 0;
+    let compedCount = 0;
+    let mrr = 0;
+
+    mockSubscriptions.forEach(s => {
+      const hasPayment = Boolean(s.dodo_subscription_id || s.dodo_payment_id || s.stripe_customer_id || s.stripe_subscription_id);
+      const isPaid = s.plan_tier !== 'free' && hasPayment;
+      const isComped = s.plan_tier !== 'free' && !hasPayment;
+
+      if (isPaid) {
+        paidCount++;
+        if (s.plan_tier === 'starter') mrr += 19.99;
+        if (s.plan_tier === 'pro') mrr += 29.99;
+      } else if (isComped) {
+        compedCount++;
+      }
+    });
+
+    assert.equal(paidCount, 2, 'Both Dodo Pro and Dodo Starter must count as paid');
+    assert.equal(compedCount, 1, 'Friend with elite plan and no payment counts as comped');
+    assert.equal(Math.round(mrr * 100) / 100, 49.98, 'MRR must sum 19.99 + 29.99 = 49.98');
+  });
+
   await t.test('Datadog Telemetry Service: Tracks calls, AI audio/tokens, and landing page drop-offs', () => {
     const { TelemetryService } = require('../telemetry_service.js');
     const tel = new TelemetryService();

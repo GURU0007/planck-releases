@@ -36,7 +36,10 @@ CREATE TABLE IF NOT EXISTS public.user_subscriptions (
 ALTER TABLE public.user_subscriptions 
     ADD COLUMN IF NOT EXISTS minutes_interview INTEGER DEFAULT 10,
     ADD COLUMN IF NOT EXISTS minutes_recruiter INTEGER DEFAULT 10,
-    ADD COLUMN IF NOT EXISTS minutes_practice INTEGER DEFAULT 0;
+    ADD COLUMN IF NOT EXISTS minutes_practice INTEGER DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS dodo_customer_id TEXT,
+    ADD COLUMN IF NOT EXISTS dodo_subscription_id TEXT,
+    ADD COLUMN IF NOT EXISTS dodo_payment_id TEXT;
 
 -- Update existing free accounts to 20 minutes across 2 services
 UPDATE public.user_subscriptions 

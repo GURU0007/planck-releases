@@ -170,23 +170,23 @@ function createAdminRouter({
 
         const { data: subs } = await supabase
           .from('user_subscriptions')
-          .select('plan_tier, minutes_balance, total_minutes_granted, stripe_customer_id, stripe_subscription_id')
+          .select('*')
           .limit(3000);
 
         if (subs && subs.length > 0) {
           subs.forEach(s => {
-            // STRICT STRIPE CLASSIFICATION:
-            // Only add revenue and classify as paid if user has an active Stripe payment ID!
-            // Friends given starter/pro manually without Stripe contribute $0 MRR and fall under Comped/Trial.
-            const hasStripePayment = Boolean(s.stripe_customer_id || s.stripe_subscription_id);
+            // STRICT PAYMENT CLASSIFICATION (Dodo & Stripe):
+            // Only add revenue and classify as paid if user has an active payment ID!
+            // Friends given starter/pro manually without payment contribute $0 MRR and fall under Comped/Trial.
+            const hasPayment = Boolean(s.dodo_subscription_id || s.dodo_payment_id || s.stripe_customer_id || s.stripe_subscription_id);
             const isPaidPlan = s.plan_tier && s.plan_tier !== 'free';
 
-            if (isPaidPlan && hasStripePayment) {
+            if (isPaidPlan && hasPayment) {
               paidUsersCount++;
               if (s.plan_tier === 'starter') estimatedEstGrossRevenue += 19.99;
               else if (s.plan_tier === 'pro') estimatedEstGrossRevenue += 29.99;
               else if (s.plan_tier === 'elite') estimatedEstGrossRevenue += 39.99;
-            } else if (isPaidPlan && !hasStripePayment) {
+            } else if (isPaidPlan && !hasPayment) {
               compedFriendsCount++;
               // Comped friend accounts contribute $0 to MRR
             } else {
@@ -323,9 +323,13 @@ function createAdminRouter({
         const isBanned = Boolean(uAuth?.user_metadata?.banned);
 
         const plan_tier = sSub?.plan_tier || 'free';
-        const hasStripe = Boolean(sSub?.stripe_customer_id || sSub?.stripe_subscription_id);
-        const isPaidSubscriber = plan_tier !== 'free' && hasStripe;
-        const isCompedFriend = plan_tier !== 'free' && !hasStripe;
+        const dodoCustomerId = sSub?.dodo_customer_id || null;
+        const dodoSubId = sSub?.dodo_subscription_id || sSub?.dodo_payment_id || null;
+        const paymentCustomerId = dodoCustomerId || sSub?.stripe_customer_id || null;
+        const paymentSubId = dodoSubId || sSub?.stripe_subscription_id || null;
+        const hasPayment = Boolean(paymentCustomerId || paymentSubId);
+        const isPaidSubscriber = plan_tier !== 'free' && hasPayment;
+        const isCompedFriend = plan_tier !== 'free' && !hasPayment;
         const isFreeTrial = plan_tier === 'free';
 
         const pending = pendingSubscriptionUpdates?.get(userId);
@@ -345,10 +349,13 @@ function createAdminRouter({
           minutes_interview: sSub?.minutes_interview ?? (isFreeTrial ? 10 : effectiveMinutes),
           minutes_recruiter: sSub?.minutes_recruiter ?? (isFreeTrial ? 10 : effectiveMinutes),
           total_minutes_granted: sSub?.total_minutes_granted ?? (isFreeTrial ? 20 : 0),
-          stripe_customer_id: sSub?.stripe_customer_id || null,
-          stripe_subscription_id: sSub?.stripe_subscription_id || null,
+          dodo_customer_id: dodoCustomerId,
+          dodo_subscription_id: dodoSubId,
+          stripe_customer_id: paymentCustomerId,
+          stripe_subscription_id: paymentSubId,
           carryoverSeconds: userUnbilledSeconds?.get(userId) || 0,
-          hasStripe,
+          hasStripe: hasPayment,
+          hasPayment,
           isPaidSubscriber,
           isCompedFriend,
           isFreeTrial,
@@ -378,7 +385,9 @@ function createAdminRouter({
         filtered = filtered.filter(u =>
           u.email.toLowerCase().includes(query) ||
           u.user_id.toLowerCase().includes(query) ||
-          (u.stripe_customer_id && u.stripe_customer_id.toLowerCase().includes(query))
+          (u.stripe_customer_id && u.stripe_customer_id.toLowerCase().includes(query)) ||
+          (u.dodo_customer_id && u.dodo_customer_id.toLowerCase().includes(query)) ||
+          (u.dodo_subscription_id && u.dodo_subscription_id.toLowerCase().includes(query))
         );
       }
 
