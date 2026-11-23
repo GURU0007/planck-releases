@@ -1,7 +1,7 @@
 {
-  "name": "Planck.ai Stealth Copilot",
+  "name": "Planck.ai Interview Teleprompter",
   "short_name": "Planck.ai",
-  "description": "Invisible Real-time Technical Interview & Voice Copilot",
+  "description": "Real-time Technical Interview & Voice Teleprompter Copilot",
   "start_url": "/live?room=main_room",
   "display": "standalone",
   "background_color": "#020617",

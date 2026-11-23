@@ -863,42 +863,38 @@ app.get(['/live', '/live.html'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'live.html'));
 });
 
-// Download Standalone Native Stealth Executable / App (Windows .exe, Mac .dmg, or legacy .zip)
-app.get(['/download/stealth-exe', '/download/stealth-zip', '/download/stealth-dmg', '/download/stealth-app'], requirePaidSubscriber, (req, res) => {
+// Download Standalone Native Desktop Executable / App (Windows .exe, Mac .dmg, or zip)
+app.get(['/download/desktop-exe', '/download/desktop-zip', '/download/desktop-dmg', '/download/desktop-app', '/download/stealth-exe', '/download/stealth-zip', '/download/stealth-dmg', '/download/stealth-app'], requirePaidSubscriber, (req, res) => {
   const fs = require('fs');
   const isMacRequest = req.path.includes('mac') || req.path.includes('dmg') || req.path.includes('app') || req.query.os === 'mac';
 
   if (isMacRequest) {
-    const macDmgPath = path.join(__dirname, 'dist', 'Planck-Stealth-Mac.dmg');
-    const macZipPath = path.join(__dirname, 'dist', 'Planck-Stealth-Mac.zip');
-    if (fs.existsSync(macDmgPath)) {
-      return res.download(macDmgPath, 'Planck-Stealth-Mac.dmg');
-    }
-    if (fs.existsSync(macZipPath)) {
-      return res.download(macZipPath, 'Planck-Stealth-Mac.zip');
-    }
+    const macDmgPath = path.join(__dirname, 'dist', 'Planck-Desktop-Mac.dmg');
+    const legacyMacDmg = path.join(__dirname, 'dist', 'Planck-Stealth-Mac.dmg');
+    if (fs.existsSync(macDmgPath)) return res.download(macDmgPath, 'Planck-Desktop-Mac.dmg');
+    if (fs.existsSync(legacyMacDmg)) return res.download(legacyMacDmg, 'Planck-Desktop-Mac.dmg');
     return res.redirect('https://github.com/GURU0007/planck-releases/releases/latest/download/Planck-Stealth-Mac.dmg');
   }
 
   // Explicit zip download request
-  if (req.path === '/download/stealth-zip') {
-    const zipPath = path.join(__dirname, 'dist', 'Planck-Stealth-Windows.zip');
-    if (fs.existsSync(zipPath)) {
-      return res.download(zipPath, 'Planck-Stealth-Windows.zip');
-    }
+  if (req.path.includes('zip')) {
+    const zipPath = path.join(__dirname, 'dist', 'Planck-Desktop-Windows.zip');
+    const legacyZip = path.join(__dirname, 'dist', 'Planck-Stealth-Windows.zip');
+    if (fs.existsSync(zipPath)) return res.download(zipPath, 'Planck-Desktop-Windows.zip');
+    if (fs.existsSync(legacyZip)) return res.download(legacyZip, 'Planck-Desktop-Windows.zip');
     return res.redirect('https://github.com/GURU0007/planck-releases/releases/latest/download/Planck-Stealth-Windows.zip');
   }
 
   // Direct 1-Click Windows Executable (.exe)
-  const exePath = path.join(__dirname, 'dist', 'Planck-Stealth-Setup.exe');
-  if (fs.existsSync(exePath)) {
-    return res.download(exePath, 'Planck-Stealth-Setup.exe');
-  }
+  const exePath = path.join(__dirname, 'dist', 'Planck-Desktop-Setup.exe');
+  const legacyExe = path.join(__dirname, 'dist', 'Planck-Stealth-Setup.exe');
+  if (fs.existsSync(exePath)) return res.download(exePath, 'Planck-Desktop-Setup.exe');
+  if (fs.existsSync(legacyExe)) return res.download(legacyExe, 'Planck-Desktop-Setup.exe');
   res.redirect('https://github.com/GURU0007/planck-releases/releases/latest/download/Planck-Stealth-Setup.exe');
 });
 
-// Download Standalone Stealth Launcher (Paid subscribers with minutes only)
-app.get(['/download/stealth', '/download/stealth-win', '/download/stealth-mac'], requirePaidSubscriber, (req, res) => {
+// Download Standalone Desktop Launcher (Paid subscribers with minutes only)
+app.get(['/download/desktop', '/download/desktop-win', '/download/desktop-mac', '/download/stealth', '/download/stealth-win', '/download/stealth-mac'], requirePaidSubscriber, (req, res) => {
   // Always ensure end-users connect to production URL (not local development host)
   let baseUrl = 'https://planck-ai.onrender.com';
   const reqHost = req.get('host') || '';

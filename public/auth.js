@@ -515,7 +515,7 @@
       if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 20 Free Minutes';
       if (heroSubBadge) heroSubBadge.innerHTML = 'Launch Offer <span class="hidden sm:inline">• No Credit Card Required</span>';
       if (heroHeading) heroHeading.innerHTML = 'Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">20 Mins Free Trial</span><span class="hidden sm:inline"> — Instant Activation</span>';
-      if (heroDesc) heroDesc.textContent = 'Experience real-time AI spoken answers, 100% invisible stealth HUD, and 1-click LeetCode problem solving with zero commitment.';
+      if (heroDesc) heroDesc.textContent = 'Experience real-time AI spoken reference, low-distraction desktop HUD, and 1-click coding problem solving with zero commitment.';
       if (heroIcon) heroIcon.setAttribute('data-lucide', 'gift');
     }
 
@@ -1093,7 +1093,7 @@
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                  <span>100% Invisible Screenshare HUD</span>
+                  <span>Low-Distraction Eyeline HUD</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>

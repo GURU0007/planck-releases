@@ -230,7 +230,7 @@
       </button>
 
       <!-- 🖥️ Watch Screen / Companion View Toggle -->
-      <button id="p2pWatchScreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen();" class="bg-slate-900 hover:bg-slate-800 border border-slate-700/80 active:scale-95 text-slate-300 hover:text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 transition shrink-0 cursor-pointer shadow-xs" title="Watch Candidate Screen Live (Underneath Stealth Overlay)">
+      <button id="p2pWatchScreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen();" class="bg-slate-900 hover:bg-slate-800 border border-slate-700/80 active:scale-95 text-slate-300 hover:text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 transition shrink-0 cursor-pointer shadow-xs" title="Watch Candidate Screen Live (Underneath Desktop Overlay)">
         <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
         <span class="hidden md:inline">Watch Screen</span>
         <span class="hidden xs:inline md:hidden">Watch</span>
@@ -249,19 +249,19 @@
       </button>
 
       <!-- 🚀 Quick Tour (3 Steps) -->
-      <button id="openInterviewTourBtn" onclick="openInterviewTourModal(1)" class="px-2 sm:px-2.5 py-1 rounded-lg bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-700/60 text-indigo-300 hover:text-white font-bold text-xs flex items-center gap-1 transition shrink-0 cursor-pointer" title="Quick Tour: Setup & Stealth App Guide">
+      <button id="openInterviewTourBtn" onclick="openInterviewTourModal(1)" class="px-2 sm:px-2.5 py-1 rounded-lg bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-700/60 text-indigo-300 hover:text-white font-bold text-xs flex items-center gap-1 transition shrink-0 cursor-pointer" title="Quick Tour: Setup & Desktop Teleprompter Guide">
         <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         <span class="hidden sm:inline">Quick Tour</span>
       </button>
 
-      <!-- Download Stealth Windows .exe (Direct 1-Click) -->
-      <a href="/download/stealth-exe" download="Planck-Stealth-Setup.exe" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm transition active:scale-95 shrink-0" title="Download Standalone Stealth App for Windows (.exe) • 1-Click Zero-Zip">
+      <!-- Download Windows .exe (Direct 1-Click) -->
+      <a href="/download/desktop-exe" download="Planck-Desktop-Setup.exe" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm transition active:scale-95 shrink-0" title="Download Standalone Desktop Teleprompter for Windows (.exe) • 1-Click">
         <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.949-1.949"/></svg>
         <span>Windows .exe</span>
       </a>
 
-      <!-- Download Stealth macOS (.dmg) -->
-      <a href="/download/stealth-mac" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-bold text-xs transition active:scale-95 shrink-0" title="Download Standalone Stealth App for macOS (.dmg)">
+      <!-- Download macOS (.dmg) -->
+      <a href="/download/desktop-mac" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-bold text-xs transition active:scale-95 shrink-0" title="Download Standalone Desktop Teleprompter for macOS (.dmg)">
         <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.61-.75 1.04-1.8 0.92-2.87-.9.04-1.97.6-2.61 1.35-.57.65-.97 1.7-0.85 2.73.99.08 2.01-.51 2.54-1.21z"/></svg>
         <span>Mac .dmg</span>
       </a>
@@ -321,15 +321,15 @@
           <span class="font-medium">Quick Tour</span>
         </button>
         <div class="border-t border-slate-800/80 my-1"></div>
-        <a href="/download/stealth-exe" download="Planck-Stealth-Setup.exe" onclick="window.toggleMobileToolsPopover();" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-emerald-300 hover:bg-emerald-950/40 transition cursor-pointer">
+        <a href="/download/desktop-exe" download="Planck-Desktop-Setup.exe" onclick="window.toggleMobileToolsPopover();" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-emerald-300 hover:bg-emerald-950/40 transition cursor-pointer">
           <svg class="w-3.5 h-3.5 fill-current text-emerald-400" viewBox="0 0 24 24"><path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.949-1.949"/></svg>
           <span class="font-medium">Download Windows .exe</span>
         </a>
-        <a href="/download/stealth-mac" onclick="window.toggleMobileToolsPopover();" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-slate-300 hover:bg-slate-800 transition cursor-pointer">
+        <a href="/download/desktop-mac" onclick="window.toggleMobileToolsPopover();" class="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg text-slate-300 hover:bg-slate-800 transition cursor-pointer">
           <svg class="w-3.5 h-3.5 fill-current text-slate-300" viewBox="0 0 24 24"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.61-.75 1.04-1.8 0.92-2.87-.9.04-1.97.6-2.61 1.35-.57.65-.97 1.7-0.85 2.73.99.08 2.01-.51 2.54-1.21z"/></svg>
           <span class="font-medium">Download Mac .dmg</span>
         </a>
-        <a href="/download/stealth-zip" download="Planck-Stealth-Windows.zip" onclick="window.toggleMobileToolsPopover();" class="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-lg text-slate-400 hover:bg-slate-800/50 text-[11px] transition cursor-pointer">
+        <a href="/download/desktop-zip" download="Planck-Desktop-Windows.zip" onclick="window.toggleMobileToolsPopover();" class="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-lg text-slate-400 hover:bg-slate-800/50 text-[11px] transition cursor-pointer">
           <svg class="w-3 h-3 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Windows .zip (Archive)</span>
         </a>
@@ -365,7 +365,7 @@
         Mock Practice HUD
       </span>
       <span class="text-slate-300 text-[11px] sm:text-xs">
-        This browser HUD is for <strong>mock interview practice only</strong>. For actual live technical rounds on Zoom, Teams &amp; Meet, use the <strong>Stealth Desktop App (.exe / Mac)</strong> for 100% hardware-level screen share exclusion.
+        This browser HUD is for <strong>mock interview practice &amp; testing</strong>. For low-latency desktop meetings on Zoom, Teams &amp; Meet, use the <strong>Standalone Desktop Teleprompter (.exe / Mac)</strong> for natural eyeline alignment.
       </span>
     </div>
     <div class="flex items-center gap-2 shrink-0 self-end sm:self-auto">
@@ -373,11 +373,11 @@
         <svg class="w-3 h-3 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         <span>Quick Tour</span>
       </button>
-      <a href="/download/stealth-exe" download="Planck-Stealth-Setup.exe" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-sm transition active:scale-95 cursor-pointer" title="Download Standalone Stealth App for Windows (.exe) • 1-Click Zero-Zip">
+      <a href="/download/desktop-exe" download="Planck-Desktop-Setup.exe" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-sm transition active:scale-95 cursor-pointer" title="Download Standalone Desktop Teleprompter for Windows (.exe) • 1-Click">
         <svg class="w-3 h-3 fill-current" viewBox="0 0 24 24"><path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.949-1.949"/></svg>
         <span>Windows .exe</span>
       </a>
-      <a href="/download/stealth-mac" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-bold text-[11px] shadow-sm transition active:scale-95 cursor-pointer" title="Download Standalone Stealth App for macOS (.dmg)">
+      <a href="/download/desktop-mac" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-bold text-[11px] shadow-sm transition active:scale-95 cursor-pointer" title="Download Standalone Desktop Teleprompter for macOS (.dmg)">
         <svg class="w-3 h-3 fill-current" viewBox="0 0 24 24"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.61-.75 1.04-1.8 0.92-2.87-.9.04-1.97.6-2.61 1.35-.57.65-.97 1.7-0.85 2.73.99.08 2.01-.51 2.54-1.21z"/></svg>
         <span>Mac .dmg</span>
       </a>
@@ -404,13 +404,13 @@
       <div class="space-y-1 pr-8">
         <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-700/60 text-cyan-300 font-mono text-[9px] sm:text-[10px] font-bold uppercase tracking-wider">
           <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
-          <span>100% Invisible &bull; Fully Secure &bull; Quick Tour</span>
+          <span>Low Latency &bull; Fully Secure &bull; Quick Tour</span>
         </div>
         <h3 class="text-base sm:text-lg font-black text-white tracking-tight">
-          How Stealth Interview Copilot Works
+          How Interview Teleprompter Works
         </h3>
         <p class="text-xs text-slate-400">
-          Follow 3 simple steps to launch your invisible eye-line teleprompter on your laptop.
+          Follow 3 simple steps to launch your private eye-line teleprompter on your laptop.
         </p>
       </div>
 
@@ -435,23 +435,23 @@
               <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             </div>
             <div>
-              <div class="font-bold text-white text-xs sm:text-sm">Download Standalone Stealth App (Direct 1-Click)</div>
+              <div class="font-bold text-white text-xs sm:text-sm">Download Standalone Desktop Teleprompter (Direct 1-Click)</div>
               <div class="text-[11px] text-slate-400">Windows 10/11 (.exe) &bull; macOS Apple Silicon &amp; Intel (.dmg)</div>
             </div>
           </div>
 
           <p class="text-xs text-slate-300 leading-relaxed">
-            Download the standalone app directly to your candidate laptop. No setup wizards, no ZIP extraction required.
+            Download the standalone app directly to your laptop. No setup wizards, no ZIP extraction required.
           </p>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <!-- Windows Direct Executable -->
-            <a href="/download/stealth-exe" download="Planck-Stealth-Setup.exe" class="w-full inline-flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm shadow-md transition active:scale-95 cursor-pointer">
+            <a href="/download/desktop-exe" download="Planck-Desktop-Setup.exe" class="w-full inline-flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm shadow-md transition active:scale-95 cursor-pointer">
               <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.949-1.949"/></svg>
               <span>Windows .exe (1-Click)</span>
             </a>
             <!-- macOS Direct App -->
-            <a href="/download/stealth-mac" class="w-full inline-flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm border border-slate-700 shadow-md transition active:scale-95 cursor-pointer">
+            <a href="/download/desktop-mac" class="w-full inline-flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm border border-slate-700 shadow-md transition active:scale-95 cursor-pointer">
               <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.61-.75 1.04-1.8 0.92-2.87-.9.04-1.97.6-2.61 1.35-.57.65-.97 1.7-0.85 2.73.99.08 2.01-.51 2.54-1.21z"/></svg>
               <span>macOS .dmg (Direct)</span>
             </a>
@@ -493,7 +493,7 @@
                 </span>
                 <div>
                   <div class="font-bold text-white text-[11.5px]">Windows (.exe)</div>
-                  <p class="text-slate-400 text-[10.5px]">Double-click <code class="text-emerald-300 font-mono">Planck-Stealth-Setup.exe</code>. If Windows SmartScreen prompts: click <strong class="text-cyan-300 font-semibold">"More info" ➔ "Run anyway"</strong>. Runs instantly with zero installer bloat or ZIP extractions.</p>
+                  <p class="text-slate-400 text-[10.5px]">Double-click <code class="text-emerald-300 font-mono">Planck-Desktop-Setup.exe</code>. If Windows SmartScreen prompts: click <strong class="text-cyan-300 font-semibold">"More info" ➔ "Run anyway"</strong>. Runs instantly with zero installer bloat or ZIP extractions.</p>
                 </div>
               </div>
               <div class="flex items-start gap-2.5">
@@ -502,21 +502,21 @@
                 </span>
                 <div>
                   <div class="font-bold text-white text-[11.5px]">macOS (.dmg)</div>
-                  <p class="text-slate-400 text-[10.5px]">Open <code class="text-cyan-300 font-mono">Planck-Stealth.dmg</code> and drag to Applications. Right-click ➔ select <strong class="text-cyan-300 font-semibold">"Open"</strong> to approve macOS Gatekeeper once.</p>
+                  <p class="text-slate-400 text-[10.5px]">Open <code class="text-cyan-300 font-mono">Planck-Desktop.dmg</code> and drag to Applications. Right-click ➔ select <strong class="text-cyan-300 font-semibold">"Open"</strong> to approve macOS Gatekeeper once.</p>
                 </div>
               </div>
             </div>
 
-            <!-- Zero Privilege & Screen Exclusion Guarantee -->
+            <!-- Zero Privilege & Eyeline Alignment Guarantee -->
             <div class="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-800/50 flex items-start gap-2 text-emerald-300 text-[11px]">
               <svg class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
-              <span><strong>Hardware Invisibility:</strong> Zero administrative privileges or drivers required. Window display affinity actively hides the copilot from screen sharing APIs.</span>
+              <span><strong>Eyeline Alignment:</strong> Zero administrative privileges or drivers required. Clean frameless display sits comfortably below your webcam lens.</span>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- SLIDE 3: RUN PLANCK-STEALTH.EXE & PIN BELOW WEBCAM -->
+      <!-- SLIDE 3: RUN PLANCK-DESKTOP.EXE & PIN BELOW WEBCAM -->
       <div id="tourSlide_3" class="hidden space-y-3">
         <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3">
           <div class="flex items-center gap-3">
@@ -524,8 +524,8 @@
               <svg class="w-5 h-5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
             </div>
             <div>
-              <div class="font-bold text-white text-xs sm:text-sm">Double-Click "Planck-Stealth.exe"</div>
-              <div class="text-[11px] text-slate-400">Eye-Line HUD Launches &bull; Hardware Invisibility Active</div>
+              <div class="font-bold text-white text-xs sm:text-sm">Launch "Planck Desktop"</div>
+              <div class="text-[11px] text-slate-400">Eye-Line HUD Launches &bull; Frameless Display Active</div>
             </div>
           </div>
 
@@ -553,10 +553,10 @@
             <div class="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-800/50 space-y-1">
               <div class="text-emerald-300 font-bold text-[11px] flex items-center gap-1.5">
                 <span>🛡️</span>
-                <span>Stealth App (.exe)</span>
+                <span>Desktop App (.exe)</span>
               </div>
               <p class="text-[10px] text-slate-400 leading-snug">
-                For <strong>real interviews</strong>. 100% invisible to Zoom, Teams &amp; Meet full-screen shares.
+                For <strong>live meetings</strong>. Clean, distraction-free desktop teleprompter pinned at webcam line.
               </p>
             </div>
           </div>
@@ -653,8 +653,8 @@
         </div>
         <div>
           <h3 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-            Stealth Phone Copilot
-            <span class="text-[10px] bg-emerald-950 border border-emerald-700/60 text-emerald-300 font-mono px-2 py-0.5 rounded-full font-bold">100% Invisible</span>
+            Phone Interview Copilot
+            <span class="text-[10px] bg-emerald-950 border border-emerald-700/60 text-emerald-300 font-mono px-2 py-0.5 rounded-full font-bold">Carrier Direct Sync</span>
           </h3>
           <p class="text-xs text-slate-400">Keep your personal number on your resume.</p>
         </div>
@@ -711,7 +711,7 @@
 
       <div class="space-y-1">
         <span class="text-[10px] bg-emerald-950 border border-emerald-700/80 text-emerald-300 font-mono font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
-          Stealth Handoff via *67*
+          Carrier Handoff via *67*
         </span>
         <h3 id="incomingCallerName" class="text-lg sm:text-xl font-extrabold text-white mt-1">Amazon Recruiter</h3>
         <p id="incomingCallerNumber" class="text-sm font-mono text-slate-300">+1 (415) 555-0199</p>
@@ -771,11 +771,11 @@
         </div>
         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0 overflow-x-auto no-scrollbar">
           <!-- 1-Click Direct Download for Candidate Laptop: Only shown on desktop/laptop screens (hidden on mobile) -->
-          <a href="/download/stealth-mac" class="hidden md:inline-flex text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer items-center gap-1.5 shrink-0" title="Download for macOS (.dmg)">
+          <a href="/download/desktop-mac" class="hidden md:inline-flex text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer items-center gap-1.5 shrink-0" title="Download for macOS (.dmg)">
             <svg class="w-3 h-3 fill-current" viewBox="0 0 24 24"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.61-.75 1.04-1.8 0.92-2.87-.9.04-1.97.6-2.61 1.35-.57.65-.97 1.7-0.85 2.73.99.08 2.01-.51 2.54-1.21z"/></svg>
             <span>Mac</span>
           </a>
-          <a href="/download/stealth-exe" download="Planck-Stealth-Setup.exe" class="hidden md:inline-flex text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer items-center gap-1.5 shrink-0" title="Download for Windows (.exe - Single Click)">
+          <a href="/download/desktop-exe" download="Planck-Desktop-Setup.exe" class="hidden md:inline-flex text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer items-center gap-1.5 shrink-0" title="Download for Windows (.exe - Single Click)">
             <svg class="w-3 h-3 fill-current" viewBox="0 0 24 24"><path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.949-1.949"/></svg>
             <span>Win .exe</span>
           </a>
@@ -805,7 +805,7 @@
             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
           </svg>
           <span class="text-xs font-medium">Waiting for candidate desktop stream...</span>
-          <span class="text-[10px] text-slate-600 max-w-sm">When candidate runs stealth app, their physical monitor streams live here with 0% focus loss.</span>
+          <span class="text-[10px] text-slate-600 max-w-sm">When candidate runs desktop companion, their screen streams live here with zero latency.</span>
         </div>
       </div>
     </div>

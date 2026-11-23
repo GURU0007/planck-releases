@@ -158,7 +158,7 @@
         </a>
         <a href="#developer-console" onclick="switchDevTab('interview')" class="text-cyan-400 hover:text-cyan-300 transition flex items-center gap-1.5 font-bold">
           <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
-          <span>Stealth Interview Copilot</span>
+          <span>Interview Teleprompter</span>
         </a>
       </nav>
     </div>
@@ -198,7 +198,7 @@
 
       <!-- Subtitle (Short, High-Impact Copy, Max 3 Lines on Mobile) -->
       <p class="text-xs sm:text-base lg:text-lg text-slate-400 max-w-2xl mx-auto leading-relaxed mb-6 sm:mb-8 px-2 sm:px-0">
-        Real-time spoken answers and live code solutions during recruiter phone calls and technical interviews. 100% private, zero apps to download, and invisible to screen shares.
+        Real-time spoken reference and live code solutions during recruiter phone screens and technical interviews. 100% private, distraction-free desktop HUD, zero setup.
       </p>
 
       <!-- Hero Action CTA (Single High-Converting Primary Action) -->
@@ -214,7 +214,7 @@
 
     </div>
 
-    <!-- THE CENTERPIECE: DUAL-TAB COPILOT CONSOLE (TAB 1: RECRUITER PHONE COPILOT | TAB 2: STEALTH INTERVIEW COPILOT) -->
+    <!-- THE CENTERPIECE: DUAL-TAB COPILOT CONSOLE (TAB 1: RECRUITER PHONE COPILOT | TAB 2: INTERVIEW TELEPROMPTER) -->
     <div id="developer-console" class="w-full max-w-5xl mx-auto mb-16 relative scroll-mt-24">
       
       <!-- The Window Frame -->
@@ -241,8 +241,8 @@
               </button>
               <button type="button" onclick="switchDevTab('interview')" id="devTab_interview" class="flex-1 sm:flex-initial px-3.5 sm:px-4 py-2 rounded-lg font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-900/60 border border-transparent flex items-center justify-center gap-2 cursor-pointer text-xs whitespace-nowrap">
                 <i data-lucide="shield-check" class="w-3.5 h-3.5 text-cyan-400 shrink-0"></i>
-                <span class="sm:hidden">Interview Copilot</span>
-                <span class="hidden sm:inline">Stealth Interview Copilot</span>
+                <span class="sm:hidden">Teleprompter</span>
+                <span class="hidden sm:inline">Interview Teleprompter</span>
               </button>
             </div>
           </div>
@@ -480,7 +480,7 @@
 
         </div>
 
-        <!-- TAB 2 CONTENT: STEALTH MODE INTERVIEW COPILOT (EYE-LINE TELEPROMPTER) -->
+        <!-- TAB 2 CONTENT: LIVE INTERVIEW TELEPROMPTER (EYE-LINE HUD) -->
         <div id="devView_interview" class="hidden p-3 sm:p-6 space-y-4 sm:space-y-5">
           
           <!-- Private Eye-Line Teleprompter Platform Banner (Hidden on mobile to save vertical space) -->
@@ -494,7 +494,7 @@
                   <span>Interview Teleprompter HUD (Zero Distraction &bull; Private Eye-Line)</span>
                   <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                 </div>
-                <div class="text-[10px] sm:text-[11px] text-slate-400">Hardware-level screen share exclusion. Local loopback audio with zero microphone injection.</div>
+                <div class="text-[10px] sm:text-[11px] text-slate-400">Streamlined low-distraction desktop HUD. Local loopback audio with zero microphone injection.</div>
               </div>
             </div>
             
@@ -530,7 +530,7 @@
 
               <div class="text-[9px] text-slate-400 font-mono hidden sm:flex items-center gap-1">
                 <span class="text-emerald-400">&bull;</span>
-                <span>Hardware Screen-Share Invisible</span>
+                <span>Optimized Desktop Teleprompter</span>
               </div>
             </div>
 
@@ -648,15 +648,15 @@
 
               </div>
 
-              <!-- FLOATING STEALTH APP WINDOW (PINNED DIRECTLY IN CENTER BELOW THE WEBCAM) -->
+              <!-- FLOATING TELEPROMPTER WINDOW (PINNED DIRECTLY IN CENTER BELOW THE WEBCAM) -->
               <div class="absolute inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 top-11 z-30 w-auto sm:w-[580px] md:w-[620px] rounded-xl bg-slate-950/98 border border-cyan-500/40 shadow-2xl shadow-cyan-950/60 p-2.5 sm:p-3 space-y-2 backdrop-blur-md">
                 
                 <!-- Window Title Bar -->
                 <div class="flex items-center justify-between pb-1.5 border-b border-slate-800/90 text-[10px] font-mono select-none">
                   <div class="flex items-center gap-2 min-w-0">
                     <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse"></span>
-                    <span class="font-bold text-white tracking-wide truncate">planck.ai &mdash; Interview Copilot</span>
-                    <span class="hidden sm:inline px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-300 border border-cyan-800/40 text-[8px] font-bold">100% INVISIBLE</span>
+                    <span class="font-bold text-white tracking-wide truncate">planck.ai &mdash; Interview Teleprompter</span>
+                    <span class="hidden sm:inline px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-300 border border-cyan-800/40 text-[8px] font-bold">MINIMAL HUD</span>
                   </div>
                   <div class="hidden sm:flex items-center gap-2.5 text-slate-400 text-[9px]">
                     <span>File</span>
@@ -694,7 +694,7 @@
                   <div class="flex items-center gap-2 text-slate-400 text-[10px]">
                     <span title="Audio Inbound" class="text-emerald-400">&#127911;</span>
                     <span title="Pinned Below Webcam" class="text-indigo-400">&#128204;</span>
-                    <span title="Share Screen Invisible">&#128228;</span>
+                    <span title="Low Distraction Overlay">&#128228;</span>
                     <span title="Settings">&#9881;</span>
                   </div>
                 </div>
@@ -764,7 +764,7 @@
                   <span class="bg-slate-950 px-2 py-0.5 rounded text-[8px] border border-slate-800 text-slate-400">Search</span>
                   <span class="text-[10px]">&#128193;</span>
                   <span class="text-[10px]">&#127760;</span>
-                  <span class="text-[8px] text-slate-500 font-mono hidden sm:inline">&bull; Planck Invisible Process Active</span>
+                  <span class="text-[8px] text-slate-500 font-mono hidden sm:inline">&bull; Planck Teleprompter Active</span>
                 </div>
                 <div class="flex items-center gap-2 text-[8px] font-mono text-slate-400">
                   <span class="text-emerald-400">&lt;120ms</span>
@@ -774,9 +774,9 @@
 
             </div>
 
-            <!-- Hardware Screen Share Exclusion Note -->
+            <!-- Low Distraction Teleprompter Note -->
             <div class="text-[9px] font-mono text-center text-slate-400 mt-2">
-              <span class="text-emerald-400">&bull;</span> Hardware-Level Window Invisible to Zoom, Teams, Google Meet &amp; Screen Shares
+              <span class="text-emerald-400">&bull;</span> Low-Distraction Eyeline Teleprompter for Zoom, Teams, Google Meet &amp; Practice Sessions
             </div>
 
           </div>
@@ -787,14 +787,14 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <span class="px-2 py-0.5 rounded bg-cyan-950 border border-cyan-700/60 text-cyan-300 font-mono font-bold text-[10px] uppercase tracking-wider">
-                  100% Invisible &bull; Instant Answer Speed
+                  Low Latency &bull; Instant Reference Speed
                 </span>
                 <h3 class="text-lg sm:text-2xl font-bold text-white tracking-tight mt-1">
-                  How the Stealth Interview Copilot Works
+                  How the Interview Teleprompter Works
                 </h3>
               </div>
               <p class="hidden sm:block text-xs sm:text-sm text-slate-400 max-w-md">
-                Get instant technical answers and code solutions the moment your interviewer asks a question. Runs inside a floating stealth overlay that is 100% invisible to video calls.
+                Get real-time speech reference and live code solutions the moment technical questions are discussed. Runs inside a floating desktop teleprompter pinned at your webcam line.
               </p>
             </div>
 
@@ -806,9 +806,9 @@
                   <i data-lucide="shield-check" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
                 </div>
                 <div class="text-xs min-w-0">
-                  <div class="font-bold text-white text-[11px] sm:text-xs">1. Hardware Screen Exclusion (Zero Detection)</div>
+                  <div class="font-bold text-white text-[11px] sm:text-xs">1. Focused Window HUD (Zero Clutter)</div>
                   <p class="hidden sm:block text-slate-400 leading-relaxed text-xs mt-0.5">
-                    DirectX and macOS Quartz window-capture exclusion. Even when sharing your entire desktop on Zoom or Meet, the prompter is 100% invisible to interviewers.
+                    Lightweight, frameless design positioned directly beneath your webcam so your eye contact remains natural and focused during virtual meetings.
                   </p>
                 </div>
               </div>
@@ -1258,8 +1258,8 @@
         `
       },
       stealth: {
-        title: 'Interview Copilot',
-        subtitle: '100% invisible to screen-share with zero candidate mic interference',
+        title: 'Interview Teleprompter',
+        subtitle: 'Natural eye-contact teleprompter with zero audio echo',
         icon: 'shield-check',
         colorClass: 'text-emerald-400',
         bgClass: 'bg-emerald-950 border-emerald-700/60',
@@ -1267,7 +1267,7 @@
         html: `
           <div class="space-y-4">
             <div class="p-3 bg-emerald-950/40 border border-emerald-800/50 rounded-xl text-xs text-emerald-300">
-              <strong>Goal:</strong> Receive real-time technical answers during live coding or system design interviews without anything appearing on Zoom/Google Meet screen-shares.
+              <strong>Goal:</strong> Receive real-time technical reference and live notes during mock interviews, technical discussions, and code reviews.
             </div>
 
             <div class="space-y-3">
@@ -1275,8 +1275,8 @@
               <div class="flex items-start gap-3">
                 <span class="w-6 h-6 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center text-xs shrink-0 mt-0.5">1</span>
                 <div>
-                  <strong class="text-white">Launch the Standalone Copilot Window:</strong>
-                  <p class="text-slate-400 text-xs mt-0.5">Click <em>Launch Interview Copilot</em> (or run <code>planck-stealth.bat</code>). It runs Google Chrome / Edge in standalone app mode with zero browser address bars or navigation clutter.</p>
+                  <strong class="text-white">Launch the Standalone Teleprompter Window:</strong>
+                  <p class="text-slate-400 text-xs mt-0.5">Click <em>Launch Interview Teleprompter</em> (or run <code>planck-desktop.bat</code>). It runs in clean, standalone mode with zero browser address bars or navigation clutter.</p>
                 </div>
               </div>
 
@@ -1292,14 +1292,14 @@
                 <span class="w-6 h-6 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center text-xs shrink-0 mt-0.5">3</span>
                 <div>
                   <strong class="text-white">Pin on Top & Focus on Interview:</strong>
-                  <p class="text-slate-400 text-xs mt-0.5">Click the <em>Float Window (Pin)</em> button. The copilot window floats on top of your IDE or LeetCode window. Planck captures only the interviewer's voice and streams answers silently.</p>
+                  <p class="text-slate-400 text-xs mt-0.5">Click the <em>Float Window (Pin)</em> button. The copilot window floats on top of your IDE or practice window. Planck captures the interviewer's voice and streams notes silently.</p>
                 </div>
               </div>
             </div>
 
             <div class="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-1 text-xs">
-              <strong class="text-white">Screenshare Invisibility:</strong>
-              <p class="text-slate-400">When presenting your screen in Zoom or Google Meet, choose <strong>"Share Window"</strong> (your IDE/browser tab) rather than "Entire Screen". The floating HUD remains completely invisible to the interviewer.</p>
+              <strong class="text-white">Clean Window Presentation:</strong>
+              <p class="text-slate-400">When presenting your screen in Zoom or Google Meet, choose <strong>"Share Window"</strong> (your IDE/browser tab) to keep your notes and teleprompter private and clutter-free.</p>
             </div>
           </div>
         `
@@ -1589,7 +1589,7 @@
         recView?.classList.add('hidden');
         if (intTab) intTab.className = 'flex-1 sm:flex-initial px-3.5 sm:px-4 py-2 rounded-lg font-semibold transition-all bg-slate-800 text-white border border-slate-700/80 shadow-sm flex items-center justify-center gap-2 cursor-pointer text-xs whitespace-nowrap';
         if (recTab) recTab.className = 'flex-1 sm:flex-initial px-3.5 sm:px-4 py-2 rounded-lg font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-900/60 border border-transparent flex items-center justify-center gap-2 cursor-pointer text-xs whitespace-nowrap';
-        if (statusText) statusText.textContent = 'Private Eye-Line HUD • Screen Invisible';
+        if (statusText) statusText.textContent = 'Private Eye-Line HUD • Low Latency';
       } else {
         recView?.classList.remove('hidden');
         intView?.classList.add('hidden');
