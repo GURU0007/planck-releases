@@ -1980,11 +1980,19 @@
 
         // Fetch fresh subscription session immediately
         await checkSession();
-        // Webhooks may take 1-2s to reach Render from Dodo: poll once more to guarantee balance update
-        setTimeout(async () => {
-          await checkSession();
-          showToastNotification(`✨ ${planName} Plan is Active! Loaded minutes are ready to use.`, 'success');
-        }, 2500);
+        // Webhooks may take 2-5s to reach Render from Dodo: poll until upgraded
+        let pollAttempts = 0;
+        const pollForUpgradedPlan = async () => {
+          pollAttempts++;
+          const sessionData = await checkSession();
+          const currentTier = (sessionData?.subscription?.planTier || '').toLowerCase();
+          if (currentTier === planName.toLowerCase() || (sessionData?.subscription?.minutesBalance || 0) > 20) {
+            showToastNotification(`✨ ${planName} Plan is Active! Loaded minutes are ready to use.`, 'success');
+          } else if (pollAttempts < 5) {
+            setTimeout(pollForUpgradedPlan, 2000);
+          }
+        };
+        setTimeout(pollForUpgradedPlan, 2000);
       } else if (status === 'failed' || status === 'error') {
         showToastNotification(`Payment was not completed. Your card was not charged.`, 'error');
         const cleanUrl = window.location.pathname + window.location.hash;
