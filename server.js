@@ -95,11 +95,20 @@ if (!supabase && (process.env.NODE_ENV === 'test' || process.env.TEST)) {
         return { data: null, error: { message: 'Invalid token' } };
       }
     },
-    from: () => ({
-      select: () => ({ eq: () => ({ single: async () => ({ data: null, error: null }), order: () => ({ data: [], error: null }) }) }),
-      insert: async () => ({ data: null, error: null }),
-      update: () => ({ eq: async () => ({ data: null, error: null }) })
-    })
+    from: () => {
+      const chain = {
+        select: () => chain,
+        eq: () => chain,
+        order: () => chain,
+        single: async () => ({ data: null, error: null }),
+        maybeSingle: async () => ({ data: null, error: null }),
+        insert: async () => ({ data: null, error: null }),
+        update: () => chain,
+        upsert: async () => ({ data: null, error: null }),
+        delete: () => chain
+      };
+      return chain;
+    }
   };
   supabase = mockSupabase;
   supabaseAdmin = mockSupabase;
@@ -3154,52 +3163,56 @@ app.post('/api/dodo/webhook', async (req, res) => {
       const minutesToGrant = parseInt(metadata.minutes, 10) || planConfig.minutes;
 
       if (supabase && (targetUserId || targetEmail)) {
-        let subUserId = targetUserId;
-        if (!subUserId && targetEmail) {
-          const { data: existingUser } = await supabase
-            .from('user_subscriptions')
-            .select('user_id')
-            .eq('user_email', targetEmail)
-            .maybeSingle();
-          if (existingUser) subUserId = existingUser.user_id;
-        }
-
-        if (subUserId) {
-          const { data: currentSub } = await supabase
-            .from('user_subscriptions')
-            .select('*')
-            .eq('user_id', subUserId)
-            .maybeSingle();
-
-          const prevMinutes = currentSub?.minutes_balance || 0;
-          const newMinutes = prevMinutes + minutesToGrant;
-          const newTotalGranted = (currentSub?.total_minutes_granted || 0) + minutesToGrant;
-          const newExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-
-          const updatedSubData = {
-            plan_tier: planConfig.tier,
-            minutes_balance: newMinutes,
-            minutes_interview: (currentSub?.minutes_interview || 0) + minutesToGrant,
-            total_minutes_granted: newTotalGranted,
-            expires_at: newExpiresAt,
-            updated_at: new Date().toISOString()
-          };
-
-          const { error: updateErr } = await supabase
-            .from('user_subscriptions')
-            .upsert({
-              user_id: subUserId,
-              ...updatedSubData
-            });
-
-          if (updateErr) {
-            console.error(`[Dodo Webhook Supabase Error]:`, updateErr.message);
-          } else {
-            console.log(`[Dodo Webhook Success] Credited ${minutesToGrant}m to user ${subUserId} (New Total: ${newMinutes}m, Plan: ${planConfig.tier})`);
-            pendingSubscriptionUpdates.delete(subUserId);
+        try {
+          let subUserId = targetUserId;
+          if (!subUserId && targetEmail) {
+            const { data: existingUser } = await supabase
+              .from('user_subscriptions')
+              .select('user_id')
+              .eq('user_email', targetEmail)
+              .maybeSingle();
+            if (existingUser) subUserId = existingUser.user_id;
           }
-        } else {
-          console.warn(`[Dodo Webhook] Could not determine user_id for email ${targetEmail}`);
+
+          if (subUserId) {
+            const { data: currentSub } = await supabase
+              .from('user_subscriptions')
+              .select('*')
+              .eq('user_id', subUserId)
+              .maybeSingle();
+
+            const prevMinutes = currentSub?.minutes_balance || 0;
+            const newMinutes = prevMinutes + minutesToGrant;
+            const newTotalGranted = (currentSub?.total_minutes_granted || 0) + minutesToGrant;
+            const newExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+            const updatedSubData = {
+              plan_tier: planConfig.tier,
+              minutes_balance: newMinutes,
+              minutes_interview: (currentSub?.minutes_interview || 0) + minutesToGrant,
+              total_minutes_granted: newTotalGranted,
+              expires_at: newExpiresAt,
+              updated_at: new Date().toISOString()
+            };
+
+            const { error: updateErr } = await supabase
+              .from('user_subscriptions')
+              .upsert({
+                user_id: subUserId,
+                ...updatedSubData
+              });
+
+            if (updateErr) {
+              console.error(`[Dodo Webhook Supabase Error]:`, updateErr.message);
+            } else {
+              console.log(`[Dodo Webhook Success] Credited ${minutesToGrant}m to user ${subUserId} (New Total: ${newMinutes}m, Plan: ${planConfig.tier})`);
+              pendingSubscriptionUpdates.delete(subUserId);
+            }
+          } else {
+            console.warn(`[Dodo Webhook] Could not determine user_id for email ${targetEmail}`);
+          }
+        } catch (dbErr) {
+          console.error('[Dodo Webhook Database Exception]:', dbErr);
         }
       }
     } else if (eventType === 'subscription.cancelled' || eventType === 'subscription.expired') {
