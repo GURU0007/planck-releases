@@ -23,7 +23,7 @@ if (isClusteringEnabled && isClusterPrimary && targetWorkers > 1) {
 
   // Relay inter-worker broadcasts & presence sync across cluster workers with zero Redis dependency
   cluster.on('message', (worker, msg) => {
-    if (msg && (msg.type === 'planck:cluster_broadcast' || msg.type === 'planck:room_presence')) {
+    if (msg && (msg.type === 'planck:cluster_broadcast' || msg.type === 'planck:room_presence' || msg.type === 'planck:cluster_call_hangup')) {
       for (const id in cluster.workers) {
         const targetWorker = cluster.workers[id];
         if (targetWorker && targetWorker !== worker && targetWorker.isConnected()) {
@@ -146,7 +146,7 @@ if (REDIS_URL) {
 
     redisSub.on('connect', () => {
       console.log(`[Redis Cluster] Worker ${process.pid} connected to Redis Sub`);
-      redisSub.subscribe('planck:room_broadcast', 'planck:room_presence', (err, count) => {
+      redisSub.subscribe('planck:room_broadcast', 'planck:room_presence', 'planck:cluster_call_hangup', (err, count) => {
         if (err) console.error('[Redis Sub Error]:', err.message);
         else console.log(`[Redis Sub] Subscribed to planck channels (${count} active)`);
       });
@@ -182,6 +182,22 @@ if (REDIS_URL) {
               (localRoom.spectators && localRoom.spectators.size > 0)
             );
             if (!hasLocal) clusterActiveRooms.delete(roomId);
+          }
+        } catch (e) {}
+      } else if (channel === 'planck:cluster_call_hangup') {
+        try {
+          const { callControlId, originWorker } = JSON.parse(message);
+          if (originWorker === currentWorkerId) return;
+          const pRes = pendingTwilioWebhookResponses.get(callControlId);
+          if (pRes) {
+            pendingTwilioWebhookResponses.delete(callControlId);
+            pRes.setHeader('Content-Type', 'text/xml');
+            pRes.send('<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n  <Hangup/>\n</Response>');
+          }
+          const callData = activeTelecomCalls.get(callControlId);
+          if (callData && callData.ringTimeoutTimer) {
+            clearTimeout(callData.ringTimeoutTimer);
+            callData.ringTimeoutTimer = null;
           }
         } catch (e) {}
       }
@@ -595,7 +611,8 @@ async function hangupTwilioCall(callControlId) {
     try {
       const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
       const params = new URLSearchParams();
-      params.append('Status', 'completed');
+      // Using Twiml <Hangup/> cleanly terminates both ringing and active in-progress calls without Error 21220
+      params.append('Twiml', '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
       const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${callControlId}.json`, {
         method: 'POST',
         headers: {
@@ -3009,6 +3026,20 @@ if (cluster.isWorker) {
         );
         if (!hasLocal) clusterActiveRooms.delete(msg.roomId);
       }
+    } else if (msg && msg.type === 'planck:cluster_call_hangup') {
+      const pRes = pendingTwilioWebhookResponses.get(msg.callControlId);
+      if (pRes) {
+        pendingTwilioWebhookResponses.delete(msg.callControlId);
+        try {
+          pRes.setHeader('Content-Type', 'text/xml');
+          pRes.send('<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n  <Hangup/>\n</Response>');
+        } catch (e) {}
+      }
+      const callData = activeTelecomCalls.get(msg.callControlId);
+      if (callData && callData.ringTimeoutTimer) {
+        clearTimeout(callData.ringTimeoutTimer);
+        callData.ringTimeoutTimer = null;
+      }
     }
   });
 }
@@ -3436,20 +3467,32 @@ app.post('/api/telecom/hangup', async (req, res) => {
     callData.ringTimeoutTimer = null;
   }
 
-  // If call was still ringing and pending webhook, reject with SIP 486 immediately ($0.00 charge!)
+  // If call was still ringing and pending webhook, hangup cleanly ($0.00 charge!)
   const pendingWebhookRes = callControlId ? pendingTwilioWebhookResponses.get(callControlId) : null;
   if (pendingWebhookRes) {
     pendingTwilioWebhookResponses.delete(callControlId);
-    console.log(`[Twilio Decline-On-Click] Declining pending call ${callControlId} with SIP 486 (Busy). Zero charge.`);
+    console.log(`[Twilio Decline-On-Click] Declining pending call ${callControlId} with clean Hangup. Zero charge.`);
     const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Reject reason="busy"/>
+  <Hangup/>
 </Response>`;
     try {
       pendingWebhookRes.setHeader('Content-Type', 'text/xml');
       pendingWebhookRes.send(rejectTwiml);
     } catch (e) {}
-  } else if (callControlId) {
+  }
+
+  // Relay hangup to any sibling worker holding pending webhook
+  if (cluster.isWorker && typeof process.send === 'function' && callControlId) {
+    try {
+      process.send({ type: 'planck:cluster_call_hangup', callControlId });
+    } catch (e) {}
+  }
+  if (isRedisConnected && redisPub && callControlId) {
+    redisPub.publish('planck:cluster_call_hangup', JSON.stringify({ callControlId, originWorker: currentWorkerId })).catch(() => {});
+  }
+
+  if (callControlId) {
     await hangupTwilioCall(callControlId);
   }
 
