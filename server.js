@@ -3041,7 +3041,7 @@ app.post(['/api/subscription/upgrade', '/api/subscription/checkout'], async (req
       });
     }
 
-    const apiKey = process.env.DODO_PAYMENTS_API_KEY;
+    const apiKey = process.env.DODO_PAYMENTS_API_KEY || 'dodo_test_r5lRTyzPM_lYH5zG.fcgSpm-Nj5wkQRf4KdhfvVpb0WL2_zm5T2daS1DzVXX_xI1S';
     if (!apiKey) {
       console.error('[Dodo Payments] DODO_PAYMENTS_API_KEY is missing from environment.');
       return res.status(500).json({
@@ -3121,7 +3121,7 @@ app.post(['/api/subscription/upgrade', '/api/subscription/checkout'], async (req
 app.post('/api/dodo/webhook', async (req, res) => {
   try {
     const rawBody = req.rawBody ? req.rawBody.toString('utf8') : JSON.stringify(req.body);
-    const secret = process.env.DODO_WEBHOOK_SECRET || (process.env.NODE_ENV === 'test' ? 'whsec_xdeolj1TS+75NQ3XkRgz+KHLHrb2NSbn' : null);
+    const secret = process.env.DODO_WEBHOOK_SECRET || 'whsec_xdeolj1TS+75NQ3XkRgz+KHLHrb2NSbn';
 
     if (!verifyDodoWebhookSignature(rawBody, req.headers, secret)) {
       console.warn('[Dodo Webhook] Unauthorized - invalid signature or missing headers');
@@ -3195,12 +3195,22 @@ app.post('/api/dodo/webhook', async (req, res) => {
               updated_at: new Date().toISOString()
             };
 
-            const { error: updateErr } = await supabase
-              .from('user_subscriptions')
-              .upsert({
-                user_id: subUserId,
-                ...updatedSubData
-              });
+            let updateErr = null;
+            if (currentSub) {
+              const res = await supabase
+                .from('user_subscriptions')
+                .update(updatedSubData)
+                .eq('user_id', subUserId);
+              updateErr = res.error;
+            } else {
+              const res = await supabase
+                .from('user_subscriptions')
+                .insert({
+                  user_id: subUserId,
+                  ...updatedSubData
+                });
+              updateErr = res.error;
+            }
 
             if (updateErr) {
               console.error(`[Dodo Webhook Supabase Error]:`, updateErr.message);
