@@ -129,8 +129,10 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
     });
   });
 
-  t.after(() => {
-    if (serverInstance) serverInstance.close();
+  t.after(async () => {
+    if (serverInstance) {
+      await new Promise((resolve) => serverInstance.close(resolve));
+    }
   });
 
   await t.test('POST /api/subscription/upgrade requires authentication', async () => {
