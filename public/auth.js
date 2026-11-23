@@ -419,14 +419,14 @@
       if (isFree) {
         if (pageMins > 0) {
           pillHtml = `
-            <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300" title="${isRecruiterPage ? 'Recruiter Copilot' : 'Free Trial'}: ${displayMinsText} Remaining • Click to Upgrade">
+            <button onclick="window.PlanckAuth.openSubscriptionDetailsModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300" title="${isRecruiterPage ? 'Recruiter Copilot' : 'Free Trial'}: ${displayMinsText} Remaining • Click to View Plan Details">
               <i data-lucide="clock" class="w-3.5 h-3.5 text-emerald-400"></i>
               <span id="navMinutesDisplay">${displayMinsText}</span>
             </button>
           `;
         } else {
           pillHtml = `
-            <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-amber-400 transition cursor-pointer bg-amber-950/80 border-amber-500/50 text-amber-300" title="Trial Expired • Click to Choose a Plan">
+            <button onclick="window.PlanckAuth.openSubscriptionDetailsModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-amber-400 transition cursor-pointer bg-amber-950/80 border-amber-500/50 text-amber-300" title="Trial Expired • Click to View Plan Details">
               <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-400"></i>
               <span id="navMinutesDisplay">0 mins</span>
               <span class="ml-0.5 text-[9px] bg-indigo-600 text-white font-black px-1.5 py-0.5 rounded-md uppercase tracking-tight">Upgrade</span>
@@ -436,7 +436,7 @@
       } else {
         // Paid subscriber
         pillHtml = `
-          <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Paid Plan: ${displayMinsText} Remaining • Click to Manage / Upgrade Plan">
+          <button onclick="window.PlanckAuth.openSubscriptionDetailsModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Paid Plan: ${displayMinsText} Remaining • Click to View Plan &amp; Usage Details">
             <i data-lucide="clock" class="w-3.5 h-3.5"></i>
             <span id="navMinutesDisplay">${displayMinsText}</span>
           </button>
@@ -481,6 +481,11 @@
                   </button>
                 </div>
               </div>
+
+              <button onclick="window.PlanckAuth.openSubscriptionDetailsModal()" class="w-full text-left px-3 py-2 text-xs text-slate-200 hover:text-white hover:bg-slate-800/80 flex items-center gap-2 transition font-medium border-b border-slate-800/60 cursor-pointer">
+                <i data-lucide="gauge" class="w-3.5 h-3.5 text-emerald-400"></i>
+                <span>Plan &amp; Minutes Usage</span>
+              </button>
 
               <button onclick="window.PlanckAuth.openPricingModal()" class="w-full text-left px-3 py-2 text-xs text-indigo-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-2 transition font-bold border-b border-slate-800/60 cursor-pointer">
                 <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-400"></i>
@@ -1736,6 +1741,268 @@
     if (modal) modal.classList.add('hidden');
   }
 
+  // -------------------------------------------------------------------------
+  // Subscription Plan Details & Minutes Usage Panel / Modal
+  // -------------------------------------------------------------------------
+  function ensureSubscriptionDetailsModal() {
+    let modal = document.getElementById('planckSubscriptionDetailsModal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'planckSubscriptionDetailsModal';
+    modal.className = 'fixed inset-0 z-[105] hidden flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md transition-opacity duration-200 font-sans';
+    modal.innerHTML = `
+      <div class="relative w-full max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto text-left">
+        <!-- Close Button -->
+        <button type="button" onclick="window.PlanckAuth.closeSubscriptionDetailsModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800 transition cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Header -->
+        <div class="flex items-center gap-3 mb-5 shrink-0">
+          <div class="w-10 h-10 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0">
+            <i data-lucide="gauge" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <h3 class="text-base sm:text-lg font-extrabold text-white tracking-tight leading-snug">Plan &amp; Minutes Usage</h3>
+              <span id="subModalActiveBadge" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-600/50 text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Active
+              </span>
+            </div>
+            <p id="subModalEmail" class="text-xs text-slate-400 truncate mt-0.5">user@domain.com</p>
+          </div>
+        </div>
+
+        <!-- Plan Tier Overview Card -->
+        <div class="bg-gradient-to-br from-slate-950/90 to-indigo-950/30 border border-slate-800 rounded-2xl p-4 sm:p-5 mb-4 relative overflow-hidden">
+          <div class="flex items-start justify-between gap-3 relative z-10">
+            <div>
+              <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Current Subscription</div>
+              <div id="subModalPlanName" class="text-xl sm:text-2xl font-black text-white mt-0.5 tracking-tight flex items-center gap-2">
+                Pro Plan
+              </div>
+              <div id="subModalPriceRate" class="text-xs font-semibold text-indigo-300 mt-1 flex items-center gap-1.5">
+                <i data-lucide="credit-card" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <span id="subModalPriceText">$29.99 / month • Auto-Renews</span>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Next Renewal Date</div>
+              <div id="subModalRenewalDate" class="text-xs font-mono font-bold text-white mt-1 bg-slate-900/90 px-2.5 py-1 rounded-lg border border-slate-800 inline-block">
+                Auto-Renew
+              </div>
+            </div>
+          </div>
+
+          <!-- Total Balance Visual -->
+          <div class="mt-4 pt-4 border-t border-slate-800/80">
+            <div class="flex items-end justify-between mb-1.5">
+              <span class="text-xs font-semibold text-slate-300">Remaining Balance</span>
+              <span id="subModalBalanceHeader" class="text-base sm:text-lg font-black text-emerald-400 font-mono">520 mins</span>
+            </div>
+            <div class="w-full bg-slate-800/80 h-2.5 rounded-full overflow-hidden p-0.5 border border-slate-700/50">
+              <div id="subModalProgressBar" class="bg-gradient-to-r from-indigo-500 to-emerald-400 h-full rounded-full transition-all duration-500" style="width: 100%;"></div>
+            </div>
+            <div class="flex items-center justify-between mt-1 text-[10px] text-slate-400">
+              <span id="subModalGrantedText">520 mins granted</span>
+              <span id="subModalPercentText">100% available</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Minute Breakdown Cards (Interview vs Recruiter) -->
+        <div class="grid grid-cols-2 gap-3 mb-4">
+          <!-- Technical Copilot -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
+            <div class="flex items-center gap-2 text-indigo-400 mb-2">
+              <i data-lucide="monitor" class="w-4 h-4"></i>
+              <span class="text-xs font-bold text-slate-200">Interview Copilot</span>
+            </div>
+            <div id="subModalInterviewMins" class="text-xl font-black text-white font-mono">520 <span class="text-xs font-normal text-slate-400">mins</span></div>
+            <div class="text-[10px] text-slate-400 mt-1">Screen share, mic &amp; live answers</div>
+          </div>
+
+          <!-- Recruiter Copilot -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
+            <div class="flex items-center gap-2 text-cyan-400 mb-2">
+              <i data-lucide="phone-call" class="w-4 h-4"></i>
+              <span class="text-xs font-bold text-slate-200">Recruiter Copilot</span>
+            </div>
+            <div id="subModalRecruiterMins" class="text-xl font-black text-white font-mono">520 <span class="text-xs font-normal text-slate-400">mins</span></div>
+            <div class="text-[10px] text-slate-400 mt-1">Direct carrier phone line</div>
+          </div>
+        </div>
+
+        <!-- Automated Card Deduction Transparency Notice -->
+        <div class="bg-indigo-950/40 border border-indigo-500/20 rounded-xl p-3.5 mb-5 text-[11px] leading-relaxed text-indigo-200/90 flex items-start gap-2.5">
+          <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+          <div>
+            <strong class="text-white block mb-0.5">Automated Monthly Deduction Active</strong>
+            <span id="subModalAutoDebitExplainer">
+              Your card is securely tied via Dodo Payments. On your monthly renewal date, your card will be automatically charged and your quota instantly replenished so your interviews are never interrupted.
+            </span>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex flex-col sm:flex-row items-center gap-2.5 pt-3 border-t border-slate-800 shrink-0">
+          <button type="button" onclick="window.PlanckAuth.openPricingModal(); window.PlanckAuth.closeSubscriptionDetailsModal();" class="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 active:scale-98 text-white font-bold text-xs transition shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 cursor-pointer">
+            <i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>
+            <span id="subModalUpgradeBtnText">Upgrade Plan / Top Up</span>
+          </button>
+          <button type="button" onclick="window.PlanckAuth.closeSubscriptionDetailsModal()" class="w-full sm:w-auto py-2.5 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-98 text-slate-300 hover:text-white font-bold text-xs transition cursor-pointer">
+            Close
+          </button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  async function openSubscriptionDetailsModal() {
+    const activeUser = currentUser || getUser();
+    if (!activeUser) {
+      openAuthModal('signin');
+      return;
+    }
+
+    const modal = ensureSubscriptionDetailsModal();
+
+    // Render immediate view from cached state
+    renderSubscriptionModalContent(modal, activeUser, currentSubscription || getSubscription());
+    modal.classList.remove('hidden');
+    if (window.lucide) window.lucide.createIcons();
+
+    // Silently re-sync with latest server state
+    try {
+      const token = getToken();
+      const res = await fetch('/api/auth/me', {
+        headers: {
+          'Authorization': token ? `Bearer ${token}` : '',
+          'x-refresh-token': getRefreshToken() || ''
+        },
+        credentials: 'same-origin'
+      });
+      if (res.ok) {
+        const freshData = await res.json();
+        if (freshData && freshData.authenticated && freshData.subscription) {
+          currentSubscription = freshData.subscription;
+          try {
+            localStorage.setItem('planck_subscription', JSON.stringify(freshData.subscription));
+          } catch (e) {}
+          renderSubscriptionModalContent(modal, freshData.user || activeUser, freshData.subscription);
+          if (window.lucide) window.lucide.createIcons();
+        }
+      }
+    } catch (err) {
+      console.warn('[Sub Modal Sync Warning]:', err);
+    }
+  }
+
+  function renderSubscriptionModalContent(modal, user, sub) {
+    if (!modal) return;
+    const emailEl = modal.querySelector('#subModalEmail');
+    const badgeEl = modal.querySelector('#subModalActiveBadge');
+    const planNameEl = modal.querySelector('#subModalPlanName');
+    const priceTextEl = modal.querySelector('#subModalPriceText');
+    const renewalDateEl = modal.querySelector('#subModalRenewalDate');
+    const balHeaderEl = modal.querySelector('#subModalBalanceHeader');
+    const progressBarEl = modal.querySelector('#subModalProgressBar');
+    const grantedTextEl = modal.querySelector('#subModalGrantedText');
+    const percentTextEl = modal.querySelector('#subModalPercentText');
+    const interviewMinsEl = modal.querySelector('#subModalInterviewMins');
+    const recruiterMinsEl = modal.querySelector('#subModalRecruiterMins');
+    const autoDebitEl = modal.querySelector('#subModalAutoDebitExplainer');
+    const upgradeBtnTextEl = modal.querySelector('#subModalUpgradeBtnText');
+
+    const email = user?.email || 'Candidate';
+    if (emailEl) emailEl.textContent = email;
+
+    const s = sub || {};
+    const tier = (s.planTier || 'free').toLowerCase();
+    const isFree = tier === 'free';
+    const bal = Math.max(0, s.minutesBalance !== undefined ? s.minutesBalance : (isFree ? 20 : 0));
+    const granted = Math.max(bal, s.totalMinutesGranted || (isFree ? 20 : 300));
+    const percent = granted > 0 ? Math.min(100, Math.round((bal / granted) * 100)) : 0;
+
+    let interviewMins = isFree
+      ? Math.min(bal, s.minutesInterview ?? Math.min(10, bal))
+      : bal;
+    let recruiterMins = isFree
+      ? Math.min(bal, s.minutesRecruiter ?? Math.min(10, bal))
+      : bal;
+
+    let planDisplayName = 'Pro Monthly Plan';
+    let priceRate = '$29.99 / month • Auto-Renews';
+    let upgradeBtnText = 'Top Up / Change Plan';
+
+    if (isFree) {
+      planDisplayName = 'Free Trial';
+      priceRate = 'Free Trial • 20 minutes included';
+      upgradeBtnText = 'Choose a Monthly Plan';
+      if (badgeEl) {
+        badgeEl.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-950 border border-amber-600/50 text-amber-400 uppercase tracking-wider flex items-center gap-1';
+        badgeEl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Free Trial';
+      }
+      if (renewalDateEl) renewalDateEl.textContent = 'Trial Period';
+      if (autoDebitEl) {
+        autoDebitEl.textContent = 'You are currently on the 20-minute Free Trial. Upgrade anytime to tie your card and unlock 300 to 700 monthly minutes with automatic uninterrupted renewals.';
+      }
+    } else {
+      if (badgeEl) {
+        badgeEl.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-600/50 text-emerald-400 uppercase tracking-wider flex items-center gap-1';
+        badgeEl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Active';
+      }
+      if (tier === 'starter') {
+        planDisplayName = 'Starter Sprint';
+        priceRate = '$19.99 / month • Auto-Renews';
+        upgradeBtnText = 'Upgrade to Pro / Top Up';
+      } else if (tier === 'pro') {
+        planDisplayName = 'Pro Monthly Plan';
+        priceRate = '$29.99 / month • Auto-Renews';
+        upgradeBtnText = 'Upgrade to Elite / Top Up';
+      } else if (tier === 'elite') {
+        planDisplayName = 'Elite Career Pass';
+        priceRate = '$39.99 / month • Auto-Renews';
+        upgradeBtnText = 'Top Up Minutes';
+      }
+
+      if (s.expiresAt) {
+        try {
+          const exp = new Date(s.expiresAt);
+          const formatted = exp.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+          if (renewalDateEl) renewalDateEl.textContent = formatted;
+        } catch (e) {
+          if (renewalDateEl) renewalDateEl.textContent = 'Auto-Renew';
+        }
+      } else {
+        if (renewalDateEl) renewalDateEl.textContent = '30-Day Cycle';
+      }
+
+      if (autoDebitEl) {
+        autoDebitEl.textContent = 'Your card is securely tied via Dodo Payments. On your monthly renewal date, your card will be automatically charged and your quota instantly replenished so your interviews are never interrupted.';
+      }
+    }
+
+    if (planNameEl) planNameEl.textContent = planDisplayName;
+    if (priceTextEl) priceTextEl.textContent = priceRate;
+    if (balHeaderEl) balHeaderEl.textContent = `${bal} mins`;
+    if (grantedTextEl) grantedTextEl.textContent = `${granted} mins granted`;
+    if (percentTextEl) percentTextEl.textContent = `${percent}% remaining`;
+    if (progressBarEl) progressBarEl.style.width = `${percent}%`;
+    if (interviewMinsEl) interviewMinsEl.innerHTML = `${interviewMins} <span class="text-xs font-normal text-slate-400">mins</span>`;
+    if (recruiterMinsEl) recruiterMinsEl.innerHTML = `${recruiterMins} <span class="text-xs font-normal text-slate-400">mins</span>`;
+    if (upgradeBtnTextEl) upgradeBtnTextEl.textContent = upgradeBtnText;
+  }
+
+  function closeSubscriptionDetailsModal() {
+    const modal = document.getElementById('planckSubscriptionDetailsModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
   async function upgradePlan(planId) {
     const user = currentUser || getUser();
     if (!user) {
@@ -2078,6 +2345,8 @@
     showAuthError,
     openPricingModal,
     closePricingModal,
+    openSubscriptionDetailsModal,
+    closeSubscriptionDetailsModal,
     openTermsModal,
     closeTermsModal,
     upgradePlan,

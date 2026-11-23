@@ -2885,7 +2885,12 @@ app.get('/api/auth/me', async (req, res) => {
       remainingFormatted: `${authData.subscription.minutes_balance || 0} mins`,
       totalMinutesGranted: (authData.subscription.plan_tier || 'free') === 'free' ? 20 : (authData.subscription.total_minutes_granted || 20),
       expiresAt: authData.subscription.expires_at,
-      isActive: authData.subscription.is_active ?? true
+      isActive: authData.subscription.is_active ?? true,
+      dodoSubscriptionId: authData.subscription.dodo_subscription_id || authData.subscription.stripe_subscription_id || null,
+      dodoCustomerId: authData.subscription.dodo_customer_id || authData.subscription.stripe_customer_id || null,
+      dodoPaymentId: authData.subscription.dodo_payment_id || null,
+      createdAt: authData.subscription.created_at || null,
+      updatedAt: authData.subscription.updated_at || null
     }
   });
 });
