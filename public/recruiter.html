@@ -2126,8 +2126,13 @@
             if (elGV && data.carriers.googlevoice?.activate) elGV.textContent = data.carriers.googlevoice.activate;
           }
           if (data.recruiterRoomId && data.recruiterRoomId !== 'recruiter_default' && !urlParams.get('room')) {
-            roomId = data.recruiterRoomId;
-            updateAccountRoomUI();
+            if (roomId !== data.recruiterRoomId) {
+              roomId = data.recruiterRoomId;
+              updateAccountRoomUI();
+              if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+                socket.close();
+              }
+            }
           }
           const candInput = document.getElementById('candidatePhoneInput');
           if (candInput) {

@@ -999,7 +999,7 @@ const liveRooms = new Map();
 const clusterActiveRooms = new Set(); // Global active recruiter room IDs synced across cluster & Redis
 
 function markRoomPresence(roomId, active) {
-  if (!roomId || !roomId.startsWith('recruiter_')) return;
+  if (!roomId) return;
   if (active) {
     clusterActiveRooms.add(roomId);
   } else {
@@ -1042,6 +1042,14 @@ function getAnyActiveRecruiterRoom() {
   }
   for (const [rId, roomObj] of liveRooms.entries()) {
     if (rId.startsWith('recruiter_') && ((roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) || (roomObj.spectators && roomObj.spectators.size > 0))) {
+      return rId;
+    }
+  }
+  for (const rId of clusterActiveRooms) {
+    if (rId.startsWith('user_')) return rId;
+  }
+  for (const [rId, roomObj] of liveRooms.entries()) {
+    if (rId.startsWith('user_') && ((roomObj.hostWs && roomObj.hostWs.readyState === WebSocket.OPEN) || (roomObj.spectators && roomObj.spectators.size > 0))) {
       return rId;
     }
   }
@@ -3210,19 +3218,8 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) =>
       }
     }
 
-    // 3. STRICT PRE-ANSWER FILTER: Is candidate ACTIVELY online in recruiter copilot?
-    const isCandidateOnline = targetRoomActive;
-
-    // If candidate is offline across all cluster workers and multi-server (sleeping, away from computer, bot call):
-    // REJECT IMMEDIATELY with SIP 486 (Busy). Twilio cost: $0.00 (Zero billable seconds)!
-    if (!isCandidateOnline) {
-      console.log(`[Twilio Auto-Reject] Candidate is OFFLINE across all cluster workers in room "${targetRoomId || 'none'}". Rejecting call ${callSid} with SIP 486 (Busy). Twilio charge: $0.00.`);
-      const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Reject reason="busy"/>
-</Response>`;
-      res.setHeader('Content-Type', 'text/xml');
-      return res.send(rejectTwiml);
+    if (!targetRoomId) {
+      targetRoomId = 'recruiter_default';
     }
 
     // 4. STRICT BALANCE FILTER: Reject if user has 0 remaining recruiter minutes
