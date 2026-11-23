@@ -86,22 +86,19 @@
     });
   }
 
+  // Clean up any lingering logged_out query params from the browser address bar immediately
+  if (typeof window !== 'undefined' && window.location && window.location.search.includes('logged_out')) {
+    try {
+      const cleanSearch = window.location.search.replace(/[?&]logged_out=[^&]*/g, '').replace(/^&/, '?');
+      window.history.replaceState({}, document.title, window.location.pathname + (cleanSearch && cleanSearch !== '?' ? cleanSearch : ''));
+    } catch (e) {}
+  }
+
   // 1. Check current authentication session via secure HttpOnly cookie + Bearer token with silent auto-refresh
   let isLoggingOut = false;
 
   async function checkSession() {
-    if (isLoggingOut || window.location.search.includes('logged_out=')) {
-      currentUser = null;
-      currentSubscription = null;
-      try {
-        localStorage.removeItem('planck_auth_token');
-        localStorage.removeItem('planck_refresh_token');
-        localStorage.removeItem('planck_user');
-        localStorage.removeItem('planck_subscription');
-        localStorage.removeItem('planck_candidate_phone');
-        localStorage.removeItem('planck_room_id');
-      } catch (e) {}
-      renderNavAuthUI(false);
+    if (isLoggingOut) {
       return { user: null, subscription: null };
     }
     try {
@@ -206,6 +203,7 @@
 
   // 2. Sign In
   async function login(email, password) {
+    isLoggingOut = false;
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -243,6 +241,7 @@
 
   // 3. Sign Up (Auto-grants 20 Free Trial Minutes across all services!)
   async function signup(email, password, fullName) {
+    isLoggingOut = false;
     const res = await fetch('/api/auth/signup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -359,7 +358,7 @@
     notifyListeners();
 
     // 7. Hard redirect to landing page with clean signed out state
-    window.location.replace('/?logged_out=' + Date.now());
+    window.location.replace('/');
   }
 
   // 5. Update UI Navigation Controls
@@ -1059,6 +1058,7 @@
   }
 
   function openAuthModal(mode = 'signup') {
+    isLoggingOut = false;
     const modal = ensureAuthModal();
     hideAuthError(); // Clean slate, never show error on opening
     modal.classList.remove('hidden');
