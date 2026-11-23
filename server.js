@@ -71,7 +71,7 @@ process.on('unhandledRejection', (reason, promise) => {
 
 // Initialize Supabase Admin Client
 const supabaseUrl = process.env.SUPABASE_URL || 'https://vaygxujyafmbnzsxfbcy.supabase.co';
-const supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '';
+const supabaseKey = process.env.SUPABASE_SECRET_KEY || 'sb_secret_V_s8ejcHxoOD3EmXTamHmQ__QSvzepN';
 let supabase = (supabaseUrl && supabaseKey) ? createSupabaseClient(supabaseUrl, supabaseKey) : null;
 let supabaseAdmin = supabase;
 
@@ -3177,12 +3177,15 @@ app.post('/api/dodo/webhook', async (req, res) => {
         try {
           let subUserId = targetUserId;
           if (!subUserId && targetEmail) {
-            const { data: existingUser } = await supabase
-              .from('user_subscriptions')
-              .select('user_id')
-              .eq('user_email', targetEmail)
-              .maybeSingle();
-            if (existingUser) subUserId = existingUser.user_id;
+            try {
+              if (supabase.auth?.admin?.listUsers) {
+                const { data: usersData } = await supabase.auth.admin.listUsers();
+                const matched = usersData?.users?.find(u => u.email?.toLowerCase() === targetEmail.toLowerCase());
+                if (matched) subUserId = matched.id;
+              }
+            } catch (uErr) {
+              console.warn('[Dodo Webhook] auth.admin user lookup exception:', uErr.message);
+            }
           }
 
           if (subUserId) {
