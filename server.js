@@ -3230,6 +3230,22 @@ app.post('/api/dodo/webhook', async (req, res) => {
       const targetUserId = metadata.user_id;
       const targetEmail = eventData.customer?.email;
 
+      // Determine exact minutes to deduct based on metadata or refunded amount
+      let minutesToDeduct = parseInt(metadata.minutes, 10);
+      if (isNaN(minutesToDeduct) || minutesToDeduct <= 0) {
+        const planTier = (metadata.plan_id || metadata.plan_tier || '').toLowerCase();
+        if (DODO_PRODUCTS[planTier]) {
+          minutesToDeduct = DODO_PRODUCTS[planTier].minutes;
+        } else if (eventData.amount) {
+          if (eventData.amount >= 3900) minutesToDeduct = 700;
+          else if (eventData.amount >= 2900) minutesToDeduct = 500;
+          else if (eventData.amount >= 1900) minutesToDeduct = 300;
+          else minutesToDeduct = 500;
+        } else {
+          minutesToDeduct = 500;
+        }
+      }
+
       if (supabase && (targetUserId || targetEmail)) {
         try {
           let subUserId = targetUserId;
@@ -3241,19 +3257,34 @@ app.post('/api/dodo/webhook', async (req, res) => {
               .maybeSingle();
             if (u) subUserId = u.user_id;
           }
+
           if (subUserId) {
+            const { data: currentSub } = await supabase
+              .from('user_subscriptions')
+              .select('*')
+              .eq('user_id', subUserId)
+              .maybeSingle();
+
+            const prevBalance = currentSub?.minutes_balance || 0;
+            const newBalance = Math.max(0, prevBalance - minutesToDeduct);
+            const newInterview = Math.max(0, (currentSub?.minutes_interview || 0) - minutesToDeduct);
+            const newRecruiter = Math.max(0, (currentSub?.minutes_recruiter || 0) - minutesToDeduct);
+            const newTotalGranted = Math.max(0, (currentSub?.total_minutes_granted || 0) - minutesToDeduct);
+
             await supabase
               .from('user_subscriptions')
               .update({
                 plan_tier: 'free',
-                minutes_balance: 0,
-                minutes_interview: 0,
-                minutes_recruiter: 0,
+                minutes_balance: newBalance,
+                minutes_interview: newInterview,
+                minutes_recruiter: newRecruiter,
+                total_minutes_granted: newTotalGranted,
                 updated_at: new Date().toISOString()
               })
               .eq('user_id', subUserId);
+
             pendingSubscriptionUpdates.delete(subUserId);
-            console.log(`[Dodo Webhook Refund] Revoked paid access for refunded user ${subUserId}`);
+            console.log(`[Dodo Webhook Refund] Deducted ${minutesToDeduct}m from user ${subUserId} (Balance: ${prevBalance}m -> ${newBalance}m, Plan -> free)`);
           }
         } catch (rErr) {
           console.error('[Dodo Webhook Refund Exception]:', rErr);
