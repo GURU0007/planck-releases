@@ -379,7 +379,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '10mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 
@@ -2940,12 +2940,296 @@ app.get('/api/subscription/plans', (req, res) => {
   res.json({ ok: true, plans: Object.values(SUBSCRIPTION_PLANS) });
 });
 
-// POST /api/subscription/upgrade - Temporarily disabled until automated Stripe checkout webhook is integrated
-app.post('/api/subscription/upgrade', async (req, res) => {
-  return res.status(503).json({
-    error: 'Online checkout is currently under scheduled maintenance. Automated Stripe payments will open shortly! Your free trial minutes remain active.',
-    maintenance: true
-  });
+// ========================================================
+// DODO PAYMENTS - SECURE CHECKOUT & STANDARD WEBHOOKS
+// ========================================================
+const DODO_PRODUCTS = {
+  starter: {
+    productId: process.env.DODO_PRODUCT_STARTER || 'pdt_0NsaHPk6SrRxyCSglkFtE',
+    minutes: 300,
+    tier: 'starter',
+    price: 19.99,
+    name: 'Starter Sprint'
+  },
+  pro: {
+    productId: process.env.DODO_PRODUCT_PRO || 'pdt_0NsaHUy7y45VmyzHbcERG',
+    minutes: 500,
+    tier: 'pro',
+    price: 29.99,
+    name: 'Pro Job Hunter'
+  },
+  elite: {
+    productId: process.env.DODO_PRODUCT_ELITE || 'pdt_0NsaHV4QWSpRTleJPksCX',
+    minutes: 700,
+    tier: 'elite',
+    price: 39.99,
+    name: 'Elite Career Pass'
+  }
+};
+
+const processedDodoWebhookIds = new Set();
+
+function verifyDodoWebhookSignature(rawBody, headers, secret) {
+  if (!secret) return false;
+  const webhookId = headers['webhook-id'];
+  const webhookTimestamp = headers['webhook-timestamp'];
+  const webhookSignature = headers['webhook-signature'];
+
+  if (!webhookId || !webhookTimestamp || !webhookSignature) {
+    return false;
+  }
+
+  // Tolerance check: 5 minutes (300 seconds)
+  const now = Math.floor(Date.now() / 1000);
+  const ts = parseInt(webhookTimestamp, 10);
+  if (isNaN(ts) || Math.abs(now - ts) > 300) {
+    console.warn('[Dodo Webhook] Verification rejected: timestamp outside 5m tolerance window');
+    return false;
+  }
+
+  const cleanSecret = secret.startsWith('whsec_') ? secret.slice(6) : secret;
+  const secretKey = Buffer.from(cleanSecret, 'base64');
+  const payloadToSign = `${webhookId}.${webhookTimestamp}.${rawBody}`;
+  const computedSignature = crypto.createHmac('sha256', secretKey).update(payloadToSign).digest('base64');
+
+  const signatures = webhookSignature.split(' ');
+  for (const versionedSig of signatures) {
+    const parts = versionedSig.split(',');
+    if (parts.length === 2 && parts[0] === 'v1') {
+      const sig = parts[1];
+      const sigBuf = Buffer.from(sig);
+      const computedBuf = Buffer.from(computedSignature);
+      if (sigBuf.length === computedBuf.length && crypto.timingSafeEqual(sigBuf, computedBuf)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// POST /api/subscription/upgrade and /api/subscription/checkout
+app.post(['/api/subscription/upgrade', '/api/subscription/checkout'], async (req, res) => {
+  try {
+    const token = req.cookies?.planck_auth_token ||
+      (req.headers.authorization && req.headers.authorization.startsWith('Bearer ') ? req.headers.authorization.split(' ')[1] : null) ||
+      req.body?.token;
+    const refreshToken = req.cookies?.planck_refresh_token || req.headers['x-refresh-token'] || req.body?.refreshToken;
+
+    const authData = await getAuthenticatedUser(token, refreshToken);
+    if (!authData || !authData.user) {
+      return res.status(401).json({
+        ok: false,
+        error: 'Authentication required to upgrade your subscription. Please log in.'
+      });
+    }
+
+    const { planId = 'pro', country = 'US' } = req.body;
+    const selectedPlan = DODO_PRODUCTS[planId.toLowerCase()];
+    if (!selectedPlan) {
+      return res.status(400).json({
+        ok: false,
+        error: `Invalid plan specified: "${planId}". Valid plans are: starter, pro, elite.`
+      });
+    }
+
+    const apiKey = process.env.DODO_PAYMENTS_API_KEY;
+    if (!apiKey) {
+      console.error('[Dodo Payments] DODO_PAYMENTS_API_KEY is missing from environment.');
+      return res.status(500).json({
+        ok: false,
+        error: 'Payment gateway is not currently configured.'
+      });
+    }
+
+    const dodoEnv = process.env.DODO_PAYMENTS_ENV || 'test';
+    const baseUrl = dodoEnv === 'live' ? 'https://live.dodopayments.com' : 'https://test.dodopayments.com';
+
+    // Construct dynamic return URL
+    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+    const host = req.get('host') || 'planck-ai.onrender.com';
+    const returnUrl = `${protocol}://${host}/app?payment=success&plan=${selectedPlan.tier}`;
+
+    const customerName = authData.user.user_metadata?.full_name || authData.user.email.split('@')[0] || 'Planck Candidate';
+
+    const checkoutPayload = {
+      billing: {
+        country: country || 'US'
+      },
+      customer: {
+        email: authData.user.email,
+        name: customerName
+      },
+      product_cart: [
+        {
+          product_id: selectedPlan.productId,
+          quantity: 1
+        }
+      ],
+      return_url: returnUrl,
+      metadata: {
+        user_id: authData.user.id,
+        plan_id: selectedPlan.tier,
+        plan_tier: selectedPlan.tier,
+        minutes: String(selectedPlan.minutes),
+        user_email: authData.user.email
+      }
+    };
+
+    const dodoRes = await fetch(`${baseUrl}/checkouts`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(checkoutPayload)
+    });
+
+    const dodoData = await dodoRes.json();
+    if (!dodoRes.ok || !dodoData.checkout_url) {
+      console.error('[Dodo Checkout API Error]:', dodoRes.status, dodoData);
+      return res.status(dodoRes.status || 500).json({
+        ok: false,
+        error: dodoData.message || 'Failed to initialize Dodo checkout session.'
+      });
+    }
+
+    console.log(`[Dodo Checkout Created] User ${authData.user.id} (${authData.user.email}) -> ${selectedPlan.name} (${selectedPlan.tier})`);
+    return res.json({
+      ok: true,
+      checkout_url: dodoData.checkout_url,
+      session_id: dodoData.session_id
+    });
+  } catch (err) {
+    console.error('[Subscription Upgrade Route Error]:', err);
+    return res.status(500).json({
+      ok: false,
+      error: 'An internal server error occurred while processing checkout.'
+    });
+  }
+});
+
+// POST /api/dodo/webhook
+app.post('/api/dodo/webhook', async (req, res) => {
+  try {
+    const rawBody = req.rawBody ? req.rawBody.toString('utf8') : JSON.stringify(req.body);
+    const secret = process.env.DODO_WEBHOOK_SECRET;
+
+    if (!verifyDodoWebhookSignature(rawBody, req.headers, secret)) {
+      console.warn('[Dodo Webhook] Unauthorized - invalid signature or missing headers');
+      return res.status(401).json({ error: 'Invalid webhook signature' });
+    }
+
+    const webhookId = req.headers['webhook-id'];
+    if (webhookId && processedDodoWebhookIds.has(webhookId)) {
+      console.log(`[Dodo Webhook] Idempotent skip for already processed webhook-id: ${webhookId}`);
+      return res.status(200).json({ received: true, duplicate: true });
+    }
+
+    const event = req.body;
+    const eventType = event.type;
+    const eventData = event.data || {};
+    console.log(`[Dodo Webhook] Verified event: ${eventType} (ID: ${webhookId})`);
+
+    // Handle successful payment or active subscription
+    if (eventType === 'payment.succeeded' || eventType === 'subscription.active' || eventType === 'subscription.renewed') {
+      const metadata = eventData.metadata || {};
+      const targetUserId = metadata.user_id;
+      const targetEmail = eventData.customer?.email || metadata.user_email;
+      let planTier = (metadata.plan_id || metadata.plan_tier || '').toLowerCase();
+
+      // Check product cart if tier missing in metadata
+      if (!planTier && Array.isArray(eventData.product_cart)) {
+        for (const item of eventData.product_cart) {
+          for (const [tierKey, cfg] of Object.entries(DODO_PRODUCTS)) {
+            if (cfg.productId === item.product_id) {
+              planTier = tierKey;
+              break;
+            }
+          }
+          if (planTier) break;
+        }
+      }
+
+      const planConfig = DODO_PRODUCTS[planTier] || DODO_PRODUCTS.pro;
+      const minutesToGrant = parseInt(metadata.minutes, 10) || planConfig.minutes;
+
+      if (supabase && (targetUserId || targetEmail)) {
+        let subUserId = targetUserId;
+        if (!subUserId && targetEmail) {
+          const { data: existingUser } = await supabase
+            .from('user_subscriptions')
+            .select('user_id')
+            .eq('user_email', targetEmail)
+            .maybeSingle();
+          if (existingUser) subUserId = existingUser.user_id;
+        }
+
+        if (subUserId) {
+          const { data: currentSub } = await supabase
+            .from('user_subscriptions')
+            .select('*')
+            .eq('user_id', subUserId)
+            .maybeSingle();
+
+          const prevMinutes = currentSub?.minutes_balance || 0;
+          const newMinutes = prevMinutes + minutesToGrant;
+          const newTotalGranted = (currentSub?.total_minutes_granted || 0) + minutesToGrant;
+          const newExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+          const updatedSubData = {
+            plan_tier: planConfig.tier,
+            minutes_balance: newMinutes,
+            minutes_interview: (currentSub?.minutes_interview || 0) + minutesToGrant,
+            total_minutes_granted: newTotalGranted,
+            subscription_status: 'active',
+            expires_at: newExpiresAt,
+            updated_at: new Date().toISOString()
+          };
+
+          const { error: updateErr } = await supabase
+            .from('user_subscriptions')
+            .upsert({
+              user_id: subUserId,
+              ...updatedSubData
+            });
+
+          if (updateErr) {
+            console.error(`[Dodo Webhook Supabase Error]:`, updateErr.message);
+          } else {
+            console.log(`[Dodo Webhook Success] Credited ${minutesToGrant}m to user ${subUserId} (New Total: ${newMinutes}m, Plan: ${planConfig.tier})`);
+            pendingSubscriptionUpdates.delete(subUserId);
+          }
+        } else {
+          console.warn(`[Dodo Webhook] Could not determine user_id for email ${targetEmail}`);
+        }
+      }
+    } else if (eventType === 'subscription.cancelled' || eventType === 'subscription.expired') {
+      const targetUserId = eventData.metadata?.user_id;
+      if (supabase && targetUserId) {
+        await supabase
+          .from('user_subscriptions')
+          .update({
+            subscription_status: 'cancelled',
+            updated_at: new Date().toISOString()
+          })
+          .eq('user_id', targetUserId);
+        console.log(`[Dodo Webhook] Marked subscription cancelled for user ${targetUserId}`);
+      }
+    }
+
+    if (webhookId) {
+      processedDodoWebhookIds.add(webhookId);
+      if (processedDodoWebhookIds.size > 5000) {
+        const first = processedDodoWebhookIds.values().next().value;
+        processedDodoWebhookIds.delete(first);
+      }
+    }
+
+    return res.status(200).json({ received: true });
+  } catch (err) {
+    console.error('[Dodo Webhook Handler Exception]:', err);
+    return res.status(500).json({ error: 'Internal webhook processing failure' });
+  }
 });
 
 
@@ -5640,5 +5924,8 @@ module.exports = {
   cleanQuestionForLLM,
   isLogisticalOrSmallTalk,
   getLogisticalQuickResponse,
-  generateInstantAnswer
+  generateInstantAnswer,
+  DODO_PRODUCTS,
+  processedDodoWebhookIds,
+  verifyDodoWebhookSignature
 };

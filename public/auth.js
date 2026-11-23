@@ -215,6 +215,12 @@
     const gate = document.getElementById('liveAuthGateModal');
     if (gate) gate.classList.add('hidden');
 
+    const pendingPlan = sessionStorage.getItem('planck_pending_upgrade_plan');
+    if (pendingPlan) {
+      sessionStorage.removeItem('planck_pending_upgrade_plan');
+      setTimeout(() => upgradePlan(pendingPlan), 300);
+    }
+
     return data;
   }
 
@@ -245,6 +251,12 @@
     // Auto-dismiss the live auth gate modal if open
     const gate = document.getElementById('liveAuthGateModal');
     if (gate) gate.classList.add('hidden');
+
+    const pendingPlan = sessionStorage.getItem('planck_pending_upgrade_plan');
+    if (pendingPlan) {
+      sessionStorage.removeItem('planck_pending_upgrade_plan');
+      setTimeout(() => upgradePlan(pendingPlan), 300);
+    }
 
     return data;
   }
@@ -1724,8 +1736,60 @@
     if (modal) modal.classList.add('hidden');
   }
 
-  function upgradePlan(planId) {
-    showMaintenanceModal();
+  async function upgradePlan(planId) {
+    const user = currentUser || getUser();
+    if (!user) {
+      sessionStorage.setItem('planck_pending_upgrade_plan', planId || 'pro');
+      openAuthModal('signin');
+      return;
+    }
+
+    const planKey = (planId || 'pro').toLowerCase();
+    const btnIds = [`pricingBtn_${planKey}`, `landingPricingBtn_${planKey}`];
+    const buttons = btnIds.map(id => document.getElementById(id)).filter(Boolean);
+    const originalContents = buttons.map(b => b.innerHTML);
+
+    buttons.forEach(b => {
+      b.disabled = true;
+      b.innerHTML = `<svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline-block" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg> Launching Checkout...`;
+    });
+
+    try {
+      const storedToken = localStorage.getItem('planck_auth_token') || '';
+      const storedRefreshToken = localStorage.getItem('planck_refresh_token') || '';
+      const headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      };
+      if (storedToken) headers['Authorization'] = `Bearer ${storedToken}`;
+      if (storedRefreshToken) headers['x-refresh-token'] = storedRefreshToken;
+
+      const res = await fetch('/api/subscription/upgrade', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          planId: planKey,
+          token: storedToken,
+          refreshToken: storedRefreshToken
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.checkout_url) {
+        throw new Error(data.error || 'Failed to initialize secure checkout session.');
+      }
+
+      // Seamless redirect to Dodo Payments checkout
+      window.location.href = data.checkout_url;
+    } catch (err) {
+      console.error('[Planck Upgrade Error]:', err);
+      alert('Checkout error: ' + (err.message || 'Unable to connect to payment gateway. Please try again.'));
+      buttons.forEach((b, i) => {
+        b.disabled = false;
+        b.innerHTML = originalContents[i];
+      });
+    }
   }
 
   function switchModalMobilePlan(plan) {
@@ -1867,10 +1931,47 @@
     return true;
   }
 
+  // Show global toast notification (e.g. for checkout success)
+  function showToastNotification(message, type = 'success') {
+    let toast = document.getElementById('planckGlobalToast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'planckGlobalToast';
+      document.body.appendChild(toast);
+    }
+    toast.className = 'fixed top-5 right-5 z-[9999] flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl border text-sm font-semibold transition-all duration-300 transform translate-y-0 opacity-100 bg-emerald-950/95 border-emerald-500/80 text-emerald-200';
+    toast.innerHTML = `
+      <svg class="w-5 h-5 flex-shrink-0 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+      <span>${message}</span>
+    `;
+    setTimeout(() => {
+      if (toast) {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => toast.remove(), 400);
+      }
+    }, 6000);
+  }
+
+  // Handle return redirect from Dodo Payments checkout
+  function checkPaymentReturn() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('payment') === 'success') {
+        const planName = (params.get('plan') || 'pro').toUpperCase();
+        showToastNotification(`🎉 Payment Successful! Your ${planName} plan is now active.`);
+        const cleanUrl = window.location.pathname + window.location.hash;
+        window.history.replaceState({}, document.title, cleanUrl);
+      }
+    } catch (e) {
+      console.warn('[Payment Return Check Error]:', e);
+    }
+  }
+
   // Auto initialize immediately and on DOMContentLoaded + sync every 60s
   function initAuthSession() {
     renderNavAuthUI();
     checkSession();
+    checkPaymentReturn();
   }
 
   if (document.readyState === 'loading') {
