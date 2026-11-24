@@ -144,7 +144,11 @@
             localStorage.setItem('planck_candidate_phone', data.user.candidatePhone);
           }
         }
-        if (data.subscription) {
+        if (data.subscription && data.user) {
+          const subToSave = { ...data.subscription, userId: data.user.id };
+          localStorage.setItem(`planck_subscription_${data.user.id}`, JSON.stringify(subToSave));
+          localStorage.setItem('planck_subscription', JSON.stringify(subToSave));
+        } else if (data.subscription) {
           localStorage.setItem('planck_subscription', JSON.stringify(data.subscription));
         }
         renderNavAuthUI(true);
@@ -182,14 +186,22 @@
         }
 
         // Only clear state if no refresh token exists or refresh explicitly failed
+        const oldUserId = currentUser?.id;
         currentUser = null;
         currentSubscription = null;
         localStorage.removeItem('planck_auth_token');
         localStorage.removeItem('planck_refresh_token');
         localStorage.removeItem('planck_user');
         localStorage.removeItem('planck_subscription');
+        if (oldUserId) localStorage.removeItem(`planck_subscription_${oldUserId}`);
         localStorage.removeItem('planck_candidate_phone');
         localStorage.removeItem('planck_room_id');
+        try {
+          for (let i = localStorage.length - 1; i >= 0; i--) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('planck_subscription_')) localStorage.removeItem(k);
+          }
+        } catch (e) {}
         renderNavAuthUI(false);
       }
       notifyListeners();
@@ -214,6 +226,15 @@
     if (!res.ok || data.error) {
       throw new Error(data.error || 'Failed to sign in');
     }
+    // Purge any previous user's cached subscription to prevent cross-account contamination
+    currentSubscription = null;
+    localStorage.removeItem('planck_subscription');
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('planck_subscription_')) localStorage.removeItem(k);
+      }
+    } catch (e) {}
     if (data.token) {
       localStorage.setItem('planck_auth_token', data.token);
     }
@@ -252,6 +273,14 @@
     if (!res.ok || data.error) {
       throw new Error(data.error || 'Failed to create account');
     }
+    currentSubscription = null;
+    localStorage.removeItem('planck_subscription');
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('planck_subscription_')) localStorage.removeItem(k);
+      }
+    } catch (e) {}
     if (data.token) {
       localStorage.setItem('planck_auth_token', data.token);
     }
@@ -284,6 +313,7 @@
     console.log('[PlanckAuth] Signing out user: terminating active calls, audio recording, screen captures, and WebSockets...');
 
     // 1. Synchronously purge all client authentication tokens & cookies immediately
+    const oldUserId = currentUser?.id;
     currentUser = null;
     currentSubscription = null;
     try {
@@ -291,6 +321,11 @@
       localStorage.removeItem('planck_refresh_token');
       localStorage.removeItem('planck_user');
       localStorage.removeItem('planck_subscription');
+      if (oldUserId) localStorage.removeItem(`planck_subscription_${oldUserId}`);
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('planck_subscription_')) localStorage.removeItem(k);
+      }
       localStorage.removeItem('planck_candidate_phone');
       localStorage.removeItem('planck_room_id');
       sessionStorage.clear();
@@ -382,20 +417,21 @@
       currentUser = activeUser;
       if (!currentSubscription && activeSub) currentSubscription = activeSub;
       const isRecruiterPage = window.location.pathname.includes('recruiter');
+      const hasSubData = Boolean(activeSub && activeSub.minutesBalance !== undefined);
       const tier = activeSub?.planTier || 'free';
       const isFree = tier === 'free';
-      const rawBalance = activeSub?.minutesBalance !== undefined ? Math.max(0, activeSub.minutesBalance) : (isFree ? 20 : 0);
-      const interviewMins = isFree ? Math.min(rawBalance, activeSub?.minutesInterview ?? Math.min(10, rawBalance)) : rawBalance;
-      const recruiterMins = isFree ? Math.min(Math.max(0, rawBalance - interviewMins), activeSub?.minutesRecruiter ?? Math.min(10, Math.max(0, rawBalance - interviewMins))) : rawBalance;
-      const combinedMins = rawBalance;
+      const rawBalance = hasSubData ? Math.max(0, activeSub.minutesBalance) : null;
+      const interviewMins = isFree ? Math.min(rawBalance ?? 0, activeSub?.minutesInterview ?? Math.min(10, rawBalance ?? 0)) : (rawBalance ?? 0);
+      const recruiterMins = isFree ? Math.min(Math.max(0, (rawBalance ?? 0) - interviewMins), activeSub?.minutesRecruiter ?? Math.min(10, Math.max(0, (rawBalance ?? 0) - interviewMins))) : (rawBalance ?? 0);
+      const combinedMins = rawBalance ?? 0;
 
       // On recruiter page, show only recruiter minutes; on live/home/landing, show remaining balance
       const pageMins = isRecruiterPage ? recruiterMins : combinedMins;
-      const isLow = pageMins <= 5;
-      const isDepleted = pageMins <= 0;
+      const isLow = rawBalance !== null && pageMins <= 5;
+      const isDepleted = rawBalance !== null && pageMins <= 0;
 
       // Auto-hide any stale "Sign In Required" banner when user is logged in with positive balance
-      if (!isDepleted) {
+      if (rawBalance !== null && !isDepleted) {
         const noticeBanner = document.getElementById('pricingNoticeBanner');
         if (noticeBanner) noticeBanner.classList.add('hidden');
         if (window.location.search.includes('reason=') || window.location.hash.includes('reason=')) {
@@ -426,7 +462,14 @@
       let pillHtml = '';
       const displayMinsText = `${pageMins} mins`;
 
-      if (isFree) {
+      if (!hasSubData) {
+        pillHtml = `
+          <button class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold bg-slate-900/80 border-slate-700/60 text-slate-400 cursor-default" title="Syncing plan status...">
+            <i data-lucide="loader-2" class="w-3.5 h-3.5 text-indigo-400 animate-spin"></i>
+            <span id="navMinutesDisplay">Syncing...</span>
+          </button>
+        `;
+      } else if (isFree) {
         if (pageMins > 0) {
           pillHtml = `
             <button onclick="window.PlanckAuth.openSubscriptionDetailsModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300" title="${isRecruiterPage ? 'Recruiter Copilot' : 'Free Trial'}: ${displayMinsText} Remaining • Click to View Plan Details">
@@ -531,35 +574,38 @@
     const heroIcon = document.getElementById('heroBannerIcon');
 
     if (isAuthenticated && currentUser) {
-      const activeSub = currentSubscription || getSubscription() || {};
-      const tier = String(activeSub.planTier || activeSub.tier || 'free').toLowerCase();
-      const isPaid = tier !== 'free';
-      const bal = activeSub.minutesBalance !== undefined ? Math.max(0, activeSub.minutesBalance) : (isPaid ? 520 : 20);
-      const recBal = activeSub.minutesRecruiter !== undefined ? Math.max(0, activeSub.minutesRecruiter) : (isPaid ? bal : Math.min(10, bal));
+      const activeSub = currentSubscription || getSubscription();
+      // Guard: only render authenticated plan banner if subscription data is verified loaded
+      if (activeSub && activeSub.minutesBalance !== undefined) {
+        const tier = String(activeSub.planTier || activeSub.tier || 'free').toLowerCase();
+        const isPaid = tier !== 'free';
+        const bal = Math.max(0, activeSub.minutesBalance);
+        const recBal = activeSub.minutesRecruiter !== undefined ? Math.max(0, activeSub.minutesRecruiter) : (isPaid ? bal : Math.min(10, bal));
 
-      if (isPaid) {
-        const tierName = tier.charAt(0).toUpperCase() + tier.slice(1);
-        if (heroBtn) heroBtn.textContent = 'Launch Copilot';
-        if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
-        if (heroSubBadge) heroSubBadge.innerHTML = `${tier.toUpperCase()} PLAN &bull; ${bal} MINS READY`;
-        if (heroHeading) heroHeading.innerHTML = `${tierName} Plan Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
-        if (heroDesc) heroDesc.textContent = `Your ${tierName} plan is active with ${bal} minutes remaining. Select your copilot workspace below to launch immediately.`;
-        if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
-      } else {
-        if (bal > 0) {
+        if (isPaid) {
+          const tierName = tier.charAt(0).toUpperCase() + tier.slice(1);
           if (heroBtn) heroBtn.textContent = 'Launch Copilot';
           if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
-          if (heroSubBadge) heroSubBadge.innerHTML = `TRIAL ACTIVE &bull; ${bal} MINS READY`;
-          if (heroHeading) heroHeading.innerHTML = `Free Trial Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
-          if (heroDesc) heroDesc.textContent = `Your free trial is active with ${bal} minutes available (${recBal}m Recruiter / ${Math.max(0, bal - recBal)}m Interview). Select your copilot workspace below to launch immediately.`;
+          if (heroSubBadge) heroSubBadge.innerHTML = `${tier.toUpperCase()} PLAN &bull; ${bal} MINS READY`;
+          if (heroHeading) heroHeading.innerHTML = `${tierName} Plan Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
+          if (heroDesc) heroDesc.textContent = `Your ${tierName} plan is active with ${bal} minutes remaining. Select your copilot workspace below to launch immediately.`;
           if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
         } else {
-          if (heroBtn) heroBtn.textContent = 'Upgrade Plan';
-          if (heroBtnMobile) heroBtnMobile.textContent = 'Upgrade Plan';
-          if (heroSubBadge) heroSubBadge.innerHTML = 'TRIAL EXPIRED &bull; 0 MINS';
-          if (heroHeading) heroHeading.innerHTML = 'Free Trial Expired &mdash; <span class="bg-gradient-to-r from-rose-300 via-amber-200 to-indigo-300 bg-clip-text text-transparent">Upgrade for More Minutes</span>';
-          if (heroDesc) heroDesc.textContent = 'Your 20-minute free trial has ended. Choose a plan below to continue using Recruiter Phone & Technical Interview Copilots.';
-          if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
+          if (bal > 0) {
+            if (heroBtn) heroBtn.textContent = 'Launch Copilot';
+            if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
+            if (heroSubBadge) heroSubBadge.innerHTML = `TRIAL ACTIVE &bull; ${bal} MINS READY`;
+            if (heroHeading) heroHeading.innerHTML = `Free Trial Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
+            if (heroDesc) heroDesc.textContent = `Your free trial is active with ${bal} minutes available (${recBal}m Recruiter / ${Math.max(0, bal - recBal)}m Interview). Select your copilot workspace below to launch immediately.`;
+            if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
+          } else {
+            if (heroBtn) heroBtn.textContent = 'Upgrade Plan';
+            if (heroBtnMobile) heroBtnMobile.textContent = 'Upgrade Plan';
+            if (heroSubBadge) heroSubBadge.innerHTML = 'TRIAL EXPIRED &bull; 0 MINS';
+            if (heroHeading) heroHeading.innerHTML = 'Free Trial Expired &mdash; <span class="bg-gradient-to-r from-rose-300 via-amber-200 to-indigo-300 bg-clip-text text-transparent">Upgrade for More Minutes</span>';
+            if (heroDesc) heroDesc.textContent = 'Your 20-minute free trial has ended. Choose a plan below to continue using Recruiter Phone & Technical Interview Copilots.';
+            if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
+          }
         }
       }
     } else {
@@ -2348,13 +2394,15 @@
   // Update minute counter in real-time when WebSocket emits quota_update or quota_tick
   function updateMinutesBalance(payload) {
     if (!payload) return;
-    if (payload.userId && currentUser && payload.userId !== currentUser.id) {
+    const user = currentUser || getUser();
+    if (payload.userId && user && payload.userId !== user.id) {
       console.warn('[Quota Update] Ignored payload intended for different user:', payload.userId);
       return;
     }
     if (!currentSubscription) {
-      currentSubscription = getSubscription() || { minutesBalance: 0, planTier: 'free' };
+      currentSubscription = getSubscription();
     }
+    if (!currentSubscription) return; // Do not synthesize dummy subscription
 
     if (typeof payload === 'number') {
       currentSubscription.minutesBalance = payload;
@@ -2374,6 +2422,10 @@
     }
 
     try {
+      if (user && user.id) {
+        currentSubscription.userId = user.id;
+        localStorage.setItem(`planck_subscription_${user.id}`, JSON.stringify(currentSubscription));
+      }
       localStorage.setItem('planck_subscription', JSON.stringify(currentSubscription));
     } catch (e) {}
 
@@ -2416,10 +2468,24 @@
   }
 
   function getSubscription() {
-    if (currentSubscription) return currentSubscription;
+    const user = currentUser || getUser();
+    if (!user || !user.id) return null;
+    if (currentSubscription && (currentSubscription.userId === user.id || !currentSubscription.userId)) {
+      return currentSubscription;
+    }
     try {
+      const userCached = localStorage.getItem(`planck_subscription_${user.id}`);
+      if (userCached) {
+        const parsed = JSON.parse(userCached);
+        if (parsed) return parsed;
+      }
       const cached = localStorage.getItem('planck_subscription');
-      if (cached) return JSON.parse(cached);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && (parsed.userId === user.id || !parsed.userId)) {
+          return parsed;
+        }
+      }
     } catch (e) {}
     return null;
   }
@@ -2520,6 +2586,19 @@
 
       if (status === 'succeeded' || status === 'active' || status === 'success' || paymentId || subscriptionId) {
         showToastNotification(`🎉 Payment Successful! Activating your ${planName} plan minutes...`, 'success');
+
+        // Immediately update navbar pills to show activating state so it never displays stale pre-checkout balance
+        const pills = document.querySelectorAll('#navMinutesDisplay');
+        pills.forEach(pill => {
+          pill.textContent = 'Activating...';
+          pill.classList.add('text-indigo-400', 'font-bold', 'animate-pulse');
+        });
+
+        // Immediately purge any stale pre-checkout subscription cache
+        localStorage.removeItem('planck_subscription');
+        const activeU = currentUser || getUser();
+        if (activeU?.id) localStorage.removeItem(`planck_subscription_${activeU.id}`);
+        currentSubscription = null;
 
         // Immediately verify checkout and credit account synchronously via backend
         try {
