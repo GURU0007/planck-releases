@@ -2301,6 +2301,14 @@ async function getAuthenticatedUser(token, refreshToken = null) {
     if (sub && pendingSubscriptionUpdates.has(user.id)) {
       const pending = pendingSubscriptionUpdates.get(user.id);
       Object.assign(sub, pending);
+    } else if (sub && userSubscriptionCache.has(user.id)) {
+      const cached = userSubscriptionCache.get(user.id);
+      if (cached?.sub?.minutes_balance !== undefined && cached.sub.minutes_balance < sub.minutes_balance) {
+        sub.minutes_balance = cached.sub.minutes_balance;
+        if (cached.sub.minutes_interview !== undefined) sub.minutes_interview = cached.sub.minutes_interview;
+        if (cached.sub.minutes_recruiter !== undefined) sub.minutes_recruiter = cached.sub.minutes_recruiter;
+        if (cached.sub.minutes_practice !== undefined) sub.minutes_practice = cached.sub.minutes_practice;
+      }
     }
 
     // Auto-create subscription row ONLY if this user genuinely has NO row in the DB and NO prior cache
@@ -6003,6 +6011,19 @@ wss.on('connection', async (ws, req) => {
         try { telemetry.recordDeepgramAudio(60); } catch (e) {}
         // Persist minute deduction in real-time to user_subscriptions without per-minute ledger spam
         queueSubscriptionDeduction(authUser.id, updatePayload, null);
+        // Authoritatively persist to Supabase immediately so concurrent reads never see stale minutes
+        supabase.from('user_subscriptions')
+          .update(updatePayload)
+          .eq('user_id', authUser.id)
+          .then(({ error: liveUpErr }) => {
+            if (liveUpErr) {
+              supabase.from('user_subscriptions')
+                .update({ minutes_balance: newTotalBal, updated_at: updatePayload.updated_at })
+                .eq('user_id', authUser.id)
+                .catch(() => {});
+            }
+          })
+          .catch(() => {});
       }
 
       const currentCatBal = currentCategory === 'recruiter' ? newRecruiterBal : newInterviewBal;

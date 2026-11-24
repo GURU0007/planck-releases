@@ -3334,11 +3334,6 @@
             if (liveHostWs && liveHostWs.readyState === WebSocket.OPEN) {
               liveHostWs.send(JSON.stringify({ type: 'audio_active_tick', elapsedSec }));
             }
-
-            // At every minute boundary (60s, 120s, 180s...), sync remaining quota with server
-            if (elapsedSec > 0 && elapsedSec % 60 === 0 && window.PlanckAuth) {
-              window.PlanckAuth.checkSession();
-            }
           }, 1000);
 
           const sourceLabel = 'Laptop / Meeting Audio Active';
