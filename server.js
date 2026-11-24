@@ -3613,13 +3613,20 @@ app.post('/api/subscription/sync', async (req, res) => {
       } catch (e) {}
     }
 
-    // Check if the most recent payment was fully refunded or if all payments are refunded
+    // Check if the user's active plan was refunded or if all payments are refunded
     const succeededPayments = customerPayments.filter(p => p.status === 'succeeded');
-    const latestPayment = succeededPayments[0];
-    const isLatestRefunded = latestPayment && latestPayment.refund_status === 'full';
+    const activeSubId = currentSub.dodo_subscription_id || currentSub.stripe_subscription_id;
+    const activePayId = currentSub.dodo_payment_id;
+
+    const activePayment = succeededPayments.find(p => 
+      (activePayId && p.payment_id === activePayId) || 
+      (activeSubId && (p.subscription_id === activeSubId || (p.subscription_ids && p.subscription_ids.includes(activeSubId))))
+    ) || succeededPayments[0];
+
+    const isCurrentPlanRefunded = activePayment && activePayment.refund_status === 'full';
     const hasUnrefundedPaidPlan = succeededPayments.some(p => p.refund_status !== 'full');
 
-    if (succeededPayments.length > 0 && (isLatestRefunded || !hasUnrefundedPaidPlan) && currentSub.plan_tier !== 'free') {
+    if (succeededPayments.length > 0 && isCurrentPlanRefunded && currentSub.plan_tier !== 'free') {
       // Revert account cleanly to 20m Free Trial
       const defaultExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       const updatedData = {
@@ -3640,6 +3647,17 @@ app.post('/api/subscription/sync', async (req, res) => {
         .from('user_subscriptions')
         .update(updatedData)
         .eq('user_id', userId);
+
+      try {
+        await supabase.from('credit_transactions').insert({
+          user_id: userId,
+          amount_minutes: -(currentSub.minutes_balance || 500),
+          balance_after: 20,
+          transaction_type: 'subscription_refund',
+          session_id: activePayment.payment_id || `refund_sync_${Date.now()}`,
+          description: `Refund verified via payment processor: Reverted to 20m Free Trial`
+        });
+      } catch (tErr) {}
 
       userSubscriptionCache.set(userId, {
         sub: { ...currentSub, ...updatedData },
@@ -3827,9 +3845,21 @@ app.post('/api/dodo/webhook', async (req, res) => {
         }
       }
 
-      if (supabase && (targetUserId || targetEmail)) {
+      if (supabase && (targetUserId || targetEmail || eventData.customer?.customer_id)) {
         try {
           let subUserId = targetUserId;
+          const custId = eventData.customer?.customer_id;
+          if (!subUserId && custId) {
+            try {
+              const { data: matchedSub } = await supabase
+                .from('user_subscriptions')
+                .select('user_id')
+                .or('dodo_customer_id.eq.' + custId + ',stripe_customer_id.eq.' + custId)
+                .limit(1)
+                .maybeSingle();
+              if (matchedSub && matchedSub.user_id) subUserId = matchedSub.user_id;
+            } catch (cErr) {}
+          }
           if (!subUserId && targetEmail) {
             try {
               if (supabase.auth?.admin?.listUsers) {

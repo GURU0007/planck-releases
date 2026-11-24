@@ -2826,4 +2826,16 @@
     toggleUserDropdown
   };
 
+  // Window & Tab Visibility Auto-Reconciliation:
+  // When admin or user returns from payment processor tab to Planck.ai, automatically sync state!
+  let lastTabSyncTime = 0;
+  function handleTabReconciliation() {
+    if (document.visibilityState === 'visible' && Date.now() - lastTabSyncTime > 4000) {
+      lastTabSyncTime = Date.now();
+      checkSession();
+    }
+  }
+  document.addEventListener('visibilitychange', handleTabReconciliation);
+  window.addEventListener('focus', handleTabReconciliation);
+
 })(window);
