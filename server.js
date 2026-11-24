@@ -3652,6 +3652,45 @@ app.post('/api/subscription/sync', async (req, res) => {
       });
     }
 
+    if (currentSub.plan_tier === 'free' && hasUnrefundedPaidPlan) {
+      // Find the latest unrefunded succeeded payment
+      const latestPaid = succeededPayments.find(p => p.refund_status !== 'full');
+      if (latestPaid) {
+        const metadata = latestPaid.metadata || {};
+        let planTier = (metadata.plan_id || metadata.plan_tier || '').toLowerCase();
+        if (!planTier && latestPaid.product_id) {
+          for (const [tierKey, cfg] of Object.entries(DODO_PRODUCTS)) {
+            if (cfg.productId === latestPaid.product_id) {
+              planTier = tierKey;
+              break;
+            }
+          }
+        }
+        const planConfig = DODO_PRODUCTS[planTier] || DODO_PRODUCTS.pro;
+        const minutesToGrant = parseInt(metadata.minutes, 10) || planConfig.minutes;
+
+        const creditResult = await applyDodoCredit({
+          userId: authData.user.id,
+          userEmail: authData.user.email,
+          planTier: planConfig.tier,
+          minutesToGrant,
+          dodoCustId: latestPaid.customer?.customer_id || dodoCustId,
+          dodoSubId: latestPaid.subscription_id || null,
+          dodoPayId: latestPaid.payment_id || null,
+          source: 'subscription_sync_active_recovery'
+        });
+
+        if (creditResult.ok) {
+          return res.json({
+            ok: true,
+            reconciled: true,
+            message: `Account synchronized with active payment: Restored to ${planConfig.tier.toUpperCase()} Plan`,
+            subscription: creditResult.subscription
+          });
+        }
+      }
+    }
+
     return res.json({
       ok: true,
       subscription: currentSub

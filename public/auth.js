@@ -2639,8 +2639,25 @@
 
           if (verifyRes.ok) {
             const verifyData = await verifyRes.json();
-            if (verifyData.ok) {
+            if (verifyData.ok && verifyData.subscription) {
               console.log('[PlanckAuth] Checkout verified instantly:', verifyData);
+              const vs = verifyData.subscription;
+              const subObj = {
+                planTier: vs.plan_tier || vs.planTier || verifyData.planTier,
+                minutesBalance: vs.minutes_balance !== undefined ? vs.minutes_balance : (vs.minutesBalance || verifyData.minutesGranted),
+                minutesInterview: vs.minutes_interview !== undefined ? vs.minutes_interview : vs.minutesInterview,
+                minutesRecruiter: vs.minutes_recruiter !== undefined ? vs.minutes_recruiter : vs.minutesRecruiter,
+                totalMinutesGranted: vs.total_minutes_granted || vs.totalMinutesGranted || verifyData.minutesGranted,
+                expiresAt: vs.expires_at || vs.expiresAt,
+                isActive: true,
+                dodoPaymentId: vs.dodo_payment_id || vs.dodoPaymentId || paymentId,
+                dodoSubscriptionId: vs.dodo_subscription_id || vs.dodoSubscriptionId || subscriptionId
+              };
+              currentSubscription = subObj;
+              if (currentUser && currentUser.id) {
+                localStorage.setItem('planck_subscription_' + currentUser.id, JSON.stringify(subObj));
+              }
+              renderNavAuthUI(currentUser, currentSubscription);
             }
           }
         } catch (verifyErr) {
