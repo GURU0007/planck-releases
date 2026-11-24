@@ -443,10 +443,14 @@
 
     // 6. Send server logout request to cut carrier calls, meters & clear cookies
     try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        credentials: 'same-origin'
-      });
+      await Promise.race([
+        fetch('/api/auth/logout', {
+          method: 'POST',
+          credentials: 'same-origin',
+          keepalive: true
+        }),
+        new Promise(r => setTimeout(r, 1000))
+      ]);
     } catch (e) {
       console.warn('[PlanckAuth] Logout network error:', e);
     }
@@ -454,8 +458,8 @@
     renderNavAuthUI(false);
     notifyListeners();
 
-    // 7. Hard redirect to landing page with clean signed out state
-    window.location.replace('/');
+    // 7. Hard redirect to landing page with clean signed out state (guarantees full reload across all browsers)
+    window.location.href = '/?logged_out=' + Date.now();
   }
 
   // 5. Update UI Navigation Controls
@@ -574,42 +578,44 @@
               <i data-lucide="chevron-down" class="w-3 h-3 text-slate-400"></i>
             </button>
 
-            <!-- Dropdown Menu -->
-            <div id="planckUserDropdownMenu" class="absolute right-0 mt-1 w-64 bg-slate-900 border border-slate-800 rounded-xl shadow-xl py-1.5 hidden group-hover:block hover:block z-50 backdrop-blur-md">
-              <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
-                ${safeEmail}
-                <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">
-                  ${isFree ? (combinedMins > 0 ? `Free Trial: ${interviewMins}m Interview / ${recruiterMins}m Recruiter` : 'Free Trial (0m remaining)') : `${tier.toUpperCase()} Plan (${rawBalance}m remaining)`}
+            <!-- Dropdown Menu (Contiguous top-full pt-1 bridge prevents hover gaps & dismissal flicker) -->
+            <div id="planckUserDropdownMenu" class="absolute right-0 top-full pt-1 w-64 hidden group-hover:block hover:block z-50">
+              <div class="bg-slate-900 border border-slate-800 rounded-xl shadow-2xl py-1.5 backdrop-blur-md overflow-hidden">
+                <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
+                  ${safeEmail}
+                  <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">
+                    ${isFree ? (combinedMins > 0 ? `Free Trial: ${interviewMins}m Interview / ${recruiterMins}m Recruiter` : 'Free Trial (0m remaining)') : `${tier.toUpperCase()} Plan (${rawBalance}m remaining)`}
+                  </div>
                 </div>
+
+                <!-- Registered Phone Section (1 update per 30-day billing cycle) -->
+                <div class="px-3 py-2 border-b border-slate-800 text-[11px] text-slate-300">
+                  <div class="flex items-center justify-between text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">
+                    <span class="flex items-center gap-1"><i data-lucide="phone" class="w-3 h-3 text-cyan-400"></i> Registered Phone</span>
+                    <span class="text-emerald-400 font-mono text-[9px] flex items-center gap-0.5"><i data-lucide="shield-check" class="w-2.5 h-2.5"></i> 1/month</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-1.5 mt-0.5">
+                    <span class="font-mono text-white text-xs font-semibold truncate" id="navRegisteredPhoneText">${escapeHtml(activeUser.candidatePhone || localStorage.getItem('planck_candidate_phone') || 'Not Set')}</span>
+                    <button type="button" onclick="event.stopPropagation(); window.PlanckAuth.openPhoneUpdateModal()" class="text-[10px] text-indigo-400 hover:text-indigo-300 font-bold px-2 py-0.5 rounded-md bg-indigo-950/80 border border-indigo-700/50 hover:bg-indigo-900 transition shrink-0 cursor-pointer">
+                      Update
+                    </button>
+                  </div>
+                </div>
+
+                <button type="button" onclick="event.stopPropagation(); window.PlanckAuth.openSubscriptionDetailsModal()" class="w-full text-left px-3 py-2 text-xs text-slate-200 hover:text-white hover:bg-slate-800/80 flex items-center gap-2 transition font-medium border-b border-slate-800/60 cursor-pointer">
+                  <i data-lucide="gauge" class="w-3.5 h-3.5 text-emerald-400"></i>
+                  <span>Plan &amp; Minutes Usage</span>
+                </button>
+
+                <button type="button" onclick="event.stopPropagation(); window.PlanckAuth.openPricingModal()" class="w-full text-left px-3 py-2 text-xs text-indigo-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-2 transition font-bold border-b border-slate-800/60 cursor-pointer">
+                  <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-400"></i>
+                  <span id="navDropdownUpgradeLabel">${upgradeLabel}</span>
+                </button>
+                <button type="button" onclick="event.stopPropagation(); this.innerHTML='<span class=\'animate-spin w-3 h-3 border-2 border-rose-400 border-t-transparent rounded-full shrink-0\'></span><span>Signing Out...</span>'; window.PlanckAuth.logout();" class="w-full text-left px-3 py-2 text-xs text-rose-400 hover:bg-slate-800/80 flex items-center gap-2 transition cursor-pointer">
+                  <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                  <span>Sign Out</span>
+                </button>
               </div>
-
-              <!-- Registered Phone Section (1 update per 30-day billing cycle) -->
-              <div class="px-3 py-2 border-b border-slate-800 text-[11px] text-slate-300">
-                <div class="flex items-center justify-between text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">
-                  <span class="flex items-center gap-1"><i data-lucide="phone" class="w-3 h-3 text-cyan-400"></i> Registered Phone</span>
-                  <span class="text-emerald-400 font-mono text-[9px] flex items-center gap-0.5"><i data-lucide="shield-check" class="w-2.5 h-2.5"></i> 1/month</span>
-                </div>
-                <div class="flex items-center justify-between gap-1.5 mt-0.5">
-                  <span class="font-mono text-white text-xs font-semibold truncate" id="navRegisteredPhoneText">${escapeHtml(activeUser.candidatePhone || localStorage.getItem('planck_candidate_phone') || 'Not Set')}</span>
-                  <button type="button" onclick="window.PlanckAuth.openPhoneUpdateModal()" class="text-[10px] text-indigo-400 hover:text-indigo-300 font-bold px-2 py-0.5 rounded-md bg-indigo-950/80 border border-indigo-700/50 hover:bg-indigo-900 transition shrink-0 cursor-pointer">
-                    Update
-                  </button>
-                </div>
-              </div>
-
-              <button onclick="window.PlanckAuth.openSubscriptionDetailsModal()" class="w-full text-left px-3 py-2 text-xs text-slate-200 hover:text-white hover:bg-slate-800/80 flex items-center gap-2 transition font-medium border-b border-slate-800/60 cursor-pointer">
-                <i data-lucide="gauge" class="w-3.5 h-3.5 text-emerald-400"></i>
-                <span>Plan &amp; Minutes Usage</span>
-              </button>
-
-              <button onclick="window.PlanckAuth.openPricingModal()" class="w-full text-left px-3 py-2 text-xs text-indigo-300 hover:text-white hover:bg-slate-800/80 flex items-center gap-2 transition font-bold border-b border-slate-800/60 cursor-pointer">
-                <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-400"></i>
-                <span id="navDropdownUpgradeLabel">${upgradeLabel}</span>
-              </button>
-              <button onclick="window.PlanckAuth.logout()" class="w-full text-left px-3 py-2 text-xs text-rose-400 hover:bg-slate-800/80 flex items-center gap-2 transition cursor-pointer">
-                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
-                <span>Sign Out</span>
-              </button>
             </div>
           </div>
         </div>
