@@ -6472,8 +6472,7 @@ ${optimizedContext}`
     }
   ];
 
-  // Multi-Provider & Tiered Model Hot-Failover Grid (<200ms TTFT, zero rate-limit blackout)
-  // Tier 1: Groq Cloud LPU with qwen/qwen3.8-27b (Blazing instant ~200ms TTFT, zero reasoning lag)
+  // Pure Ultra-Fast Groq LPU Grid (<200ms TTFT, zero reasoning lag on spoken answers)
   const INFERENCE_TIERS = [];
 
   const groqPoolLen = Math.max(1, groqInstances.length);
@@ -6489,20 +6488,6 @@ ${optimizedContext}`
         label: `Groq ${groqPrimaryModels[gIdx]} (Key ${((currentGroqKeyIdx + gIdx) % groqPoolLen) + 1})`
       });
     }
-  }
-
-  // Tier 2: Cerebras Wafer-Scale Engine CS-3 (High-capacity failover & deep reasoning)
-  if (masterCerebras) {
-    INFERENCE_TIERS.push({
-      client: masterCerebras,
-      model: 'qwen-3.8-27b',
-      label: 'Cerebras qwen-3.8-27b (~1850 tok/s failover)'
-    });
-    INFERENCE_TIERS.push({
-      client: masterCerebras,
-      model: 'gpt-oss-120b',
-      label: 'Cerebras gpt-oss-120b (~3000 tok/s failover)'
-    });
   }
 
   let streamSuccess = false;
