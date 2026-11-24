@@ -3100,19 +3100,20 @@ async function applyDodoCredit({
     return { ok: false, error: `User could not be resolved for email: ${userEmail || 'unknown'}` };
   }
 
-  // 1. Persistent Idempotency Check
-  const sessionKey = dodoPayId || dodoSubId;
-  if (sessionKey) {
+  // 1. Persistent Idempotency Check across both payment_id and subscription_id
+  const keysToCheck = [dodoPayId, dodoSubId].filter(Boolean);
+  if (keysToCheck.length > 0) {
     try {
       const { data: existingTx } = await supabase
         .from('credit_transactions')
-        .select('id, amount_minutes, balance_after')
+        .select('id, session_id, amount_minutes, balance_after')
         .eq('user_id', subUserId)
-        .eq('session_id', sessionKey)
+        .in('session_id', keysToCheck)
+        .limit(1)
         .maybeSingle();
 
       if (existingTx) {
-        console.log(`[Dodo Credit Idempotent] Session/Payment ${sessionKey} already credited for user ${subUserId}.`);
+        console.log(`[Dodo Credit Idempotent] Transaction for ${existingTx.session_id} already credited for user ${subUserId}.`);
         const { data: curSub } = await supabase
           .from('user_subscriptions')
           .select('*')
@@ -3132,10 +3133,16 @@ async function applyDodoCredit({
     .eq('user_id', subUserId)
     .maybeSingle();
 
-  // Guard against re-crediting if current subscription already matches this payment ID and active paid tier
-  if (currentSub && dodoPayId && currentSub.dodo_payment_id === dodoPayId && currentSub.plan_tier === planTier) {
-    console.log(`[Dodo Credit Idempotent] user_subscriptions already has dodo_payment_id=${dodoPayId} for user ${subUserId}.`);
-    return { ok: true, alreadyCredited: true, subscription: currentSub };
+  // Guard against re-crediting if current subscription already matches this payment ID or active subscription ID
+  if (currentSub && currentSub.plan_tier === planTier) {
+    if (dodoPayId && currentSub.dodo_payment_id === dodoPayId) {
+      console.log(`[Dodo Credit Idempotent] user_subscriptions already has dodo_payment_id=${dodoPayId} for user ${subUserId}.`);
+      return { ok: true, alreadyCredited: true, subscription: currentSub };
+    }
+    if (dodoSubId && currentSub.dodo_subscription_id === dodoSubId) {
+      console.log(`[Dodo Credit Idempotent] Subscription ${dodoSubId} is already active on ${planTier} tier for user ${subUserId}.`);
+      return { ok: true, alreadyCredited: true, subscription: currentSub };
+    }
   }
 
   const prevMinutes = currentSub?.minutes_balance || 0;

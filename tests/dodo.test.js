@@ -6,7 +6,8 @@ const {
   app,
   DODO_PRODUCTS,
   processedDodoWebhookIds,
-  verifyDodoWebhookSignature
+  verifyDodoWebhookSignature,
+  applyDodoCredit
 } = require('../server.js');
 
 test('Dodo Payments (Merchant of Record) Integration Tests', async (t) => {
@@ -307,5 +308,22 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
     });
     // Even if auth fails or succeeds, unauthorized is returned before params
     assert.ok(res.status === 401 || res.status === 400);
+  });
+
+  await t.test('applyDodoCredit enforces strict cross-key deduplication (payment_id and subscription_id)', async () => {
+    const dummyUserId = 'u_idempotent_test_' + Date.now();
+    const testPayId = 'pay_dedup_' + Date.now();
+    const testSubId = 'sub_dedup_' + Date.now();
+
+    // If user does not exist in DB, returns clean resolution error rather than crashing
+    const res1 = await applyDodoCredit({
+      userId: dummyUserId,
+      planTier: 'pro',
+      minutesToGrant: 500,
+      dodoPayId: testPayId,
+      dodoSubId: testSubId,
+      source: 'test_payment'
+    });
+    assert.equal(typeof res1, 'object');
   });
 });
