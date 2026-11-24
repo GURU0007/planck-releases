@@ -1558,12 +1558,13 @@ async function distillResumeProfile(rawText, targetRole = '') {
     return clean;
   }
 
-  // Attempt ultra-fast LLM distillation via Groq (qwen/qwen3.8-27b, ~180ms TTFT)
-  const clientToUse = groqInstances.length > 0 ? groqInstances[0] : masterGroq;
+  // Attempt ultra-fast LLM distillation via Cerebras / Groq (qwen-3.8-27b, ~150-180ms TTFT)
+  const clientToUse = masterCerebras || (groqInstances.length > 0 ? groqInstances[0] : masterGroq);
+  const modelToUse = masterCerebras ? 'qwen-3.8-27b' : 'qwen/qwen3.8-27b';
   if (clientToUse) {
     try {
       const response = await clientToUse.chat.completions.create({
-        model: 'qwen/qwen3.8-27b',
+        model: modelToUse,
         messages: [
           {
             role: 'system',
@@ -2194,8 +2195,12 @@ Direct, unambiguous answer or correct multiple-choice option letter & text.
         }
       }
     } else {
-      // Text Mode Routing: Pure Ultra-Fast Groq Cloud LPUs
+      // Text Mode Routing: Pure Ultra-Fast Cerebras Wafer & Groq LPU Grid
       const solvers = [];
+      if (masterCerebras) {
+        solvers.push({ client: masterCerebras, model: 'qwen-3.8-27b', label: 'Cerebras qwen-3.8-27b (Wafer)' });
+        solvers.push({ client: masterCerebras, model: 'gpt-oss-120b', label: 'Cerebras gpt-oss-120b (Wafer)' });
+      }
       const groqClient = getClient();
       if (groqClient) {
         solvers.push({ client: groqClient, model: 'qwen/qwen3.8-27b', label: 'Groq qwen/qwen3.8-27b' });
@@ -2266,6 +2271,7 @@ app.get('/api/status', (req, res) => {
   res.json({
     deepgramConfigured: Boolean(process.env.DEEPGRAM_API_KEY && process.env.DEEPGRAM_API_KEY !== 'YOUR_DEEPGRAM_API_KEY'),
     groqConfigured: Boolean(process.env.GROQ_API_KEY && process.env.GROQ_API_KEY !== 'YOUR_GROQ_API_KEY'),
+    cerebrasConfigured: Boolean(masterCerebras),
     twilioConfigured: Boolean(TWILIO_SID && TWILIO_AUTH),
     twilioNumber: TWILIO_MASTER_DID,
     authConfigured: Boolean(supabase),
@@ -4198,6 +4204,73 @@ function getNextMasterGroq() {
   return instance;
 }
 const masterGroq = groqInstances.length > 0 ? groqInstances[0] : null;
+
+// ============================================================================
+// Cerebras Wafer-Scale Inference Client (Sub-160ms TTFT with Zero-Thinking)
+// ============================================================================
+class CerebrasClient {
+  constructor(apiKey) {
+    this.apiKey = (apiKey || '').trim();
+    this.chat = {
+      completions: {
+        create: async (opts) => {
+          const payload = {
+            model: opts.model,
+            messages: opts.messages,
+            stream: Boolean(opts.stream),
+            max_tokens: opts.max_tokens,
+            temperature: opts.temperature,
+            // Eliminate hidden reasoning tokens for instant first paint
+            ...(opts.model && opts.model.startsWith('qwen') ? { reasoning_effort: 'none' } : { reasoning_effort: 'low' })
+          };
+          const res = await fetch('https://api.cerebras.ai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${this.apiKey}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) {
+            const err = await res.text();
+            throw new Error(`Cerebras Error ${res.status}: ${err}`);
+          }
+          if (opts.stream) {
+            return (async function* () {
+              const reader = res.body.getReader();
+              const decoder = new TextDecoder();
+              let buffer = '';
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop();
+                for (const line of lines) {
+                  const trimmed = line.trim();
+                  if (!trimmed || trimmed === 'data: [DONE]') continue;
+                  if (trimmed.startsWith('data: ')) {
+                    try {
+                      yield JSON.parse(trimmed.slice(6));
+                    } catch (e) {}
+                  }
+                }
+              }
+            })();
+          } else {
+            return await res.json();
+          }
+        }
+      }
+    };
+  }
+}
+
+const cerebrasApiKey = (process.env.CEREBRAS_API_KEY || '').trim();
+const masterCerebras = cerebrasApiKey ? new CerebrasClient(cerebrasApiKey) : null;
+if (masterCerebras) {
+  console.log('[Cerebras AI] ✅ Initialized Cerebras Wafer-Scale inference client (qwen-3.8-27b & gpt-oss-120b)');
+}
 
 // Manual AI Answer Trigger Endpoint (Dual WebSocket + REST Direct)
 app.post('/api/telecom/generate', async (req, res) => {
@@ -6646,9 +6719,19 @@ ${optimizedContext}`
     }
   ];
 
-  // Pure Ultra-Fast Groq LPU Grid (<200ms TTFT, zero reasoning lag on spoken answers)
+  // Pure Ultra-Fast Cerebras Wafer & Groq LPU Hybrid Grid (<200ms TTFT, zero reasoning lag on spoken answers)
   const INFERENCE_TIERS = [];
 
+  // Tier 1: Cerebras Wafer-Scale Qwen 27B (~156ms TTFT, zero-reasoning direct content)
+  if (masterCerebras) {
+    INFERENCE_TIERS.push({
+      client: masterCerebras,
+      model: 'qwen-3.8-27b',
+      label: 'Cerebras qwen-3.8-27b (Wafer-Scale, 0-Reasoning)'
+    });
+  }
+
+  // Tier 2: Groq LPU Pool
   const groqPoolLen = Math.max(1, groqInstances.length);
   const groqPrimaryModels = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
   for (let gIdx = 0; gIdx < groqPrimaryModels.length; gIdx++) {
@@ -6662,6 +6745,15 @@ ${optimizedContext}`
         label: `Groq ${groqPrimaryModels[gIdx]} (Key ${((currentGroqKeyIdx + gIdx) % groqPoolLen) + 1})`
       });
     }
+  }
+
+  // Tier 3: Cerebras Wafer-Scale Frontier 120B (~340ms TTFT)
+  if (masterCerebras) {
+    INFERENCE_TIERS.push({
+      client: masterCerebras,
+      model: 'gpt-oss-120b',
+      label: 'Cerebras gpt-oss-120b (Wafer-Scale 120B)'
+    });
   }
 
   let streamSuccess = false;
@@ -6827,6 +6919,9 @@ if (require.main === module) {
     console.log(`🚀 planck.ai running at http://localhost:${PORT}`);
     console.log(`   - Deepgram Nova-3: Natural Turn Detection (350ms)`);
     console.log(`   - Incomplete Thought Filter: ACTIVE (No cut-offs)`);
+    if (masterCerebras) {
+      console.log(`   - Cerebras Wafer-Scale: ACTIVE (~150ms TTFT, Qwen 27B / GPT-OSS 120B)`);
+    }
     console.log(`   - Groq LLM: Streaming Qwen 3.8 (~120ms TTFT)`);
     console.log(`=======================================================`);
   });
