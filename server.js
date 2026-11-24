@@ -3568,6 +3568,100 @@ app.post('/api/subscription/verify-checkout', async (req, res) => {
   }
 });
 
+// POST /api/subscription/sync
+// Reconciles user's active payments and refunds directly with Dodo Payments API
+app.post('/api/subscription/sync', async (req, res) => {
+  try {
+    const token = req.cookies?.planck_auth_token ||
+      (req.headers.authorization && req.headers.authorization.startsWith('Bearer ') ? req.headers.authorization.split(' ')[1] : null) ||
+      req.body?.token;
+    const refreshToken = req.cookies?.planck_refresh_token || req.headers['x-refresh-token'] || req.body?.refreshToken;
+
+    const authData = await getAuthenticatedUser(token, refreshToken);
+    if (!authData || !authData.user) {
+      return res.status(401).json({ ok: false, error: 'Authentication required' });
+    }
+
+    const userId = authData.user.id;
+    const apiKey = process.env.DODO_PAYMENTS_API_KEY || 'dodo_test_r5lRTyzPM_lYH5zG.fcgSpm-Nj5wkQRf4KdhfvVpb0WL2_zm5T2daS1DzVXX_xI1S';
+    const dodoEnv = process.env.DODO_PAYMENTS_ENV || 'test';
+    const baseUrl = dodoEnv === 'live' ? 'https://live.dodopayments.com' : 'https://test.dodopayments.com';
+
+    // 1. Fetch current subscription from Supabase
+    const { data: currentSub } = await supabase
+      .from('user_subscriptions')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (!currentSub) {
+      return res.json({ ok: true, subscription: authData.subscription });
+    }
+
+    // 2. Fetch customer payments from Dodo Payments
+    const dodoCustId = currentSub.dodo_customer_id || currentSub.stripe_customer_id;
+    let customerPayments = [];
+    if (dodoCustId) {
+      try {
+        const payRes = await fetch(`${baseUrl}/payments?customer_id=${dodoCustId}`, {
+          headers: { 'Authorization': `Bearer ${apiKey}` }
+        });
+        if (payRes.ok) {
+          const payData = await payRes.json();
+          customerPayments = payData.items || [];
+        }
+      } catch (e) {}
+    }
+
+    // Check if all successful payments are fully refunded
+    const succeededPayments = customerPayments.filter(p => p.status === 'succeeded');
+    const hasUnrefundedPaidPlan = succeededPayments.some(p => p.refund_status !== 'full');
+
+    if (succeededPayments.length > 0 && !hasUnrefundedPaidPlan && currentSub.plan_tier !== 'free') {
+      // All payments have been fully refunded! Revert account to Free Trial
+      const defaultExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+      const updatedData = {
+        plan_tier: 'free',
+        minutes_balance: 20,
+        minutes_interview: 10,
+        minutes_recruiter: 10,
+        minutes_practice: 0,
+        total_minutes_granted: 20,
+        expires_at: defaultExp,
+        dodo_subscription_id: null,
+        dodo_payment_id: null,
+        stripe_subscription_id: null,
+        updated_at: new Date().toISOString()
+      };
+
+      await supabase
+        .from('user_subscriptions')
+        .update(updatedData)
+        .eq('user_id', userId);
+
+      userSubscriptionCache.set(userId, {
+        sub: { ...currentSub, ...updatedData },
+        timestamp: Date.now()
+      });
+
+      return res.json({
+        ok: true,
+        reconciled: true,
+        message: 'Account synchronized with refund status: Reverted to Free Trial',
+        subscription: { ...currentSub, ...updatedData }
+      });
+    }
+
+    return res.json({
+      ok: true,
+      subscription: currentSub
+    });
+  } catch (err) {
+    console.error('[Subscription Sync Exception]:', err);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // POST /api/dodo/webhook
 app.post('/api/dodo/webhook', async (req, res) => {
   try {
@@ -3727,19 +3821,42 @@ app.post('/api/dodo/webhook', async (req, res) => {
             }
             const newTotalGranted = Math.max(0, (currentSub?.total_minutes_granted || 0) - minutesToDeduct);
 
+            const updatedData = {
+              plan_tier: remainingTier,
+              minutes_balance: newBalance,
+              minutes_interview: newInterview,
+              minutes_recruiter: newRecruiter,
+              total_minutes_granted: newTotalGranted,
+              updated_at: new Date().toISOString()
+            };
+            if (isFullRefund) {
+              updatedData.dodo_subscription_id = null;
+              updatedData.dodo_payment_id = null;
+              updatedData.stripe_subscription_id = null;
+            }
+
             await supabase
               .from('user_subscriptions')
-              .update({
-                plan_tier: remainingTier,
-                minutes_balance: newBalance,
-                minutes_interview: newInterview,
-                minutes_recruiter: newRecruiter,
-                total_minutes_granted: newTotalGranted,
-                updated_at: new Date().toISOString()
-              })
+              .update(updatedData)
               .eq('user_id', subUserId);
 
             pendingSubscriptionUpdates.delete(subUserId);
+            userSubscriptionCache.set(subUserId, {
+              sub: { ...(currentSub || {}), ...updatedData },
+              timestamp: Date.now()
+            });
+
+            try {
+              await supabase.from('credit_transactions').insert({
+                user_id: subUserId,
+                amount_minutes: -minutesToDeduct,
+                balance_after: newBalance,
+                transaction_type: 'subscription_refund',
+                session_id: eventData.refund_id || eventData.payment_id || `refund_${Date.now()}`,
+                description: `Refund processed: ${minutesToDeduct}m deducted (Plan: ${remainingTier})`
+              });
+            } catch (tErr) {}
+
             console.log(`[Dodo Webhook Refund] Deducted ${minutesToDeduct}m from user ${subUserId} (Balance: ${prevBalance}m -> ${newBalance}m, Plan: ${remainingTier})`);
           } else {
             console.warn(`[Dodo Webhook Refund] Could not resolve user_id for refund: email=${targetEmail}`);
