@@ -11,7 +11,27 @@
   window._planck_code_snapper_loaded = true;
 
   const MAX_SCREENSHOTS = 5;
-  let currentLanguage = localStorage.getItem('planck_code_lang') || 'Python';
+
+  function resolveDefaultLanguage() {
+    const saved = localStorage.getItem('planck_code_lang');
+    if (saved && saved !== 'Python') return saved;
+
+    // Check candidate target role or context
+    const context = (localStorage.getItem('planck_candidate_context') || '').toLowerCase();
+    const role = (localStorage.getItem('planck_target_role') || '').toLowerCase();
+    const combined = `${role} ${context}`;
+
+    if (/\bjava\b/i.test(combined) && !/\bjavascript\b/i.test(combined)) return 'Java';
+    if (/\b(c\+\+|cpp)\b/i.test(combined)) return 'C++';
+    if (/\b(golang|go)\b/i.test(combined)) return 'Go';
+    if (/\b(typescript|ts)\b/i.test(combined)) return 'TypeScript';
+    if (/\b(python|django|flask|fastapi)\b/i.test(combined)) return 'Python';
+
+    // If user explicitly saved Python previously, keep it, otherwise default to Auto-Detect from screen
+    return saved || 'Auto';
+  }
+
+  let currentLanguage = resolveDefaultLanguage();
   let capturedScreenshots = []; // Array of { id, dataUrl, timestamp }
   let lastExtractedTexts = [];   // Array of strings from OCR
   let lastCombinedText = '';
@@ -286,7 +306,8 @@
     isProcessing = true;
     const count = capturedScreenshots.length;
     openCodeModal();
-    showCodeLoading(`⚡ Groq Vision inspecting ${count} screenshot(s) & generating optimal ${currentLanguage} code (<1.2s)...`);
+    const langDesc = currentLanguage === 'Auto' ? 'auto-detecting language from screen' : `generating optimal ${currentLanguage} code`;
+    showCodeLoading(`⚡ Groq Vision inspecting ${count} screenshot(s) & ${langDesc} (<1.2s)...`);
 
     try {
       const token = (window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function')
@@ -320,7 +341,9 @@
         throw new Error(data.message || data.error || 'Failed to solve coding problem');
       }
 
-      renderCodeSolution(data.solution, currentLanguage);
+      lastCombinedText = data.solution;
+      const resolvedLang = data.language || (currentLanguage === 'Auto' ? 'Java' : currentLanguage);
+      renderCodeSolution(data.solution, resolvedLang);
     } catch (err) {
       showCodeError(err.message);
     } finally {
@@ -332,9 +355,10 @@
   async function solveProblemText(problemText, lang = currentLanguage) {
     openCodeModal();
     const hasScreenshots = capturedScreenshots && capturedScreenshots.length > 0;
+    const langDesc = lang === 'Auto' ? 'auto-detecting language from problem' : `in ${lang}`;
     const desc = hasScreenshots
-      ? `⚡ Groq Vision re-solving ${capturedScreenshots.length} screenshot(s) in ${lang}...`
-      : `Groq generating optimal ${lang} algorithm in <1.2s...`;
+      ? `⚡ Groq Vision re-solving ${capturedScreenshots.length} screenshot(s) ${langDesc}...`
+      : `Groq generating optimal ${lang === 'Auto' ? '' : lang + ' '}algorithm in <1.2s...`;
     showCodeLoading(desc);
 
     try {
@@ -374,7 +398,9 @@
         throw new Error(data.message || data.error || 'Failed to solve coding problem');
       }
 
-      renderCodeSolution(data.solution, lang);
+      lastCombinedText = data.solution;
+      const resolvedLang = data.language || (lang === 'Auto' ? 'Java' : lang);
+      renderCodeSolution(data.solution, resolvedLang);
     } catch (err) {
       showCodeError(err.message);
     }
@@ -407,8 +433,9 @@
           <!-- Controls: Language Selector, Copy & Close -->
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <select id="codeLangSelect" class="bg-slate-950 border border-slate-800 text-slate-200 text-xs font-semibold rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-500 cursor-pointer">
-              <option value="Python">Python</option>
+              <option value="Auto">Auto-Detect (Match LeetCode)</option>
               <option value="Java">Java</option>
+              <option value="Python">Python</option>
               <option value="C++">C++</option>
               <option value="TypeScript">TypeScript</option>
               <option value="Go">Go</option>
@@ -560,7 +587,9 @@
       langSelect.onchange = () => {
         currentLanguage = langSelect.value;
         localStorage.setItem('planck_code_lang', currentLanguage);
-        if (lastCombinedText) {
+        if (capturedScreenshots.length > 0) {
+          solveAllScreenshots();
+        } else if (lastCombinedText) {
           solveProblemText(lastCombinedText, currentLanguage, lastExtractedTexts);
         }
       };

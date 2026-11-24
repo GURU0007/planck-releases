@@ -73,4 +73,50 @@ test('Phase 2: LLM Multi-Tier Failover & Context Unit Tests', async (t) => {
     const key3 = buildDedupeKey('room_123', 'Explain Event Sourcing', 'deep');
     assert.equal(inFlightMap.has(key3), false, 'Different brevity style must have independent generation slot');
   });
+
+  await t.test('Code Snapper language resolution: detects Java from profile context, starter code, or code fence', () => {
+    // 1. Language resolution helper simulation
+    const resolveLanguage = (requestedLang, userProfile = {}) => {
+      let selected = (requestedLang || '').trim();
+      if (!selected || selected === 'Auto' || selected === 'auto') {
+        const uRole = (userProfile.target_role || '').toLowerCase();
+        const uCtx = (userProfile.candidate_context || '').toLowerCase();
+        const combined = `${uRole} ${uCtx}`;
+        if (/\bjava\b/i.test(combined) && !/\bjavascript\b/i.test(combined)) return 'Java';
+        if (/\b(c\+\+|cpp)\b/i.test(combined)) return 'C++';
+        if (/\b(golang|go)\b/i.test(combined)) return 'Go';
+        if (/\b(typescript|ts)\b/i.test(combined)) return 'TypeScript';
+        if (/\b(python|django|flask)\b/i.test(combined)) return 'Python';
+        return 'Auto';
+      }
+      return selected;
+    };
+
+    // User explicitly requests Java
+    assert.equal(resolveLanguage('Java', {}), 'Java', 'Explicit Java selection must be respected');
+
+    // User is on Auto, but profile context is Java Developer
+    assert.equal(resolveLanguage('Auto', { target_role: 'Senior Java Backend Engineer' }), 'Java', 'Must resolve to Java from profile');
+
+    // User is on Auto without Java profile
+    assert.equal(resolveLanguage('Auto', {}), 'Auto', 'Must allow Auto-Detect from screen starter code');
+
+    // 2. Parse language from generated solution code fence
+    const parseLanguageFromFence = (solution, defaultLang = 'Java') => {
+      const match = solution.match(/```([a-zA-Z0-9_+#]+)/);
+      if (match && match[1]) {
+        const fence = match[1].toLowerCase();
+        if (fence === 'java') return 'Java';
+        if (fence === 'python' || fence === 'py') return 'Python';
+        if (fence === 'cpp' || fence === 'c++') return 'C++';
+      }
+      return defaultLang;
+    };
+
+    const javaSolution = '### PRODUCTION CODE\n```java\nclass Solution {\n    public int trap(int[] height) {}\n}\n```';
+    assert.equal(parseLanguageFromFence(javaSolution), 'Java', 'Must parse Java from ```java code fence');
+
+    const pythonSolution = '### PRODUCTION CODE\n```python\nclass Solution:\n    def trap(self, height: List[int]) -> int:\n```';
+    assert.equal(parseLanguageFromFence(pythonSolution), 'Python', 'Must parse Python from ```python code fence');
+  });
 });

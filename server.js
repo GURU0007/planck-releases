@@ -1966,7 +1966,28 @@ app.post('/api/code/solve', async (req, res) => {
     }
   }
 
-  const selectedLang = language || 'Python';
+  // Resolve language: respect explicit selection, or auto-detect from user's context/starter code
+  let selectedLang = (language || '').trim();
+  if (!selectedLang || selectedLang === 'Auto' || selectedLang === 'auto') {
+    const uRole = (check.user?.user_metadata?.target_role || '').toLowerCase();
+    const uCtx = (check.user?.user_metadata?.candidate_context || '').toLowerCase();
+    const combined = `${uRole} ${uCtx}`;
+    if (/\bjava\b/i.test(combined) && !/\bjavascript\b/i.test(combined)) {
+      selectedLang = 'Java';
+    } else if (/\b(c\+\+|cpp)\b/i.test(combined)) {
+      selectedLang = 'C++';
+    } else if (/\b(golang|go)\b/i.test(combined)) {
+      selectedLang = 'Go';
+    } else if (/\b(typescript|ts)\b/i.test(combined)) {
+      selectedLang = 'TypeScript';
+    } else if (/\b(python|django|flask|fastapi)\b/i.test(combined)) {
+      selectedLang = 'Python';
+    } else {
+      selectedLang = 'Auto';
+    }
+  }
+
+  const isAutoDetect = (selectedLang === 'Auto');
   const hasImages = Array.isArray(images) && images.length > 0;
 
   let combinedText = '';
@@ -1993,15 +2014,30 @@ app.post('/api/code/solve', async (req, res) => {
   }
 
   const screenshotCount = hasImages ? images.length : (Array.isArray(problemTexts) && problemTexts.length > 0 ? problemTexts.length : 1);
-  console.log(`[Code Snapper] Solving problem in ${selectedLang} via ${hasImages ? `Groq Vision (${screenshotCount} image(s))` : 'Text Mode'}`);
+  console.log(`[Code Snapper] Solving problem (Language: ${selectedLang}${isAutoDetect ? ' [Auto-Detecting from screen/starter code]' : ''}) via ${hasImages ? `Groq Vision (${screenshotCount} image(s))` : 'Text Mode'}`);
 
   try {
     const isMultiPart = screenshotCount > 1;
+    const langRule = isAutoDetect
+      ? `AUTO-DETECT & MATCH SCREEN STARTER CODE:
+- Carefully inspect the LeetCode editor / starter code and language dropdown in the screenshot(s).
+- If the starter code is Java (e.g., 'class Solution { public int ... }', 'public List<...>', 'import java.util.*'), write the solution in Java.
+- If the starter code is Python (e.g., 'class Solution: def ...'), write the solution in Python.
+- If the starter code is C++ (e.g., 'class Solution { public: ... }', 'vector<int>'), write in C++.
+- If the starter code is TypeScript/JavaScript, write in TypeScript.
+- If the starter code is Go, write in Go.
+- Match the EXACT language and method signature shown in the starter code on the user's screen.`
+      : `STRICT LANGUAGE REQUIREMENT:
+- You MUST write the solution strictly in ${selectedLang}.
+- Use idiomatic ${selectedLang} syntax and standard libraries.
+- If starter code is in another language, adapt the signature to standard ${selectedLang} naming and types (e.g. 'class Solution { public int ... }' in Java).`;
+
     const systemPrompt = `You are a Principal Software Engineer & Competitive Programming Master at Google/Meta.
 Analyze the provided problem or interview question from the screen and provide the optimal, direct solution.
 
 TYPE 1: IF THIS IS A CODING / ALGORITHM / LEETCODE PROBLEM:
-- Language: ${selectedLang}
+- Target Language: ${isAutoDetect ? 'Auto-Detect from starter code on screen (Java, Python, C++, Go, etc.)' : selectedLang}
+${langRule}
 - Time Complexity: Target optimal O(N) or O(N log N).
 - Exact Signature: Preserve the EXACT class name, method name, parameter types, and return type from the starter code/editor. NEVER alter the method name.
 - Output Format:
@@ -2009,7 +2045,7 @@ TYPE 1: IF THIS IS A CODING / ALGORITHM / LEETCODE PROBLEM:
 2 to 3 concise, articulate sentences the candidate can say aloud to the interviewer explaining the intuition and algorithm.
 
 ### PRODUCTION CODE
-\`\`\`${selectedLang.toLowerCase()}
+\`\`\`${isAutoDetect ? '<language>' : selectedLang.toLowerCase()}
 // Flawless, clean, bug-free production code with exact starter signature preserved
 \`\`\`
 
@@ -2044,12 +2080,13 @@ Direct, unambiguous answer or correct multiple-choice option letter & text.
 
     let userContent;
     if (hasImages) {
+      const userPromptText = isAutoDetect
+        ? `Please inspect the attached screenshot(s). Detect the programming language from the starter code / editor on screen, and solve the problem in that exact language. Preserve the exact starter method signature.`
+        : `Please solve this problem or question in ${selectedLang} from the ${images.length} attached screenshot(s). Preserve the exact starter method signature in ${selectedLang}.`;
       userContent = [
         {
           type: 'text',
-          text: `Please solve this problem or question in ${selectedLang} from the ${images.length} attached screenshot(s).
-If coding: Preserve the exact starter method signature from the editor.
-If non-coding / conceptual / multiple choice: Provide the direct correct answer and concise technical explanation.`
+          text: `${userPromptText}\nIf non-coding / conceptual / multiple choice: Provide the direct correct answer and concise technical explanation.`
         }
       ];
       images.forEach((img) => {
@@ -2061,7 +2098,7 @@ If non-coding / conceptual / multiple choice: Provide the direct correct answer 
         }
       });
     } else {
-      userContent = `Problem / Question Statement to solve in ${selectedLang}:\n${finalProblemText}`;
+      userContent = `Problem / Question Statement to solve${isAutoDetect ? ' (detect language from starter code if present, otherwise default to Java)' : ` in ${selectedLang}`}:\n${finalProblemText}`;
     }
 
     let completion;
@@ -2192,17 +2229,32 @@ If non-coding / conceptual / multiple choice: Provide the direct correct answer 
 
     const solution = completion.choices[0]?.message?.content || '';
 
+    // Extract the actual language from the markdown code fence (e.g. ```java -> Java, ```python -> Python)
+    let finalLanguage = (selectedLang && selectedLang !== 'Auto') ? selectedLang : 'Java';
+    const fenceMatch = solution.match(/```([a-zA-Z0-9_+#]+)/);
+    if (fenceMatch && fenceMatch[1]) {
+      const codeFence = fenceMatch[1].toLowerCase();
+      if (codeFence === 'java') finalLanguage = 'Java';
+      else if (codeFence === 'python' || codeFence === 'py') finalLanguage = 'Python';
+      else if (codeFence === 'cpp' || codeFence === 'c++') finalLanguage = 'C++';
+      else if (codeFence === 'typescript' || codeFence === 'ts') finalLanguage = 'TypeScript';
+      else if (codeFence === 'javascript' || codeFence === 'js') finalLanguage = 'JavaScript';
+      else if (codeFence === 'go' || codeFence === 'golang') finalLanguage = 'Go';
+      else if (codeFence === 'sql') finalLanguage = 'SQL';
+      else if (codeFence === 'csharp' || codeFence === 'cs' || codeFence === 'c#') finalLanguage = 'C#';
+    }
+
     // Broadcast to room if connected
     if (roomId && liveRooms.has(roomId)) {
       broadcastToRoom(roomId, {
         type: 'code_solution_ready',
-        language: selectedLang,
+        language: finalLanguage,
         solution,
         screenshotCount
       });
     }
 
-    return res.json({ ok: true, language: selectedLang, solution, screenshotCount });
+    return res.json({ ok: true, language: finalLanguage, solution, screenshotCount });
   } catch (err) {
     console.error('[Code Solver Error]:', err.message);
     return res.status(500).json({ error: err.message });
