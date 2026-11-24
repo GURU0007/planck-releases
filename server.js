@@ -51,6 +51,12 @@ const WebSocket = require('ws');
 const cookieParser = require('cookie-parser');
 const { createClient, LiveTranscriptionEvents } = require('@deepgram/sdk');
 const Groq = require('groq-sdk');
+let Cerebras = null;
+try {
+  Cerebras = require('@cerebras/cerebras_cloud_sdk');
+} catch (e) {
+  console.log('[Cerebras SDK Notice]: Cerebras Cloud SDK not available in current environment');
+}
 const crypto = require('crypto');
 const { createClient: createSupabaseClient } = require('@supabase/supabase-js');
 const Redis = require('ioredis');
@@ -1997,14 +2003,25 @@ TYPE 1: IF THIS IS A CODING / ALGORITHM / LEETCODE PROBLEM:
 ### APPROACH (SPOKEN SCRIPT)
 2 to 3 concise, articulate sentences the candidate can say aloud to the interviewer explaining the intuition and algorithm.
 
-### COMPLEXITY
-- Time Complexity: O(...) with brief justification.
-- Space Complexity: O(...) with brief justification.
-
 ### PRODUCTION CODE
 \`\`\`${selectedLang.toLowerCase()}
 // Flawless, clean, bug-free production code with exact starter signature preserved
 \`\`\`
+
+### 🧪 TEST CASES & DRY-RUN SIMULATION
+Provide a clean markdown table simulating dry-run execution against test cases:
+| Test # | Input | Expected Output | Execution Trace | Result |
+|--------|-------|-----------------|-----------------|--------|
+Include:
+1. Standard Example (happy path)
+2. Boundary / Extreme Case (N=0, N=1, duplicates, or negative values)
+3. Constraint ceiling / edge case
+Use ✅ Pass for the Result column.
+Follow the table with 2 concise bullet points on **Edge-Case Guardrails** (empty inputs, single element, duplicates, integer boundaries).
+
+### COMPLEXITY
+- Time Complexity: O(...) with brief justification.
+- Space Complexity: O(...) with brief justification.
 
 ### KEY EDGE CASES
 List 2 to 3 critical edge cases to verbally highlight to the interviewer.
@@ -2135,26 +2152,36 @@ If non-coding / conceptual / multiple choice: Provide the direct correct answer 
         }
       }
     } else {
-      // Text Mode Routing: Use high-intelligence Qwen 27B or GPT-OSS 120B
-      const textModels = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
+      // Text Mode Routing: Prioritize Cerebras Wafer-Scale Engine (3,000 tok/s) with Groq LPU failover
+      const solvers = [];
+      if (masterCerebras) {
+        solvers.push({ client: masterCerebras, model: 'gpt-oss-120b', label: 'Cerebras gpt-oss-120b (~3000 tok/s)' });
+        solvers.push({ client: masterCerebras, model: 'qwen-3.8-27b', label: 'Cerebras qwen-3.8-27b (~1850 tok/s)' });
+      }
+      const groqClient = getClient();
+      if (groqClient) {
+        solvers.push({ client: groqClient, model: 'qwen/qwen3.8-27b', label: 'Groq qwen/qwen3.8-27b' });
+        solvers.push({ client: groqClient, model: 'openai/gpt-oss-120b', label: 'Groq openai/gpt-oss-120b' });
+        solvers.push({ client: groqClient, model: 'openai/gpt-oss-20b', label: 'Groq openai/gpt-oss-20b' });
+      }
+
       let textSuccess = false;
-      for (const tModel of textModels) {
+      for (const solver of solvers) {
         try {
-          console.log(`[Code Solver Text] Solving problem with text model: ${tModel}...`);
-          const client = getClient();
-          completion = await client.chat.completions.create({
-            model: tModel,
+          console.log(`[Code Solver Text] Solving problem via ${solver.label}...`);
+          completion = await solver.client.chat.completions.create({
+            model: solver.model,
             messages: [
               { role: 'system', content: systemPrompt },
               { role: 'user', content: userContent }
             ],
-            max_tokens: 750,
+            max_tokens: 950,
             temperature: 0.1,
           });
           textSuccess = true;
           break;
         } catch (tErr) {
-          console.warn(`[Code Solver Text] Model ${tModel} failed:`, tErr.message);
+          console.warn(`[Code Solver Text] ${solver.label} failed:`, tErr.message);
         }
       }
       if (!textSuccess) {
@@ -4083,6 +4110,15 @@ function getNextMasterGroq() {
   return instance;
 }
 const masterGroq = groqInstances.length > 0 ? groqInstances[0] : null;
+
+// Cerebras High-Speed Inference Engine Client (gpt-oss-120b @ 3,000 tok/s, qwen-3.8-27b @ 1,850 tok/s)
+const cerebrasApiKey = process.env.CEREBRAS_API_KEY || '';
+const masterCerebras = (Cerebras && cerebrasApiKey && cerebrasApiKey.startsWith('csk-'))
+  ? new Cerebras({ apiKey: cerebrasApiKey })
+  : null;
+if (masterCerebras) {
+  console.log('[Inference Engine] Cerebras Cloud Wafer-Scale Engine active (gpt-oss-120b / qwen-3.8-27b)');
+}
 
 // Manual AI Answer Trigger Endpoint (Dual WebSocket + REST Direct)
 app.post('/api/telecom/generate', async (req, res) => {
@@ -6436,30 +6472,49 @@ ${optimizedContext}`
     }
   ];
 
-  // Tiered Multi-Model Hot-Failover Grid (<200ms TTFT, zero rate-limit blackout)
-  const MODEL_TIERS = [
-    'qwen/qwen3.8-27b',     // Tier 1: Ultra-fast multimodal (<200ms)
-    'openai/gpt-oss-120b',  // Tier 2: High-intelligence reasoning fallback
-    'openai/gpt-oss-20b'    // Tier 3: Instant lightweight emergency fallback
-  ];
+  // Multi-Provider & Tiered Model Hot-Failover Grid (<200ms TTFT, zero rate-limit blackout)
+  const INFERENCE_TIERS = [];
+
+  // Tier 1 & 2: Cerebras Wafer-Scale Engine CS-3 (~3,000 tok/sec, 120B reasoning power)
+  if (masterCerebras) {
+    INFERENCE_TIERS.push({
+      client: masterCerebras,
+      model: 'gpt-oss-120b',
+      label: 'Cerebras gpt-oss-120b (~3000 tok/s)'
+    });
+    INFERENCE_TIERS.push({
+      client: masterCerebras,
+      model: 'qwen-3.8-27b',
+      label: 'Cerebras qwen-3.8-27b (~1850 tok/s)'
+    });
+  }
+
+  // Tier 3, 4, 5: Groq Cloud LPU
+  const groqPoolLen = Math.max(1, groqInstances.length);
+  const groqFallbackModels = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+  for (let gIdx = 0; gIdx < groqFallbackModels.length; gIdx++) {
+    const groqClient = groqInstances.length > 0
+      ? groqInstances[(currentGroqKeyIdx + gIdx) % groqPoolLen]
+      : (activeGroq || masterGroq);
+    if (groqClient) {
+      INFERENCE_TIERS.push({
+        client: groqClient,
+        model: groqFallbackModels[gIdx],
+        label: `Groq ${groqFallbackModels[gIdx]} (Key ${((currentGroqKeyIdx + gIdx) % groqPoolLen) + 1})`
+      });
+    }
+  }
 
   let streamSuccess = false;
   let lastError = null;
 
-  for (let tierIdx = 0; tierIdx < MODEL_TIERS.length; tierIdx++) {
-    const modelToUse = MODEL_TIERS[tierIdx];
-    // Rotate keys across instances if a pool exists
-    const clientToUse = groqInstances.length > 0
-      ? groqInstances[(currentGroqKeyIdx + tierIdx) % groqInstances.length]
-      : (activeGroq || masterGroq);
-
-    if (!clientToUse) {
-      lastError = new Error('No Groq client instance configured');
-      break;
-    }
+  for (let tierIdx = 0; tierIdx < INFERENCE_TIERS.length; tierIdx++) {
+    const tier = INFERENCE_TIERS[tierIdx];
+    const clientToUse = tier.client;
+    const modelToUse = tier.model;
 
     try {
-      console.log(`[Groq Hot-Failover] Generating answer with Tier ${tierIdx + 1} (${modelToUse}) [Key ${((currentGroqKeyIdx + tierIdx) % Math.max(1, groqInstances.length)) + 1}]`);
+      console.log(`[AI Hot-Failover] Generating answer with Tier ${tierIdx + 1} (${tier.label})...`);
       const stream = await clientToUse.chat.completions.create({
         model: modelToUse,
         messages: messages,

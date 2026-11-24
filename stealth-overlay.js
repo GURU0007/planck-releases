@@ -170,6 +170,51 @@ function createStealthWindow() {
     }
   });
 
+  // Global Click-Through Toggle: Ctrl+Shift+X (Allows clicking through the overlay directly into LeetCode / IDE)
+  let isClickThrough = false;
+  globalShortcut.register('CommandOrControl+Shift+X', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      isClickThrough = !isClickThrough;
+      mainWindow.setIgnoreMouseEvents(isClickThrough, { forward: true });
+      console.log(`[Stealth] Click-through mode: ${isClickThrough ? 'ENABLED (Clicks pass through)' : 'DISABLED (Interactive)'}`);
+      mainWindow.webContents.executeJavaScript(`
+        if (typeof window.showStealthToast === 'function') {
+          window.showStealthToast('${isClickThrough ? '🛡️ Click-Through Mode ON (Clicks pass through to IDE)' : '🖱️ Interactive Mode ON'}');
+        } else {
+          console.log('[Stealth HUD] Click-through: ${isClickThrough}');
+        }
+      `);
+    }
+  });
+
+  // Dynamic Opacity Cycle Hotkeys: Ctrl+Shift+Up (Brighter) / Ctrl+Shift+Down (More Transparent)
+  let currentStealthOpacity = 1.0;
+  globalShortcut.register('CommandOrControl+Shift+Up', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      currentStealthOpacity = Math.min(1.0, Math.round((currentStealthOpacity + 0.15) * 100) / 100);
+      mainWindow.setOpacity(currentStealthOpacity);
+      console.log(`[Stealth] Opacity increased to: ${Math.round(currentStealthOpacity * 100)}%`);
+      mainWindow.webContents.executeJavaScript(`
+        if (typeof window.showStealthToast === 'function') {
+          window.showStealthToast('👁️ Overlay Opacity: ${Math.round(currentStealthOpacity * 100)}%');
+        }
+      `);
+    }
+  });
+
+  globalShortcut.register('CommandOrControl+Shift+Down', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      currentStealthOpacity = Math.max(0.20, Math.round((currentStealthOpacity - 0.15) * 100) / 100);
+      mainWindow.setOpacity(currentStealthOpacity);
+      console.log(`[Stealth] Opacity decreased to: ${Math.round(currentStealthOpacity * 100)}%`);
+      mainWindow.webContents.executeJavaScript(`
+        if (typeof window.showStealthToast === 'function') {
+          window.showStealthToast('👁️ Overlay Opacity: ${Math.round(currentStealthOpacity * 100)}%');
+        }
+      `);
+    }
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
