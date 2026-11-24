@@ -55,6 +55,7 @@ const crypto = require('crypto');
 const { createClient: createSupabaseClient } = require('@supabase/supabase-js');
 const Redis = require('ioredis');
 const { telemetry } = require('./telemetry_service.js');
+const { Agent: UndiciAgent } = require('undici');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
@@ -4206,14 +4207,23 @@ function getNextMasterGroq() {
 const masterGroq = groqInstances.length > 0 ? groqInstances[0] : null;
 
 // ============================================================================
-// Cerebras Wafer-Scale Inference Client (Sub-160ms TTFT with Zero-Thinking)
+// Cerebras Wafer-Scale Inference Client (Sub-160ms TTFT with Zero-Thinking & Pre-Warmed TLS)
 // ============================================================================
+const cerebrasDispatcher = new UndiciAgent({
+  keepAliveTimeout: 65_000,
+  keepAliveMaxTimeout: 120_000,
+  pipelining: 1
+});
+
 class CerebrasClient {
   constructor(apiKey) {
     this.apiKey = (apiKey || '').trim();
+    this._isWarming = false;
+    this._lastWarmup = 0;
     this.chat = {
       completions: {
         create: async (opts) => {
+          this._lastWarmup = Date.now();
           const payload = {
             model: opts.model,
             messages: opts.messages,
@@ -4225,6 +4235,7 @@ class CerebrasClient {
           };
           const res = await fetch('https://api.cerebras.ai/v1/chat/completions', {
             method: 'POST',
+            dispatcher: cerebrasDispatcher,
             headers: {
               'Authorization': `Bearer ${this.apiKey}`,
               'Content-Type': 'application/json'
@@ -4264,12 +4275,33 @@ class CerebrasClient {
       }
     };
   }
+
+  // Pre-warms the TCP/TLS tunnel in the background so the user's 1st answer drops from 1s to ~150ms
+  async warmup() {
+    if (!this.apiKey || this._isWarming) return;
+    this._isWarming = true;
+    try {
+      await this.chat.completions.create({
+        model: 'qwen-3.8-27b',
+        messages: [{ role: 'user', content: 'ping' }],
+        max_tokens: 1,
+        stream: false
+      });
+      this._lastWarmup = Date.now();
+      console.log('[Cerebras AI] ⚡ Pre-warmed TLS tunnel: ready for instant ~150ms first paint.');
+    } catch (e) {
+      // Non-fatal background warmup
+    } finally {
+      this._isWarming = false;
+    }
+  }
 }
 
 const cerebrasApiKey = (process.env.CEREBRAS_API_KEY || '').trim();
 const masterCerebras = cerebrasApiKey ? new CerebrasClient(cerebrasApiKey) : null;
 if (masterCerebras) {
   console.log('[Cerebras AI] ✅ Initialized Cerebras Wafer-Scale inference client (qwen-3.8-27b & gpt-oss-120b)');
+  masterCerebras.warmup();
 }
 
 // Manual AI Answer Trigger Endpoint (Dual WebSocket + REST Direct)
@@ -4877,6 +4909,11 @@ telecomWss.on('connection', (ws, req) => {
   let roomId = (parsedUrl.query.roomId || 'main_room').trim();
   console.log(`[Telecom Stream] Carrier connected for call: ${callControlId} (Initial Room: ${roomId})`);
 
+  // Proactively warm up Cerebras inference tunnel so the very 1st recruiter response is ~150ms
+  if (masterCerebras && Date.now() - masterCerebras._lastWarmup > 45000) {
+    masterCerebras.warmup();
+  }
+
   const deepgramApiKey = process.env.DEEPGRAM_API_KEY;
   const groqApiKey = process.env.GROQ_API_KEY;
   if (!deepgramApiKey) {
@@ -5330,6 +5367,11 @@ wss.on('connection', async (ws, req) => {
   const isSpectator = parsedUrl.query.spectator === 'true';
   let roomId = (parsedUrl.query.roomId || 'session_default').trim();
   const providedPin = (parsedUrl.query.pin || '').trim();
+
+  // Proactively warm up Cerebras inference tunnel so the very 1st interview response is ~150ms
+  if (!isSpectator && masterCerebras && Date.now() - masterCerebras._lastWarmup > 45000) {
+    masterCerebras.warmup();
+  }
 
   // Strict Authentication & Paid Subscription Verification
   const check = await verifySubscriberEligibility(req);
