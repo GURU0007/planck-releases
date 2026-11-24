@@ -234,6 +234,7 @@ if (REDIS_URL) {
 // ========================================================
 const pendingSubscriptionUpdates = new Map(); // userId -> updatePayload
 const pendingTransactionInserts = []; // Array of transaction objects
+const userSubscriptionCache = new Map(); // userId -> { sub, timestamp }
 let isFlushingBatchBilling = false;
 
 function queueSubscriptionDeduction(userId, updatePayload, transactionPayload) {
@@ -2244,11 +2245,29 @@ async function getAuthenticatedUser(token, refreshToken = null) {
 
     if (!user) return null;
 
-    let { data: sub } = await supabase
+    let { data: sub, error: subErr } = await supabase
       .from('user_subscriptions')
       .select('*')
       .eq('user_id', user.id)
       .maybeSingle();
+
+    if (subErr) {
+      console.warn(`[Supabase Subscription Fetch Warn for ${user.id}]:`, subErr.message);
+      // Fast single retry
+      try {
+        const retry = await supabase.from('user_subscriptions').select('*').eq('user_id', user.id).maybeSingle();
+        if (retry.data) sub = retry.data;
+      } catch (retryErr) {}
+    }
+
+    // Defensive recovery: if Supabase query failed/timed out, recover from verified in-memory cache!
+    if (!sub && userSubscriptionCache.has(user.id)) {
+      const cachedEntry = userSubscriptionCache.get(user.id);
+      if (cachedEntry && cachedEntry.sub) {
+        sub = { ...cachedEntry.sub };
+        console.log(`[Subscription Cache Recovery] Restored subscription from memory cache for ${user.email} (${sub.plan_tier}, ${sub.minutes_balance}m)`);
+      }
+    }
 
     // Defensive read-through cache: overlay pending memory deduction so client never sees stale un-deducted quota
     if (sub && pendingSubscriptionUpdates.has(user.id)) {
@@ -2256,10 +2275,10 @@ async function getAuthenticatedUser(token, refreshToken = null) {
       Object.assign(sub, pending);
     }
 
-    // Auto-create subscription row if missing (20 Mins Free Trial: 10m Interview + 10m Recruiter across 2 services)
-    if (!sub) {
+    // Auto-create subscription row ONLY if this user genuinely has NO row in the DB and NO prior cache
+    if (!sub && !subErr && !userSubscriptionCache.has(user.id)) {
       const defaultExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-      const { data: newSub } = await supabase
+      const { data: newSub, error: insErr } = await supabase
         .from('user_subscriptions')
         .insert({
           user_id: user.id,
@@ -2272,9 +2291,19 @@ async function getAuthenticatedUser(token, refreshToken = null) {
           expires_at: defaultExp
         })
         .select()
-        .single();
-      sub = newSub;
-    } else if (sub.plan_tier === 'free') {
+        .maybeSingle();
+      if (newSub) {
+        sub = newSub;
+      } else if (insErr && (insErr.code === '23505' || insErr.message?.includes('duplicate'))) {
+        // Unique conflict: row already exists, fetch it directly!
+        const { data: existingSub } = await supabase
+          .from('user_subscriptions')
+          .select('*')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (existingSub) sub = existingSub;
+      }
+    } else if (sub && sub.plan_tier === 'free') {
       // Free trial is strictly capped at 20m total: ground truth is sub.minutes_balance
       const totalBal = sub.minutes_balance !== undefined ? Math.max(0, sub.minutes_balance) : 20;
       const interviewCap = Math.min(10, Math.min(totalBal, sub.minutes_interview ?? Math.min(10, totalBal)));
@@ -2302,6 +2331,18 @@ async function getAuthenticatedUser(token, refreshToken = null) {
       }
     }
 
+    if (sub) {
+      // Keep memory cache updated with latest verified subscription
+      userSubscriptionCache.set(user.id, { sub: { ...sub }, timestamp: Date.now() });
+    }
+
+    // CRITICAL: If sub could NOT be resolved due to DB outage or transient network failure,
+    // NEVER synthesize a fake 20-minute free trial! Return null so caller preserves state.
+    if (!sub) {
+      console.error(`[Auth getAuthenticatedUser] Failed to retrieve subscription for user ${user.id} (${user.email}). Preserving existing state.`);
+      return null;
+    }
+
     const savedUnbilled = user.user_metadata?.unbilled_seconds !== undefined
       ? Number(user.user_metadata.unbilled_seconds) || 0
       : 0;
@@ -2322,19 +2363,7 @@ async function getAuthenticatedUser(token, refreshToken = null) {
       user,
       token: freshToken,
       refreshToken: freshRefreshToken,
-      subscription: sub || {
-        plan_tier: 'free',
-        minutes_balance: 20,
-        minutes_interview: 10,
-        minutes_recruiter: 10,
-        minutes_practice: 10,
-        unbilled_seconds: 0,
-        remaining_seconds: 10 * 60,
-        remaining_formatted: '10 mins',
-        total_minutes_granted: 20,
-        expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-        is_active: true
-      }
+      subscription: sub
     };
   } catch (e) {
     console.warn('[Auth Error in getAuthenticatedUser]:', e.message);
@@ -2853,6 +2882,11 @@ app.get('/api/auth/me', async (req, res) => {
     return res.json({ authenticated: false });
   }
 
+  if (!authData.subscription) {
+    console.warn(`[/api/auth/me] Subscription DB fetch failed for user ${authData.user.id}. Returning 503 so client preserves state.`);
+    return res.status(503).json({ error: 'Subscription database temporarily unavailable' });
+  }
+
   // Always ensure HttpOnly cookies are synced on client for seamless top-level page navigations
   res.cookie('auth_token', authData.token || token, getAuthCookieOptions(req));
   if (authData.refreshToken || refreshToken) {
@@ -3214,6 +3248,7 @@ async function applyDodoCredit({
   }
 
   pendingSubscriptionUpdates.delete(subUserId);
+  userSubscriptionCache.set(subUserId, { sub: { ...(finalSub || updatedSubData) }, timestamp: Date.now() });
   console.log(`[Dodo Credit Success via ${source}] Credited ${minutesToGrant}m to user ${subUserId} (New Total: ${newMinutes}m, Plan: ${planTier})`);
   return { ok: true, alreadyCredited: false, subscription: finalSub || updatedSubData };
 }

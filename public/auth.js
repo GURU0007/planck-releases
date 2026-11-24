@@ -127,6 +127,20 @@
 
       const data = await res.json();
       if (data.authenticated) {
+        // Anti-Downgrade Circuit Breaker:
+        // If client was previously on a verified paid plan (Pro/Elite with >20 mins)
+        // and server unexpectedly returns 'free' with exactly 20 mins and no createdAt, reject the downgrade!
+        const prevSub = currentSubscription || getSubscription();
+        const prevTier = (prevSub?.planTier || '').toLowerCase();
+        const prevBal = prevSub?.minutesBalance || 0;
+        const incomingTier = (data.subscription?.planTier || '').toLowerCase();
+        const incomingBal = data.subscription?.minutesBalance || 0;
+
+        if (prevTier !== 'free' && prevBal > 20 && incomingTier === 'free' && incomingBal === 20 && !data.subscription?.createdAt) {
+          console.warn('[PlanckAuth Protection] Blocked anomalous transient server downgrade from', prevTier, `${prevBal}m`, 'to free 20m');
+          data.subscription = prevSub;
+        }
+
         currentUser = data.user;
         currentSubscription = data.subscription;
         if (data.token) {
