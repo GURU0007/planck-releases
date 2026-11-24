@@ -167,6 +167,32 @@
         }
         renderNavAuthUI(true);
 
+        // Background processor synchronization (reconciles dashboard refunds or upgrades)
+        if (currentUser && currentUser.id && currentSubscription && (currentSubscription.planTier !== 'free' || currentSubscription.dodoCustomerId)) {
+          fetch('/api/subscription/sync', { credentials: 'same-origin', method: 'POST' })
+            .then(r => r.json())
+            .then(syncData => {
+              if (syncData.ok && syncData.reconciled && syncData.subscription) {
+                console.log('[PlanckAuth] Reconciled subscription on background sync:', syncData.subscription);
+                const s = syncData.subscription;
+                currentSubscription = {
+                  planTier: s.plan_tier || s.planTier,
+                  minutesBalance: s.minutes_balance !== undefined ? s.minutes_balance : s.minutesBalance,
+                  minutesInterview: s.minutes_interview !== undefined ? s.minutes_interview : s.minutesInterview,
+                  minutesRecruiter: s.minutes_recruiter !== undefined ? s.minutes_recruiter : s.minutesRecruiter,
+                  totalMinutesGranted: s.total_minutes_granted || s.totalMinutesGranted,
+                  expiresAt: s.expires_at || s.expiresAt,
+                  isActive: true,
+                  dodoSubscriptionId: s.dodo_subscription_id || s.dodoSubscriptionId,
+                  dodoPaymentId: s.dodo_payment_id || s.dodoPaymentId
+                };
+                localStorage.setItem(`planck_subscription_${currentUser.id}`, JSON.stringify(currentSubscription));
+                renderNavAuthUI(true);
+              }
+            })
+            .catch(() => {});
+        }
+
         // Auto-dismiss the live auth gate modal if user is logged in
         const gate = document.getElementById('liveAuthGateModal');
         if (gate) gate.classList.add('hidden');

@@ -3613,12 +3613,14 @@ app.post('/api/subscription/sync', async (req, res) => {
       } catch (e) {}
     }
 
-    // Check if all successful payments are fully refunded
+    // Check if the most recent payment was fully refunded or if all payments are refunded
     const succeededPayments = customerPayments.filter(p => p.status === 'succeeded');
+    const latestPayment = succeededPayments[0];
+    const isLatestRefunded = latestPayment && latestPayment.refund_status === 'full';
     const hasUnrefundedPaidPlan = succeededPayments.some(p => p.refund_status !== 'full');
 
-    if (succeededPayments.length > 0 && !hasUnrefundedPaidPlan && currentSub.plan_tier !== 'free') {
-      // All payments have been fully refunded! Revert account to Free Trial
+    if (succeededPayments.length > 0 && (isLatestRefunded || !hasUnrefundedPaidPlan) && currentSub.plan_tier !== 'free') {
+      // Revert account cleanly to 20m Free Trial
       const defaultExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       const updatedData = {
         plan_tier: 'free',
@@ -3850,25 +3852,29 @@ app.post('/api/dodo/webhook', async (req, res) => {
             const prevBalance = currentSub?.minutes_balance || 0;
             const newBalance = Math.max(0, prevBalance - minutesToDeduct);
             const isFullRefund = !originalTotalAmount || !eventData.amount || (eventData.amount >= originalTotalAmount);
-            const remainingTier = isFullRefund ? 'free' : (newBalance > 0 ? (currentSub?.plan_tier || 'free') : 'free');
-            
-            let newInterview = Math.max(0, (currentSub?.minutes_interview || 0) - minutesToDeduct);
-            let newRecruiter = Math.max(0, (currentSub?.minutes_recruiter || 0) - minutesToDeduct);
-            if (remainingTier === 'free') {
-              newInterview = Math.min(10, Math.min(newBalance, Math.ceil(newBalance / 2)));
-              newRecruiter = Math.min(10, Math.max(0, newBalance - newInterview));
+            let finalBalance = newBalance;
+            let finalInterview = Math.max(0, (currentSub?.minutes_interview || 0) - minutesToDeduct);
+            let finalRecruiter = Math.max(0, (currentSub?.minutes_recruiter || 0) - minutesToDeduct);
+            let remainingTier = currentSub?.plan_tier || 'pro';
+
+            if (isFullRefund || newBalance <= 20) {
+              remainingTier = 'free';
+              finalBalance = 20;
+              finalInterview = 10;
+              finalRecruiter = 10;
             }
-            const newTotalGranted = Math.max(0, (currentSub?.total_minutes_granted || 0) - minutesToDeduct);
+
+            const newTotalGranted = remainingTier === 'free' ? 20 : Math.max(20, (currentSub?.total_minutes_granted || 0) - minutesToDeduct);
 
             const updatedData = {
               plan_tier: remainingTier,
-              minutes_balance: newBalance,
-              minutes_interview: newInterview,
-              minutes_recruiter: newRecruiter,
+              minutes_balance: finalBalance,
+              minutes_interview: finalInterview,
+              minutes_recruiter: finalRecruiter,
               total_minutes_granted: newTotalGranted,
               updated_at: new Date().toISOString()
             };
-            if (isFullRefund) {
+            if (remainingTier === 'free') {
               updatedData.dodo_subscription_id = null;
               updatedData.dodo_payment_id = null;
               updatedData.stripe_subscription_id = null;
