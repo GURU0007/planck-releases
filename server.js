@@ -2788,31 +2788,9 @@ app.post('/api/auth/logout', async (req, res) => {
       }
       activeCallMeters.delete(callId);
     }
-
-    // 3. Close all active WebSockets for this user's rooms
-    [userAccountRoom, userRecruiterRoom].forEach(rId => {
-      const r = liveRooms.get(rId);
-      if (r) {
-        if (r.hostWs && r.hostWs.readyState === WebSocket.OPEN) {
-          try {
-            r.hostWs.send(JSON.stringify({ type: 'auth_required', message: 'You have signed out. Call & session terminated.' }));
-            r.hostWs.close();
-          } catch (e) {}
-        }
-        r.spectators.forEach(s => {
-          if (s.readyState === WebSocket.OPEN) {
-            try {
-              s.send(JSON.stringify({ type: 'auth_required', message: 'You have signed out. Call & session terminated.' }));
-              s.close();
-            } catch (e) {}
-          }
-        });
-        liveRooms.delete(rId);
-      }
-    });
   }
 
-  // 4. Properly clear HttpOnly cookies with NO maxAge so browser immediately deletes them
+  // 3. Properly clear HttpOnly cookies with NO maxAge so browser immediately deletes them
   res.clearCookie('auth_token', { path: '/', httpOnly: true, secure: true, sameSite: 'lax' });
   res.clearCookie('auth_token', { path: '/', httpOnly: true, secure: false, sameSite: 'lax' });
   res.clearCookie('refresh_token', { path: '/', httpOnly: true, secure: true, sameSite: 'lax' });
