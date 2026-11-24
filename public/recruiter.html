@@ -1709,7 +1709,12 @@
 
         answerEmptyState.classList.add('hidden');
         recruiterAnswerContent.classList.remove('hidden');
-        recruiterAnswerContent.innerHTML = '';
+        recruiterAnswerContent.innerHTML = `
+          <div class="p-3.5 rounded-2xl bg-indigo-950/30 border border-indigo-500/20 flex items-center gap-2.5 text-indigo-300 text-xs sm:text-sm font-semibold animate-pulse">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
+            <span>⚡ Streaming talking points...</span>
+          </div>
+        `;
         const answerContainer = document.getElementById('recruiterAnswerContainer');
         if (answerContainer) answerContainer.scrollTop = 0;
         // Keep current question visible in textarea so user can reference it while reading

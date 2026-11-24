@@ -5784,9 +5784,9 @@ wss.on('connection', async (ws, req) => {
           const rawJoined = currentTurnPhrases.join(' ').trim();
           const currentTurn = deduplicatePhrases(rawJoined);
           
-          // Natural conversational pause threshold (1500ms) to ensure long 30s multi-sentence questions are NEVER cut short
+          // Snappy conversational pause threshold: 450ms for complete questions, 1200ms fallback for multi-clause questions
           const hasQuestionEnding = /[?]$/.test(currentTurn) || /(?:explain|how|what|why|differentiate|compare)\b/i.test(currentTurn);
-          const silenceMs = hasQuestionEnding && isSpeechFinal && !isIncompleteThought(currentTurn) ? 1200 : 1600;
+          const silenceMs = hasQuestionEnding && isSpeechFinal && !isIncompleteThought(currentTurn) ? 450 : 1200;
 
           console.log(`[Nova-3 Speech Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, timeout: ${silenceMs}ms)`);
 
@@ -6473,36 +6473,36 @@ ${optimizedContext}`
   ];
 
   // Multi-Provider & Tiered Model Hot-Failover Grid (<200ms TTFT, zero rate-limit blackout)
+  // Tier 1: Groq Cloud LPU with qwen/qwen3.8-27b (Blazing instant ~200ms TTFT, zero reasoning lag)
   const INFERENCE_TIERS = [];
 
-  // Tier 1 & 2: Cerebras Wafer-Scale Engine CS-3 (~3,000 tok/sec, 120B reasoning power)
-  if (masterCerebras) {
-    INFERENCE_TIERS.push({
-      client: masterCerebras,
-      model: 'gpt-oss-120b',
-      label: 'Cerebras gpt-oss-120b (~3000 tok/s)'
-    });
-    INFERENCE_TIERS.push({
-      client: masterCerebras,
-      model: 'qwen-3.8-27b',
-      label: 'Cerebras qwen-3.8-27b (~1850 tok/s)'
-    });
-  }
-
-  // Tier 3, 4, 5: Groq Cloud LPU
   const groqPoolLen = Math.max(1, groqInstances.length);
-  const groqFallbackModels = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
-  for (let gIdx = 0; gIdx < groqFallbackModels.length; gIdx++) {
+  const groqPrimaryModels = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+  for (let gIdx = 0; gIdx < groqPrimaryModels.length; gIdx++) {
     const groqClient = groqInstances.length > 0
       ? groqInstances[(currentGroqKeyIdx + gIdx) % groqPoolLen]
       : (activeGroq || masterGroq);
     if (groqClient) {
       INFERENCE_TIERS.push({
         client: groqClient,
-        model: groqFallbackModels[gIdx],
-        label: `Groq ${groqFallbackModels[gIdx]} (Key ${((currentGroqKeyIdx + gIdx) % groqPoolLen) + 1})`
+        model: groqPrimaryModels[gIdx],
+        label: `Groq ${groqPrimaryModels[gIdx]} (Key ${((currentGroqKeyIdx + gIdx) % groqPoolLen) + 1})`
       });
     }
+  }
+
+  // Tier 2: Cerebras Wafer-Scale Engine CS-3 (High-capacity failover & deep reasoning)
+  if (masterCerebras) {
+    INFERENCE_TIERS.push({
+      client: masterCerebras,
+      model: 'qwen-3.8-27b',
+      label: 'Cerebras qwen-3.8-27b (~1850 tok/s failover)'
+    });
+    INFERENCE_TIERS.push({
+      client: masterCerebras,
+      model: 'gpt-oss-120b',
+      label: 'Cerebras gpt-oss-120b (~3000 tok/s failover)'
+    });
   }
 
   let streamSuccess = false;

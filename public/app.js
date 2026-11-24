@@ -1039,7 +1039,12 @@ function handleWebSocketMessage(event) {
 
     answerStatusBadge.className = 'text-[11px] bg-indigo-100 text-indigo-700 font-semibold px-2 py-0.5 rounded-full animate-pulse';
     answerStatusBadge.textContent = '⚡ Streaming Answer (~120ms)...';
-    answerContent.innerHTML = '';
+    answerContent.innerHTML = `
+      <div class="p-3 rounded-xl bg-indigo-950/40 border border-indigo-500/20 flex items-center gap-2 text-indigo-300 text-xs font-semibold animate-pulse">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+        <span>⚡ Streaming talking points...</span>
+      </div>
+    `;
     copyAnswerBtn.disabled = true;
   }
 
