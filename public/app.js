@@ -585,7 +585,63 @@ function setGenerationMode(mode) {
   }
 }
 
-function triggerInstantAnswer() {
+function promptStartBeforeInstantAnswer() {
+  return new Promise((resolve) => {
+    let promptModal = document.getElementById('instantStartRequiredModal');
+    if (!promptModal) {
+      promptModal = document.createElement('div');
+      promptModal.id = 'instantStartRequiredModal';
+      promptModal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4';
+      promptModal.innerHTML = `
+        <div class="relative w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl text-center space-y-4 text-white">
+          <div class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 mx-auto">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          </div>
+          <div class="space-y-1">
+            <h3 class="text-sm font-bold text-white">Live Session Not Started</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Interviewer listening must be active before generating answers. Start the session now?
+            </p>
+          </div>
+          <div class="flex items-center gap-2 pt-1">
+            <button id="instantStartCancelBtn" type="button" class="flex-1 py-2 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-xl text-xs transition cursor-pointer">
+              Cancel
+            </button>
+            <button id="instantStartProceedBtn" type="button" class="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition shadow-md shadow-emerald-600/30 cursor-pointer">
+              Start &amp; Answer
+            </button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(promptModal);
+    } else {
+      promptModal.classList.remove('hidden');
+    }
+
+    const cancelBtn = promptModal.querySelector('#instantStartCancelBtn');
+    const proceedBtn = promptModal.querySelector('#instantStartProceedBtn');
+
+    cancelBtn.onclick = () => {
+      promptModal.classList.add('hidden');
+      resolve(false);
+    };
+
+    proceedBtn.onclick = async () => {
+      promptModal.classList.add('hidden');
+      if (typeof startRecording === 'function' && !isRecording) {
+        startRecording();
+      }
+      await new Promise(r => setTimeout(r, 600));
+      resolve(true);
+    };
+  });
+}
+
+async function triggerInstantAnswer() {
+  if (!isRecording) {
+    const started = await promptStartBeforeInstantAnswer();
+    if (!started || !isRecording) return;
+  }
   if (!lastTranscriptText) {
     console.log('[Trigger] No transcript text to answer yet.');
     if (answerStatusBadge) {
@@ -1287,7 +1343,11 @@ function renderLiveTranscript(text, isFinal, speakerId) {
       bubbleActions.classList.remove('hidden');
       const btn = bubbleActions.querySelector('.manual-answer-btn');
       const capturedFullQuestion = fullText;
-      btn.onclick = () => {
+      btn.onclick = async () => {
+        if (!isRecording) {
+          const started = await promptStartBeforeInstantAnswer();
+          if (!started || !isRecording) return;
+        }
         if (ws && ws.readyState === WebSocket.OPEN) {
           console.log('[Manual Trigger] Sending question:', capturedFullQuestion);
           ws.send(JSON.stringify({ type: 'trigger_manual_answer', text: capturedFullQuestion }));

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { liveRooms } = require('../server.js');
+const { liveRooms, isRoomSessionActive, activeCallMeters, activeTelecomCalls } = require('../server.js');
 
 test('Phase 3: WebSocket Protocol & Spectator State Tests', async (t) => {
   await t.test('Room answerStyle toggle syncs across concise and detailed modes', () => {
@@ -90,5 +90,37 @@ test('Phase 3: WebSocket Protocol & Spectator State Tests', async (t) => {
     assert.equal(room.generationMode, 'auto', 'Room generationMode must switch back to auto');
 
     liveRooms.delete(testRoomId);
+  });
+
+  await t.test('Active Session Guard: Rejects manual question generation when session is inactive', () => {
+    const idleRoomId = 'test_idle_room_' + Date.now();
+    const idleRoom = {
+      hostWs: null,
+      spectators: new Set(),
+      generationMode: 'manual'
+    };
+    liveRooms.set(idleRoomId, idleRoom);
+
+    // Inactive session: no host audio, no telecom call
+    assert.equal(isRoomSessionActive(idleRoomId), false, 'Idle room without host audio or call must be inactive');
+
+    // Host audio session connects
+    idleRoom.hostWs = { readyState: 1 }; // WebSocket.OPEN = 1
+    assert.equal(isRoomSessionActive(idleRoomId), true, 'Room with open hostWs must be active');
+
+    // Host audio disconnects
+    idleRoom.hostWs = null;
+    assert.equal(isRoomSessionActive(idleRoomId), false, 'Disconnected hostWs must return to inactive');
+
+    // Phone call connects
+    const testCallId = 'test_call_' + Date.now();
+    activeCallMeters.set(testCallId, { roomId: idleRoomId, stop: () => {} });
+    assert.equal(isRoomSessionActive(idleRoomId), true, 'Room with active phone call meter must be active');
+
+    // Phone call ends
+    activeCallMeters.delete(testCallId);
+    assert.equal(isRoomSessionActive(idleRoomId), false, 'Ended phone call must return room to inactive');
+
+    liveRooms.delete(idleRoomId);
   });
 });

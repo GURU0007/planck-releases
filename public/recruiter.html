@@ -1796,7 +1796,81 @@
       }
     }
 
-    function generateAnswerNow(explicitStyle, overrideText) {
+    function checkRecruiterSessionStarted() {
+      return Boolean(activeCallControlId);
+    }
+
+    function promptStartBeforeRecruiterAnswer() {
+      return new Promise((resolve) => {
+        let promptModal = document.getElementById('recruiterStartRequiredModal');
+        if (!promptModal) {
+          promptModal = document.createElement('div');
+          promptModal.id = 'recruiterStartRequiredModal';
+          promptModal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4';
+          promptModal.innerHTML = `
+            <div class="relative w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl text-center space-y-4 text-white">
+              <div class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 mx-auto">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              </div>
+              <div class="space-y-1">
+                <h3 class="text-sm font-bold text-white">Live Call Session Not Active</h3>
+                <p class="text-xs text-slate-300 leading-relaxed">
+                  A recruiter phone call must be active before generating answers. Start the session now?
+                </p>
+              </div>
+              <div class="flex items-center gap-2 pt-1">
+                <button id="recruiterStartCancelBtn" type="button" class="flex-1 py-2 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-xl text-xs transition cursor-pointer">
+                  Cancel
+                </button>
+                <button id="recruiterStartProceedBtn" type="button" class="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition shadow-md shadow-emerald-600/30 cursor-pointer">
+                  Start &amp; Answer
+                </button>
+              </div>
+            </div>
+          `;
+          document.body.appendChild(promptModal);
+        } else {
+          promptModal.classList.remove('hidden');
+        }
+
+        const cancelBtn = promptModal.querySelector('#recruiterStartCancelBtn');
+        const proceedBtn = promptModal.querySelector('#recruiterStartProceedBtn');
+
+        cancelBtn.onclick = () => {
+          promptModal.classList.add('hidden');
+          resolve(false);
+        };
+
+        proceedBtn.onclick = async () => {
+          promptModal.classList.add('hidden');
+          try {
+            const outboundInput = document.getElementById('outboundNumberInput');
+            if (outboundInput && outboundInput.value.trim()) {
+              const dialBtn = document.getElementById('startOutboundCallBtn');
+              if (dialBtn) dialBtn.click();
+            } else {
+              const res = await fetch('/api/telecom/simulate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ roomId })
+              });
+              const d = await res.json();
+              if (d.ok && d.callControlId) {
+                activeCallControlId = d.callControlId;
+                setCallActiveUI(true);
+                startCallTimer();
+              }
+            }
+          } catch (err) {
+            console.warn('[Start Recruiter Session Error]:', err);
+          }
+          await new Promise(r => setTimeout(r, 600));
+          resolve(true);
+        };
+      });
+    }
+
+    async function generateAnswerNow(explicitStyle, overrideText) {
       if (window.innerWidth < 1024 && typeof setMobilePane === 'function') {
         setMobilePane('prompter');
       }
@@ -1806,6 +1880,12 @@
       if (!text) {
         alert('Please wait for the recruiter to speak or type a question into the box first.');
         return;
+      }
+
+      // Guard: Require live recruiter call to be active before generating answers
+      if (!checkRecruiterSessionStarted()) {
+        const started = await promptStartBeforeRecruiterAnswer();
+        if (!started || !checkRecruiterSessionStarted()) return;
       }
 
       // Restore speechBox value if empty so user can reference it

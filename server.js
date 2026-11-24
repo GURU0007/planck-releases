@@ -4012,6 +4012,29 @@ const activeTelecomCalls = new Map();
 const activeCallMeters = new Map(); // callControlId -> { stop, ws }
 const pendingTwilioWebhookResponses = new Map(); // callSid -> Express res (Answer-on-Click Zero Cost Architecture)
 
+function hasActiveTelecomCall(targetRoomId) {
+  if (!targetRoomId) return false;
+  for (const [callId, meter] of activeCallMeters.entries()) {
+    if (meter.roomId === targetRoomId || meter.ws?.roomId === targetRoomId) return true;
+  }
+  for (const [callId, call] of activeTelecomCalls.entries()) {
+    if (call.roomId === targetRoomId && (call.status === 'in-progress' || call.status === 'answered' || call.status === 'ringing')) {
+      return true;
+    }
+  }
+  const room = liveRooms.get(targetRoomId);
+  return Boolean(room && (room.hasActiveCall || room.telecomUtterances?.length > 0));
+}
+
+function isRoomSessionActive(targetRoomId) {
+  if (!targetRoomId) return false;
+  const room = liveRooms.get(targetRoomId);
+  if (room && room.hostWs && room.hostWs.readyState === WebSocket.OPEN) return true;
+  if (hasActiveTelecomCall(targetRoomId)) return true;
+  if (room && room.isSessionActive) return true;
+  return false;
+}
+
 function deliverPayloadToLocalRoom(roomId, payload, senderId = null) {
   const room = liveRooms.get(roomId);
   if (!room) return;
@@ -4155,6 +4178,15 @@ app.post('/api/telecom/generate', async (req, res) => {
   }
 
   const isSilent = Boolean(silent);
+  // Active session gate: Block generating answers unless a live audio session or phone call is active
+  if (!isSilent && !isRoomSessionActive(targetRoomId)) {
+    console.warn(`[Session Guard Blocked] REST /api/telecom/generate rejected for inactive room "${targetRoomId}"`);
+    return res.status(403).json({
+      error: 'session_not_started',
+      message: 'A live session must be active before generating answers. Please start listening or connect a call first.'
+    });
+  }
+
   console.log(`[REST Trigger Answer] Generating for: "${text.substring(0, 80)}..." in room "${targetRoomId}" with guidance: "${guidance || 'default'}" (style: ${style || 'default'}, silent: ${isSilent})`);
 
   try {
@@ -4831,7 +4863,7 @@ telecomWss.on('connection', (ws, req) => {
     });
   }
 
-  activeCallMeters.set(callControlId, { stop: stopCallCleanup, ws });
+  activeCallMeters.set(callControlId, { stop: stopCallCleanup, ws, roomId });
 
   let activeRoom = liveRooms.get(roomId);
   if (!activeRoom) {
@@ -4910,7 +4942,7 @@ telecomWss.on('connection', (ws, req) => {
         if (prevCallId && prevCallId !== callControlId) {
           activeCallMeters.delete(prevCallId);
         }
-        activeCallMeters.set(callControlId, { stop: stopCallCleanup, ws });
+        activeCallMeters.set(callControlId, { stop: stopCallCleanup, ws, roomId });
         console.log(`[Twilio Stream Started] Call: ${callControlId} -> Room: ${roomId}`);
         targetRoom = liveRooms.get(roomId);
         if (!targetRoom) {
@@ -5342,6 +5374,16 @@ wss.on('connection', async (ws, req) => {
               type: 'quota_depleted',
               minutesBalance: 0,
               message: 'Your 20 free trial minutes have expired. Please upgrade your subscription.'
+            }));
+            return;
+          }
+
+          // Active session gate: Block generating answers unless a live audio session or phone call is active
+          if (!isRoomSessionActive(roomId)) {
+            console.warn(`[Session Guard Blocked] trigger_manual_answer rejected for inactive room "${roomId}"`);
+            ws.send(JSON.stringify({
+              type: 'session_required',
+              message: 'A live session must be active before generating answers. Please start listening or answer a call first.'
             }));
             return;
           }
@@ -6754,10 +6796,13 @@ const { router: adminRouter, ADMIN_SECRET_SLUG } = createAdminRouter({
 app.use(adminRouter);
 
 module.exports = {
-
   app,
   server,
   liveRooms,
+  activeCallMeters,
+  activeTelecomCalls,
+  isRoomSessionActive,
+  hasActiveTelecomCall,
   roomToUserIdMap,
   pendingSubscriptionUpdates,
   pendingTransactionInserts,

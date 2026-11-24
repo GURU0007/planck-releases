@@ -1141,6 +1141,9 @@
   }
 
   function checkSessionStarted() {
+    if (typeof window.checkLiveSessionStarted === 'function') {
+      return window.checkLiveSessionStarted();
+    }
     return Boolean(
       window.isCapturingAudio ||
       window.isHostCapturing ||
