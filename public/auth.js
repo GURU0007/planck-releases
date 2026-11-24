@@ -144,7 +144,14 @@
         // Active Session Monotonic Guard:
         // If client is currently in an active audio session and has deducted minutes live,
         // never let a stale asynchronous DB read overwrite the live deducted balance with an older higher number!
-        const isSessionActive = Boolean(window.isCapturingAudio || window.isHostCapturing || window._planck_audio || (typeof isRecording !== 'undefined' && isRecording));
+        const isSessionActive = Boolean(
+          window.isCapturingAudio ||
+          window.isHostCapturing ||
+          window._planck_audio ||
+          window.isCallActive ||
+          window.activeCallControlId ||
+          (typeof isRecording !== 'undefined' && isRecording)
+        );
         if (isSessionActive && prevBal > 0 && incomingBal > prevBal) {
           console.log(`[PlanckAuth Monotonic Guard] Preserving active in-session balance (${prevBal}m) against stale server read (${incomingBal}m)`);
           data.subscription.minutesBalance = prevBal;
@@ -2789,7 +2796,14 @@
 
   // Background timer: sync remaining minutes from server every 60 seconds (only when NOT capturing audio)
   setInterval(() => {
-    const isSessionActive = Boolean(window.isCapturingAudio || window.isHostCapturing || window._planck_audio || (typeof isRecording !== 'undefined' && isRecording));
+    const isSessionActive = Boolean(
+      window.isCapturingAudio ||
+      window.isHostCapturing ||
+      window._planck_audio ||
+      window.isCallActive ||
+      window.activeCallControlId ||
+      (typeof isRecording !== 'undefined' && isRecording)
+    );
     if (getUser() && !isSessionActive) {
       checkSession();
     }

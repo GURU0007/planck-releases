@@ -55,7 +55,6 @@ const crypto = require('crypto');
 const { createClient: createSupabaseClient } = require('@supabase/supabase-js');
 const Redis = require('ioredis');
 const { telemetry } = require('./telemetry_service.js');
-const { Agent: UndiciAgent } = require('undici');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
@@ -4209,12 +4208,6 @@ const masterGroq = groqInstances.length > 0 ? groqInstances[0] : null;
 // ============================================================================
 // Cerebras Wafer-Scale Inference Client (Sub-160ms TTFT with Zero-Thinking & Pre-Warmed TLS)
 // ============================================================================
-const cerebrasDispatcher = new UndiciAgent({
-  keepAliveTimeout: 65_000,
-  keepAliveMaxTimeout: 120_000,
-  pipelining: 1
-});
-
 class CerebrasClient {
   constructor(apiKey) {
     this.apiKey = (apiKey || '').trim();
@@ -4235,7 +4228,7 @@ class CerebrasClient {
           };
           const res = await fetch('https://api.cerebras.ai/v1/chat/completions', {
             method: 'POST',
-            dispatcher: cerebrasDispatcher,
+            keepalive: true,
             headers: {
               'Authorization': `Bearer ${this.apiKey}`,
               'Content-Type': 'application/json'
@@ -4977,6 +4970,12 @@ telecomWss.on('connection', (ws, req) => {
       } catch (e) {
         console.warn('[Telecom Call Stop Persist Error]:', e.message);
       }
+      userSubscriptionCache.set(callUserId, { sub: { ...targetRoom.userSub, ...finalPayload }, timestamp: Date.now() });
+      if (cluster.isWorker && typeof process.send === 'function') {
+        try {
+          process.send({ type: 'planck:subscription_updated', userId: callUserId, sub: { ...targetRoom.userSub, ...finalPayload } });
+        } catch (e) {}
+      }
     }
 
     // Immediately flush pending deductions so quota is permanently persisted in Supabase
@@ -5284,6 +5283,21 @@ telecomWss.on('connection', (ws, req) => {
                   .catch(e => console.warn('[Telecom Minute Direct Persist Warn]:', e.message));
                 // Queue real-time subscription update without per-minute ledger spam
                 queueSubscriptionDeduction(callUserId, subUpdatePayload, null);
+
+                // Update in-memory user subscription cache and notify cluster
+                userSubscriptionCache.set(callUserId, {
+                  sub: { ...(targetRoom?.userSub || {}), ...subUpdatePayload },
+                  timestamp: Date.now()
+                });
+                if (cluster.isWorker && typeof process.send === 'function') {
+                  try {
+                    process.send({
+                      type: 'planck:subscription_updated',
+                      userId: callUserId,
+                      sub: { ...(targetRoom?.userSub || {}), ...subUpdatePayload }
+                    });
+                  } catch (e) {}
+                }
               }
 
               console.log(`[Telecom Minute Deduct] Elapsed: ${callElapsedSeconds}s. Billed Minute: ${(callElapsedSeconds === 1) ? 1 : Math.ceil(callElapsedSeconds / 60)}. New balance: ${curRecruiterBal} mins`);
@@ -5511,9 +5525,128 @@ wss.on('connection', async (ws, req) => {
       }
     });
 
+    let specActiveAudioSeconds = 0;
+    let specSessionTotalAudioSeconds = 0;
+    let specSessionMinutesDeducted = 0;
+    let specLastAudioTickTime = 0;
+
     ws.on('message', async (msg) => {
       try {
         const parsed = JSON.parse(msg.toString());
+        if (parsed.type === 'audio_active_tick') {
+          // If telecom media stream is already actively metering this room, let telecom-stream handle it
+          if (hasActiveTelecomCall(roomId)) {
+            return;
+          }
+          const activeUser = check.user || room?.authUser;
+          const activeSub = room?.userSub || check.subscription;
+          if (!activeUser || !activeSub) return;
+
+          const isFreeTrial = (activeSub.plan_tier || 'free') === 'free';
+          const totalBal = activeSub.minutes_balance || 0;
+          const recruiterBal = activeSub.minutes_recruiter ?? 10;
+          const category = parsed.category || 'recruiter';
+
+          if (totalBal <= 0 || (isFreeTrial && category === 'recruiter' && recruiterBal <= 0)) {
+            ws.send(JSON.stringify({
+              type: 'quota_depleted',
+              redirect: '/#pricing?reason=recruiter_trial_depleted',
+              minutesBalance: totalBal,
+              categoryBalance: 0,
+              isFreeTrial,
+              message: isFreeTrial
+                ? 'You have reached your 10-minute free trial limit for Recruiter Phone Copilot. Please upgrade to Pro at /#pricing to continue!'
+                : 'Your minutes balance is depleted. Please top up or upgrade at /#pricing to continue!'
+            }));
+            return;
+          }
+
+          const now = Date.now();
+          if (specLastAudioTickTime === 0) specLastAudioTickTime = now;
+          const deltaSec = (now - specLastAudioTickTime) / 1000;
+          if (deltaSec > 0 && deltaSec < 5) {
+            specActiveAudioSeconds += deltaSec;
+            specSessionTotalAudioSeconds += deltaSec;
+          }
+          specLastAudioTickTime = now;
+
+          while (specActiveAudioSeconds >= 60) {
+            specActiveAudioSeconds = Math.max(0, specActiveAudioSeconds - 60);
+            let newRecruiterBal = activeSub.minutes_recruiter ?? 10;
+            let newInterviewBal = activeSub.minutes_interview ?? 10;
+            let newTotalBal = activeSub.minutes_balance || 0;
+
+            if (isFreeTrial) {
+              newRecruiterBal = Math.max(0, newRecruiterBal - 1);
+              newTotalBal = Math.max(0, newInterviewBal + newRecruiterBal);
+            } else {
+              newTotalBal = Math.max(0, newTotalBal - 1);
+              newRecruiterBal = newTotalBal;
+              newInterviewBal = newTotalBal;
+            }
+
+            activeSub.minutes_balance = newTotalBal;
+            activeSub.minutes_recruiter = newRecruiterBal;
+            activeSub.minutes_interview = newInterviewBal;
+
+            userUnbilledSeconds.set(activeUser.id, specActiveAudioSeconds);
+            userSubscriptionCache.set(activeUser.id, { sub: { ...activeSub }, timestamp: Date.now() });
+
+            if (cluster.isWorker && typeof process.send === 'function') {
+              try {
+                process.send({ type: 'planck:subscription_updated', userId: activeUser.id, sub: activeSub });
+              } catch (e) {}
+            }
+
+            const updatePayload = {
+              minutes_balance: newTotalBal,
+              minutes_recruiter: newRecruiterBal,
+              minutes_interview: newInterviewBal,
+              updated_at: new Date().toISOString()
+            };
+
+            if (supabase) {
+              queueSubscriptionDeduction(activeUser.id, updatePayload, {
+                user_id: activeUser.id,
+                amount_minutes: -1,
+                balance_after: newTotalBal,
+                transaction_type: 'usage_recruiter',
+                session_id: `recruiter_live_${roomId}`,
+                description: `Recruiter live minute deduction (1m deducted)`
+              });
+            }
+
+            specSessionMinutesDeducted += 1;
+
+            const quotaPayload = {
+              type: 'quota_update',
+              userId: activeUser.id,
+              isFreeTrial,
+              category: 'recruiter',
+              categoryBalance: newRecruiterBal,
+              minutesBalance: newTotalBal,
+              remainingFormatted: `${newRecruiterBal} mins`
+            };
+
+            ws.send(JSON.stringify(quotaPayload));
+            broadcastToRoom(roomId, quotaPayload, ws);
+          }
+        }
+        if (parsed.type === 'session_stopped') {
+          const activeUser = check.user || room?.authUser;
+          const activeSub = room?.userSub || check.subscription;
+          if (activeUser && activeSub) {
+            userSubscriptionCache.set(activeUser.id, { sub: { ...activeSub }, timestamp: Date.now() });
+            if (cluster.isWorker && typeof process.send === 'function') {
+              try {
+                process.send({ type: 'planck:subscription_updated', userId: activeUser.id, sub: activeSub });
+              } catch (e) {}
+            }
+            if (supabase) {
+              flushBatchBilling().catch(e => console.warn('[Recruiter Stop Billing Flush Error]:', e.message));
+            }
+          }
+        }
         if (parsed.type === 'set_answer_style' && room) {
           room.answerStyle = (parsed.style === 'deep' || parsed.style === 'detailed') ? 'deep' : 'short';
         }

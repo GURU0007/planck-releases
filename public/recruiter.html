@@ -1645,11 +1645,20 @@
       if (data.type === 'telecom_call_ended') {
         stopRingtoneLoop();
         incomingCallModal.classList.add('hidden');
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          try {
+            socket.send(JSON.stringify({
+              type: 'session_stopped',
+              category: 'recruiter',
+              roomId
+            }));
+          } catch (e) {}
+        }
         activeCallControlId = null;
         setCallActiveUI(false);
         stopCallTimer();
         if (window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
-          window.PlanckAuth.checkSession();
+          setTimeout(() => window.PlanckAuth.checkSession(), 500);
         }
       }
 
@@ -2054,6 +2063,9 @@
       const recruiterSpeechLabel = document.getElementById('recruiterSpeechLabel');
 
       if (isActive) {
+        window.activeCallControlId = activeCallControlId;
+        window.isCallActive = true;
+        window._planck_audio = true;
         if (mobileBottomHangupBtn) {
           mobileBottomHangupBtn.classList.remove('hidden');
           mobileBottomHangupBtn.disabled = false;
@@ -2066,6 +2078,9 @@
           recruiterSpeechLabel.innerHTML = '<span class="sm:hidden">Speaking</span><span class="hidden sm:inline">Recruiter Speaking (Live Call)</span>';
         }
       } else {
+        window.activeCallControlId = null;
+        window.isCallActive = false;
+        delete window._planck_audio;
         if (mobileBottomHangupBtn) mobileBottomHangupBtn.classList.add('hidden');
         if (phoneStatusDot) phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
         if (phoneStatusText) phoneStatusText.textContent = 'Carrier Bridge Ready';
@@ -2085,6 +2100,16 @@
       }
       if (window.lucide) lucide.createIcons();
 
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        try {
+          socket.send(JSON.stringify({
+            type: 'session_stopped',
+            category: 'recruiter',
+            roomId
+          }));
+        } catch (e) {}
+      }
+
       try {
         await fetch('/api/telecom/hangup', {
           method: 'POST',
@@ -2103,13 +2128,43 @@
       stopCallTimer();
       setCallActiveUI(false);
       if (!skipSessionCheck && window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
-        window.PlanckAuth.checkSession();
+        setTimeout(() => window.PlanckAuth.checkSession(), 500);
       }
     }
     window.hangupActiveCall = hangupActiveCall;
 
+    let callTimerStartTime = 0;
     function startCallTimer() {
-      // Navbar clock is updated via live quota_tick and PlanckAuth
+      stopCallTimer();
+      callTimerStartTime = Date.now();
+      callTimerInterval = setInterval(() => {
+        if (!activeCallControlId) {
+          stopCallTimer();
+          return;
+        }
+        const elapsedSec = Math.floor((Date.now() - callTimerStartTime) / 1000);
+        const m = Math.floor(elapsedSec / 60);
+        const s = elapsedSec % 60;
+        const timeStr = `${m}:${s < 10 ? '0' : ''}${s}`;
+
+        const phoneStatusText = document.getElementById('phoneStatusText');
+        if (phoneStatusText) phoneStatusText.textContent = `📞 In Call (${timeStr})`;
+
+        const mobileBtn = document.getElementById('mobileBottomHangupBtn');
+        if (mobileBtn && !mobileBtn.disabled) {
+          mobileBtn.innerHTML = `<i data-lucide="phone-off" class="w-4 h-4 shrink-0"></i><span>End (${timeStr})</span>`;
+        }
+
+        // Live 1-second audio tick to server (matching Interview Copilot)
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({
+            type: 'audio_active_tick',
+            elapsedSec,
+            category: 'recruiter',
+            roomId
+          }));
+        }
+      }, 1000);
     }
 
     function stopCallTimer() {
@@ -2146,6 +2201,15 @@
       declineCallBtn.onclick = async () => {
         stopRingtoneLoop();
         incomingCallModal.classList.add('hidden');
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          try {
+            socket.send(JSON.stringify({
+              type: 'session_stopped',
+              category: 'recruiter',
+              roomId
+            }));
+          } catch (e) {}
+        }
         setCallActiveUI(false);
         stopCallTimer();
         if (activeCallControlId) {
@@ -2159,7 +2223,7 @@
           activeCallControlId = null;
         }
         if (window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
-          window.PlanckAuth.checkSession();
+          setTimeout(() => window.PlanckAuth.checkSession(), 500);
         }
       };
     }
