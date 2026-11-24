@@ -933,8 +933,13 @@ function stopRecording() {
     delete window._planck_audio;
   }
   if (ws && ws.readyState === WebSocket.OPEN) {
+    try { ws.send(JSON.stringify({ type: 'session_stopped' })); } catch (e) {}
     ws.close();
     ws = null;
+  }
+
+  if (window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
+    setTimeout(() => window.PlanckAuth.checkSession(), 500);
   }
 
   // Reset UI

@@ -253,50 +253,61 @@ async function flushBatchBilling() {
 
   isFlushingBatchBilling = true;
   try {
-    // 1. Flush pending user subscription updates in parallel chunks of 20
-    const updatesToProcess = Array.from(pendingSubscriptionUpdates.entries());
-    pendingSubscriptionUpdates.clear();
+    while (pendingSubscriptionUpdates.size > 0 || pendingTransactionInserts.length > 0) {
+      // 1. Flush pending user subscription updates in parallel chunks of 20
+      const updatesToProcess = Array.from(pendingSubscriptionUpdates.entries());
+      pendingSubscriptionUpdates.clear();
 
-    const CHUNK_SIZE = 20;
-    for (let i = 0; i < updatesToProcess.length; i += CHUNK_SIZE) {
-      const chunk = updatesToProcess.slice(i, i + CHUNK_SIZE);
-      await Promise.allSettled(chunk.map(async ([uId, payload]) => {
-        const { error: upErr } = await supabase.from('user_subscriptions')
-          .update(payload)
-          .eq('user_id', uId);
-        if (upErr) {
-          console.error(`[Batch Billing Update Error for user ${uId}]:`, upErr.message);
-          // If update failed because of extra category columns, fallback to updating core minutes_balance
-          if (payload && payload.minutes_balance !== undefined) {
-            const fallbackPayload = {
-              minutes_balance: payload.minutes_balance,
-              updated_at: payload.updated_at || new Date().toISOString()
-            };
-            const { error: fbErr } = await supabase.from('user_subscriptions')
-              .update(fallbackPayload)
-              .eq('user_id', uId);
-            if (fbErr) {
-              console.error(`[Batch Billing Fallback Update Error for user ${uId}]:`, fbErr.message);
-            } else {
-              console.log(`[Batch Billing Fallback Success]: Persisted minutes_balance=${payload.minutes_balance} for user ${uId}`);
+      const CHUNK_SIZE = 20;
+      for (let i = 0; i < updatesToProcess.length; i += CHUNK_SIZE) {
+        const chunk = updatesToProcess.slice(i, i + CHUNK_SIZE);
+        await Promise.allSettled(chunk.map(async ([uId, payload]) => {
+          const { error: upErr } = await supabase.from('user_subscriptions')
+            .update(payload)
+            .eq('user_id', uId);
+          if (upErr) {
+            console.error(`[Batch Billing Update Error for user ${uId}]:`, upErr.message);
+            // If update failed because of extra category columns, fallback to updating core minutes_balance
+            if (payload && payload.minutes_balance !== undefined) {
+              const fallbackPayload = {
+                minutes_balance: payload.minutes_balance,
+                updated_at: payload.updated_at || new Date().toISOString()
+              };
+              const { error: fbErr } = await supabase.from('user_subscriptions')
+                .update(fallbackPayload)
+                .eq('user_id', uId);
+              if (fbErr) {
+                console.error(`[Batch Billing Fallback Update Error for user ${uId}]:`, fbErr.message);
+              } else {
+                console.log(`[Batch Billing Fallback Success]: Persisted minutes_balance=${payload.minutes_balance} for user ${uId}`);
+                if (userSubscriptionCache.has(uId)) {
+                  const entry = userSubscriptionCache.get(uId);
+                  userSubscriptionCache.set(uId, { sub: { ...entry.sub, ...fallbackPayload }, timestamp: Date.now() });
+                }
+              }
+            }
+          } else {
+            if (userSubscriptionCache.has(uId)) {
+              const entry = userSubscriptionCache.get(uId);
+              userSubscriptionCache.set(uId, { sub: { ...entry.sub, ...payload }, timestamp: Date.now() });
             }
           }
-        }
-      }));
-    }
+        }));
+      }
 
-    // 2. Flush pending credit transactions in bulk INSERT query (up to 100 per insert)
-    if (pendingTransactionInserts.length > 0) {
-      const insertsToProcess = pendingTransactionInserts.splice(0, pendingTransactionInserts.length);
-      for (let i = 0; i < insertsToProcess.length; i += 100) {
-        const insertChunk = insertsToProcess.slice(i, i + 100);
-        const cleanChunk = insertChunk.map(item => {
-          const { category, ...rest } = item;
-          return rest;
-        });
-        const { error: insErr } = await supabase.from('credit_transactions').insert(cleanChunk);
-        if (insErr) {
-          console.warn('[Batch Billing Insert Error]:', insErr.message);
+      // 2. Flush pending credit transactions in bulk INSERT query (up to 100 per insert)
+      if (pendingTransactionInserts.length > 0) {
+        const insertsToProcess = pendingTransactionInserts.splice(0, pendingTransactionInserts.length);
+        for (let i = 0; i < insertsToProcess.length; i += 100) {
+          const insertChunk = insertsToProcess.slice(i, i + 100);
+          const cleanChunk = insertChunk.map(item => {
+            const { category, ...rest } = item;
+            return rest;
+          });
+          const { error: insErr } = await supabase.from('credit_transactions').insert(cleanChunk);
+          if (insErr) {
+            console.warn('[Batch Billing Insert Error]:', insErr.message);
+          }
         }
       }
     }
@@ -4078,6 +4089,10 @@ if (cluster.isWorker) {
         phoneToAccountMap.set(msg.phone, msg.account);
         if (msg.account.userId) userPhoneMap.set(msg.account.userId, msg.phone);
       }
+    } else if (msg && msg.type === 'planck:subscription_updated') {
+      if (msg.userId && msg.sub) {
+        userSubscriptionCache.set(msg.userId, { sub: { ...msg.sub }, timestamp: Date.now() });
+      }
     }
   });
 }
@@ -5961,7 +5976,12 @@ wss.on('connection', async (ws, req) => {
 
       if (authUser) {
         userUnbilledSeconds.set(authUser.id, activeAudioSeconds);
-        flushBatchBilling().catch(e => console.warn('[Batch Billing Flush Error]:', e.message));
+        userSubscriptionCache.set(authUser.id, { sub: { ...userSub }, timestamp: Date.now() });
+        if (cluster.isWorker && typeof process.send === 'function') {
+          try {
+            process.send({ type: 'planck:subscription_updated', userId: authUser.id, sub: userSub });
+          } catch (e) {}
+        }
       }
 
       const updatePayload = {
@@ -6021,7 +6041,7 @@ wss.on('connection', async (ws, req) => {
     return true;
   }
 
-  const logSessionEndAudit = () => {
+  const logSessionEndAudit = async () => {
     if (hasLoggedSessionEnd) return;
     hasLoggedSessionEnd = true;
 
@@ -6032,21 +6052,79 @@ wss.on('connection', async (ws, req) => {
       const durationFormatted = `${totalMins}:${remainderSec < 10 ? '0' : ''}${remainderSec}`;
 
       userUnbilledSeconds.set(authUser.id, activeAudioSeconds);
-      // Immediately flush pending deductions on session end so quota cannot be restored
-      flushBatchBilling().catch(e => console.warn('[Session End Billing Flush Error]:', e.message));
+
+      // 1. Direct authoritative persist to user_subscriptions in Supabase (Synchronous guarantee)
+      if (supabase && userSub) {
+        const finalPayload = {
+          minutes_balance: userSub.minutes_balance,
+          minutes_interview: userSub.minutes_interview,
+          minutes_recruiter: userSub.minutes_recruiter,
+          minutes_practice: userSub.minutes_practice,
+          updated_at: new Date().toISOString()
+        };
+        try {
+          const { error: endSubErr } = await supabase.from('user_subscriptions')
+            .update(finalPayload)
+            .eq('user_id', authUser.id);
+          if (endSubErr) {
+            console.warn('[Session Stop Sub Update Warn]:', endSubErr.message);
+            await supabase.from('user_subscriptions')
+              .update({ minutes_balance: userSub.minutes_balance, updated_at: finalPayload.updated_at })
+              .eq('user_id', authUser.id);
+          }
+          console.log(`[Session Recorded] Authoritatively persisted final balance in Supabase for user ${authUser.email}: ${userSub.minutes_balance}m`);
+        } catch (e) {
+          console.warn('[Session Stop Direct Persist Error]:', e.message);
+        }
+      }
+
+      // 2. Keep in-memory cache and cluster workers in sync
+      userSubscriptionCache.set(authUser.id, { sub: { ...userSub }, timestamp: Date.now() });
+      if (cluster.isWorker && typeof process.send === 'function') {
+        try {
+          process.send({ type: 'planck:subscription_updated', userId: authUser.id, sub: userSub });
+        } catch (e) {}
+      }
+
+      // 3. Immediately flush any remaining pending deductions
+      await flushBatchBilling().catch(e => console.warn('[Session End Billing Flush Error]:', e.message));
 
       console.log(`[Session Recorded] User: ${authUser.email} | Duration: ${durationFormatted} (${totalSec}s) | Carryover: ${Math.round(activeAudioSeconds)}s | Deducted: ${sessionMinutesDeducted}m | Final Balance: ${userSub?.minutes_balance || 0}m`);
 
-      // Persist exactly 1 consolidated audit transaction row if any minutes were deducted
+      // 4. Persist exactly 1 consolidated audit transaction row if any minutes were deducted
       if (supabase && sessionMinutesDeducted > 0) {
-        supabase.from('credit_transactions').insert({
-          user_id: authUser.id,
-          amount_minutes: -sessionMinutesDeducted,
-          balance_after: userSub ? userSub.minutes_balance : 0,
-          transaction_type: `usage_${currentCategory}`,
-          session_id: `session_${sessionStartTime}`,
-          description: `Live session completed. Exact duration: ${durationFormatted} (${totalSec}s total, ${Math.round(activeAudioSeconds)}s carryover)`
-        }).then(() => {}).catch(e => console.warn('[Session Log Error]:', e.message));
+        try {
+          await supabase.from('credit_transactions').insert({
+            user_id: authUser.id,
+            amount_minutes: -sessionMinutesDeducted,
+            balance_after: userSub ? userSub.minutes_balance : 0,
+            transaction_type: `usage_${currentCategory}`,
+            session_id: `session_${sessionStartTime}`,
+            description: `Live session completed. Exact duration: ${durationFormatted} (${totalSec}s total, ${Math.round(activeAudioSeconds)}s carryover)`
+          });
+        } catch (e) {
+          console.warn('[Session Log Error]:', e.message);
+        }
+      }
+
+      // 5. Broadcast final stopped balance to room and spectators
+      const curMins = userSub?.minutes_balance ?? 0;
+      const isFree = (userSub?.plan_tier || 'free') === 'free';
+      const curCatMins = isFree
+        ? (currentCategory === 'recruiter' ? userSub?.minutes_recruiter : userSub?.minutes_interview)
+        : curMins;
+      const stopQuotaPayload = {
+        type: 'quota_update',
+        isFreeTrial: isFree,
+        category: currentCategory,
+        categoryBalance: curCatMins,
+        minutesBalance: curMins,
+        remainingFormatted: `${curMins} mins`,
+        isStopped: true
+      };
+      broadcastToSpectators(stopQuotaPayload);
+      if (ws.readyState === WebSocket.OPEN) {
+        try { ws.send(JSON.stringify(stopQuotaPayload)); } catch (e) {}
       }
     }
   };
@@ -6219,7 +6297,7 @@ wss.on('connection', async (ws, req) => {
     }
   });
 
-  ws.on('close', () => {
+  ws.on('close', async () => {
     console.log(`[WebSocket] Host disconnected from room: ${roomId}`);
     clearInterval(serverPingInterval);
     if (room && room.hostWs === ws) {
@@ -6239,7 +6317,7 @@ wss.on('connection', async (ws, req) => {
     }
 
     try { telemetry.recordSessionEnd(); } catch (e) {}
-    logSessionEndAudit();
+    await logSessionEndAudit().catch(e => console.warn('[Session Close Audit Error]:', e.message));
   });
 });
 
