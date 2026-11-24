@@ -3451,10 +3451,10 @@ app.post(['/api/subscription/cancel-auto-renewal', '/api/subscription/cancel'], 
 // and guarantees sub-second account crediting without relying solely on asynchronous webhooks.
 app.post('/api/subscription/verify-checkout', async (req, res) => {
   try {
-    const token = req.cookies?.planck_auth_token ||
+    const token = req.cookies?.auth_token || req.cookies?.planck_auth_token ||
       (req.headers.authorization && req.headers.authorization.startsWith('Bearer ') ? req.headers.authorization.split(' ')[1] : null) ||
       req.body?.token;
-    const refreshToken = req.cookies?.planck_refresh_token || req.headers['x-refresh-token'] || req.body?.refreshToken;
+    const refreshToken = req.cookies?.refresh_token || req.cookies?.planck_refresh_token || req.headers['x-refresh-token'] || req.body?.refreshToken;
 
     const authData = await getAuthenticatedUser(token, refreshToken);
     if (!authData || !authData.user) {
@@ -3572,10 +3572,10 @@ app.post('/api/subscription/verify-checkout', async (req, res) => {
 // Reconciles user's active payments and refunds directly with Dodo Payments API
 app.post('/api/subscription/sync', async (req, res) => {
   try {
-    const token = req.cookies?.planck_auth_token ||
+    const token = req.cookies?.auth_token || req.cookies?.planck_auth_token ||
       (req.headers.authorization && req.headers.authorization.startsWith('Bearer ') ? req.headers.authorization.split(' ')[1] : null) ||
       req.body?.token;
-    const refreshToken = req.cookies?.planck_refresh_token || req.headers['x-refresh-token'] || req.body?.refreshToken;
+    const refreshToken = req.cookies?.refresh_token || req.cookies?.planck_refresh_token || req.headers['x-refresh-token'] || req.body?.refreshToken;
 
     const authData = await getAuthenticatedUser(token, refreshToken);
     if (!authData || !authData.user) {
@@ -3627,15 +3627,15 @@ app.post('/api/subscription/sync', async (req, res) => {
     const hasUnrefundedPaidPlan = succeededPayments.some(p => p.refund_status !== 'full');
 
     if (succeededPayments.length > 0 && isCurrentPlanRefunded && currentSub.plan_tier !== 'free') {
-      // Revert account cleanly to 20m Free Trial
+      // Revert account cleanly to 0m (refunded - upgrade required)
       const defaultExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       const updatedData = {
         plan_tier: 'free',
-        minutes_balance: 20,
-        minutes_interview: 10,
-        minutes_recruiter: 10,
+        minutes_balance: 0,
+        minutes_interview: 0,
+        minutes_recruiter: 0,
         minutes_practice: 0,
-        total_minutes_granted: 20,
+        total_minutes_granted: 0,
         expires_at: defaultExp,
         dodo_subscription_id: null,
         dodo_payment_id: null,
@@ -3651,11 +3651,11 @@ app.post('/api/subscription/sync', async (req, res) => {
       try {
         await supabase.from('credit_transactions').insert({
           user_id: userId,
-          amount_minutes: -(currentSub.minutes_balance || 500),
-          balance_after: 20,
+          amount_minutes: -(currentSub.minutes_balance || 0),
+          balance_after: 0,
           transaction_type: 'subscription_refund',
           session_id: activePayment.payment_id || `refund_sync_${Date.now()}`,
-          description: `Refund verified via payment processor: Reverted to 20m Free Trial`
+          description: `Subscription refunded: Account set to 0m (upgrade required)`
         });
       } catch (tErr) {}
 
@@ -3667,7 +3667,7 @@ app.post('/api/subscription/sync', async (req, res) => {
       return res.json({
         ok: true,
         reconciled: true,
-        message: 'Account synchronized with refund status: Reverted to Free Trial',
+        message: 'Account synchronized with refund status: Reverted to 0 minutes',
         subscription: { ...currentSub, ...updatedData }
       });
     }
@@ -3889,12 +3889,12 @@ app.post('/api/dodo/webhook', async (req, res) => {
 
             if (isFullRefund || newBalance <= 20) {
               remainingTier = 'free';
-              finalBalance = 20;
-              finalInterview = 10;
-              finalRecruiter = 10;
+              finalBalance = 0;
+              finalInterview = 0;
+              finalRecruiter = 0;
             }
 
-            const newTotalGranted = remainingTier === 'free' ? 20 : Math.max(20, (currentSub?.total_minutes_granted || 0) - minutesToDeduct);
+            const newTotalGranted = remainingTier === 'free' ? 0 : Math.max(0, (currentSub?.total_minutes_granted || 0) - minutesToDeduct);
 
             const updatedData = {
               plan_tier: remainingTier,

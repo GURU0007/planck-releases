@@ -169,7 +169,18 @@
 
         // Background processor synchronization (reconciles dashboard refunds or upgrades)
         if (currentUser && currentUser.id && currentSubscription && (currentSubscription.planTier !== 'free' || currentSubscription.dodoCustomerId)) {
-          fetch('/api/subscription/sync', { credentials: 'same-origin', method: 'POST' })
+          const syncToken = localStorage.getItem('planck_auth_token') || storedToken || '';
+          const syncRefreshToken = localStorage.getItem('planck_refresh_token') || storedRefreshToken || '';
+          const syncHeaders = { 'Content-Type': 'application/json' };
+          if (syncToken) syncHeaders['Authorization'] = `Bearer ${syncToken}`;
+          if (syncRefreshToken) syncHeaders['x-refresh-token'] = syncRefreshToken;
+
+          fetch('/api/subscription/sync', {
+            method: 'POST',
+            headers: syncHeaders,
+            credentials: 'same-origin',
+            body: JSON.stringify({ token: syncToken, refreshToken: syncRefreshToken })
+          })
             .then(r => r.json())
             .then(syncData => {
               if (syncData.ok && syncData.reconciled && syncData.subscription) {
@@ -177,14 +188,14 @@
                 const s = syncData.subscription;
                 currentSubscription = {
                   planTier: s.plan_tier || s.planTier,
-                  minutesBalance: s.minutes_balance !== undefined ? s.minutes_balance : s.minutesBalance,
-                  minutesInterview: s.minutes_interview !== undefined ? s.minutes_interview : s.minutesInterview,
-                  minutesRecruiter: s.minutes_recruiter !== undefined ? s.minutes_recruiter : s.minutesRecruiter,
-                  totalMinutesGranted: s.total_minutes_granted || s.totalMinutesGranted,
+                  minutesBalance: s.minutes_balance !== undefined ? s.minutes_balance : (s.minutesBalance || 0),
+                  minutesInterview: s.minutes_interview !== undefined ? s.minutes_interview : (s.minutesInterview || 0),
+                  minutesRecruiter: s.minutes_recruiter !== undefined ? s.minutes_recruiter : (s.minutesRecruiter || 0),
+                  totalMinutesGranted: s.total_minutes_granted || s.totalMinutesGranted || 0,
                   expiresAt: s.expires_at || s.expiresAt,
-                  isActive: true,
-                  dodoSubscriptionId: s.dodo_subscription_id || s.dodoSubscriptionId,
-                  dodoPaymentId: s.dodo_payment_id || s.dodoPaymentId
+                  isActive: Boolean(s.is_active !== undefined ? s.is_active : s.isActive),
+                  dodoSubscriptionId: s.dodo_subscription_id || s.dodoSubscriptionId || null,
+                  dodoPaymentId: s.dodo_payment_id || s.dodoPaymentId || null
                 };
                 localStorage.setItem(`planck_subscription_${currentUser.id}`, JSON.stringify(currentSubscription));
                 renderNavAuthUI(true);
