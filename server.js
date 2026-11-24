@@ -51,12 +51,6 @@ const WebSocket = require('ws');
 const cookieParser = require('cookie-parser');
 const { createClient, LiveTranscriptionEvents } = require('@deepgram/sdk');
 const Groq = require('groq-sdk');
-let Cerebras = null;
-try {
-  Cerebras = require('@cerebras/cerebras_cloud_sdk');
-} catch (e) {
-  console.log('[Cerebras SDK Notice]: Cerebras Cloud SDK not available in current environment');
-}
 const crypto = require('crypto');
 const { createClient: createSupabaseClient } = require('@supabase/supabase-js');
 const Redis = require('ioredis');
@@ -2152,12 +2146,8 @@ If non-coding / conceptual / multiple choice: Provide the direct correct answer 
         }
       }
     } else {
-      // Text Mode Routing: Prioritize Cerebras Wafer-Scale Engine (3,000 tok/s) with Groq LPU failover
+      // Text Mode Routing: Pure Ultra-Fast Groq Cloud LPUs
       const solvers = [];
-      if (masterCerebras) {
-        solvers.push({ client: masterCerebras, model: 'gpt-oss-120b', label: 'Cerebras gpt-oss-120b (~3000 tok/s)' });
-        solvers.push({ client: masterCerebras, model: 'qwen-3.8-27b', label: 'Cerebras qwen-3.8-27b (~1850 tok/s)' });
-      }
       const groqClient = getClient();
       if (groqClient) {
         solvers.push({ client: groqClient, model: 'qwen/qwen3.8-27b', label: 'Groq qwen/qwen3.8-27b' });
@@ -4110,15 +4100,6 @@ function getNextMasterGroq() {
   return instance;
 }
 const masterGroq = groqInstances.length > 0 ? groqInstances[0] : null;
-
-// Cerebras High-Speed Inference Engine Client (gpt-oss-120b @ 3,000 tok/s, qwen-3.8-27b @ 1,850 tok/s)
-const cerebrasApiKey = process.env.CEREBRAS_API_KEY || '';
-const masterCerebras = (Cerebras && cerebrasApiKey && cerebrasApiKey.startsWith('csk-'))
-  ? new Cerebras({ apiKey: cerebrasApiKey })
-  : null;
-if (masterCerebras) {
-  console.log('[Inference Engine] Cerebras Cloud Wafer-Scale Engine active (gpt-oss-120b / qwen-3.8-27b)');
-}
 
 // Manual AI Answer Trigger Endpoint (Dual WebSocket + REST Direct)
 app.post('/api/telecom/generate', async (req, res) => {
