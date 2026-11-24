@@ -369,10 +369,27 @@
   }
 
   // 4. Sign Out - Immediately Stops All Phone Calls, Media Capture, and Sessions
-  async function logout() {
+  async function logout(e) {
+    if (e && typeof e.stopPropagation === 'function') {
+      try {
+        e.preventDefault();
+        e.stopPropagation();
+      } catch (err) {}
+    }
     if (isLoggingOut) return;
     isLoggingOut = true;
     console.log('[PlanckAuth] Signing out user: terminating active calls, audio recording, screen captures, and WebSockets...');
+
+    // Visual feedback: disable sign out button and display spinner immediately
+    try {
+      const signOutBtns = document.querySelectorAll('#navSignOutBtn');
+      signOutBtns.forEach(btn => {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="w-3 h-3 border-2 border-rose-400 border-t-transparent rounded-full animate-spin shrink-0"></span><span>Signing Out...</span>';
+      });
+      const menus = document.querySelectorAll('#planckUserDropdownMenu');
+      menus.forEach(menu => menu.classList.add('!block'));
+    } catch (err) {}
 
     // 1. Synchronously purge all client authentication tokens & cookies immediately
     const oldUserId = currentUser?.id;
@@ -611,7 +628,7 @@
                   <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-400"></i>
                   <span id="navDropdownUpgradeLabel">${upgradeLabel}</span>
                 </button>
-                <button type="button" onclick="event.stopPropagation(); this.innerHTML='<span class=\'animate-spin w-3 h-3 border-2 border-rose-400 border-t-transparent rounded-full shrink-0\'></span><span>Signing Out...</span>'; window.PlanckAuth.logout();" class="w-full text-left px-3 py-2 text-xs text-rose-400 hover:bg-slate-800/80 flex items-center gap-2 transition cursor-pointer">
+                <button type="button" id="navSignOutBtn" onclick="window.PlanckAuth.logout(event)" class="w-full text-left px-3 py-2 text-xs text-rose-400 hover:bg-slate-800/80 flex items-center gap-2 transition cursor-pointer">
                   <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
                   <span>Sign Out</span>
                 </button>
