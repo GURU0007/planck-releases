@@ -759,6 +759,56 @@
     </div>
   </div>
 
+  <!-- COMPLIANCE & LEGAL WIRETAP CONSENT GATE (Mandatory Lockout until Accepted) -->
+  <div id="complianceGateModal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-[9999] flex items-center justify-center p-3 sm:p-4 hidden font-sans">
+    <div class="relative w-full max-w-lg bg-slate-900 border border-indigo-700/70 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden text-left space-y-3 max-h-[95vh] overflow-y-auto">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-indigo-950/90 border border-indigo-600/70 text-indigo-400 flex items-center justify-center shrink-0 shadow-md">
+          <svg class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+        </div>
+        <div>
+          <h3 class="text-xs sm:text-sm font-bold text-white leading-tight">Legal Compliance &amp; Recording Consent Certification</h3>
+          <p class="text-[10px] text-slate-400">Required prior to unlocking live speech-to-text &amp; AI teleprompting</p>
+        </div>
+      </div>
+
+      <div class="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[10.5px] sm:text-[11px] text-slate-300 leading-relaxed space-y-1.5">
+        <p>
+          Before accessing the Planck.ai Copilot, federal, state, and international telecommunications laws require you to review and certify your compliance with live audio transcription and call recording regulations.
+        </p>
+        <p class="text-slate-400">
+          Under the <strong>US Federal Wiretap Act (18 U.S.C. &sect; 2511)</strong>, the <strong>California Invasion of Privacy Act (Cal. Penal Code &sect; 631/632)</strong>, <strong>Florida Chapter 934</strong>, and all-party consent statutes across 12 US States and international jurisdictions, it is unlawful to intercept, record, or live-transcribe any communication without proper notice and consent.
+        </p>
+      </div>
+
+      <div class="space-y-2 pt-1 text-[10.5px] sm:text-[11px] text-slate-200">
+        <label class="flex items-start gap-2 cursor-pointer bg-slate-950/50 p-2 rounded-xl border border-slate-800 hover:border-slate-700 transition">
+          <input type="checkbox" id="complianceWarrantyCheckbox" onchange="window.updateComplianceButtons()" class="mt-0.5 rounded border-slate-700 text-indigo-600 focus:ring-indigo-500 shrink-0 cursor-pointer" />
+          <span class="leading-snug select-none">
+            I certify and warrant that I will strictly comply with all applicable one-party and all-party recording and wiretap consent laws. In any jurisdiction or communication requiring all-party consent (including California, Florida, Massachusetts, and Washington), I will explicitly notify all participants on the call or meeting before activating audio transcription.
+          </span>
+        </label>
+
+        <label class="flex items-start gap-2 cursor-pointer bg-slate-950/50 p-2 rounded-xl border border-slate-800 hover:border-slate-700 transition">
+          <input type="checkbox" id="complianceIndemnifyCheckbox" onchange="window.updateComplianceButtons()" class="mt-0.5 rounded border-slate-700 text-indigo-600 focus:ring-indigo-500 shrink-0 cursor-pointer" />
+          <span class="leading-snug select-none">
+            I acknowledge that Planck.ai is an assistive productivity, note-taking, and personal teleprompting tool. I understand that covert or unauthorized wiretapping is strictly prohibited, and I agree to assume full legal responsibility and indemnify and hold harmless Planck.ai from any claims or statutory liabilities arising from my use.
+          </span>
+        </label>
+      </div>
+
+      <div class="flex items-center gap-2 pt-1">
+        <button id="complianceConfirmBtn" onclick="window.confirmComplianceCertification()" disabled class="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:hover:bg-emerald-600 text-white font-bold rounded-xl text-xs shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          <span id="complianceConfirmBtnText">I Agree &amp; Certify — Unlock Copilot</span>
+        </button>
+        <button id="complianceDeclineBtn" onclick="window.location.href='/'" class="py-2 px-3 bg-slate-800 hover:bg-red-950/60 hover:text-red-300 text-slate-400 font-medium rounded-xl text-xs transition cursor-pointer shrink-0 border border-slate-700/60">
+          Decline &amp; Exit
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- VIEW 1: DEDICATED Q&A COPILOT (CLEAN MINIMALIST INTERVIEW HUD) -->
   <main id="qaViewContainer" class="flex-1 min-h-0 w-full overflow-hidden flex flex-col p-2.5 sm:p-4 gap-2.5 bg-slate-950">
     
@@ -3216,6 +3266,17 @@
     window.closeAudioHelpModal = closeAudioHelpModal;
 
     async function toggleLiveCaptureClick() {
+      // Compliance Gate Check: Ensure user certified legal compliance before capturing audio!
+      try {
+        const storedUser = localStorage.getItem('planck_user');
+        const u = storedUser ? JSON.parse(storedUser) : null;
+        if (u && !u.complianceCertified && !u.compliance_certified) {
+          const m = document.getElementById('complianceGateModal');
+          if (m) m.classList.remove('hidden');
+          return;
+        }
+      } catch(e) {}
+
       if (isCapturingAudio) {
         stopLiveCapture();
         return;
@@ -3992,6 +4053,97 @@
             connectSpectator();
           }
         }
+      });
+    }
+
+    // ========================================================
+    // TELECOMMUNICATIONS & WIRETAP COMPLIANCE GATE CONTROLLER
+    // ========================================================
+    window.updateComplianceButtons = function() {
+      const w = document.getElementById('complianceWarrantyCheckbox');
+      const i = document.getElementById('complianceIndemnifyCheckbox');
+      const btn = document.getElementById('complianceConfirmBtn');
+      if (btn) {
+        btn.disabled = !(w && w.checked && i && i.checked);
+      }
+    };
+
+    window.checkComplianceGate = function() {
+      try {
+        const storedUser = localStorage.getItem('planck_user');
+        const user = storedUser ? JSON.parse(storedUser) : null;
+        const modal = document.getElementById('complianceGateModal');
+        if (!modal) return;
+
+        // If user has already certified, keep modal permanently hidden
+        if (user && (user.complianceCertified || user.compliance_certified)) {
+          modal.classList.add('hidden');
+          return;
+        }
+
+        // If user is authenticated but has not yet certified, show hard lockout modal
+        if (user && user.id) {
+          modal.classList.remove('hidden');
+        }
+      } catch(e) {}
+    };
+
+    window.confirmComplianceCertification = async function() {
+      const btn = document.getElementById('complianceConfirmBtn');
+      const text = document.getElementById('complianceConfirmBtnText');
+      if (btn) btn.disabled = true;
+      if (text) text.textContent = 'Certifying...';
+
+      const token = localStorage.getItem('planck_auth_token') || '';
+      const refreshToken = localStorage.getItem('planck_refresh_token') || '';
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (refreshToken) headers['x-refresh-token'] = refreshToken;
+
+      try {
+        const res = await fetch('/api/compliance/certify', {
+          method: 'POST',
+          headers,
+          credentials: 'same-origin',
+          body: JSON.stringify({ token, refreshToken })
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          try {
+            const storedUser = localStorage.getItem('planck_user');
+            if (storedUser) {
+              const u = JSON.parse(storedUser);
+              u.complianceCertified = true;
+              u.compliance_certified = true;
+              u.complianceCertifiedAt = data.certifiedAt;
+              localStorage.setItem('planck_user', JSON.stringify(u));
+            }
+          } catch(e) {}
+
+          const modal = document.getElementById('complianceGateModal');
+          if (modal) modal.classList.add('hidden');
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast('🛡️ Compliance certified. Copilot unlocked.');
+          }
+        } else {
+          alert(data.error || 'Failed to record compliance certification. Please try again.');
+          if (btn) btn.disabled = false;
+          if (text) text.textContent = 'I Agree & Certify — Unlock Copilot';
+        }
+      } catch (err) {
+        console.error('[Compliance Certify Error]:', err);
+        const modal = document.getElementById('complianceGateModal');
+        if (modal) modal.classList.add('hidden');
+      }
+    };
+
+    window.addEventListener('DOMContentLoaded', () => {
+      setTimeout(window.checkComplianceGate, 400);
+      setTimeout(window.checkComplianceGate, 1200);
+    });
+    if (window.PlanckAuth && typeof window.PlanckAuth.onAuthStateChanged === 'function') {
+      window.PlanckAuth.onAuthStateChanged(() => {
+        setTimeout(window.checkComplianceGate, 200);
       });
     }
   </script>
