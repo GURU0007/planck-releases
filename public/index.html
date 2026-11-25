@@ -132,7 +132,7 @@
     <div class="flex items-center space-x-2 sm:space-x-2.5">
       <!-- Dual Mode Selector: Tab Audio vs Mic Audio (Visible in General Mode, hidden in strict single-mode) -->
       <div id="audioSourceSelector" class="hidden items-center bg-slate-900 rounded-lg p-0.5 border border-slate-800 text-xs shrink-0">
-        <button id="sourceTabBtn" class="px-2.5 py-1 rounded-md font-semibold bg-indigo-600 text-white shadow-xs transition flex items-center gap-1" title="Tab Audio: Intercept call audio (Interviewer only, zero mic capture)">
+        <button id="sourceTabBtn" class="px-2.5 py-1 rounded-md font-semibold bg-indigo-600 text-white shadow-xs transition flex items-center gap-1" title="Tab Audio: Stream call audio (Zero microphone feedback)">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
           <span>Tab Audio</span>
         </button>
@@ -230,7 +230,7 @@
             <i id="emptyPlaceholderIcon" data-lucide="headphones" class="w-5 h-5 text-indigo-400"></i>
           </div>
           <p id="emptyPlaceholderText" class="text-xs sm:text-sm text-center max-w-md px-2 text-slate-300 font-medium leading-relaxed">
-            Select <strong>"Start Listening"</strong> to begin intercepting interview questions in sub-150ms.
+            Select <strong>"Start Listening"</strong> to begin transcribing interview questions in sub-150ms.
           </p>
         </div>
       </div>

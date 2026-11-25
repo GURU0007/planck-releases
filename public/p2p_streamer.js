@@ -508,12 +508,12 @@
               placeholder.innerHTML = `
                 <svg class="w-8 h-8 text-amber-400/80 mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
                 <span class="text-xs font-bold text-amber-300">Candidate Laptop Not Connected</span>
-                <span class="text-[10px] text-slate-400 max-w-xs text-center">Open Planck Stealth App on your candidate laptop:</span>
+                <span class="text-[10px] text-slate-400 max-w-xs text-center">Open Planck Desktop App on your candidate laptop:</span>
                 <div class="mt-2 flex items-center gap-2">
-                  <a href="/download/stealth-mac" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-white font-semibold px-2.5 py-1 rounded-lg border border-slate-700 flex items-center gap-1 transition" title="Download for macOS (.dmg)">
+                  <a href="/download/desktop-mac" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-white font-semibold px-2.5 py-1 rounded-lg border border-slate-700 flex items-center gap-1 transition" title="Download for macOS (.dmg)">
                     <span>🍏</span><span>macOS .dmg</span>
                   </a>
-                  <a href="/download/stealth-exe" download="Planck-Stealth-Setup.exe" class="text-[11px] bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-lg border border-emerald-500 shadow-sm flex items-center gap-1 transition" title="Download for Windows (.exe - No ZIP Extraction)">
+                  <a href="/download/desktop-exe" download="Planck-Desktop-Setup.exe" class="text-[11px] bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-lg border border-emerald-500 shadow-sm flex items-center gap-1 transition" title="Download for Windows (.exe - Single Click)">
                     <span>🪟</span><span>Windows .exe</span>
                   </a>
                 </div>

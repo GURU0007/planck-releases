@@ -1,7 +1,7 @@
 // =========================================================================
 // PLANCK.AI: Multi-Screenshot LeetCode & Coding Problem Solver Engine
 // Multi-shot Capture (Up to 5 Screenshots) + Global Hotkey (Ctrl+Shift+S) + Clipboard Paste (Ctrl+V)
-// 100% Stealth & Screen-share Invisible
+// High-Performance Desktop Eye-Line Overlay
 // =========================================================================
 
 (function(window) {
@@ -558,7 +558,7 @@
             <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/></svg>
             <span>Snap: <kbd class="px-1 bg-slate-800 rounded text-slate-300">Ctrl+Shift+S</kbd> • Paste: <kbd class="px-1 bg-slate-800 rounded text-slate-300">Ctrl+V</kbd> (Cap limit: 5)</span>
           </div>
-          <span class="text-emerald-400 font-semibold hidden sm:inline">100% Invisible to Zoom Screen-share</span>
+          <span class="text-emerald-400 font-semibold hidden sm:inline">Clean Desktop Eye-Line Overlay</span>
         </div>
       </div>
 
