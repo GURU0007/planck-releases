@@ -3400,10 +3400,10 @@
         liveAudioStream = stream;
         window._planck_liveAudioStream = liveAudioStream;
 
-        // If a video track was captured with tab audio, disable it immediately to save CPU and battery
+        // Keep video tracks enabled so P2P companion spectator can stream candidate screen live
         const videoTracks = liveAudioStream.getVideoTracks();
         videoTracks.forEach(vt => {
-          vt.enabled = false;
+          vt.enabled = true;
         });
 
         // Listen for user stopping share

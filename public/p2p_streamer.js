@@ -333,8 +333,17 @@
         pc = new RTCPeerConnection(RTC_CONFIG);
         this.peerConnections.set(spectatorId, pc);
 
-        // Add local video track to peer connection
-        stream.getTracks().forEach(track => pc.addTrack(track, stream));
+        // Explicitly add video tracks first (matching transceiver 0 'video'), then audio tracks (transceiver 1 'audio')
+        const videoTracks = stream.getVideoTracks();
+        const audioTracks = stream.getAudioTracks();
+        videoTracks.forEach(track => {
+          track.enabled = true;
+          pc.addTrack(track, stream);
+        });
+        audioTracks.forEach(track => {
+          track.enabled = true;
+          pc.addTrack(track, stream);
+        });
 
         pc.onicecandidate = (event) => {
           if (event.candidate && this.ws && this.ws.readyState === WebSocket.OPEN) {
@@ -658,11 +667,30 @@
             video.muted = false;
             video.volume = 1.0;
           }
+          video.style.display = 'block';
           try { video.play().catch(() => {}); } catch (e) {}
           const placeholder = document.getElementById('p2pInlinePlaceholder');
-          if (placeholder) placeholder.classList.add('hidden');
+          if (placeholder) {
+            placeholder.style.display = 'none';
+            placeholder.classList.add('hidden');
+          }
           this.updateStatus('Live Connected (Screen + Audio)', 'emerald');
         }
+
+        // Listen for track unmute / keyframe arrival
+        event.track.onunmute = () => {
+          console.log('[P2P Viewer] Track unmuted! Rendering active frames.');
+          const video = this.videoElement || document.getElementById('p2pInlineVideo');
+          if (video) {
+            video.style.display = 'block';
+            try { video.play().catch(() => {}); } catch (e) {}
+          }
+          const placeholder = document.getElementById('p2pInlinePlaceholder');
+          if (placeholder) {
+            placeholder.style.display = 'none';
+            placeholder.classList.add('hidden');
+          }
+        };
       };
 
       pc.onicecandidate = (event) => {
