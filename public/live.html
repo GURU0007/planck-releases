@@ -1129,7 +1129,7 @@
     // Spectator Client Logic (Account-Specific Channel)
     const urlParams = new URLSearchParams(window.location.search);
     function getLiveRoomId() {
-      const urlRoom = urlParams.get('room');
+      const urlRoom = urlParams.get('room') || urlParams.get('roomId');
       if (urlRoom && urlRoom !== 'main_room' && urlRoom !== 'user_stealth' && urlRoom !== 'user_guest') {
         return urlRoom.trim();
       }

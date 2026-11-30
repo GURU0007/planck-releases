@@ -14,7 +14,16 @@
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
       { urls: 'stun:stun2.l.google.com:19302' },
-      { urls: 'stun:stun.cloudflare.com:3478' }
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      {
+        urls: [
+          'turn:openrelay.metered.ca:80',
+          'turn:openrelay.metered.ca:443',
+          'turn:openrelay.metered.ca:443?transport=tcp'
+        ],
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
     ],
     iceCandidatePoolSize: 2
   };
@@ -22,7 +31,13 @@
   class PlanckP2PStreamer {
     constructor() {
       this.isExplicitSpectator = new URLSearchParams(window.location.search).get('spectator') === 'true';
-      this.isElectronHost = Boolean(window._isElectronStealthApp || window.location.search.includes('stealth'));
+      this.isElectronHost = Boolean(
+        window._isElectronStealthApp ||
+        (document.documentElement && document.documentElement.classList.contains('is-stealth-app')) ||
+        (window.navigator && window.navigator.userAgent && window.navigator.userAgent.toLowerCase().includes('electron')) ||
+        window.location.search.includes('stealth') ||
+        window.location.search.includes('app=stealth')
+      );
       this.isWatching = false;
       this.ws = null;
       this.activeHostStream = null;
@@ -185,7 +200,7 @@
 
       // 2. Incoming WebRTC signal from a spectator
       if (msg.type === 'p2p_signal' && msg.fromSpectatorId && msg.data) {
-        if (!isCapturing) {
+        if (!isCapturing && !isStealthHost) {
           console.warn('[P2P Host] Rejecting stream request: Candidate has not clicked [Start] yet.');
           if (this.ws && this.ws.readyState === WebSocket.OPEN) {
             this.ws.send(JSON.stringify({
@@ -204,7 +219,7 @@
 
       // 3. Remote trigger to snap & solve code from spectator
       if (msg.type === 'p2p_remote_snap') {
-        if (!isCapturing) {
+        if (!isCapturing && !isStealthHost) {
           console.warn('[P2P Host] Remote snap blocked: Candidate has not clicked [Start].');
           if (this.ws && this.ws.readyState === WebSocket.OPEN) {
             this.ws.send(JSON.stringify({
@@ -626,12 +641,24 @@
       pc.ontrack = (event) => {
         console.log('[P2P Viewer] Track received from candidate:', event.track.kind);
         const video = this.videoElement || document.getElementById('p2pInlineVideo');
-        if (video && event.streams && event.streams[0]) {
-          video.srcObject = event.streams[0];
+        if (video) {
+          let stream = (event.streams && event.streams[0]) ? event.streams[0] : null;
+          if (!stream) {
+            if (!video.srcObject) {
+              stream = new MediaStream();
+              video.srcObject = stream;
+            } else {
+              stream = video.srcObject;
+            }
+            try { stream.addTrack(event.track); } catch (e) {}
+          } else {
+            video.srcObject = stream;
+          }
           if (this.isAudioUnmuted) {
             video.muted = false;
             video.volume = 1.0;
           }
+          try { video.play().catch(() => {}); } catch (e) {}
           const placeholder = document.getElementById('p2pInlinePlaceholder');
           if (placeholder) placeholder.classList.add('hidden');
           this.updateStatus('Live Connected (Screen + Audio)', 'emerald');
