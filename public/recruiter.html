@@ -1464,13 +1464,16 @@
       let wsUrl = `${protocol}//${window.location.host}/ws?spectator=true&mode=recruiter&roomId=${encodeURIComponent(roomId)}`;
       const token = window.PlanckAuth ? window.PlanckAuth.getToken() : null;
       const refreshToken = window.PlanckAuth ? window.PlanckAuth.getRefreshToken() : null;
-      if (token) wsUrl += `&authToken=${encodeURIComponent(token)}`;
-      if (refreshToken) wsUrl += `&refreshToken=${encodeURIComponent(refreshToken)}`;
 
       socket = new WebSocket(wsUrl);
 
       socket.onopen = () => {
         console.log('[Recruiter Dashboard] Connected to WebSocket');
+        if (token || refreshToken) {
+          try {
+            socket.send(JSON.stringify({ type: 'auth_token', token, refreshToken }));
+          } catch (e) {}
+        }
         phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
         phoneStatusText.textContent = 'Carrier Bridge Ready';
         // Register current answer style with server (default: short / concise)

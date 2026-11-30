@@ -829,9 +829,6 @@ function connectBackendWs(sampleRate) {
   if (hostRoomPin) {
     wsUrl += `&pin=${encodeURIComponent(hostRoomPin)}`;
   }
-  if (token) {
-    wsUrl += `&authToken=${encodeURIComponent(token)}`;
-  }
   
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
     try { ws.close(); } catch (e) {}
@@ -841,6 +838,11 @@ function connectBackendWs(sampleRate) {
 
   ws.onopen = () => {
     console.log('[WebSocket] Connected to backend');
+    if (token) {
+      try {
+        ws.send(JSON.stringify({ type: 'auth_token', token }));
+      } catch (e) {}
+    }
     if (!scriptProcessor) {
       setupAudioProcessing();
     }

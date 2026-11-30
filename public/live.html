@@ -1396,14 +1396,17 @@
       const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
       let wsUrl = `${protocol}//${window.location.host}/ws?spectator=true&roomId=${encodeURIComponent(roomId)}`;
       if (roomPin) wsUrl += `&pin=${encodeURIComponent(roomPin)}`;
-      if (token) wsUrl += `&authToken=${encodeURIComponent(token)}`;
-      if (refreshToken) wsUrl += `&refreshToken=${encodeURIComponent(refreshToken)}`;
 
       specWs = new WebSocket(wsUrl);
 
       let specHeartbeat = null;
       specWs.onopen = () => {
         console.log('[Spectator] Connected to room:', roomId);
+        if (token || refreshToken) {
+          try {
+            specWs.send(JSON.stringify({ type: 'auth_token', token, refreshToken }));
+          } catch (e) {}
+        }
         try {
           specWs.send(JSON.stringify({
             type: 'set_answer_style',
@@ -3413,8 +3416,6 @@
         const refreshToken = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
         let wsUrl = `${protocol}//${window.location.host}/ws?sampleRate=${sampleRate}&roomId=${encodeURIComponent(roomId)}`;
         if (roomPin) wsUrl += `&pin=${encodeURIComponent(roomPin)}`;
-        if (token) wsUrl += `&authToken=${encodeURIComponent(token)}`;
-        if (refreshToken) wsUrl += `&refreshToken=${encodeURIComponent(refreshToken)}`;
 
         liveHostWs = new WebSocket(wsUrl);
         liveHostWs.binaryType = 'arraybuffer';
@@ -3515,10 +3516,11 @@
 
         liveHostWs.onclose = (event) => {
           console.warn('[Live Capture] Host WebSocket closed. Code:', event?.code, 'Reason:', event?.reason);
-          if (isCapturingAudio) stopLiveCapture();
+          stopLiveCapture();
         };
         liveHostWs.onerror = (err) => {
           console.error('[Live Capture] Host WebSocket error:', err);
+          stopLiveCapture();
         };
 
         audioTracks[0].onended = () => {
