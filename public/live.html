@@ -242,6 +242,12 @@
         <span>Pin</span>
       </button>
 
+      <!-- 🔗 Copy Spectator / Companion Link -->
+      <button id="copySpectatorBtn" onclick="copySpectatorLink()" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-cyan-400 transition shrink-0 cursor-pointer flex items-center gap-1 text-xs font-semibold" title="Copy Companion / Spectator Link to Watch Screen Live">
+        <span class="text-xs">🔗</span>
+        <span class="hidden sm:inline">Spectator</span>
+      </button>
+
       <!-- 📄 Upload Resume & Context Button -->
       <button id="liveContextBtn" onclick="openLiveContextModal()" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-indigo-400 transition shrink-0 cursor-pointer flex items-center gap-1.5" title="Upload Resume & Job Context">
         <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -2441,6 +2447,21 @@
 
 
     // Gap A: Pin Window Directly Below Webcam (Top-Center Eye-Line Pin Mode)
+    function copySpectatorLink() {
+      const currentRoom = getLiveRoomId();
+      const spectatorUrl = `${window.location.origin}/live?room=${encodeURIComponent(currentRoom)}&spectator=true`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(spectatorUrl).then(() => {
+          alert(`Spectator Link Copied!\n\n${spectatorUrl}\n\nOpen this link on your phone, iPad, or another computer to watch your screen live.`);
+        }).catch(() => {
+          prompt('Copy your spectator link:', spectatorUrl);
+        });
+      } else {
+        prompt('Copy your spectator link:', spectatorUrl);
+      }
+    }
+    window.copySpectatorLink = copySpectatorLink;
+
     function snapWindowToWebcam() {
       const snapBtn = document.getElementById('snapCameraBtn');
       // Always enforce the exact compact eye-line dimensions (500px wide, centered under webcam)
