@@ -41,6 +41,17 @@
     console.warn('[URL Sanitizer]', e);
   }
 
+  // -------------------------------------------------------------------------
+  // Zero-Bloat JWT Guard: Purge legacy oversized tokens (>4KB) that trigger HTTP 431 on Cloudflare/Render
+  // -------------------------------------------------------------------------
+  try {
+    const legacyToken = localStorage.getItem('planck_auth_token');
+    if (legacyToken && legacyToken.length > 4000) {
+      console.warn('[PlanckAuth] Purged oversized legacy token (' + legacyToken.length + ' bytes) from localStorage');
+      localStorage.removeItem('planck_auth_token');
+    }
+  } catch (e) {}
+
   function escapeHtml(str) {
     if (!str || typeof str !== 'string') return '';
     return str
@@ -102,8 +113,13 @@
       return { user: null, subscription: null };
     }
     try {
-      const storedToken = localStorage.getItem('planck_auth_token') || '';
+      let storedToken = localStorage.getItem('planck_auth_token') || '';
       const storedRefreshToken = localStorage.getItem('planck_refresh_token') || '';
+      if (storedToken && storedToken.length > 4000) {
+        console.warn('[PlanckAuth] Clearing oversized legacy auth token (' + storedToken.length + ' bytes)');
+        localStorage.removeItem('planck_auth_token');
+        storedToken = '';
+      }
       const headers = { 'Accept': 'application/json' };
       if (storedToken) {
         headers['Authorization'] = `Bearer ${storedToken}`;
@@ -2552,7 +2568,12 @@
   }
 
   function getToken() {
-    return localStorage.getItem('planck_auth_token') || '';
+    const token = localStorage.getItem('planck_auth_token') || '';
+    if (token && token.length > 4000) {
+      try { localStorage.removeItem('planck_auth_token'); } catch (e) {}
+      return '';
+    }
+    return token;
   }
 
   function getRefreshToken() {

@@ -1638,12 +1638,12 @@ app.post('/api/context', async (req, res) => {
           updatedAt: Date.now()
         });
 
-        // Persist to Supabase auth user_metadata
+        // Persist to Supabase auth user_metadata (truncate candidate_context to prevent JWT bloat and HTTP 431 errors)
         try {
           await supabase.auth.admin.updateUserById(activeUserId, {
             user_metadata: {
               ...authData.user.user_metadata,
-              candidate_context: cleanContext,
+              candidate_context: cleanContext ? cleanContext.slice(0, 300) : '',
               target_role: cleanRole
             }
           });
@@ -5695,6 +5695,32 @@ wss.on('connection', async (ws, req) => {
             if (supabase) {
               flushBatchBilling().catch(e => console.warn('[Recruiter Stop Billing Flush Error]:', e.message));
             }
+          }
+        }
+        if (parsed.type === 'auth_token' && (parsed.token || parsed.refreshToken) && supabase) {
+          try {
+            const authData = await getAuthenticatedUser(parsed.token, parsed.refreshToken);
+            if (authData) {
+              check.user = authData.user;
+              check.subscription = authData.subscription;
+              if (room) {
+                room.authUser = authData.user;
+                room.userSub = authData.subscription;
+              }
+              const isFree = (authData.subscription.plan_tier || 'free') === 'free';
+              const catBal = isFree
+                ? (roomId.startsWith('recruiter_') ? Math.min(10, authData.subscription.minutes_recruiter ?? 10) : Math.min(10, authData.subscription.minutes_interview ?? 10))
+                : authData.subscription.minutes_balance;
+              ws.send(JSON.stringify({
+                type: 'quota_update',
+                isFreeTrial: isFree,
+                category: roomId.startsWith('recruiter_') ? 'recruiter' : 'interview',
+                categoryBalance: catBal,
+                minutesBalance: authData.subscription.minutes_balance
+              }));
+            }
+          } catch (authErr) {
+            console.warn('[Spectator WS auth_token Error]:', authErr.message);
           }
         }
         if (parsed.type === 'set_answer_style' && room) {
