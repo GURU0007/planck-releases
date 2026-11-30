@@ -638,10 +638,6 @@ function promptStartBeforeInstantAnswer() {
 }
 
 async function triggerInstantAnswer() {
-  if (!isRecording) {
-    const started = await promptStartBeforeInstantAnswer();
-    if (!started || !isRecording) return;
-  }
   if (!lastTranscriptText) {
     console.log('[Trigger] No transcript text to answer yet.');
     if (answerStatusBadge) {
@@ -1346,10 +1342,6 @@ function renderLiveTranscript(text, isFinal, speakerId) {
       const btn = bubbleActions.querySelector('.manual-answer-btn');
       const capturedFullQuestion = fullText;
       btn.onclick = async () => {
-        if (!isRecording) {
-          const started = await promptStartBeforeInstantAnswer();
-          if (!started || !isRecording) return;
-        }
         if (ws && ws.readyState === WebSocket.OPEN) {
           console.log('[Manual Trigger] Sending question:', capturedFullQuestion);
           ws.send(JSON.stringify({ type: 'trigger_manual_answer', text: capturedFullQuestion }));

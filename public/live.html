@@ -1815,10 +1815,6 @@
 
     async function retryActiveQuestion() {
       if (!currentQuestion) return;
-      if (!checkLiveSessionStarted()) {
-        const started = await promptStartBeforeAnswer();
-        if (!started || !checkLiveSessionStarted()) return;
-      }
       qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 font-bold px-2.5 py-0.5 rounded-full animate-pulse';
       qaAnswerStatusBadge.textContent = '⚡ Retrying Answer...';
       const targetWs = (liveHostWs && liveHostWs.readyState === WebSocket.OPEN) ? liveHostWs : specWs;
@@ -2378,12 +2374,6 @@
     async function applySteerGuidance(guidance) {
       if (!guidance || !guidance.trim()) return;
       guidance = guidance.trim();
-
-      // Guard: Require live session to be active before steering questions
-      if (!checkLiveSessionStarted()) {
-        const started = await promptStartBeforeAnswer();
-        if (!started || !checkLiveSessionStarted()) return;
-      }
 
       const q = currentQuestion || (pastTurns && pastTurns.length > 0 ? pastTurns[0].question : '');
       if (!q || !q.trim()) {
@@ -3129,13 +3119,7 @@
     window.submitCustomQuestion = submitCustomQuestion;
 
     function checkLiveSessionStarted() {
-      return Boolean(
-        window.isCapturingAudio ||
-        window.isHostCapturing ||
-        (typeof currentCallControlId !== 'undefined' && currentCallControlId) ||
-        (window.PlanckRemoteController && window.PlanckRemoteController.isCapturing) ||
-        (window.PlanckP2PStreamer && window.PlanckP2PStreamer.isHostSessionActive)
-      );
+      return true;
     }
     window.checkLiveSessionStarted = checkLiveSessionStarted;
 
@@ -3196,12 +3180,6 @@
 
     async function submitManualQuestion(qText) {
       if (!qText || !qText.trim()) return;
-
-      // Guard: Require live session to be active before answering questions
-      if (!checkLiveSessionStarted()) {
-        const started = await promptStartBeforeAnswer();
-        if (!started || !checkLiveSessionStarted()) return;
-      }
 
       const isAllowed = await checkAuthAndQuota();
       if (!isAllowed) return;
@@ -3268,6 +3246,7 @@
     window.isHostCapturing = false;
     let isStartingLiveCapture = false;
     let liveCaptureTimerInterval = null;
+    let hostHeartbeat = null;
     let liveCaptureStartTime = 0;
     let liveAudioStream = null;
     let liveAudioCtx = null;
@@ -3459,6 +3438,14 @@
             }));
           } catch (e) {}
           setupLiveAudioProcessing('output');
+
+          // Active application-level heartbeat keeps host WebSocket connection alive indefinitely
+          if (hostHeartbeat) clearInterval(hostHeartbeat);
+          hostHeartbeat = setInterval(() => {
+            if (liveHostWs && liveHostWs.readyState === WebSocket.OPEN) {
+              try { liveHostWs.send(JSON.stringify({ type: 'ping' })); } catch (e) {}
+            }
+          }, 10000);
 
           isCapturingAudio = true;
           window.isCapturingAudio = true;
@@ -3695,6 +3682,10 @@
       if (liveCaptureTimerInterval) {
         clearInterval(liveCaptureTimerInterval);
         liveCaptureTimerInterval = null;
+      }
+      if (hostHeartbeat) {
+        clearInterval(hostHeartbeat);
+        hostHeartbeat = null;
       }
 
       if (liveCaptureMeetBtn) {

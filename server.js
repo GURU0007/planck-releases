@@ -4378,14 +4378,6 @@ app.post('/api/telecom/generate', async (req, res) => {
   }
 
   const isSilent = Boolean(silent);
-  // Active session gate: Block generating answers unless a live audio session or phone call is active
-  if (!isSilent && !isRoomSessionActive(targetRoomId)) {
-    console.warn(`[Session Guard Blocked] REST /api/telecom/generate rejected for inactive room "${targetRoomId}"`);
-    return res.status(403).json({
-      error: 'session_not_started',
-      message: 'A live session must be active before generating answers. Please start listening or connect a call first.'
-    });
-  }
 
   console.log(`[REST Trigger Answer] Generating for: "${text.substring(0, 80)}..." in room "${targetRoomId}" with guidance: "${guidance || 'default'}" (style: ${style || 'default'}, silent: ${isSilent})`);
 
@@ -5754,16 +5746,7 @@ wss.on('connection', async (ws, req) => {
             return;
           }
 
-          // Active session gate: Block generating answers unless a live audio session or phone call is active
-          if (!isRoomSessionActive(roomId)) {
-            console.warn(`[Session Guard Blocked] trigger_manual_answer rejected for inactive room "${roomId}"`);
-            ws.send(JSON.stringify({
-              type: 'session_required',
-              message: 'A live session must be active before generating answers. Please start listening or answer a call first.'
-            }));
-            return;
-          }
-          // Clear turn buffer for the next question immediately
+            // Clear turn buffer for the next question immediately
           clearRoomSpeechBuffer(roomId);
           if (room) {
             clearRoomSpeechBuffer(Array.from(liveRooms.entries()).find(([_, r]) => r === room)?.[0] || roomId);
@@ -6297,15 +6280,19 @@ wss.on('connection', async (ws, req) => {
 
   startDeepgramSession();
 
-  // Active ping-pong heartbeat (10s) with dead-socket termination to prevent 60-second cloud proxy ghost connections
+  // Active ping-pong heartbeat (10s) with activity timestamp to prevent premature disconnection
   ws.isAlive = true;
+  ws.lastActivity = Date.now();
   ws.on('pong', () => {
     ws.isAlive = true;
+    ws.lastActivity = Date.now();
   });
 
   const serverPingInterval = setInterval(() => {
-    if (ws.isAlive === false) {
-      console.log(`[WS Heartbeat] Dead socket detected for room ${roomId}, terminating immediately.`);
+    const idleMs = Date.now() - (ws.lastActivity || 0);
+    // Only terminate if no activity (binary audio, ticks, messages, or pong) has been received for >60s
+    if (ws.isAlive === false && idleMs > 60000) {
+      console.log(`[WS Heartbeat] Dead socket detected for room ${roomId} (idle ${Math.round(idleMs / 1000)}s), terminating.`);
       clearInterval(serverPingInterval);
       try { ws.terminate(); } catch (e) {}
       return;
@@ -6570,6 +6557,8 @@ wss.on('connection', async (ws, req) => {
 
   // Receive binary PCM audio chunks or control messages directly
   ws.on('message', async (message, isBinary) => {
+    ws.isAlive = true;
+    ws.lastActivity = Date.now();
     // Ensure async auth check has settled before testing authUser
     if (!authUser && authPromise) {
       try { await authPromise; } catch (e) {}
@@ -6686,6 +6675,8 @@ wss.on('connection', async (ws, req) => {
       } else if (parsed.type === 'direct_transcript') {
         handleIncomingTranscriptTurn(parsed.transcript || parsed.text || '', parsed.isFinal, parsed.speechFinal, parsed.speaker);
       } else if (parsed.type === 'ping') {
+        ws.isAlive = true;
+        ws.lastActivity = Date.now();
         ws.send(JSON.stringify({ type: 'pong' }));
       } else if (parsed.type === 'set_generation_mode') {
         clientGenerationMode = (parsed.mode === 'manual') ? 'manual' : 'auto';

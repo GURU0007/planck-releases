@@ -1944,12 +1944,6 @@
         return;
       }
 
-      // Guard: Require live recruiter call to be active before generating answers
-      if (!checkRecruiterSessionStarted()) {
-        const started = await promptStartBeforeRecruiterAnswer();
-        if (!started || !checkRecruiterSessionStarted()) return;
-      }
-
       // Restore speechBox value if empty so user can reference it
       if (speechBox && !speechBox.value.trim()) {
         speechBox.value = text;

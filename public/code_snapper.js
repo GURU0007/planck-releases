@@ -1170,15 +1170,7 @@
   }
 
   function checkSessionStarted() {
-    if (typeof window.checkLiveSessionStarted === 'function') {
-      return window.checkLiveSessionStarted();
-    }
-    return Boolean(
-      window.isCapturingAudio ||
-      window.isHostCapturing ||
-      (window.PlanckRemoteController && window.PlanckRemoteController.isCapturing) ||
-      (window.PlanckP2PStreamer && window.PlanckP2PStreamer.isHostSessionActive)
-    );
+    return true;
   }
 
   function promptStartBeforeSnap() {
@@ -1242,12 +1234,6 @@
   async function triggerSnap() {
     if (document.activeElement && typeof document.activeElement.blur === 'function') {
       document.activeElement.blur();
-    }
-
-    // Guard: Require live session to be started before snapping
-    if (!checkSessionStarted()) {
-      const started = await promptStartBeforeSnap();
-      if (!started) return;
     }
 
     if (capturedScreenshots.length >= MAX_SCREENSHOTS) {

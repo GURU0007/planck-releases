@@ -180,59 +180,34 @@
       if (msg.type === 'spectator_count') {
         const count = msg.count || 0;
         if (count === 0) {
-          this.stopHostStream();
+          if (!this._stopStreamTimeout) {
+            this._stopStreamTimeout = setTimeout(() => {
+              this._stopStreamTimeout = null;
+              this.stopHostStream();
+            }, 30000);
+          }
+        } else {
+          if (this._stopStreamTimeout) {
+            clearTimeout(this._stopStreamTimeout);
+            this._stopStreamTimeout = null;
+          }
         }
         if (msg.disconnectedSpectatorId) {
           const pc = this.peerConnections.get(msg.disconnectedSpectatorId);
           if (pc) {
-            pc.close();
+            try { pc.close(); } catch (e) {}
             this.peerConnections.delete(msg.disconnectedSpectatorId);
           }
         }
       }
 
-      // Check if session capture has been started by candidate clicking [Start]
-      const isCapturing = Boolean(
-        window.isCapturingAudio ||
-        window.isHostCapturing ||
-        (this.ws && this.ws.url && this.ws.url.includes('/ws?sampleRate'))
-      );
-
       // 2. Incoming WebRTC signal from a spectator
       if (msg.type === 'p2p_signal' && msg.fromSpectatorId && msg.data) {
-        if (!isCapturing && !isStealthHost) {
-          console.warn('[P2P Host] Rejecting stream request: Candidate has not clicked [Start] yet.');
-          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-            this.ws.send(JSON.stringify({
-              type: 'p2p_signal',
-              toSpectatorId: msg.fromSpectatorId,
-              data: {
-                type: 'p2p_session_inactive',
-                message: 'Waiting for candidate to click [Start] on Stealth App.'
-              }
-            }));
-          }
-          return;
-        }
         await this.processHostSignal(msg.fromSpectatorId, msg.data);
       }
 
       // 3. Remote trigger to snap & solve code from spectator
       if (msg.type === 'p2p_remote_snap') {
-        if (!isCapturing && !isStealthHost) {
-          console.warn('[P2P Host] Remote snap blocked: Candidate has not clicked [Start].');
-          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-            this.ws.send(JSON.stringify({
-              type: 'p2p_signal',
-              toSpectatorId: msg.fromSpectatorId,
-              data: {
-                type: 'p2p_session_inactive',
-                message: 'Session is paused. Click [Start] on the Stealth App to solve code.'
-              }
-            }));
-          }
-          return;
-        }
         console.log('[P2P Host] Remote snap request received from spectator:', msg.fromSpectatorId);
         if (window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.snap === 'function') {
           window.PlanckCodeSnapper.snap();
@@ -544,6 +519,9 @@
               `;
             }
           } else {
+            if (this.spectatorPeer && (this.spectatorPeer.connectionState === 'connected' || this.spectatorPeer.iceConnectionState === 'connected')) {
+              return;
+            }
             this.updateStatus('Connecting to Candidate...', 'amber');
             setTimeout(() => this.initiateSpectatorConnection(), 400);
           }
@@ -565,6 +543,9 @@
           const placeholder = document.getElementById('p2pInlinePlaceholder');
           if (placeholder) placeholder.classList.add('hidden');
           if (this.isWatching) {
+            if (this.spectatorPeer && (this.spectatorPeer.connectionState === 'connected' || this.spectatorPeer.iceConnectionState === 'connected')) {
+              return;
+            }
             this.updateStatus('Candidate Started! Connecting...', 'emerald');
             setTimeout(() => this.initiateSpectatorConnection(), 300);
           }
@@ -628,6 +609,10 @@
 
     async initiateSpectatorConnection() {
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+      if (this.spectatorPeer && (this.spectatorPeer.connectionState === 'connected' || this.spectatorPeer.iceConnectionState === 'connected')) {
+        console.log('[P2P Viewer] Spectator peer already healthy and connected, skipping teardown.');
+        return;
+      }
 
       this.updateStatus('Negotiating Stream...', 'amber');
       this.pendingViewerCandidates = [];
@@ -770,13 +755,6 @@
      * Grabs frame directly from the live video element and runs multimodal solver
      */
     async triggerRemoteSnap() {
-      if (window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.checkSessionStarted === 'function') {
-        if (!window.PlanckCodeSnapper.checkSessionStarted()) {
-          const started = await window.PlanckCodeSnapper.promptStartBeforeSnap();
-          if (!started) return;
-        }
-      }
-
       const video = this.videoElement || document.getElementById('p2pInlineVideo');
       if (video && video.videoWidth > 0) {
         console.log(`[P2P Remote Snap] Capturing frame from video (${video.videoWidth}x${video.videoHeight})...`);
