@@ -196,6 +196,12 @@
           </div>
 
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button id="micListenBtn" type="button" onclick="toggleMicListening()" class="px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/50 text-emerald-300 hover:text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer min-h-[38px] sm:min-h-0 active:scale-95" title="Use computer microphone to listen to speaker/room audio">
+              <i data-lucide="mic" class="w-4 h-4 sm:w-3.5 sm:h-3.5 text-emerald-400"></i>
+              <span class="sm:hidden">Mic</span>
+              <span class="hidden sm:inline">Listen (Mic)</span>
+            </button>
+            <span id="micAudioLevelBadge" class="hidden text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-slate-950 text-emerald-400 border border-emerald-800/60 shrink-0">-60 dB</span>
             <button onclick="clearSpeechBox()" class="px-2.5 sm:px-2 py-1.5 sm:py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs font-medium transition flex items-center gap-1 cursor-pointer min-h-[38px] sm:min-h-0" title="Clear recruiter speech box">
               <i data-lucide="trash-2" class="w-4 h-4 sm:w-3 sm:h-3 text-slate-300 sm:text-slate-400"></i>
               <span class="inline text-xs font-medium">Clear</span>
@@ -214,17 +220,19 @@
 
         <!-- Single Clean Speech Box (Zero inner border/bezel, seamlessly integrated) -->
         <div class="flex-1 min-h-0 relative flex flex-col">
-          <textarea id="recruiterSpeechBox" placeholder="Recruiter's live speech streams here... Tap Generate Answer below for instant talking points." class="w-full h-full bg-transparent border-0 p-1 text-slate-100 text-sm sm:text-base leading-relaxed resize-none focus:outline-none font-sans selection:bg-indigo-500 selection:text-white placeholder:text-slate-500 placeholder:italic"></textarea>
+          <textarea id="recruiterSpeechBox" placeholder="Recruiter's live speech streams here (Phone or Mic)... Tap Generate Answer below for instant talking points." class="w-full h-full bg-transparent border-0 p-1 text-slate-100 text-sm sm:text-base leading-relaxed resize-none focus:outline-none font-sans selection:bg-indigo-500 selection:text-white placeholder:text-slate-500 placeholder:italic"></textarea>
         </div>
 
         <!-- Footer hint -->
-        <div class="mt-0.5 sm:mt-1 pt-0.5 sm:pt-1 border-t border-slate-800/60 flex items-center justify-between text-xs text-slate-400 shrink-0">
-          <div class="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-400">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span class="hidden sm:inline">Silent Inbound Stream Active</span>
-            <span class="sm:hidden">Silent Inbound Active</span>
+        <div class="mt-0.5 sm:mt-1 pt-0.5 sm:pt-1 border-t border-slate-800/60 flex items-center justify-between text-xs text-slate-400 shrink-0 gap-2">
+          <div class="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-400 min-w-0 truncate">
+            <span id="speechStreamStatusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+            <span id="speechStreamStatusText" class="truncate">Silent Inbound Stream Active</span>
+            <button id="micAutoToggleBtn" type="button" onclick="toggleMicAutoAnswer()" class="hidden ml-1 px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-300 transition cursor-pointer shrink-0" title="Toggle automatic answering on speaker pause vs manual Space/Enter">
+              Auto-Answer: Off
+            </button>
           </div>
-          <div class="hidden sm:flex text-[11px] text-slate-400 items-center gap-1.5">
+          <div class="hidden sm:flex text-[11px] text-slate-400 items-center gap-1.5 shrink-0">
             <span>Hit <kbd class="px-1.5 py-0.5 bg-slate-800 rounded font-mono text-white text-[10px] border border-slate-700">Space</kbd> or <kbd class="px-1.5 py-0.5 bg-slate-800 rounded font-mono text-white text-[10px] border border-slate-700">Enter</kbd> to generate answer</span>
           </div>
         </div>
@@ -941,6 +949,19 @@
     let callSeconds = 0;
     let currentRemainingMinutes = 10;
 
+    // Microphone Listening State (Captures speaker/computer/room audio via Deepgram Nova-3)
+    let isMicListening = false;
+    let micSocket = null;
+    let micStream = null;
+    let micAudioCtx = null;
+    let micProcessor = null;
+    let micHeartbeatTimer = null;
+    let micTimerInterval = null;
+    let micStartTime = 0;
+    let micFinalPhrases = [];
+    let micAutoAnswer = false;
+    let lastMicMeterUpdate = 0;
+
     function normalizeQuestionKey(text) {
       if (!text) return '';
       return String(text).trim().toLowerCase().replace(/[^\w\s]/g, '').replace(/\s+/g, ' ');
@@ -1414,6 +1435,9 @@
       if (socket && socket.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'set_answer_style', style: currentStyle, roomId }));
       }
+      if (micSocket && micSocket.readyState === WebSocket.OPEN) {
+        micSocket.send(JSON.stringify({ type: 'set_answer_style', style: currentStyle, roomId }));
+      }
 
       // 1. Instant switch: check active current turn answers
       if (currentTurnAnswers[style]) {
@@ -1728,10 +1752,28 @@
           if (questionAnsweredPendingNextTurn) {
             questionAnsweredPendingNextTurn = false;
             currentTurnAnswers = { question: '', short: '', deep: '' };
+            micFinalPhrases = [];
             speechBox.value = '';
           }
 
-          const rawText = data.cumulativeText || data.text || '';
+          let rawText = '';
+          if (data.cumulativeText !== undefined && data.cumulativeText !== null && data.cumulativeText !== '') {
+            rawText = data.cumulativeText;
+          } else {
+            const chunk = (data.text || '').trim();
+            if (data.isFinal) {
+              if (chunk) {
+                const last = micFinalPhrases[micFinalPhrases.length - 1];
+                if (!last || last.toLowerCase() !== chunk.toLowerCase()) {
+                  micFinalPhrases.push(chunk);
+                }
+              }
+              rawText = micFinalPhrases.join(' ').trim();
+            } else {
+              rawText = [...micFinalPhrases, chunk].filter(Boolean).join(' ').trim();
+            }
+          }
+
           const cleanedText = cleanSpeech(rawText);
           speechBox.value = cleanedText;
           speechBox.scrollTop = speechBox.scrollHeight;
@@ -1764,6 +1806,8 @@
         currentQuestionText = data.question;
         currentTurnAnswers.question = data.question;
         activeAnswerTokens = '';
+        micFinalPhrases = [];
+        questionAnsweredPendingNextTurn = true;
         const incomingStyle = data.answerStyle || activeGeneratingStyle || currentStyle;
         activeGeneratingStyle = incomingStyle;
         currentStyle = incomingStyle;
@@ -1846,6 +1890,7 @@
     function clearSpeechBox(sendWs = true) {
       questionAnsweredPendingNextTurn = false;
       currentTurnAnswers = { question: '', short: '', deep: '' };
+      micFinalPhrases = [];
       const speechBox = document.getElementById('recruiterSpeechBox');
       if (speechBox) speechBox.value = '';
       const badge = document.getElementById('speechWordCountBadge');
@@ -1853,10 +1898,343 @@
         badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold border border-slate-700/50';
         badge.textContent = '0 words';
       }
-      if (sendWs && socket && socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify({ type: 'clear_speech', roomId }));
+      if (sendWs) {
+        if (micSocket && micSocket.readyState === WebSocket.OPEN) {
+          micSocket.send(JSON.stringify({ type: 'clear_speech', roomId }));
+        } else if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ type: 'clear_speech', roomId }));
+        }
       }
     }
+
+    // --- MICROPHONE LISTEN ENGINE (Listens to computer speaker / room audio via Deepgram Nova-3) ---
+    function updateMicListeningUI(active) {
+      const btn = document.getElementById('micListenBtn');
+      const meter = document.getElementById('micAudioLevelBadge');
+      const statusText = document.getElementById('speechStreamStatusText');
+      const statusDot = document.getElementById('speechStreamStatusDot');
+      const autoBtn = document.getElementById('micAutoToggleBtn');
+      const recruiterSpeechLabel = document.getElementById('recruiterSpeechLabel');
+      const pulseDot = document.getElementById('recruiterPulseDot');
+
+      if (active) {
+        if (btn) {
+          btn.className = 'px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-lg bg-rose-600 hover:bg-rose-500 border border-rose-400/60 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer min-h-[38px] sm:min-h-0 active:scale-95 shadow-md shadow-rose-600/30';
+          btn.innerHTML = '<i data-lucide="square" class="w-3.5 h-3.5 fill-white"></i><span class="sm:hidden">Stop</span><span class="hidden sm:inline">Stop Mic</span>';
+        }
+        if (meter) meter.classList.remove('hidden');
+        if (autoBtn) {
+          autoBtn.classList.remove('hidden');
+          updateMicAutoToggleUI();
+        }
+        if (statusText) statusText.textContent = 'Mic Active • Listening to Computer/Room Audio';
+        if (statusDot) statusDot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping shrink-0';
+        if (pulseDot) pulseDot.className = 'w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-rose-500 animate-ping shrink-0';
+        if (recruiterSpeechLabel && !activeCallControlId) {
+          recruiterSpeechLabel.innerHTML = '<span class="sm:hidden">Mic Live</span><span class="hidden sm:inline">Recruiter Speech (Mic Listening)</span>';
+        }
+        if (!activeCallControlId) {
+          if (phoneStatusDot) phoneStatusDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-ping';
+          if (phoneStatusText) phoneStatusText.textContent = '🎤 Mic Active (0:00)';
+          const badge = document.getElementById('phoneStatusBadge');
+          if (badge) badge.className = 'flex items-center gap-1 sm:gap-1.5 bg-rose-950/70 border border-rose-600/60 text-rose-300 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-bold';
+        }
+      } else {
+        if (btn) {
+          btn.className = 'px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/50 text-emerald-300 hover:text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer min-h-[38px] sm:min-h-0 active:scale-95';
+          btn.innerHTML = '<i data-lucide="mic" class="w-4 h-4 sm:w-3.5 sm:h-3.5 text-emerald-400"></i><span class="sm:hidden">Mic</span><span class="hidden sm:inline">Listen (Mic)</span>';
+        }
+        if (meter) meter.classList.add('hidden');
+        if (autoBtn) autoBtn.classList.add('hidden');
+        if (statusText) statusText.textContent = 'Silent Inbound Stream Active';
+        if (statusDot) statusDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0';
+        if (pulseDot) pulseDot.className = 'w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-indigo-400 animate-pulse shrink-0';
+        if (!activeCallControlId) {
+          if (recruiterSpeechLabel) {
+            recruiterSpeechLabel.innerHTML = '<span class="sm:hidden">Speech</span><span class="hidden sm:inline">Recruiter Speech (Live Audio)</span>';
+          }
+          if (phoneStatusDot) phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+          if (phoneStatusText) phoneStatusText.textContent = 'Carrier Bridge Ready';
+          const badge = document.getElementById('phoneStatusBadge');
+          if (badge) badge.className = 'flex items-center gap-1 sm:gap-1.5 bg-slate-900 border border-slate-800 text-slate-300 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-semibold';
+        }
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function updateMicAutoToggleUI() {
+      const autoBtn = document.getElementById('micAutoToggleBtn');
+      if (!autoBtn) return;
+      if (micAutoAnswer) {
+        autoBtn.className = 'ml-1 px-1.5 py-0.5 rounded-md bg-emerald-950 hover:bg-emerald-900 border border-emerald-600/70 text-[10px] font-bold text-emerald-300 transition cursor-pointer shrink-0';
+        autoBtn.textContent = 'Auto-Answer: On';
+      } else {
+        autoBtn.className = 'ml-1 px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-300 transition cursor-pointer shrink-0';
+        autoBtn.textContent = 'Auto-Answer: Off';
+      }
+    }
+
+    function toggleMicAutoAnswer() {
+      micAutoAnswer = !micAutoAnswer;
+      updateMicAutoToggleUI();
+      const mode = micAutoAnswer ? 'auto' : 'manual';
+      if (micSocket && micSocket.readyState === WebSocket.OPEN) {
+        micSocket.send(JSON.stringify({ type: 'set_generation_mode', mode, roomId }));
+      }
+    }
+    window.toggleMicAutoAnswer = toggleMicAutoAnswer;
+
+    function connectMicSocket(sampleRate) {
+      if (!roomId) {
+        const u = window.PlanckAuth ? window.PlanckAuth.getUser() : null;
+        roomId = u ? (u.recruiterRoomId || `recruiter_${u.id.replace(/[^a-zA-Z0-9]/g, '').substring(0, 12)}`) : 'recruiter_default';
+      }
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws?sampleRate=${sampleRate}&mode=recruiter&roomId=${encodeURIComponent(roomId)}`;
+      const token = window.PlanckAuth ? window.PlanckAuth.getToken() : null;
+      const refreshToken = window.PlanckAuth ? window.PlanckAuth.getRefreshToken() : null;
+
+      if (micSocket && (micSocket.readyState === WebSocket.OPEN || micSocket.readyState === WebSocket.CONNECTING)) {
+        try { micSocket.close(); } catch (e) {}
+      }
+
+      micSocket = new WebSocket(wsUrl);
+
+      micSocket.onopen = () => {
+        console.log('[Recruiter Mic] Host WebSocket connected at', sampleRate, 'Hz');
+        if (token || refreshToken) {
+          try { micSocket.send(JSON.stringify({ type: 'auth_token', token, refreshToken })); } catch (e) {}
+        }
+        try {
+          micSocket.send(JSON.stringify({ type: 'set_answer_style', style: currentStyle || 'short', roomId }));
+          micSocket.send(JSON.stringify({ type: 'set_generation_mode', mode: micAutoAnswer ? 'auto' : 'manual', roomId }));
+        } catch (e) {}
+
+        if (!micProcessor && micAudioCtx && micStream) {
+          setupMicAudioProcessing();
+        }
+
+        if (micHeartbeatTimer) clearInterval(micHeartbeatTimer);
+        micHeartbeatTimer = setInterval(() => {
+          if (micSocket && micSocket.readyState === WebSocket.OPEN) {
+            try { micSocket.send(JSON.stringify({ type: 'ping' })); } catch (e) {}
+          }
+        }, 10000);
+      };
+
+      micSocket.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          // Always handle host-only errors/quota alerts from micSocket
+          if (data.type === 'system_error') {
+            alert(data.message || 'Audio transcription error.');
+            stopMicListening();
+            return;
+          }
+          if (data.type === 'quota_depleted' || data.type === 'auth_required' || data.type === 'subscription_required' || data.type === 'concurrent_session_kicked') {
+            stopMicListening();
+            handleMessage(data);
+            return;
+          }
+          // Avoid duplicating messages already broadcast to the spectator socket
+          if (!socket || socket.readyState !== WebSocket.OPEN) {
+            handleMessage(data);
+          }
+        } catch (e) {}
+      };
+
+      micSocket.onerror = (err) => {
+        console.warn('[Recruiter Mic WS Error]:', err);
+      };
+
+      micSocket.onclose = () => {
+        if (micHeartbeatTimer) {
+          clearInterval(micHeartbeatTimer);
+          micHeartbeatTimer = null;
+        }
+        if (isMicListening) {
+          console.log('[Recruiter Mic] Reconnecting WebSocket in 800ms...');
+          setTimeout(() => {
+            if (isMicListening && (!micSocket || micSocket.readyState === WebSocket.CLOSED) && micAudioCtx) {
+              connectMicSocket(micAudioCtx.sampleRate);
+            }
+          }, 800);
+        }
+      };
+    }
+
+    function setupMicAudioProcessing() {
+      const sourceNode = micAudioCtx.createMediaStreamSource(micStream);
+      micProcessor = micAudioCtx.createScriptProcessor(1024, 1, 1);
+
+      // Non-zero tiny gain keeps Chromium's audio render graph alive without audible feedback
+      const muteGain = micAudioCtx.createGain();
+      muteGain.gain.value = 0.00001;
+
+      sourceNode.connect(micProcessor);
+      micProcessor.connect(muteGain);
+      muteGain.connect(micAudioCtx.destination);
+
+      window._planck_mic_audio = { micAudioCtx, micStream, sourceNode, micProcessor, muteGain };
+
+      micAudioCtx.onstatechange = () => {
+        if (micAudioCtx && micAudioCtx.state === 'suspended' && isMicListening) {
+          micAudioCtx.resume().catch(() => {});
+        }
+      };
+
+      const meterEl = document.getElementById('micAudioLevelBadge');
+
+      micProcessor.onaudioprocess = (e) => {
+        if (!isMicListening || !micSocket || micSocket.readyState !== WebSocket.OPEN) return;
+
+        const inputData = e.inputBuffer.getChannelData(0);
+        const pcm16 = new Int16Array(inputData.length);
+        let sum = 0;
+
+        for (let i = 0; i < inputData.length; i++) {
+          const sample = inputData[i];
+          sum += sample * sample;
+          const clamped = Math.max(-1, Math.min(1, sample));
+          pcm16[i] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7FFF;
+        }
+
+        // Send full raw PCM16 so Deepgram Nova-3 picks up computer speaker / room audio cleanly
+        micSocket.send(pcm16.buffer);
+
+        const now = Date.now();
+        if (meterEl && now - lastMicMeterUpdate > 140) {
+          lastMicMeterUpdate = now;
+          const rms = Math.sqrt(sum / inputData.length);
+          const db = Math.max(-60, Math.round(20 * Math.log10(rms || 0.0001)));
+          meterEl.textContent = `${db} dB`;
+        }
+      };
+
+      const track = micStream.getAudioTracks()[0];
+      if (track) {
+        track.onended = () => {
+          console.warn('[Recruiter Mic] Audio track ended');
+          stopMicListening();
+        };
+      }
+    }
+
+    async function startMicListening() {
+      if (isMicListening) return;
+
+      // Compliance gate check
+      try {
+        const storedUser = localStorage.getItem('planck_user');
+        const u = storedUser ? JSON.parse(storedUser) : (window.PlanckAuth ? window.PlanckAuth.getUser() : null);
+        if (u && !u.complianceCertified && !u.compliance_certified) {
+          const m = document.getElementById('complianceGateModal');
+          if (m) m.classList.remove('hidden');
+          return;
+        }
+      } catch (e) {}
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert('Microphone capture requires a modern browser over HTTPS or localhost.');
+        return;
+      }
+
+      try {
+        // Disable echoCancellation & noiseSuppression so Chrome does NOT suppress audio coming out of computer speakers
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: true
+          }
+        });
+
+        micAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        await micAudioCtx.resume();
+        const sampleRate = micAudioCtx.sampleRate;
+
+        isMicListening = true;
+        micStartTime = Date.now();
+        updateMicListeningUI(true);
+
+        if (micTimerInterval) clearInterval(micTimerInterval);
+        micTimerInterval = setInterval(() => {
+          if (!isMicListening) return;
+          if (!activeCallControlId && phoneStatusText) {
+            const elapsed = Math.floor((Date.now() - micStartTime) / 1000);
+            const m = Math.floor(elapsed / 60);
+            const s = elapsed % 60;
+            phoneStatusText.textContent = `🎤 Mic Active (${m}:${s < 10 ? '0' : ''}${s})`;
+          }
+        }, 1000);
+
+        connectMicSocket(sampleRate);
+      } catch (err) {
+        console.error('[Recruiter Mic Start Error]:', err);
+        if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+          alert('Microphone permission was denied. Please allow microphone access in your browser address bar and try again.');
+        } else {
+          alert('Could not start microphone: ' + (err.message || err));
+        }
+        stopMicListening();
+      }
+    }
+
+    function stopMicListening() {
+      const wasActive = isMicListening;
+      isMicListening = false;
+
+      if (micHeartbeatTimer) {
+        clearInterval(micHeartbeatTimer);
+        micHeartbeatTimer = null;
+      }
+      if (micTimerInterval) {
+        clearInterval(micTimerInterval);
+        micTimerInterval = null;
+      }
+      if (micProcessor) {
+        try { micProcessor.disconnect(); } catch (e) {}
+        micProcessor = null;
+      }
+      if (micAudioCtx && micAudioCtx.state !== 'closed') {
+        try { micAudioCtx.close(); } catch (e) {}
+        micAudioCtx = null;
+      }
+      if (micStream) {
+        micStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+        micStream = null;
+      }
+      if (window._planck_mic_audio) {
+        delete window._planck_mic_audio;
+      }
+      if (micSocket) {
+        if (micSocket.readyState === WebSocket.OPEN) {
+          try { micSocket.send(JSON.stringify({ type: 'session_stopped', category: 'recruiter', roomId })); } catch (e) {}
+        }
+        try { micSocket.close(); } catch (e) {}
+        micSocket = null;
+      }
+
+      updateMicListeningUI(false);
+
+      if (wasActive && window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
+        setTimeout(() => window.PlanckAuth.checkSession(), 500);
+      }
+    }
+
+    function toggleMicListening() {
+      if (isMicListening) {
+        stopMicListening();
+      } else {
+        startMicListening();
+      }
+    }
+    window.toggleMicListening = toggleMicListening;
+    window.addEventListener('beforeunload', () => {
+      if (isMicListening) stopMicListening();
+    });
 
     function checkRecruiterSessionStarted() {
       return Boolean(activeCallControlId);
@@ -1961,6 +2339,7 @@
       currentQuestionText = text;
       currentTurnAnswers.question = text;
       activeAnswerTokens = '';
+      micFinalPhrases = [];
       questionAnsweredPendingNextTurn = true;
 
       const normQ = normalizeQuestionKey(text);
@@ -1991,8 +2370,9 @@
       if (answerContainer) answerContainer.scrollTop = 0;
 
       // Pure Ultra-Fast WebSocket Stream Delivery (Zero REST overhead)
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify({
+      const activeWs = (micSocket && micSocket.readyState === WebSocket.OPEN) ? micSocket : socket;
+      if (activeWs && activeWs.readyState === WebSocket.OPEN) {
+        activeWs.send(JSON.stringify({
           type: 'trigger_manual_answer',
           text: text,
           style: styleToUse,

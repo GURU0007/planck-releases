@@ -6697,6 +6697,12 @@ wss.on('connection', async (ws, req) => {
           broadcastToSpectators({ type: 'answer_style_updated', style: room.answerStyle });
         }
       } else if (parsed.type === 'clear_speech') {
+        if (turnDebounceTimer) {
+          clearTimeout(turnDebounceTimer);
+          turnDebounceTimer = null;
+        }
+        currentTurnPhrases = [];
+        lastActiveQuestion = '';
         clearRoomSpeechBuffer(roomId);
         broadcastToRoom(roomId, {
           type: 'clear_speech',
@@ -6717,7 +6723,13 @@ wss.on('connection', async (ws, req) => {
           }));
           return;
         }
-        if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
+        if (turnDebounceTimer) {
+          clearTimeout(turnDebounceTimer);
+          turnDebounceTimer = null;
+        }
+        currentTurnPhrases = [];
+        lastActiveQuestion = qText;
+        lastAnswerGeneratedTime = Date.now();
         clearRoomSpeechBuffer(roomId);
         if (room) room.currentQuestion = qText;
         generateInstantAnswer(qText, ws, groq, roomId, parsed.guidance, parsed.style);
