@@ -1694,20 +1694,20 @@ async function distillResumeProfile(rawText, targetRole = '') {
         messages: [
           {
             role: 'system',
-            content: `Distill the candidate's resume into a dense, factual career profile of AT MOST 450 words total.
+            content: `Distill the candidate's resume into a dense, complete career profile of ~350-450 words total covering EVERY employer from start to end without cutting off.
 STRICT GROUNDING RULES:
-1. Preserve EVERY employer/company name, role title, date range, and total years of experience.
-2. Under EACH employer, list 2-3 specific real projects, architectures, exact Java/React/DB/Cloud versions, and concrete tools mentioned in the resume so the candidate can rotate across different stories in interviews.
-3. Preserve ONLY exact metrics/numbers that literally appear in the resume. NEVER invent or estimate percentages (like "40%") or numbers that are not in the text.
-4. Keep the Core Tech Stack section accurate (exact languages, frameworks, brokers, databases, cloud services).
-5. Output clean structured bullets with zero intro or filler text.`
+1. Header: Name, Title, Total Years of Experience, and a single compact Core Tech Stack line (exact languages/versions, frameworks, DBs, brokers, cloud, observability).
+2. Employment History: Include EVERY employer/company name, role title, and date range in chronological order.
+3. Under EACH employer, write AT MOST 2 crisp, 1-line bullets capturing distinct real projects, concrete systems/tools, and exact versions so ALL employers fit comfortably without truncation.
+4. Preserve ONLY exact metrics/numbers that literally appear in the resume. NEVER invent or estimate percentages (like "40%") or numbers that are not in the text.
+5. Output clean structured text with zero intro or filler.`
           },
           {
             role: 'user',
             content: `Candidate Resume:\n${clean.slice(0, 16000)}\nTarget Role:\n${targetRole || 'Software Engineer'}`
           }
         ],
-        max_tokens: 650,
+        max_tokens: 850,
         temperature: 0.1
       });
 
@@ -7162,10 +7162,10 @@ ANTI-AI DETECTION & NATURAL HUMAN SPEECH RULES (MANDATORY):
 SPEECH-TO-TEXT RESILIENCE:
 - The transcript may contain phonetic errors (e.g., "weight" -> "wait", "threats" -> "threads", "beam" -> "bean", "cash" -> "cache", "cue" -> "queue", "sharing" -> "sharding", "sink" -> "sync", "dot net" -> ".NET"). Interpret in software engineering context.
 - If the interviewer rambled for 40+ seconds before asking their real question at the end, focus directly on the actual question(s) they asked.
-${steeringPrompt}
-${narrativeContext}
 Candidate Profile:
-${optimizedContext}`
+${optimizedContext}
+${narrativeContext}
+${steeringPrompt}`
     },
     {
       role: 'user',
