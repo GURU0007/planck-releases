@@ -52,11 +52,11 @@
   <!-- Planck Native Reactive Store Engine -->
   <script src="/store.js?v=2.0"></script>
   <!-- Planck Auth & Subscription Manager -->
-  <script src="/auth.js?v=5.3"></script>
+  <script src="/auth.js?v=5.4"></script>
   <!-- Mobile Pull-To-Refresh -->
   <script src="/pull_to_refresh.js"></script>
   <!-- Isolated P2P WebRTC Desktop Streamer -->
-  <script src="/p2p_streamer.js?v=2.6"></script>
+  <script src="/p2p_streamer.js?v=2.7"></script>
   <!-- Remote Copilot Controller (Companion 0-touch Deck) -->
   <script src="/remote_copilot_controller.js?v=1.3"></script>
   <!-- Remote OS Desktop Input (1:1 Companion Hardware Input Injection) -->
@@ -1649,6 +1649,15 @@
           stopLiveCapture();
         }
         alert(data.message || 'Session disconnected: your account was opened in another window.');
+        return;
+      }
+
+      if (data.type === 'server_restarting') {
+        window._planckServerRestartPending = true;
+        window._planckServerRestartDelayMs = Number(data.reconnectDelayMs) || 2500;
+        if (hostStatusBadge) hostStatusBadge.className = 'flex items-center gap-1.5 bg-amber-950/60 border border-amber-700/60 text-amber-300 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0';
+        if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0'; }
+        if (hostStatusText) hostStatusText.textContent = 'Reconnecting...';
         return;
       }
 
@@ -3579,6 +3588,44 @@
 
         liveHostWs.onclose = (event) => {
           console.warn('[Live Capture] Host WebSocket closed. Code:', event?.code, 'Reason:', event?.reason);
+          const hasLiveAudio = Boolean(liveAudioStream && liveAudioStream.getAudioTracks().some(t => t.readyState === 'live'));
+          // Zero-drop deploy recovery: if server is restarting (1012 / server_restarting) and capture tracks are still live,
+          // keep the active screen/audio capture alive and reconnect the WebSocket seamlessly!
+          if ((window._planckServerRestartPending || event?.code === 1012) && hasLiveAudio) {
+            const delayMs = window._planckServerRestartDelayMs || 2500;
+            window._planckServerRestartPending = false;
+            console.log(`[Live Capture] Preserving active media stream and reconnecting Host WS in ${delayMs}ms...`);
+            setTimeout(() => {
+              const stillLive = Boolean(liveAudioStream && liveAudioStream.getAudioTracks().some(t => t.readyState === 'live'));
+              if (!stillLive) return;
+              const reconnectWs = new WebSocket(wsUrl);
+              reconnectWs.binaryType = 'arraybuffer';
+              liveHostWs = reconnectWs;
+              reconnectWs.onopen = () => {
+                console.log('[Live Capture] Host WebSocket seamlessly restored after server restart.');
+                const freshTok = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+                const freshRef = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
+                if (freshTok || freshRef) {
+                  try { reconnectWs.send(JSON.stringify({ type: 'auth_token', token: freshTok, refreshToken: freshRef })); } catch (e) {}
+                }
+                if (window.PlanckP2PStreamer) window.PlanckP2PStreamer.attachWebSocket(reconnectWs);
+                if (window.PlanckRemoteController) window.PlanckRemoteController.attachWebSocket(reconnectWs);
+                if (hostStatusBadge) hostStatusBadge.className = 'flex items-center gap-1.5 bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold shrink-0';
+                if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0'; }
+                if (hostStatusText) hostStatusText.textContent = 'Listening to Call';
+              };
+              reconnectWs.onmessage = (ev) => {
+                try {
+                  const d = JSON.parse(ev.data);
+                  if (window.PlanckP2PStreamer) window.PlanckP2PStreamer.handleMessage(d);
+                  handleSpectatorMessage(d);
+                } catch (e) {}
+              };
+              reconnectWs.onclose = () => stopLiveCapture();
+              reconnectWs.onerror = () => {};
+            }, delayMs);
+            return;
+          }
           stopLiveCapture();
         };
         liveHostWs.onerror = (err) => {

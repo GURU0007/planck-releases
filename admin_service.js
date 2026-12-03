@@ -279,13 +279,18 @@ function createAdminRouter({
 
       if (subsErr) throw subsErr;
 
-      // 2. Fetch all registered auth users from Supabase Auth admin
+      // 2. Fetch all registered auth users from Supabase Auth admin (paginated beyond 1,000 users)
       let authUsers = [];
       try {
         if (supabase.auth?.admin?.listUsers) {
-          const { data: authData } = await supabase.auth.admin.listUsers({ perPage: 1000 });
-          if (authData?.users) {
-            authUsers = authData.users;
+          const perPage = 1000;
+          for (let page = 1; page <= 20; page++) {
+            const { data: authData, error: authErr } = await supabase.auth.admin.listUsers({ page, perPage });
+            if (authErr) break;
+            const batch = Array.isArray(authData?.users) ? authData.users : [];
+            if (batch.length === 0) break;
+            authUsers.push(...batch);
+            if (batch.length < perPage) break;
           }
         }
       } catch (e) {

@@ -194,7 +194,7 @@ test('Billing & Quota Management Unit Tests', async (t) => {
     const fs = require('node:fs');
     const path = require('node:path');
     const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-    const clusterRelaySection = serverSrc.slice(0, 2000);
+    const clusterRelaySection = serverSrc.slice(0, 3000);
     assert.match(clusterRelaySection, /msg\.type === 'planck:subscription_updated'/, 'Cluster master must forward planck:subscription_updated to keep worker caches synced');
   });
 

@@ -1,12 +1,23 @@
+process.env.NODE_ENV = 'test';
+process.env.TEST = 'true';
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const winSynth = require('../electron_os_input_synthesizer');
+const macSynth = require('../mac_os_input_synthesizer');
 const {
   liveRooms,
   roomToUserIdMap,
   getAccountRoomId,
   validateAndNormalizeUSPhone,
-  normalizePhoneNumber
-} = require('../server.js');
+  normalizePhoneNumber,
+  verifySubscriberEligibility,
+  validateOsRemoteInput,
+  canSpectatorSendRemoteInput
+} = require('../server');
 
 test('Security & Identity Isolation Unit Tests', async (t) => {
   await t.test('getAccountRoomId generates isolated account rooms and updates roomToUserIdMap', () => {
@@ -22,13 +33,11 @@ test('Security & Identity Isolation Unit Tests', async (t) => {
   });
 
   await t.test('Domestic US (+1 NANP) Phone Validation strictly filters toll fraud numbers', () => {
-    // Valid standard US phone numbers
     assert.equal(validateAndNormalizeUSPhone('4155552671'), '+14155552671');
     assert.equal(validateAndNormalizeUSPhone('(415) 555-2671'), '+14155552671');
     assert.equal(validateAndNormalizeUSPhone('+1-415-555-2671'), '+14155552671');
     assert.equal(validateAndNormalizeUSPhone('14155552671'), '+14155552671');
 
-    // Invalid international and toll fraud attempts
     assert.equal(validateAndNormalizeUSPhone('+44 20 7946 0991'), null, 'UK number must be rejected');
     assert.equal(validateAndNormalizeUSPhone('+91 98765 43210'), null, 'India number must be rejected');
     assert.equal(validateAndNormalizeUSPhone('12345'), null, 'Shortcode must be rejected');
@@ -54,7 +63,127 @@ test('Security & Identity Isolation Unit Tests', async (t) => {
     assert.equal(retrieved.authUser.email, 'candidate@test.com');
     assert.equal(retrieved.userSub.minutes_recruiter, 10);
 
-    // Clean up
     liveRooms.delete(testRoomId);
+  });
+});
+
+test('Batch 1 Security Hardening Suite', async (t) => {
+  await t.test('Windows OS Synthesizer: escapes SendKeys metacharacters and strips newlines/control chars', () => {
+    const attack = "^{ESC}cmd{ENTER}\r\nStart-Process calc; 'quoted'+%~()[]";
+    const cmd = winSynth.buildPsCommand({ action: 'type_string', text: attack });
+
+    assert.ok(cmd.startsWith("[System.Windows.Forms.SendKeys]::SendWait('"), 'Must emit SendWait call');
+    assert.ok(cmd.endsWith("');"), 'Must close SendWait call cleanly');
+    assert.equal(cmd.includes('\n'), false, 'Must NEVER contain raw newline (prevents PowerShell stdin breakout)');
+    assert.equal(cmd.includes('\r'), false, 'Must NEVER contain raw carriage return');
+    assert.ok(cmd.includes('{^}{{}`'.slice(0, 6)), 'Must escape ^ and {');
+    assert.ok(cmd.includes('{^}{{}ESC{}}cmd{{}ENTER{}}'), 'Must neutralize ^{ESC} and {ENTER} so Start menu cannot open');
+    assert.ok(cmd.includes("''quoted''"), 'Must escape PowerShell single quotes');
+    assert.ok(cmd.includes('{+}{%}{~}{(}{)}{[}{]}'), 'Must escape all SendKeys metacharacters');
+  });
+
+  await t.test('Windows OS Synthesizer: blocks high-risk OS shell combos and validates numeric fields', () => {
+    assert.equal(winSynth.buildPsCommand({ action: 'key_press', key: 'Escape', ctrlKey: true }), '', 'Must block Ctrl+Escape (Start Menu)');
+    assert.equal(winSynth.buildPsCommand({ action: 'key_press', key: 'F4', altKey: true }), '', 'Must block Alt+F4');
+    assert.equal(winSynth.buildPsCommand({ action: 'key_press', key: 'Delete', ctrlKey: true, altKey: true }), '', 'Must block Ctrl+Alt+Delete');
+
+    // Legitimate coding keys still work
+    const saveCmd = winSynth.buildPsCommand({ action: 'key_press', key: 's', ctrlKey: true });
+    assert.equal(saveCmd, "[System.Windows.Forms.SendKeys]::SendWait('^s');");
+
+    // Malicious / non-finite mouse_wheel deltaY rejected
+    assert.equal(winSynth.buildPsCommand({ action: 'mouse_wheel', deltaY: '120; Start-Process calc' }), '');
+    assert.equal(winSynth.buildPsCommand({ action: 'mouse_wheel', deltaY: NaN }), '');
+    assert.equal(winSynth.buildPsCommand({ action: 'mouse_wheel', deltaY: Infinity }), '');
+
+    // Clamped valid wheel delta works
+    const wheelCmd = winSynth.buildPsCommand({ action: 'mouse_wheel', deltaY: 99999 });
+    assert.equal(wheelCmd, '[Planck.Win32Mouse]::mouse_event(0x0800, 0, 0, -1200, 0);');
+
+    // Non-finite coords ignored; out-of-range coords clamped to screen bounds
+    assert.equal(winSynth.buildPsCommand({ action: 'mouse_move', x: NaN, y: 0.5 }), '');
+    winSynth.setScreenBounds(1920, 1080);
+    const clampedMove = winSynth.buildPsCommand({ action: 'mouse_move', x: 5, y: -2 });
+    assert.equal(clampedMove, '[System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(1920, 0);');
+  });
+
+  await t.test('macOS OS Synthesizer: uses execFile spec (no /bin/sh shell) and neutralizes shell injection', () => {
+    const attack = "'; open -a Calculator; #\nwhoami";
+    const spec = macSynth.buildExecutionSpec({ action: 'type_string', text: attack });
+
+    assert.ok(spec, 'Should produce execFile spec');
+    assert.equal(spec.bin, 'osascript', 'Must execute osascript binary directly via execFile');
+    assert.equal(spec.args[0], '-e');
+    assert.equal(spec.args[1].includes('\n'), false, 'Must strip newlines');
+    assert.ok(spec.args[1].startsWith('tell application "System Events" to keystroke "'), 'Must wrap literal text safely');
+
+    // Non-finite wheel delta rejected
+    assert.equal(macSynth.buildExecutionSpec({ action: 'mouse_wheel', deltaY: 'not-a-number' }), null);
+
+    // Ensure source uses execFile and does not invoke child_process.exec
+    const macSource = fs.readFileSync(path.join(__dirname, '..', 'mac_os_input_synthesizer.js'), 'utf8');
+    assert.equal(macSource.includes('const { exec }'), false, 'macOS synthesizer must not use child_process.exec');
+    assert.ok(macSource.includes('execFile('), 'macOS synthesizer must invoke execFile');
+  });
+
+  await t.test('Server OS Remote Input Validator: enforces strict schema, clamps values, strips extra fields', () => {
+    assert.equal(validateOsRemoteInput(null), null);
+    assert.equal(validateOsRemoteInput({ action: 'run_shell', cmd: 'whoami' }), null);
+    assert.equal(validateOsRemoteInput({ action: 'mouse_move', x: '0.5', y: 0.5 }), null);
+    assert.equal(validateOsRemoteInput({ action: 'mouse_wheel', deltaY: 'bad' }), null);
+    assert.equal(validateOsRemoteInput({ action: 'key_press', key: 'Escape', ctrlKey: true }), null);
+    assert.equal(validateOsRemoteInput({ action: 'key_press', key: '\n' }), null);
+    assert.equal(validateOsRemoteInput({ action: 'type_string', text: '\r\n\x00' }), null);
+
+    const cleanClick = validateOsRemoteInput({
+      action: 'mouse_down',
+      x: 1.5,
+      y: -0.2,
+      button: 'right',
+      injectedProp: 'evil'
+    });
+    assert.deepEqual(cleanClick, { action: 'mouse_down', x: 1, y: 0, button: 'right' });
+
+    const cleanText = validateOsRemoteInput({
+      action: 'type_string',
+      text: "hello\r\nworld",
+      extra: 123
+    });
+    assert.deepEqual(cleanText, { action: 'type_string', text: 'helloworld' });
+  });
+
+  await t.test('Server OS Remote Input Authorization: owner-only default + explicit host kill-switch/opt-in', () => {
+    const ownerRoom = { userId: 'user-owner-1' };
+    assert.equal(canSpectatorSendRemoteInput(ownerRoom, { id: 'user-owner-1' }), true, 'Owner companion allowed by default');
+    assert.equal(canSpectatorSendRemoteInput(ownerRoom, { id: 'user-stranger-2' }), false, 'Non-owner denied by default');
+    assert.equal(canSpectatorSendRemoteInput(ownerRoom, null), false, 'Unauthenticated denied');
+
+    const killedRoom = { userId: 'user-owner-1', remoteControlAllowed: false };
+    assert.equal(canSpectatorSendRemoteInput(killedRoom, { id: 'user-owner-1' }), false, 'Host kill-switch blocks even owner');
+
+    const optedInRoom = { userId: 'user-owner-1', remoteControlAllowed: true };
+    assert.equal(canSpectatorSendRemoteInput(optedInRoom, { id: 'user-helper-3' }), true, 'Explicit host opt-in allows helper');
+  });
+
+  await t.test('Auth Security: verifySubscriberEligibility rejects query-string JWTs without headers/cookies', async () => {
+    const fakeReq = {
+      url: '/ws?roomId=user_test&authToken=leaked_jwt_in_url&refreshToken=leaked_refresh',
+      headers: {},
+      cookies: {},
+      query: { authToken: 'leaked_jwt_in_url', refreshToken: 'leaked_refresh' }
+    };
+    const result = await verifySubscriberEligibility(fakeReq);
+    assert.equal(result.ok, false, 'Query-string JWT must not authenticate');
+    assert.equal(result.reason, 'auth_required');
+  });
+
+  await t.test('Launcher Handoff Security: /download/stealth uses URL #hash fragment instead of ?query params', () => {
+    const serverSource = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert.equal(serverSource.includes('targetUrl += `&authToken='), false, 'Must not put authToken in URL query string');
+    assert.equal(serverSource.includes('targetUrl += `&refreshToken='), false, 'Must not put refreshToken in URL query string');
+    assert.ok(serverSource.includes('targetUrl += `#${hashParts.join'), 'Must pass launcher tokens via URL fragment (#...)');
+
+    const authJsSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'auth.js'), 'utf8');
+    assert.ok(authJsSource.includes("cleanHash.replace(/^#/, '')"), 'auth.js must extract tokens from URL fragment (#...)');
   });
 });

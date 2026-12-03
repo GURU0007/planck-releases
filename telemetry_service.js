@@ -33,6 +33,18 @@ class TelemetryService {
         allUniqueVisitors: [],
       },
       totalSessions: 0,
+      // Rolling runtime reliability & latency metrics (strictly derived from real events)
+      reliability: {
+        ttftSamples: [],          // last 500 real TTFT ms measurements
+        primarySuccesses: 0,
+        fallbackSuccesses: 0,
+        llmFailovers: 0,
+        deepgramDisconnects: 0,
+        webrtcIceDirect: 0,
+        webrtcIceTurn: 0,
+        webrtcReconnectAttempts: 0,
+        webrtcReconnectSuccesses: 0
+      },
       // Daily buckets: key is 'YYYY-MM-DD'
       daily: {},
       // Hourly buckets for current 24-hour cycle: key is 'YYYY-MM-DD-HH'
@@ -299,6 +311,59 @@ class TelemetryService {
     this.saveCache();
   }
 
+  _ensureReliabilityState() {
+    if (!this.state.reliability) {
+      this.state.reliability = {
+        ttftSamples: [],
+        primarySuccesses: 0,
+        fallbackSuccesses: 0,
+        llmFailovers: 0,
+        deepgramDisconnects: 0,
+        webrtcIceDirect: 0,
+        webrtcIceTurn: 0,
+        webrtcReconnectAttempts: 0,
+        webrtcReconnectSuccesses: 0
+      };
+    }
+    return this.state.reliability;
+  }
+
+  recordLlmTtft(ttftMs, wasFallback = false) {
+    const rel = this._ensureReliabilityState();
+    if (typeof ttftMs === 'number' && Number.isFinite(ttftMs) && ttftMs >= 0) {
+      rel.ttftSamples.push(Math.round(ttftMs));
+      if (rel.ttftSamples.length > 500) {
+        rel.ttftSamples.shift();
+      }
+    }
+    if (wasFallback) rel.fallbackSuccesses += 1;
+    else rel.primarySuccesses += 1;
+  }
+
+  recordLlmFailover() {
+    const rel = this._ensureReliabilityState();
+    rel.llmFailovers += 1;
+  }
+
+  recordDeepgramDisconnect() {
+    const rel = this._ensureReliabilityState();
+    rel.deepgramDisconnects += 1;
+  }
+
+  recordWebRtcMetric(eventType) {
+    const rel = this._ensureReliabilityState();
+    if (eventType === 'ice_direct') rel.webrtcIceDirect += 1;
+    else if (eventType === 'ice_turn') rel.webrtcIceTurn += 1;
+    else if (eventType === 'reconnect_attempt' || eventType === 'ice_restart_attempt') rel.webrtcReconnectAttempts += 1;
+    else if (eventType === 'reconnect_success' || eventType === 'ice_restart_success') rel.webrtcReconnectSuccesses += 1;
+  }
+
+  _percentile(sortedArr, p) {
+    if (!sortedArr || sortedArr.length === 0) return 0;
+    const idx = Math.min(sortedArr.length - 1, Math.max(0, Math.ceil((p / 100) * sortedArr.length) - 1));
+    return sortedArr[idx];
+  }
+
   // Generate aggregate analytics and time-series data for 1d, 7d, and 30d
   getTelemetryMetrics(activeCallsCount = 0) {
     const today = this.getOrCreateDay();
@@ -444,6 +509,30 @@ class TelemetryService {
         landingPageDropoffRate: dropoffRate
       },
       totalSessions: this.state.totalSessions || 0,
+      reliability: (() => {
+        const rel = this._ensureReliabilityState();
+        const sorted = [...(rel.ttftSamples || [])].sort((a, b) => a - b);
+        const totalLlmOutcomes = (rel.primarySuccesses || 0) + (rel.fallbackSuccesses || 0);
+        const totalIce = (rel.webrtcIceDirect || 0) + (rel.webrtcIceTurn || 0);
+        const rcAttempts = rel.webrtcReconnectAttempts || 0;
+        const rcSuccesses = rel.webrtcReconnectSuccesses || 0;
+        return {
+          ttftSampleCount: sorted.length,
+          ttftP50Ms: this._percentile(sorted, 50),
+          ttftP95Ms: this._percentile(sorted, 95),
+          primarySuccesses: rel.primarySuccesses || 0,
+          fallbackSuccesses: rel.fallbackSuccesses || 0,
+          llmFailovers: rel.llmFailovers || 0,
+          fallbackSuccessRate: totalLlmOutcomes > 0 ? Number(((rel.fallbackSuccesses / totalLlmOutcomes) * 100).toFixed(1)) : 0,
+          deepgramDisconnects: rel.deepgramDisconnects || 0,
+          webrtcIceDirect: rel.webrtcIceDirect || 0,
+          webrtcIceTurn: rel.webrtcIceTurn || 0,
+          webrtcTurnRelayRate: totalIce > 0 ? Number((((rel.webrtcIceTurn || 0) / totalIce) * 100).toFixed(1)) : 0,
+          webrtcReconnectAttempts: rcAttempts,
+          webrtcReconnectSuccesses: rcSuccesses,
+          webrtcReconnectSuccessRate: rcAttempts > 0 ? Number(((rcSuccesses / rcAttempts) * 100).toFixed(1)) : 0
+        };
+      })(),
       timeSeries1d,
       timeSeries7d,
       timeSeries30d,

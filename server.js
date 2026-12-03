@@ -6,9 +6,14 @@ const os = require('os');
 // STEP 5: MULTI-CORE WORKER CLUSTERING (Utilize 100% of Server CPU Cores)
 // ========================================================
 const isClusterPrimary = cluster.isPrimary;
-const isClusteringEnabled = process.env.ENABLE_CLUSTER === 'true' || 
-  (process.env.NODE_ENV === 'production' && process.env.ENABLE_CLUSTER !== 'false' && !process.env.ELECTRON_RUN_AS_NODE);
-const targetWorkers = parseInt(process.env.WEB_CONCURRENCY, 10) || Math.min(os.cpus().length, 4);
+const explicitConcurrency = parseInt(process.env.WEB_CONCURRENCY, 10);
+const totalSystemMemMb = Math.round(os.totalmem() / (1024 * 1024));
+const isClusteringEnabled = process.env.ENABLE_CLUSTER === 'true' && !process.env.ELECTRON_RUN_AS_NODE;
+// Default to 1 worker on small containers to avoid OOM crashes and liveRooms split-brain across processes.
+// Opt into multi-worker clustering only when explicitly requested via ENABLE_CLUSTER=true / WEB_CONCURRENCY.
+const targetWorkers = (Number.isFinite(explicitConcurrency) && explicitConcurrency > 0)
+  ? explicitConcurrency
+  : (isClusteringEnabled && totalSystemMemMb >= 2048 ? Math.min(os.cpus().length, 4) : 1);
 
 if (isClusteringEnabled && isClusterPrimary && targetWorkers > 1) {
   console.log(`=======================================================`);
@@ -371,11 +376,51 @@ async function flushBatchBilling() {
 const batchBillingTimer = setInterval(flushBatchBilling, 15000);
 if (batchBillingTimer.unref) batchBillingTimer.unref();
 
-process.on('SIGTERM', async () => {
+let isShuttingDown = false;
+async function gracefulShutdown(signal = 'SIGTERM', { exitAfter = false } = {}) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  console.log(`[Graceful Shutdown] Received ${signal}. Notifying active WebSocket clients and flushing billing...`);
+
+  const restartNotice = JSON.stringify({
+    type: 'server_restarting',
+    reconnectDelayMs: 2500,
+    message: 'Server updating — reconnecting automatically without interrupting your session...'
+  });
+
+  try {
+    if (wss && wss.clients) {
+      wss.clients.forEach((client) => {
+        if (client.readyState === WebSocket.OPEN) {
+          try { client.send(restartNotice); } catch (e) {}
+        }
+      });
+    }
+  } catch (e) {}
+
   await flushBatchBilling();
+
+  // Give clients a short drain window to receive the restart frame before sockets close
+  if (!isTestEnv) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    try {
+      if (wss && wss.clients) {
+        wss.clients.forEach((client) => {
+          try { client.close(1012, 'Server restarting'); } catch (e) {}
+        });
+      }
+    } catch (e) {}
+    if (exitAfter) {
+      try { server.close(() => process.exit(0)); } catch (e) { process.exit(0); }
+    }
+  }
+}
+
+process.on('SIGTERM', () => {
+  gracefulShutdown('SIGTERM', { exitAfter: !isTestEnv }).catch(() => {});
 });
-process.on('SIGINT', async () => {
-  await flushBatchBilling();
+process.on('SIGINT', () => {
+  gracefulShutdown('SIGINT', { exitAfter: !isTestEnv }).catch(() => {});
 });
 
 // Multiplex WebSocket servers:
@@ -620,19 +665,77 @@ async function checkVerificationOtpViaTwilio(toPhone, code) {
   return data.status === 'approved';
 }
 
+/**
+ * Paginate through all Supabase Auth users without hitting the default 50-user or 1,000-user cap.
+ * @param {object} [client]
+ * @param {number} [maxPages=20]
+ * @returns {Promise<Array>}
+ */
+async function listAllSupabaseUsers(client = supabase, maxPages = 20) {
+  if (!client || !client.auth?.admin?.listUsers) return [];
+  const allUsers = [];
+  const perPage = 1000;
+  for (let page = 1; page <= maxPages; page++) {
+    const { data, error } = await client.auth.admin.listUsers({ page, perPage });
+    if (error) break;
+    const batch = Array.isArray(data?.users) ? data.users : [];
+    if (batch.length === 0) break;
+    allUsers.push(...batch);
+    if (batch.length < perPage) break;
+  }
+  return allUsers;
+}
+
+/**
+ * Look up a user's UUID by email in O(1) via public.profiles, falling back to full paginated auth scan.
+ * Prevents silent billing/signup failures once total user count exceeds 50 or 1,000.
+ * @param {string} email
+ * @param {object} [client]
+ * @returns {Promise<{id: string, email: string}|null>}
+ */
+async function findSupabaseUserByEmail(email, client = supabase) {
+  if (!email || typeof email !== 'string' || !client) return null;
+  const cleanEmail = email.toLowerCase().trim();
+  if (!cleanEmail) return null;
+
+  // 1. Fast O(1) lookup against public.profiles
+  try {
+    if (typeof client.from === 'function') {
+      let q = client.from('profiles').select('id, email');
+      q = (typeof q.ilike === 'function') ? q.ilike('email', cleanEmail) : q.eq('email', cleanEmail);
+      const { data: profileRow, error } = await q.limit(1).maybeSingle();
+      if (!error && profileRow && isValidUuid(profileRow.id)) {
+        return { id: profileRow.id, email: profileRow.email || cleanEmail };
+      }
+    }
+  } catch (e) {}
+
+  // 2. Fallback: paginated auth.admin.listUsers (never stops at 50 or 1,000 users)
+  try {
+    const allUsers = await listAllSupabaseUsers(client);
+    const matched = allUsers.find(u => u.email?.toLowerCase().trim() === cleanEmail);
+    if (matched && isValidUuid(matched.id)) {
+      return { id: matched.id, email: matched.email || cleanEmail };
+    }
+  } catch (e) {
+    console.warn('[Find User By Email Fallback Warn]:', e.message);
+  }
+  return null;
+}
+
 // Check if a phone number is already registered across memory and Supabase
 async function isPhoneAlreadyRegistered(normalizedPhone) {
   if (!normalizedPhone) return false;
 
   if (supabase) {
     try {
-      const { data, error } = await supabase.auth.admin.listUsers({ perPage: 1000 });
-      if (!error && data?.users) {
+      const users = await listAllSupabaseUsers(supabase);
+      if (users.length > 0) {
         // Rebuild in-memory phone maps from live Supabase so deleted users are immediately purged
         phoneToAccountMap.clear();
         userPhoneMap.clear();
         let isTaken = false;
-        for (const u of data.users) {
+        for (const u of users) {
           const uPhone = u.user_metadata?.candidate_phone || u.phone;
           if (uPhone) {
             const norm = normalizePhoneNumber(uPhone);
@@ -656,10 +759,10 @@ async function isPhoneAlreadyRegistered(normalizedPhone) {
 async function syncRegisteredPhonesFromSupabase() {
   if (!supabase) return;
   try {
-    const { data, error } = await supabase.auth.admin.listUsers({ perPage: 1000 });
-    if (!error && data?.users) {
+    const users = await listAllSupabaseUsers(supabase);
+    if (users.length > 0) {
       let count = 0;
-      for (const u of data.users) {
+      for (const u of users) {
         const clean = String(u.id).replace(/[^a-zA-Z0-9]/g, '').substring(0, 12);
         cleanIdToUserIdMap.set(clean, u.id);
         roomToUserIdMap.set(`recruiter_${clean}`, u.id);
@@ -670,7 +773,7 @@ async function syncRegisteredPhonesFromSupabase() {
           if (norm) count++;
         }
       }
-      console.log(`[Phone Registry] Pre-loaded ${count} registered phone numbers into account mapping.`);
+      console.log(`[Phone Registry] Pre-loaded ${count} registered phone numbers across ${users.length} accounts.`);
     }
   } catch (e) {
     console.warn('[Phone Sync Boot Warn]:', e.message);
@@ -763,12 +866,12 @@ async function findAccountByPhone(phoneStr) {
   if (norm && phoneToAccountMap.has(norm)) return phoneToAccountMap.get(norm);
   if (raw10 && phoneToAccountMap.has(raw10)) return phoneToAccountMap.get(raw10);
 
-  // Fallback: search Supabase user directory
+  // Fallback: paginated search of Supabase user directory
   if (supabase) {
     try {
-      const { data: usersData } = await supabase.auth.admin.listUsers({ perPage: 1000 });
-      if (usersData?.users) {
-        for (const u of usersData.users) {
+      const users = await listAllSupabaseUsers(supabase);
+      if (users.length > 0) {
+        for (const u of users) {
           const uPhone = u.user_metadata?.candidate_phone || u.phone;
           if (uPhone) {
             const uNorm = normalizePhoneNumber(uPhone);
@@ -799,12 +902,10 @@ async function verifySubscriberEligibility(req) {
   const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
   const cookies = req.cookies || parseCookies(req.headers?.cookie);
   const parsedReqUrl = req.url ? url.parse(req.url, true) : null;
-  const queryToken = req.query?.authToken || parsedReqUrl?.query?.authToken;
-  const queryRefreshToken = req.query?.refreshToken || parsedReqUrl?.query?.refreshToken;
 
-  // Strict priority: explicit request bearer token or query parameter ALWAYS precedes shared browser cookie!
-  const token = bearerToken || queryToken || cookies?.auth_token;
-  const refreshToken = req.headers?.['x-refresh-token'] || queryRefreshToken || cookies?.refresh_token;
+  // Strict security: never accept JWTs or refresh tokens via URL query string (prevents proxy/access-log leakage)
+  const token = bearerToken || cookies?.auth_token;
+  const refreshToken = req.headers?.['x-refresh-token'] || cookies?.refresh_token;
 
   if (!token && !refreshToken) {
     return { ok: false, reason: 'auth_required', redirect: '/?reason=auth_required#pricing' };
@@ -1048,11 +1149,14 @@ app.get(['/download/desktop', '/download/desktop-win', '/download/desktop-mac', 
     roomId = req.user ? getAccountRoomId(req.user.id, 'user') : 'user_stealth';
   }
 
-  const token = req.cookies?.auth_token || req.query?.authToken || '';
-  const refreshToken = req.cookies?.refresh_token || req.query?.refreshToken || '';
+  const token = req.cookies?.auth_token || '';
+  const refreshToken = req.cookies?.refresh_token || '';
   let targetUrl = `${baseUrl}/live?room=${encodeURIComponent(roomId)}`;
-  if (token) targetUrl += `&authToken=${encodeURIComponent(token)}`;
-  if (refreshToken) targetUrl += `&refreshToken=${encodeURIComponent(refreshToken)}`;
+  // Pass handoff tokens strictly via URL fragment (#...) so browsers never transmit them to servers/proxy logs
+  const hashParts = [];
+  if (token) hashParts.push(`authToken=${encodeURIComponent(token)}`);
+  if (refreshToken) hashParts.push(`refreshToken=${encodeURIComponent(refreshToken)}`);
+  if (hashParts.length > 0) targetUrl += `#${hashParts.join('&')}`;
   const isMac = req.query.os === 'mac' || req.path === '/download/stealth-mac';
 
   if (isMac) {
@@ -2806,11 +2910,11 @@ app.post('/api/auth/send-signup-otp', async (req, res) => {
     });
   }
 
-  // 3. Pre-check email uniqueness in Supabase
+  // 3. Pre-check email uniqueness in Supabase (O(1) profiles lookup + paginated fallback)
   if (supabase) {
     try {
-      const { data: usersData } = await supabase.auth.admin.listUsers({ perPage: 1000 });
-      if (usersData?.users?.some(u => u.email?.toLowerCase() === cleanEmail)) {
+      const existingByEmail = await findSupabaseUserByEmail(cleanEmail, supabase);
+      if (existingByEmail) {
         return res.status(409).json({
           error: 'An account with this email address already exists. Please sign in instead.'
         });
@@ -3450,11 +3554,8 @@ async function applyDodoCredit({
   let subUserId = isValidUuid(userId) ? userId.trim() : null;
   if (!subUserId && userEmail) {
     try {
-      if (supabase.auth?.admin?.listUsers) {
-        const { data: usersData } = await supabase.auth.admin.listUsers();
-        const matched = usersData?.users?.find(u => u.email?.toLowerCase() === userEmail.toLowerCase());
-        if (matched && isValidUuid(matched.id)) subUserId = matched.id;
-      }
+      const matched = await findSupabaseUserByEmail(userEmail, supabase);
+      if (matched && isValidUuid(matched.id)) subUserId = matched.id;
     } catch (uErr) {
       console.warn('[Dodo Credit] User lookup exception:', uErr.message);
     }
@@ -4209,11 +4310,8 @@ app.post('/api/dodo/webhook', async (req, res) => {
           }
           if (!subUserId && targetEmail) {
             try {
-              if (supabase.auth?.admin?.listUsers) {
-                const { data: usersData } = await supabase.auth.admin.listUsers();
-                const matched = usersData?.users?.find(u => u.email?.toLowerCase() === targetEmail.toLowerCase());
-                if (matched && isValidUuid(matched.id)) subUserId = matched.id;
-              }
+              const matched = await findSupabaseUserByEmail(targetEmail, supabase);
+              if (matched && isValidUuid(matched.id)) subUserId = matched.id;
             } catch (uErr) {
               console.warn('[Dodo Webhook] auth.admin user lookup exception:', uErr.message);
             }
@@ -4472,8 +4570,9 @@ class CerebrasClient {
     this._lastWarmup = 0;
     this.chat = {
       completions: {
-        create: async (opts) => {
+        create: async (opts, reqOpts = {}) => {
           this._lastWarmup = Date.now();
+          const signal = reqOpts?.signal || opts?.signal;
           const payload = {
             model: opts.model,
             messages: opts.messages,
@@ -4486,6 +4585,7 @@ class CerebrasClient {
           const res = await fetch('https://api.cerebras.ai/v1/chat/completions', {
             method: 'POST',
             keepalive: true,
+            signal,
             headers: {
               'Authorization': `Bearer ${this.apiKey}`,
               'Content-Type': 'application/json'
@@ -4501,21 +4601,28 @@ class CerebrasClient {
               const reader = res.body.getReader();
               const decoder = new TextDecoder();
               let buffer = '';
-              while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split('\n');
-                buffer = lines.pop();
-                for (const line of lines) {
-                  const trimmed = line.trim();
-                  if (!trimmed || trimmed === 'data: [DONE]') continue;
-                  if (trimmed.startsWith('data: ')) {
-                    try {
-                      yield JSON.parse(trimmed.slice(6));
-                    } catch (e) {}
+              try {
+                while (true) {
+                  if (signal && signal.aborted) {
+                    throw signal.reason || new Error('Aborted');
+                  }
+                  const { done, value } = await reader.read();
+                  if (done) break;
+                  buffer += decoder.decode(value, { stream: true });
+                  const lines = buffer.split('\n');
+                  buffer = lines.pop();
+                  for (const line of lines) {
+                    const trimmed = line.trim();
+                    if (!trimmed || trimmed === 'data: [DONE]') continue;
+                    if (trimmed.startsWith('data: ')) {
+                      try {
+                        yield JSON.parse(trimmed.slice(6));
+                      } catch (e) {}
+                    }
                   }
                 }
+              } finally {
+                try { await reader.cancel(); } catch (e) {}
               }
             })();
           } else {
@@ -5712,12 +5819,14 @@ wss.on('connection', async (ws, req) => {
       if (check.subscription) room.userSub = check.subscription;
     }
 
-    // SMART AUTO-ROUTING: Only for generic fallback rooms, NEVER re-route private account rooms ('user_*', 'recruiter_*', 'main_room')
+    // SMART AUTO-ROUTING: Only for generic fallback rooms owned by the SAME authenticated user.
+    // NEVER re-route private account rooms or cross-connect a spectator into another user's active room!
     const isPrivateAccountRoom = roomId.startsWith('user_') || roomId.startsWith('recruiter_') || roomId === 'main_room';
-    if (!isPrivateAccountRoom && (!room.hostWs || room.hostWs.readyState !== WebSocket.OPEN)) {
+    if (!isPrivateAccountRoom && check.user && (!room.hostWs || room.hostWs.readyState !== WebSocket.OPEN)) {
       for (const [activeId, activeRoom] of liveRooms.entries()) {
-        if (activeRoom.hostWs && activeRoom.hostWs.readyState === WebSocket.OPEN && !activeId.startsWith('user_') && !activeId.startsWith('recruiter_')) {
-          console.log(`[Spectator Smart Route] Auto-connecting spectator from "${roomId}" to active host room "${activeId}"`);
+        const sameOwner = Boolean(activeRoom.userId && activeRoom.userId === check.user.id);
+        if (sameOwner && activeRoom.hostWs && activeRoom.hostWs.readyState === WebSocket.OPEN && !activeId.startsWith('user_') && !activeId.startsWith('recruiter_')) {
+          console.log(`[Spectator Smart Route] Auto-connecting spectator from "${roomId}" to owner's active host room "${activeId}"`);
           room = activeRoom;
           break;
         }
@@ -5990,13 +6099,35 @@ wss.on('connection', async (ws, req) => {
             }
           });
         }
+        if (parsed.type === 'webrtc_metric' && typeof parsed.event === 'string') {
+          try {
+            if (typeof telemetry.recordWebRtcMetric === 'function') {
+              telemetry.recordWebRtcMetric(parsed.event);
+            }
+          } catch (e) {}
+        }
         if (parsed.type === 'os_remote_input' && room) {
-          if (room.hostWs && room.hostWs !== ws && room.hostWs.readyState === WebSocket.OPEN) {
-            room.hostWs.send(JSON.stringify({
-              type: 'os_remote_input',
-              fromSpectatorId: ws.spectatorId,
-              data: parsed.data
-            }));
+          const senderUser = check.user || null;
+          if (!canSpectatorSendRemoteInput(room, senderUser)) {
+            console.warn(`[Security: OS Remote Input Denied] Unauthorized or disabled remote control in room "${roomId}"`);
+          } else {
+            // Sliding 1-second rate limit per spectator socket (max 120 events/sec)
+            const nowMs = Date.now();
+            if (!ws._remoteInputWindowStart || nowMs - ws._remoteInputWindowStart >= 1000) {
+              ws._remoteInputWindowStart = nowMs;
+              ws._remoteInputCount = 0;
+            }
+            ws._remoteInputCount += 1;
+            if (ws._remoteInputCount <= 120) {
+              const sanitizedInput = validateOsRemoteInput(parsed.data);
+              if (sanitizedInput && room.hostWs && room.hostWs !== ws && room.hostWs.readyState === WebSocket.OPEN) {
+                room.hostWs.send(JSON.stringify({
+                  type: 'os_remote_input',
+                  fromSpectatorId: ws.spectatorId,
+                  data: sanitizedInput
+                }));
+              }
+            }
           }
         }
         if (parsed.type === 'p2p_signal' && room) {
@@ -6187,15 +6318,18 @@ wss.on('connection', async (ws, req) => {
     room.userSub = userSub;
   }
 
-  // Smart Adopt: If spectators are waiting in empty default rooms, adopt them into this active room!
+  // Smart Adopt: Only adopt waiting spectators belonging to the SAME authenticated account owner!
   for (const emptyRoomId of ['main_room', 'default', 'session_default']) {
     if (emptyRoomId !== roomId && liveRooms.has(emptyRoomId)) {
       const emptyRoom = liveRooms.get(emptyRoomId);
       if (!emptyRoom.hostWs || emptyRoom.hostWs.readyState !== WebSocket.OPEN) {
+        const adopted = [];
         emptyRoom.spectators.forEach(spec => {
-          if (spec.readyState === WebSocket.OPEN) {
-            console.log(`[Host Smart Adopt] Adopting waiting spectator from "${emptyRoomId}" into active room "${roomId}"`);
+          const sameOwner = Boolean(room.userId && spec.__userId && spec.__userId === room.userId);
+          if (sameOwner && spec.readyState === WebSocket.OPEN) {
+            console.log(`[Host Smart Adopt] Adopting owner spectator from "${emptyRoomId}" into active room "${roomId}"`);
             room.spectators.add(spec);
+            adopted.push(spec);
             spec.send(JSON.stringify({
               type: 'session_init',
               roomId,
@@ -6206,7 +6340,7 @@ wss.on('connection', async (ws, req) => {
             }));
           }
         });
-        emptyRoom.spectators.clear();
+        adopted.forEach(spec => emptyRoom.spectators.delete(spec));
       }
     }
   }
@@ -6218,6 +6352,19 @@ wss.on('connection', async (ws, req) => {
 
   // Notify spectators that host is active
   broadcastToSpectators({ type: 'host_status', active: true });
+
+  // Send Host reconnect state snapshot so a reconnecting Host immediately restores room context & history
+  ws.send(JSON.stringify({
+    type: 'session_init',
+    roomId,
+    hostActive: true,
+    history: room.history || [],
+    currentQuestion: room.currentQuestion || '',
+    currentAnswer: room.currentAnswer || '',
+    answerStyle: room.answerStyle || 'short',
+    generationMode: room.generationMode || 'auto',
+    remoteControlAllowed: room.remoteControlAllowed !== false
+  }));
 
   // Notify host of current spectator count
   ws.send(JSON.stringify({
@@ -6259,11 +6406,50 @@ wss.on('connection', async (ws, req) => {
   let lastActiveQuestion = '';
   const AMENDMENT_WINDOW_MS = 7000; // 7s window to append continuation clauses before clearing past question
   let clientGenerationMode = (room && room.generationMode) ? room.generationMode : 'auto'; // Inherits room mode (default to AUTO)
+  let dgReconnectTimer = null;
+  let dgReconnectAttempts = 0;
+  let dgSessionEpoch = 0;
+  let dgIsConnecting = false;
+  const MAX_DG_RECONNECT_ATTEMPTS = 12;
+
+  function scheduleDeepgramReconnect(reason = 'closed') {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (dgReconnectTimer || dgIsConnecting) return; // Single-flight guard prevents duplicate Deepgram sessions
+    dgReconnectAttempts += 1;
+    try {
+      if (typeof telemetry.recordDeepgramDisconnect === 'function') {
+        telemetry.recordDeepgramDisconnect(reason);
+      }
+    } catch (e) {}
+    if (dgReconnectAttempts > MAX_DG_RECONNECT_ATTEMPTS) {
+      console.error(`[Deepgram Auto-Heal] Exhausted ${MAX_DG_RECONNECT_ATTEMPTS} reconnect attempts for room "${roomId}".`);
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'status', status: 'error', message: 'Speech recognition temporarily unavailable. Please reconnect.' }));
+      }
+      return;
+    }
+    const delayMs = Math.min(5000, 800 * Math.pow(2, dgReconnectAttempts - 1));
+    console.log(`[Deepgram Auto-Heal] Scheduling single-flight reconnect #${dgReconnectAttempts} (${reason}) in ${delayMs}ms...`);
+    dgReconnectTimer = setTimeout(() => {
+      dgReconnectTimer = null;
+      startDeepgramSession();
+    }, delayMs);
+  }
 
   function startDeepgramSession() {
     if (ws.readyState !== WebSocket.OPEN) return;
+    if (dgIsConnecting) return;
+    dgIsConnecting = true;
     isDgReady = false;
-    if (keepAliveTimer) clearInterval(keepAliveTimer);
+    if (dgReconnectTimer) {
+      clearTimeout(dgReconnectTimer);
+      dgReconnectTimer = null;
+    }
+    if (keepAliveTimer) {
+      clearInterval(keepAliveTimer);
+      keepAliveTimer = null;
+    }
+    const myEpoch = ++dgSessionEpoch;
 
     try {
       const dgOptions = {
@@ -6286,9 +6472,16 @@ wss.on('connection', async (ws, req) => {
         dgOptions.diarize = true;
       }
 
-      dgConnection = deepgram.listen.live(dgOptions);
+      const nextDgConn = deepgram.listen.live(dgOptions);
+      dgConnection = nextDgConn;
 
-      dgConnection.on(LiveTranscriptionEvents.Open, () => {
+      nextDgConn.on(LiveTranscriptionEvents.Open, () => {
+        if (myEpoch !== dgSessionEpoch) {
+          try { nextDgConn.finish(); } catch (e) {}
+          return;
+        }
+        dgIsConnecting = false;
+        dgReconnectAttempts = 0;
         isDgReady = true;
         console.log(`[Deepgram Nova-3] Connected at ${clientSampleRate}Hz (Latency Optimized, Diarize: ${Boolean(dgOptions.diarize)})`);
         if (ws.readyState === WebSocket.OPEN) {
@@ -6300,14 +6493,14 @@ wss.on('connection', async (ws, req) => {
           console.log(`[Deepgram Zero-Loss] Flushing ${audioQueue.length} queued audio chunks (${totalQueueBytes} bytes) into Nova-3 session...`);
           while (audioQueue.length > 0) {
             const queuedChunk = audioQueue.shift();
-            try { dgConnection.send(queuedChunk); } catch(e) {}
+            try { nextDgConn.send(queuedChunk); } catch(e) {}
           }
           totalQueueBytes = 0;
         }
 
         keepAliveTimer = setInterval(() => {
-          if (dgConnection && dgConnection.getReadyState() === 1) {
-            dgConnection.keepAlive();
+          if (myEpoch === dgSessionEpoch && nextDgConn && nextDgConn.getReadyState() === 1) {
+            nextDgConn.keepAlive();
           }
         }, 3000);
       });
@@ -6434,7 +6627,8 @@ wss.on('connection', async (ws, req) => {
         broadcastToSpectators(transcriptPayload);
       }
 
-      dgConnection.on(LiveTranscriptionEvents.Transcript, async (data) => {
+      nextDgConn.on(LiveTranscriptionEvents.Transcript, async (data) => {
+        if (myEpoch !== dgSessionEpoch) return;
         let rawText = data.channel.alternatives[0]?.transcript || '';
         if (!rawText.trim()) return;
         const words = data.channel.alternatives[0]?.words || [];
@@ -6443,45 +6637,45 @@ wss.on('connection', async (ws, req) => {
       });
 
       // Handle Deepgram UtteranceEnd event (fired when speaker stops talking for > 1800ms)
-      dgConnection.on(LiveTranscriptionEvents.UtteranceEnd, async () => {
+      nextDgConn.on(LiveTranscriptionEvents.UtteranceEnd, async () => {
+        if (myEpoch !== dgSessionEpoch) return;
         console.log(`[Deepgram UtteranceEnd] Speaker pause confirmed`);
         await triggerAutoAnswer('UtteranceEnd');
       });
 
-      dgConnection.on(LiveTranscriptionEvents.Error, (err) => {
+      nextDgConn.on(LiveTranscriptionEvents.Error, (err) => {
+        if (myEpoch !== dgSessionEpoch) return;
         const errMsg = err?.message || JSON.stringify(err);
         console.error('[Deepgram] Error:', errMsg);
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'status', status: 'error', message: errMsg }));
         }
-        // Auto-heal on Deepgram socket error: clean up and reconnect immediately!
+        dgIsConnecting = false;
         isDgReady = false;
-        if (keepAliveTimer) clearInterval(keepAliveTimer);
-        if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
-        try { dgConnection.finish(); } catch(e) {}
-        if (ws.readyState === WebSocket.OPEN) {
-          console.log('[Deepgram Auto-Heal] Reconnecting session after error in 800ms...');
-          setTimeout(startDeepgramSession, 800);
-        }
+        if (keepAliveTimer) { clearInterval(keepAliveTimer); keepAliveTimer = null; }
+        if (turnDebounceTimer) { clearTimeout(turnDebounceTimer); turnDebounceTimer = null; }
+        // Invalidate current epoch before calling finish() so its resulting Close event never double-schedules
+        dgSessionEpoch += 1;
+        try { nextDgConn.finish(); } catch(e) {}
+        scheduleDeepgramReconnect('error');
       });
 
-      dgConnection.on(LiveTranscriptionEvents.Close, (e) => {
+      nextDgConn.on(LiveTranscriptionEvents.Close, (e) => {
+        if (myEpoch !== dgSessionEpoch) return;
         console.log('[Deepgram] Connection closed', e ? (e.code || e.reason || '') : '');
+        dgIsConnecting = false;
         isDgReady = false;
-        if (keepAliveTimer) clearInterval(keepAliveTimer);
-        if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
-
-        // Auto-reconnect Deepgram if host client is still actively connected!
-        if (ws.readyState === WebSocket.OPEN) {
-          console.log('[Deepgram] Host still connected. Auto-reconnecting Deepgram in 1s...');
-          setTimeout(startDeepgramSession, 1000);
-        }
+        if (keepAliveTimer) { clearInterval(keepAliveTimer); keepAliveTimer = null; }
+        if (turnDebounceTimer) { clearTimeout(turnDebounceTimer); turnDebounceTimer = null; }
+        scheduleDeepgramReconnect('close');
       });
     } catch(err) {
+      dgIsConnecting = false;
       console.error('[Deepgram] Session start error:', err);
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'status', status: 'error', message: err.message }));
       }
+      scheduleDeepgramReconnect('init_error');
     }
   }
 
@@ -6870,6 +7064,12 @@ wss.on('connection', async (ws, req) => {
         });
       } else if (parsed.type === 'direct_transcript') {
         handleIncomingTranscriptTurn(parsed.transcript || parsed.text || '', parsed.isFinal, parsed.speechFinal, parsed.speaker);
+      } else if (parsed.type === 'webrtc_metric' && typeof parsed.event === 'string') {
+        try {
+          if (typeof telemetry.recordWebRtcMetric === 'function') {
+            telemetry.recordWebRtcMetric(parsed.event);
+          }
+        } catch (e) {}
       } else if (parsed.type === 'ping') {
         ws.isAlive = true;
         ws.lastActivity = Date.now();
@@ -6885,6 +7085,12 @@ wss.on('connection', async (ws, req) => {
         if (room) {
           room.pin = parsed.pin ? parsed.pin.trim() : null;
           console.log(`[Room] PIN updated for room "${roomId}": ${room.pin ? 'PIN Protected' : 'Public'}`);
+        }
+      } else if (parsed.type === 'set_remote_control') {
+        if (room) {
+          room.remoteControlAllowed = Boolean(parsed.enabled);
+          broadcastToSpectators({ type: 'remote_control_status', enabled: room.remoteControlAllowed });
+          console.log(`[Room] Host set OS remote control to ${room.remoteControlAllowed ? 'ENABLED' : 'DISABLED'} in room "${roomId}"`);
         }
       } else if (parsed.type === 'set_answer_style') {
         if (room) {
@@ -6948,10 +7154,12 @@ wss.on('connection', async (ws, req) => {
         }
       }
     }
-    if (keepAliveTimer) clearInterval(keepAliveTimer);
-    if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
+    dgSessionEpoch += 1;
+    if (dgReconnectTimer) { clearTimeout(dgReconnectTimer); dgReconnectTimer = null; }
+    if (keepAliveTimer) { clearInterval(keepAliveTimer); keepAliveTimer = null; }
+    if (turnDebounceTimer) { clearTimeout(turnDebounceTimer); turnDebounceTimer = null; }
     if (dgConnection && dgConnection.getReadyState() === 1) {
-      dgConnection.finish();
+      try { dgConnection.finish(); } catch (e) {}
     }
 
     try { telemetry.recordSessionEnd(); } catch (e) {}
@@ -6986,13 +7194,16 @@ CANDIDATE EXPERIENCE INJECTION RULES:
 
 // In-flight generation cache to prevent duplicate LLM streams when client sends parallel WS/REST requests
 const inFlightGenerations = new Map(); // key -> { time, promise }
+// Per-room active generation controller so a new question aborts any stale in-flight stream cleanly
+const activeRoomGenerations = new Map(); // roomId -> { controller, epoch }
+let generationEpochSeq = 0;
 
-// Ultra-fast streaming answer generator with automatic model fallback and live spectator mirroring
-async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuidance = null, explicitStyle = null, silent = false) {
+// Ultra-fast streaming answer generator with automatic model fallback, TTFT timeout, and cancellation
+async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuidance = null, explicitStyle = null, silent = false, options = {}) {
   const activeGroq = groq || masterGroq;
   const room = roomId ? liveRooms.get(roomId) : null;
   const question = cleanQuestionForLLM(rawQuestion);
-  const answerId = 'ans_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+  let currentAnswerId = 'ans_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
 
   const effectiveStyle = explicitStyle || (room ? room.answerStyle : 'short');
   const isConcise = (effectiveStyle !== 'deep' && effectiveStyle !== 'detailed');
@@ -7006,10 +7217,25 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     return existingGen.promise;
   }
 
+  // Cancel any prior in-flight live generation for this room so concurrent questions never interleave tokens
+  const generationController = new AbortController();
+  const generationEpoch = ++generationEpochSeq;
+  if (!silent && roomId) {
+    const prevActive = activeRoomGenerations.get(roomId);
+    if (prevActive && prevActive.controller && !prevActive.controller.signal.aborted) {
+      try {
+        prevActive.controller.abort(new Error('SUPERSEDED_BY_NEW_QUESTION'));
+      } catch (e) {}
+    }
+    activeRoomGenerations.set(roomId, { controller: generationController, epoch: generationEpoch });
+  }
+
   const runGeneration = async () => {
+    const reqStartedAt = Date.now();
     function broadcast(obj) {
       if (silent) return; // Do not broadcast to room sockets during silent background prefetch
-      obj.answerId = answerId;
+      if (generationController.signal.aborted) return; // Never emit stale frames after cancellation
+      obj.answerId = currentAnswerId;
       if (roomId) {
         broadcastToRoom(roomId, obj, ws);
       }
@@ -7019,7 +7245,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
       }
     }
 
-    if (!activeGroq) {
+    if (!activeGroq && !(Array.isArray(options.tiers) && options.tiers.length > 0)) {
       broadcast({
         type: 'answer_error',
         message: 'Groq API key is not configured in .env.'
@@ -7176,68 +7402,110 @@ ${steeringPrompt}`
   // Pure Ultra-Fast Cerebras Wafer & Groq LPU Hybrid Grid (<200ms TTFT, zero reasoning lag on spoken answers)
   const INFERENCE_TIERS = [];
 
-  // Tier 1: Cerebras Wafer-Scale Qwen 27B (~156ms TTFT, zero-reasoning direct content)
-  if (masterCerebras) {
-    INFERENCE_TIERS.push({
-      client: masterCerebras,
-      model: 'qwen-3.8-27b',
-      label: 'Cerebras qwen-3.8-27b (Wafer-Scale, 0-Reasoning)'
-    });
-  }
-
-  // Tier 2: Groq LPU Pool
-  const groqPoolLen = Math.max(1, groqInstances.length);
-  const groqPrimaryModels = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
-  for (let gIdx = 0; gIdx < groqPrimaryModels.length; gIdx++) {
-    const groqClient = groqInstances.length > 0
-      ? groqInstances[(currentGroqKeyIdx + gIdx) % groqPoolLen]
-      : (activeGroq || masterGroq);
-    if (groqClient) {
+  if (Array.isArray(options.tiers) && options.tiers.length > 0) {
+    INFERENCE_TIERS.push(...options.tiers);
+  } else {
+    // Tier 1: Cerebras Wafer-Scale Qwen 27B (~156ms TTFT, zero-reasoning direct content)
+    if (masterCerebras) {
       INFERENCE_TIERS.push({
-        client: groqClient,
-        model: groqPrimaryModels[gIdx],
-        label: `Groq ${groqPrimaryModels[gIdx]} (Key ${((currentGroqKeyIdx + gIdx) % groqPoolLen) + 1})`
+        client: masterCerebras,
+        model: 'qwen-3.8-27b',
+        label: 'Cerebras qwen-3.8-27b (Wafer-Scale, 0-Reasoning)'
+      });
+    }
+
+    // Tier 2: Groq LPU Pool
+    const groqPoolLen = Math.max(1, groqInstances.length);
+    const groqPrimaryModels = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+    for (let gIdx = 0; gIdx < groqPrimaryModels.length; gIdx++) {
+      const groqClient = groqInstances.length > 0
+        ? groqInstances[(currentGroqKeyIdx + gIdx) % groqPoolLen]
+        : (activeGroq || masterGroq);
+      if (groqClient) {
+        INFERENCE_TIERS.push({
+          client: groqClient,
+          model: groqPrimaryModels[gIdx],
+          label: `Groq ${groqPrimaryModels[gIdx]} (Key ${((currentGroqKeyIdx + gIdx) % groqPoolLen) + 1})`
+        });
+      }
+    }
+
+    // Tier 3: Cerebras Wafer-Scale Frontier 120B (~340ms TTFT)
+    if (masterCerebras) {
+      INFERENCE_TIERS.push({
+        client: masterCerebras,
+        model: 'gpt-oss-120b',
+        label: 'Cerebras gpt-oss-120b (Wafer-Scale 120B)'
       });
     }
   }
 
-  // Tier 3: Cerebras Wafer-Scale Frontier 120B (~340ms TTFT)
-  if (masterCerebras) {
-    INFERENCE_TIERS.push({
-      client: masterCerebras,
-      model: 'gpt-oss-120b',
-      label: 'Cerebras gpt-oss-120b (Wafer-Scale 120B)'
-    });
-  }
+  const ttftTimeoutMs = (typeof options.ttftTimeoutMs === 'number' && options.ttftTimeoutMs > 0)
+    ? options.ttftTimeoutMs
+    : (parseInt(process.env.LLM_TTFT_TIMEOUT_MS, 10) || 2200);
 
   let streamSuccess = false;
   let lastError = null;
 
   for (let tierIdx = 0; tierIdx < INFERENCE_TIERS.length; tierIdx++) {
+    if (generationController.signal.aborted) {
+      return '';
+    }
+
     const tier = INFERENCE_TIERS[tierIdx];
     const clientToUse = tier.client;
     const modelToUse = tier.model;
+    const tierController = new AbortController();
+    const onGenAbort = () => {
+      try { tierController.abort(generationController.signal.reason || new Error('SUPERSEDED_BY_NEW_QUESTION')); } catch (e) {}
+    };
+    generationController.signal.addEventListener('abort', onGenAbort, { once: true });
+
+    let ttftTimer = null;
+    let tokensReceived = 0;
 
     try {
       console.log(`[AI Hot-Failover] Generating answer with Tier ${tierIdx + 1} (${tier.label})...`);
+      const tierStartMs = Date.now();
+
+      ttftTimer = setTimeout(() => {
+        if (tokensReceived === 0 && !tierController.signal.aborted) {
+          tierController.abort(new Error(`LLM_TTFT_TIMEOUT (${ttftTimeoutMs}ms)`));
+        }
+      }, ttftTimeoutMs);
+
       const stream = await clientToUse.chat.completions.create({
         model: modelToUse,
         messages: messages,
         stream: true,
         temperature: 0.25,
         max_tokens: maxTokensToGenerate,
-      });
+      }, { signal: tierController.signal });
 
-      let tokensReceived = 0;
       let tokenIndex = 0;
       let hasHitCap = false;
       let accumulatedText = '';
 
       for await (const chunk of stream) {
+        if (generationController.signal.aborted) {
+          return '';
+        }
+        if (tierController.signal.aborted) {
+          throw tierController.signal.reason || new Error('LLM_TTFT_TIMEOUT');
+        }
         if (hasHitCap) break;
 
-        const token = chunk.choices[0]?.delta?.content || '';
+        const token = chunk.choices?.[0]?.delta?.content || '';
         if (token) {
+          if (tokensReceived === 0) {
+            if (ttftTimer) { clearTimeout(ttftTimer); ttftTimer = null; }
+            try {
+              if (typeof telemetry.recordLlmTtft === 'function') {
+                telemetry.recordLlmTtft(Date.now() - reqStartedAt, tierIdx > 0, Date.now() - tierStartMs);
+              }
+            } catch (e) {}
+          }
+
           // In concise mode, strictly stop if model attempts to start a second paragraph
           if (isConcise && (token.includes('\n\n') || accumulatedText.includes('\n\n') || (room && room.currentAnswer.includes('\n\n')))) {
             console.log('[Word Ceiling Guard] Concise mode reached end of single paragraph. Stopping stream.');
@@ -7249,7 +7517,7 @@ ${steeringPrompt}`
           tokenIndex++;
           accumulatedText += token;
           if (room && !silent) room.currentAnswer += token;
-          broadcast({ type: 'answer_token', token, tokenIndex, answerId });
+          broadcast({ type: 'answer_token', token, tokenIndex });
 
           // Active word count guard
           const currentWords = (accumulatedText || '').split(/\s+/).filter(Boolean).length;
@@ -7267,6 +7535,10 @@ ${steeringPrompt}`
             }
           }
         }
+      }
+
+      if (generationController.signal.aborted) {
+        return '';
       }
 
       if (tokensReceived === 0) {
@@ -7339,22 +7611,49 @@ ${steeringPrompt}`
         });
       }
 
-      broadcast({ type: 'answer_done', answerId, question, answerStyle: isConcise ? 'short' : 'deep' });
+      broadcast({ type: 'answer_done', question, answerStyle: isConcise ? 'short' : 'deep' });
       streamSuccess = true;
       return silent ? accumulatedText : (room ? room.currentAnswer : accumulatedText);
     } catch (err) {
-      console.warn(`[Groq Hot-Failover] Tier ${tierIdx + 1} (${modelToUse}) failed:`, err.message);
+      if (generationController.signal.aborted) {
+        console.log(`[AI Cancellation] Aborted obsolete generation for room "${roomId}" cleanly.`);
+        return '';
+      }
+      const errMsg = err?.message || String(err);
+      console.warn(`[AI Hot-Failover] Tier ${tierIdx + 1} (${modelToUse}) failed:`, errMsg);
       lastError = err;
-      if (room) room.currentAnswer = ''; // Reset partial buffer so backup model generates fresh coherent answer
+      try {
+        if (typeof telemetry.recordLlmFailover === 'function') {
+          telemetry.recordLlmFailover(tier.label, errMsg);
+        }
+      } catch (e) {}
+
+      if (room && !silent) room.currentAnswer = ''; // Reset partial buffer so backup model generates fresh coherent answer
+
+      // Critical HUD Reset: if partial tokens were already sent before mid-stream failure, emit a fresh
+      // answer_start with a new answerId so clients clear partial output and reset lastReceivedTokenIndex = 0
+      if (!silent && tokensReceived > 0 && tierIdx + 1 < INFERENCE_TIERS.length) {
+        currentAnswerId = 'ans_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+        broadcast({
+          type: 'answer_start',
+          question: question,
+          timestamp: new Date().toISOString(),
+          answerStyle: isConcise ? 'short' : 'deep',
+          isFailoverRetry: true
+        });
+      }
+    } finally {
+      if (ttftTimer) { clearTimeout(ttftTimer); ttftTimer = null; }
+      generationController.signal.removeEventListener('abort', onGenAbort);
     }
   }
 
-  if (!streamSuccess) {
+  if (!streamSuccess && !generationController.signal.aborted) {
     let cleanMessage = lastError ? lastError.message : 'Unknown generation error';
     if (cleanMessage.includes('Rate limit') || cleanMessage.includes('429')) {
       cleanMessage = 'All LLM failover tiers reached rate limits. Retrying shortly...';
     }
-    broadcast({ type: 'answer_error', message: cleanMessage, answerId });
+    broadcast({ type: 'answer_error', message: cleanMessage });
   }
   };
 
@@ -7363,6 +7662,12 @@ ${steeringPrompt}`
   try {
     return await genPromise;
   } finally {
+    if (!silent && roomId) {
+      const curr = activeRoomGenerations.get(roomId);
+      if (curr && curr.epoch === generationEpoch) {
+        activeRoomGenerations.delete(roomId);
+      }
+    }
     setTimeout(() => inFlightGenerations.delete(dedupeKey), 3500);
   }
 }
@@ -7386,6 +7691,7 @@ const { createAdminRouter } = require('./admin_service.js');
 const { router: adminRouter, ADMIN_SECRET_SLUG } = createAdminRouter({
   supabase,
   liveRooms,
+  activeRoomGenerations,
   activeCallMeters,
   userUnbilledSeconds,
   pendingSubscriptionUpdates,
@@ -7396,16 +7702,107 @@ const { router: adminRouter, ADMIN_SECRET_SLUG } = createAdminRouter({
 });
 app.use(adminRouter);
 
+const ALLOWED_OS_ACTIONS = new Set(['mouse_move', 'mouse_down', 'mouse_up', 'mouse_wheel', 'key_press', 'type_string']);
+const ALLOWED_OS_BUTTONS = new Set(['left', 'right', 'middle']);
+const ALLOWED_OS_NAMED_KEYS = new Set([
+  'Enter', 'Backspace', 'Tab', 'Escape', 'Delete',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  'Home', 'End', 'PageUp', 'PageDown', 'Space', ' '
+]);
+
+/**
+ * Strict schema validator & sanitizer for remote OS control packets.
+ * Returns a clean whitelisted object or null if invalid/blocked.
+ */
+function validateOsRemoteInput(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const { action } = data;
+  if (typeof action !== 'string' || !ALLOWED_OS_ACTIONS.has(action)) return null;
+
+  if (action === 'mouse_move' || action === 'mouse_down' || action === 'mouse_up') {
+    if (typeof data.x !== 'number' || !Number.isFinite(data.x) || typeof data.y !== 'number' || !Number.isFinite(data.y)) {
+      return null;
+    }
+    const clean = {
+      action,
+      x: Math.max(0, Math.min(1, data.x)),
+      y: Math.max(0, Math.min(1, data.y))
+    };
+    if (action !== 'mouse_move') {
+      clean.button = (typeof data.button === 'string' && ALLOWED_OS_BUTTONS.has(data.button)) ? data.button : 'left';
+    }
+    return clean;
+  }
+
+  if (action === 'mouse_wheel') {
+    const rawDelta = (data.deltaY === undefined || data.deltaY === null) ? 120 : Number(data.deltaY);
+    if (!Number.isFinite(rawDelta)) return null;
+    const clean = {
+      action,
+      deltaY: Math.max(-1200, Math.min(1200, Math.round(rawDelta)))
+    };
+    if (typeof data.x === 'number' && Number.isFinite(data.x) && typeof data.y === 'number' && Number.isFinite(data.y)) {
+      clean.x = Math.max(0, Math.min(1, data.x));
+      clean.y = Math.max(0, Math.min(1, data.y));
+    }
+    return clean;
+  }
+
+  if (action === 'key_press') {
+    if (typeof data.key !== 'string' || !data.key) return null;
+    const isNamed = ALLOWED_OS_NAMED_KEYS.has(data.key);
+    const isPrintableChar = data.key.length === 1 && !/[\x00-\x1F\x7F]/.test(data.key);
+    if (!isNamed && !isPrintableChar) return null;
+    const ctrlKey = Boolean(data.ctrlKey);
+    const altKey = Boolean(data.altKey);
+    const shiftKey = Boolean(data.shiftKey);
+    const metaKey = Boolean(data.metaKey);
+    // Block OS shell / session escape shortcuts
+    if ((ctrlKey && data.key === 'Escape') || (altKey && data.key === 'F4') || (ctrlKey && altKey && data.key === 'Delete')) {
+      return null;
+    }
+    return { action, key: data.key, ctrlKey, altKey, shiftKey, metaKey };
+  }
+
+  if (action === 'type_string') {
+    if (typeof data.text !== 'string') return null;
+    const cleaned = data.text.replace(/[\x00-\x1F\x7F]/g, '').slice(0, 2000);
+    if (!cleaned) return null;
+    return { action, text: cleaned };
+  }
+
+  return null;
+}
+
+/**
+ * Determine whether a spectator socket is authorized to send OS remote input to a room's host.
+ * - Explicit host kill-switch (remoteControlAllowed === false) always denies.
+ * - Explicit host opt-in (remoteControlAllowed === true) allows.
+ * - Default (unset): allowed ONLY when the spectator is authenticated as the room's account owner.
+ */
+function canSpectatorSendRemoteInput(room, spectatorUser) {
+  if (!room) return false;
+  if (room.remoteControlAllowed === false) return false;
+  if (room.remoteControlAllowed === true) return true;
+  return Boolean(room.userId && spectatorUser && spectatorUser.id && room.userId === spectatorUser.id);
+}
+
 module.exports = {
   app,
   server,
   supabase,
   getEphemeralSupabaseAuthClient,
   isValidUuid,
+  listAllSupabaseUsers,
+  findSupabaseUserByEmail,
+  verifySubscriberEligibility,
+  validateOsRemoteInput,
+  canSpectatorSendRemoteInput,
   authTokenUserCache,
   getCachedAuthUser,
   setCachedAuthUser,
   liveRooms,
+  activeRoomGenerations,
   activeCallMeters,
   activeTelecomCalls,
   isRoomSessionActive,
@@ -7415,6 +7812,7 @@ module.exports = {
   pendingTransactionInserts,
   userUnbilledSeconds,
   flushBatchBilling,
+  gracefulShutdown,
   queueSubscriptionDeduction,
   getAccountRoomId,
   validateAndNormalizeUSPhone,

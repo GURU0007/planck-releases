@@ -1,0 +1,362 @@
+process.env.NODE_ENV = 'test';
+process.env.TEST = 'true';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const WebSocket = require('ws');
+
+const {
+  liveRooms,
+  listAllSupabaseUsers,
+  findSupabaseUserByEmail,
+  generateInstantAnswer
+} = require('../server');
+const { TelemetryService } = require('../telemetry_service');
+
+test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
+  await t.test('Batch 2: listAllSupabaseUsers paginates cleanly past 50 and 1,000 users', async () => {
+    const pages = {
+      1: Array.from({ length: 1000 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, email: `user${i + 1}@example.com` })),
+      2: Array.from({ length: 1000 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i + 1001).padStart(12, '0')}`, email: `user${i + 1001}@example.com` })),
+      3: Array.from({ length: 250 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i + 2001).padStart(12, '0')}`, email: `user${i + 2001}@example.com` }))
+    };
+    const mockClient = {
+      auth: {
+        admin: {
+          listUsers: async ({ page = 1 }) => ({ data: { users: pages[page] || [] }, error: null })
+        }
+      }
+    };
+
+    const all = await listAllSupabaseUsers(mockClient);
+    assert.equal(all.length, 2250, 'Must paginate across all pages beyond 1,000 users');
+    assert.equal(all[2249].email, 'user2250@example.com');
+  });
+
+  await t.test('Batch 2: findSupabaseUserByEmail uses O(1) profiles first and falls back to paginated auth scan', async () => {
+    let listUsersCalls = 0;
+    const fastUuid = '11111111-1111-4111-8111-111111111111';
+    const profileHitClient = {
+      from: () => ({
+        select: () => ({
+          ilike: () => ({
+            limit: () => ({
+              maybeSingle: async () => ({ data: { id: fastUuid, email: 'fast@example.com' }, error: null })
+            })
+          })
+        })
+      }),
+      auth: {
+        admin: {
+          listUsers: async () => { listUsersCalls++; return { data: { users: [] }, error: null }; }
+        }
+      }
+    };
+
+    const hit = await findSupabaseUserByEmail('FAST@example.com', profileHitClient);
+    assert.equal(hit.id, fastUuid);
+    assert.equal(listUsersCalls, 0, 'O(1) profiles hit must avoid listUsers scan');
+
+    // Fallback test: user on page 2 (>1,000th user) with no profiles row
+    const deepUuid = '22222222-2222-4222-8222-222222222222';
+    const fallbackClient = {
+      from: () => ({
+        select: () => ({
+          ilike: () => ({
+            limit: () => ({
+              maybeSingle: async () => ({ data: null, error: null })
+            })
+          })
+        })
+      }),
+      auth: {
+        admin: {
+          listUsers: async ({ page = 1 }) => {
+            if (page === 1) {
+              return { data: { users: Array.from({ length: 1000 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, email: `p1_${i}@example.com` })) }, error: null };
+            }
+            if (page === 2) {
+              return { data: { users: [{ id: deepUuid, email: 'deepuser@example.com' }] }, error: null };
+            }
+            return { data: { users: [] }, error: null };
+          }
+        }
+      }
+    };
+
+    const deepHit = await findSupabaseUserByEmail('deepuser@example.com', fallbackClient);
+    assert.equal(deepHit.id, deepUuid, 'Must find user past user #1,000 via paginated fallback');
+  });
+
+  await t.test('Batch 2: Cluster worker defaults safely to 1 unless explicitly opted in', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert.ok(src.includes("const isClusteringEnabled = process.env.ENABLE_CLUSTER === 'true'"), 'Must require explicit ENABLE_CLUSTER=true');
+    assert.ok(src.includes('totalSystemMemMb >= 2048'), 'Must guard auto-forking behind >=2GB memory check');
+  });
+
+  await t.test('Batch 3: Mid-stream Cerebras->Groq failover emits fresh answer_start & new answerId so HUD never corrupts', async () => {
+    const roomId = 'test_failover_room_' + Date.now();
+    const room = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short' };
+    liveRooms.set(roomId, room);
+
+    const sentFrames = [];
+    const mockWs = {
+      readyState: WebSocket.OPEN,
+      send: (raw) => sentFrames.push(JSON.parse(raw))
+    };
+
+    const failingPrimaryTier = {
+      label: 'Mock Cerebras',
+      model: 'mock-cerebras',
+      client: {
+        chat: {
+          completions: {
+            create: async () => (async function* () {
+              yield { choices: [{ delta: { content: 'Partial half ' } }] };
+              yield { choices: [{ delta: { content: 'sentence...' } }] };
+              throw new Error('Cerebras mid-stream socket reset');
+            })()
+          }
+        }
+      }
+    };
+
+    const cleanFallbackTier = {
+      label: 'Mock Groq',
+      model: 'mock-groq',
+      client: {
+        chat: {
+          completions: {
+            create: async () => (async function* () {
+              yield { choices: [{ delta: { content: 'Clean fallback ' } }] };
+              yield { choices: [{ delta: { content: 'complete answer.' } }] };
+            })()
+          }
+        }
+      }
+    };
+
+    try {
+      const finalAns = await generateInstantAnswer(
+        'Explain Java HashMap versus ConcurrentHashMap in detail',
+        mockWs,
+        null,
+        roomId,
+        null,
+        'short',
+        false,
+        { tiers: [failingPrimaryTier, cleanFallbackTier], ttftTimeoutMs: 1000 }
+      );
+
+      const starts = sentFrames.filter(f => f.type === 'answer_start');
+      assert.equal(starts.length, 2, 'Must emit second fresh answer_start on mid-stream failover retry');
+      assert.notEqual(starts[0].answerId, starts[1].answerId, 'Retry answer_start MUST mint a fresh answerId');
+      assert.equal(starts[1].isFailoverRetry, true);
+
+      const retryTokens = sentFrames.filter(f => f.type === 'answer_token' && f.answerId === starts[1].answerId);
+      assert.equal(retryTokens.length, 2);
+      assert.equal(retryTokens[0].tokenIndex, 1, 'Retry tokens must start cleanly from tokenIndex 1 under new answerId');
+      assert.equal(finalAns, 'Clean fallback complete answer.');
+      assert.equal(room.currentAnswer, 'Clean fallback complete answer.');
+    } finally {
+      liveRooms.delete(roomId);
+    }
+  });
+
+  await t.test('Batch 3: TTFT AbortController timeout aborts stalled primary tier and fails over to Groq immediately', async () => {
+    const roomId = 'test_ttft_timeout_' + Date.now();
+    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short' });
+
+    const sentFrames = [];
+    const mockWs = { readyState: WebSocket.OPEN, send: (raw) => sentFrames.push(JSON.parse(raw)) };
+    let primaryWasAborted = false;
+
+    const stalledPrimaryTier = {
+      label: 'Stalled Cerebras',
+      model: 'stalled-cerebras',
+      client: {
+        chat: {
+          completions: {
+            create: async (_opts, reqOpts) => new Promise((_, reject) => {
+              reqOpts.signal.addEventListener('abort', () => {
+                primaryWasAborted = true;
+                reject(reqOpts.signal.reason || new Error('Aborted'));
+              });
+            })
+          }
+        }
+      }
+    };
+
+    const fastFallbackTier = {
+      label: 'Fast Groq',
+      model: 'fast-groq',
+      client: {
+        chat: {
+          completions: {
+            create: async () => (async function* () {
+              yield { choices: [{ delta: { content: 'Fast Groq recovery.' } }] };
+            })()
+          }
+        }
+      }
+    };
+
+    try {
+      const startMs = Date.now();
+      const result = await generateInstantAnswer(
+        'How does Kafka consumer group rebalancing work in production?',
+        mockWs,
+        null,
+        roomId,
+        null,
+        'short',
+        false,
+        { tiers: [stalledPrimaryTier, fastFallbackTier], ttftTimeoutMs: 60 }
+      );
+      const elapsed = Date.now() - startMs;
+
+      assert.equal(primaryWasAborted, true, 'Stalled primary tier must be aborted by TTFT timeout');
+      assert.equal(result, 'Fast Groq recovery.');
+      assert.ok(elapsed < 1000, `Failover should complete quickly (took ${elapsed}ms)`);
+      assert.ok(sentFrames.some(f => f.type === 'answer_done'), 'Should emit answer_done cleanly');
+    } finally {
+      liveRooms.delete(roomId);
+    }
+  });
+
+  await t.test('Batch 3: Newer question aborts obsolete in-flight generation for the same room (no token interleaving)', async () => {
+    const roomId = 'test_cancel_room_' + Date.now();
+    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short' });
+
+    const sentFrames = [];
+    const mockWs = { readyState: WebSocket.OPEN, send: (raw) => sentFrames.push(JSON.parse(raw)) };
+    let firstAborted = false;
+
+    const slowFirstTier = {
+      label: 'Slow Q1',
+      model: 'slow-q1',
+      client: {
+        chat: {
+          completions: {
+            create: async (_opts, reqOpts) => (async function* () {
+              yield { choices: [{ delta: { content: 'Old answer start ' } }] };
+              await new Promise((resolve, reject) => {
+                const t = setTimeout(resolve, 400);
+                reqOpts.signal.addEventListener('abort', () => {
+                  clearTimeout(t);
+                  firstAborted = true;
+                  reject(reqOpts.signal.reason || new Error('Aborted'));
+                });
+              });
+              yield { choices: [{ delta: { content: 'STALE_TAIL_SHOULD_NEVER_EMIT' } }] };
+            })()
+          }
+        }
+      }
+    };
+
+    const fastSecondTier = {
+      label: 'Fast Q2',
+      model: 'fast-q2',
+      client: {
+        chat: {
+          completions: {
+            create: async () => (async function* () {
+              yield { choices: [{ delta: { content: 'Fresh answer for question two.' } }] };
+            })()
+          }
+        }
+      }
+    };
+
+    try {
+      const p1 = generateInstantAnswer(
+        'Explain Spring Boot dependency injection lifecycle',
+        mockWs,
+        null,
+        roomId,
+        null,
+        'short',
+        false,
+        { tiers: [slowFirstTier], ttftTimeoutMs: 2000 }
+      );
+
+      // Give Q1 25ms to emit its first token before Q2 supersedes it
+      await new Promise(r => setTimeout(r, 25));
+
+      const p2 = generateInstantAnswer(
+        'Explain PostgreSQL MVCC isolation levels',
+        mockWs,
+        null,
+        roomId,
+        null,
+        'short',
+        false,
+        { tiers: [fastSecondTier], ttftTimeoutMs: 2000 }
+      );
+
+      const [res1, res2] = await Promise.all([p1, p2]);
+      assert.equal(firstAborted, true, 'Q1 stream must be aborted when Q2 fires');
+      assert.equal(res1, '', 'Superseded Q1 must return empty without error');
+      assert.equal(res2, 'Fresh answer for question two.');
+      assert.equal(sentFrames.some(f => f.token && f.token.includes('STALE_TAIL')), false, 'Stale tail must never be emitted');
+      assert.equal(sentFrames.some(f => f.type === 'answer_error'), false, 'Cancellation must not emit answer_error');
+    } finally {
+      liveRooms.delete(roomId);
+    }
+  });
+
+  await t.test('Batch 3 & 4: Deepgram single-flight reconnect, WebRTC ICE restart, and Host reconnect sync present', () => {
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert.ok(serverSrc.includes('function scheduleDeepgramReconnect'), 'Deepgram single-flight reconnect helper must exist');
+    assert.ok(serverSrc.includes('dgSessionEpoch'), 'Deepgram epoch guard must exist');
+    assert.ok(serverSrc.includes("type: 'server_restarting'"), 'Graceful shutdown must broadcast server_restarting');
+    assert.ok(serverSrc.includes('const sameOwner = Boolean(room.userId && spec.__userId && spec.__userId === room.userId)'), 'Host Smart Adopt must enforce same-owner isolation');
+
+    const p2pSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'p2p_streamer.js'), 'utf8');
+    assert.ok(p2pSrc.includes('iceRestart: true'), 'Viewer must attempt in-place ICE restart before cold teardown');
+    assert.ok(p2pSrc.includes('hostDisconnectTimers'), 'Host must apply disconnect grace period before closing PC');
+    assert.ok(p2pSrc.includes('data.isIceRestart'), 'Host must handle in-place ICE restart offers without closing PC');
+  });
+
+  await t.test('Batch 4: TelemetryService computes real P50/P95 TTFT, failover rate, Deepgram drops, and WebRTC ICE/TURN metrics', () => {
+    const ts = new TelemetryService();
+    ts.state.reliability = {
+      ttftSamples: [],
+      primarySuccesses: 0,
+      fallbackSuccesses: 0,
+      llmFailovers: 0,
+      deepgramDisconnects: 0,
+      webrtcIceDirect: 0,
+      webrtcIceTurn: 0,
+      webrtcReconnectAttempts: 0,
+      webrtcReconnectSuccesses: 0
+    };
+
+    [120, 140, 150, 160, 180, 200, 210, 220, 450, 900].forEach((ms, i) => {
+      ts.recordLlmTtft(ms, i >= 8);
+    });
+    ts.recordLlmFailover();
+    ts.recordLlmFailover();
+    ts.recordDeepgramDisconnect();
+    ts.recordWebRtcMetric('ice_direct');
+    ts.recordWebRtcMetric('ice_direct');
+    ts.recordWebRtcMetric('ice_direct');
+    ts.recordWebRtcMetric('ice_turn');
+    ts.recordWebRtcMetric('ice_restart_attempt');
+    ts.recordWebRtcMetric('ice_restart_success');
+
+    const m = ts.getTelemetryMetrics(0);
+    assert.equal(m.reliability.ttftSampleCount, 10);
+    assert.equal(m.reliability.ttftP50Ms, 180);
+    assert.equal(m.reliability.ttftP95Ms, 900);
+    assert.equal(m.reliability.llmFailovers, 2);
+    assert.equal(m.reliability.fallbackSuccessRate, 20);
+    assert.equal(m.reliability.deepgramDisconnects, 1);
+    assert.equal(m.reliability.webrtcTurnRelayRate, 25);
+    assert.equal(m.reliability.webrtcReconnectSuccessRate, 100);
+  });
+});

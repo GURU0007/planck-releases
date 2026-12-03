@@ -43,9 +43,12 @@
       this.activeHostStream = null;
       this.peerConnections = new Map(); // specId -> RTCPeerConnection (Host mode)
       this.pendingHostCandidates = new Map(); // specId -> Array<candidate> (Host candidate queue)
+      this.hostDisconnectTimers = new Map(); // specId -> timeout handle for disconnect grace window
       this.spectatorPeer = null;         // RTCPeerConnection (Viewer mode)
       this.pendingViewerCandidates = []; // Array<candidate> (Viewer candidate queue)
       this.reconnectTimer = null;
+      this.viewerIceRestartAttempted = false;
+      this.viewerWasConnected = false;
       this.videoElement = null;
 
       // Isolated on-demand Candidate Mic mixing (Spectator/Companion P2P ONLY; never touches Deepgram/liveAudioStream)
@@ -589,6 +592,27 @@
         }
 
         let pc = this.peerConnections.get(spectatorId);
+        // Handle in-place ICE restart without tearing down existing peer connection / media tracks
+        if (pc && data.isIceRestart && pc.signalingState === 'stable' && pc.connectionState !== 'closed') {
+          console.log('[P2P Host] Applying in-place ICE restart offer for spectator:', spectatorId);
+          const existingTimer = this.hostDisconnectTimers.get(spectatorId);
+          if (existingTimer) {
+            clearTimeout(existingTimer);
+            this.hostDisconnectTimers.delete(spectatorId);
+          }
+          await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: data.sdp }));
+          const restartAnswer = await pc.createAnswer();
+          await pc.setLocalDescription(restartAnswer);
+          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.ws.send(JSON.stringify({
+              type: 'p2p_signal',
+              toSpectatorId: spectatorId,
+              data: pc.localDescription
+            }));
+          }
+          return;
+        }
+
         if (pc) {
           pc.close();
         }
@@ -630,8 +654,33 @@
 
         pc.onconnectionstatechange = () => {
           console.log(`[P2P Host] Peer state with ${spectatorId}:`, pc.connectionState);
-          if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
-            pc.close();
+          if (pc.connectionState === 'connected') {
+            const existingTimer = this.hostDisconnectTimers.get(spectatorId);
+            if (existingTimer) {
+              clearTimeout(existingTimer);
+              this.hostDisconnectTimers.delete(spectatorId);
+            }
+          } else if (pc.connectionState === 'disconnected') {
+            // Grace window (3.5s) before tearing down so transient Wi-Fi glitches / ICE restarts can self-heal
+            if (!this.hostDisconnectTimers.has(spectatorId)) {
+              const timer = setTimeout(() => {
+                this.hostDisconnectTimers.delete(spectatorId);
+                const currentPc = this.peerConnections.get(spectatorId);
+                if (currentPc === pc && (pc.connectionState === 'disconnected' || pc.connectionState === 'failed')) {
+                  try { pc.close(); } catch (e) {}
+                  this.peerConnections.delete(spectatorId);
+                  this.pendingHostCandidates.delete(spectatorId);
+                }
+              }, 3500);
+              this.hostDisconnectTimers.set(spectatorId, timer);
+            }
+          } else if (pc.connectionState === 'failed') {
+            const existingTimer = this.hostDisconnectTimers.get(spectatorId);
+            if (existingTimer) {
+              clearTimeout(existingTimer);
+              this.hostDisconnectTimers.delete(spectatorId);
+            }
+            try { pc.close(); } catch (e) {}
             this.peerConnections.delete(spectatorId);
             this.pendingHostCandidates.delete(spectatorId);
           }
@@ -1018,21 +1067,74 @@
         console.log('[P2P Viewer] Connection state:', pc.connectionState);
         if (pc.connectionState === 'connected') {
           this.updateStatus('Live Connected', 'emerald');
+          if (this.viewerIceRestartAttempted) {
+            this.reportWebRtcMetric('ice_restart_success');
+          } else if (this.viewerWasConnected) {
+            this.reportWebRtcMetric('reconnect_success');
+          }
+          this.viewerWasConnected = true;
+          this.viewerIceRestartAttempted = false;
+          this.reportActiveIcePath(pc);
           if (this.reconnectTimer) {
             clearTimeout(this.reconnectTimer);
             this.reconnectTimer = null;
           }
-        } else if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
+        } else if (pc.connectionState === 'disconnected') {
+          this.updateStatus('Stream Reconnecting...', 'amber');
+          // Attempt in-place ICE restart first (preserves tracks & avoids full cold teardown on brief blips)
+          if (this.isWatching && !this.reconnectTimer) {
+            this.reconnectTimer = setTimeout(async () => {
+              this.reconnectTimer = null;
+              if (!this.isWatching || !this.spectatorPeer || this.spectatorPeer !== pc) return;
+              if (pc.connectionState === 'connected') return;
+
+              if (!this.viewerIceRestartAttempted && this.ws && this.ws.readyState === WebSocket.OPEN && pc.signalingState === 'stable') {
+                try {
+                  this.viewerIceRestartAttempted = true;
+                  this.reportWebRtcMetric('ice_restart_attempt');
+                  console.log('[P2P Viewer] Attempting in-place ICE restart...');
+                  if (typeof pc.restartIce === 'function') pc.restartIce();
+                  const restartOffer = await pc.createOffer({ iceRestart: true });
+                  await pc.setLocalDescription(restartOffer);
+                  this.ws.send(JSON.stringify({
+                    type: 'p2p_signal',
+                    data: {
+                      type: pc.localDescription.type,
+                      sdp: pc.localDescription.sdp,
+                      isIceRestart: true
+                    }
+                  }));
+                  // If ICE restart does not recover within 3.5s, fall back to full renegotiation
+                  this.reconnectTimer = setTimeout(() => {
+                    this.reconnectTimer = null;
+                    if (this.isWatching && this.spectatorPeer === pc && pc.connectionState !== 'connected') {
+                      this.reportWebRtcMetric('reconnect_attempt');
+                      this.initiateSpectatorConnection();
+                    }
+                  }, 3500);
+                  return;
+                } catch (iceErr) {
+                  console.warn('[P2P Viewer] ICE restart failed, falling back to full reconnect:', iceErr?.message || iceErr);
+                }
+              }
+
+              const placeholder = document.getElementById('p2pInlinePlaceholder');
+              if (placeholder) placeholder.classList.remove('hidden');
+              this.reportWebRtcMetric('reconnect_attempt');
+              this.initiateSpectatorConnection();
+            }, 1000);
+          }
+        } else if (pc.connectionState === 'failed') {
           this.updateStatus('Stream Reconnecting...', 'amber');
           const placeholder = document.getElementById('p2pInlinePlaceholder');
           if (placeholder) placeholder.classList.remove('hidden');
 
-          // Automatic instant reconnection if watching
           if (this.isWatching && !this.reconnectTimer) {
             this.reconnectTimer = setTimeout(() => {
               this.reconnectTimer = null;
               if (this.isWatching) {
-                console.log('[P2P Viewer] Auto-reconnecting live stream...');
+                console.log('[P2P Viewer] Peer failed — full auto-reconnecting live stream...');
+                this.reportWebRtcMetric('reconnect_attempt');
                 this.initiateSpectatorConnection();
               }
             }, 1200);
@@ -1047,6 +1149,34 @@
         type: 'p2p_signal',
         data: pc.localDescription
       }));
+    }
+
+    reportWebRtcMetric(eventType) {
+      if (!eventType || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+      try {
+        this.ws.send(JSON.stringify({ type: 'webrtc_metric', event: eventType }));
+      } catch (e) {}
+    }
+
+    async reportActiveIcePath(pc) {
+      if (!pc || typeof pc.getStats !== 'function') return;
+      try {
+        const stats = await pc.getStats();
+        let selectedPair = null;
+        stats.forEach((report) => {
+          if (report.type === 'transport' && report.selectedCandidatePairId) {
+            selectedPair = stats.get(report.selectedCandidatePairId);
+          } else if (!selectedPair && report.type === 'candidate-pair' && report.state === 'succeeded' && report.nominated) {
+            selectedPair = report;
+          }
+        });
+        if (selectedPair) {
+          const localCand = stats.get(selectedPair.localCandidateId);
+          const remoteCand = stats.get(selectedPair.remoteCandidateId);
+          const isTurn = (localCand && localCand.candidateType === 'relay') || (remoteCand && remoteCand.candidateType === 'relay');
+          this.reportWebRtcMetric(isTurn ? 'ice_turn' : 'ice_direct');
+        }
+      } catch (e) {}
     }
 
     updateStatus(text, color) {

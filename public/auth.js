@@ -9,31 +9,61 @@
   'use strict';
 
   // -------------------------------------------------------------------------
-  // Zero-Leakage URL Sanitizer: Scrub sensitive authToken & refreshToken from address bar
+  // Zero-Leakage URL Sanitizer: Read handoff tokens from URL fragment (#...) or
+  // legacy query params, persist locally, and immediately scrub from address bar
   // -------------------------------------------------------------------------
   try {
     if (typeof window !== 'undefined' && window.location && window.history) {
       const currentUrl = new URL(window.location.href);
       let changed = false;
-      const urlAuthToken = currentUrl.searchParams.get('authToken');
-      const urlRefreshToken = currentUrl.searchParams.get('refreshToken');
 
-      if (urlAuthToken) {
-        localStorage.setItem('planck_auth_token', urlAuthToken);
-        document.cookie = `auth_token=${encodeURIComponent(urlAuthToken)}; path=/; max-age=31536000; SameSite=Lax`;
+      // 1. Preferred zero-leakage URL fragment (#authToken=...&refreshToken=...)
+      let hashAuthToken = null;
+      let hashRefreshToken = null;
+      let cleanHash = currentUrl.hash || '';
+      if (cleanHash && (cleanHash.includes('authToken=') || cleanHash.includes('refreshToken='))) {
+        const hashParams = new URLSearchParams(cleanHash.replace(/^#/, ''));
+        hashAuthToken = hashParams.get('authToken');
+        hashRefreshToken = hashParams.get('refreshToken');
+        if (hashAuthToken) {
+          hashParams.delete('authToken');
+          changed = true;
+        }
+        if (hashRefreshToken) {
+          hashParams.delete('refreshToken');
+          changed = true;
+        }
+        const remainingHash = hashParams.toString();
+        cleanHash = remainingHash ? `#${remainingHash}` : '';
+      }
+
+      // 2. Legacy query-string cleanup (in case an older launcher script is opened)
+      const queryAuthToken = currentUrl.searchParams.get('authToken');
+      const queryRefreshToken = currentUrl.searchParams.get('refreshToken');
+      if (queryAuthToken) {
         currentUrl.searchParams.delete('authToken');
         changed = true;
       }
-      if (urlRefreshToken) {
-        localStorage.setItem('planck_refresh_token', urlRefreshToken);
-        document.cookie = `refresh_token=${encodeURIComponent(urlRefreshToken)}; path=/; max-age=31536000; SameSite=Lax`;
+      if (queryRefreshToken) {
         currentUrl.searchParams.delete('refreshToken');
         changed = true;
       }
 
+      const handoffAuthToken = hashAuthToken || queryAuthToken;
+      const handoffRefreshToken = hashRefreshToken || queryRefreshToken;
+
+      if (handoffAuthToken) {
+        localStorage.setItem('planck_auth_token', handoffAuthToken);
+        document.cookie = `auth_token=${encodeURIComponent(handoffAuthToken)}; path=/; max-age=31536000; SameSite=Lax`;
+      }
+      if (handoffRefreshToken) {
+        localStorage.setItem('planck_refresh_token', handoffRefreshToken);
+        document.cookie = `refresh_token=${encodeURIComponent(handoffRefreshToken)}; path=/; max-age=31536000; SameSite=Lax`;
+      }
+
       if (changed) {
         const cleanSearch = currentUrl.searchParams.toString() ? `?${currentUrl.searchParams.toString()}` : '';
-        const cleanUrl = `${currentUrl.pathname}${cleanSearch}${currentUrl.hash}`;
+        const cleanUrl = `${currentUrl.pathname}${cleanSearch}${cleanHash}`;
         window.history.replaceState({}, document.title, cleanUrl);
       }
     }
