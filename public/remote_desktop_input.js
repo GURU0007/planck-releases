@@ -158,10 +158,10 @@
           this.videoEl.title = 'Remote Control Active: Click and type directly into candidate PC';
         }
         if (toggleBtn) {
-          toggleBtn.className = 'text-xs bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-bold px-2.5 py-1 rounded-lg border border-cyan-400 shadow-md shadow-cyan-600/30 transition cursor-pointer flex items-center gap-1';
+          toggleBtn.className = 'text-[11px] sm:text-xs bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-bold px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-lg border border-cyan-400 shadow-md shadow-cyan-600/30 transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap shrink-0';
         }
         if (toggleIcon) toggleIcon.textContent = '🎮';
-        if (toggleText) toggleText.textContent = 'Control ON';
+        if (toggleText) toggleText.textContent = 'Active';
         console.log('[Remote Desktop] 🎮 Remote Control Mode: ACTIVATED');
       } else {
         if (this.videoEl) {
@@ -175,10 +175,10 @@
           this.videoEl.title = '';
         }
         if (toggleBtn) {
-          toggleBtn.className = 'text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-white font-bold px-2.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1';
+          toggleBtn.className = 'text-[11px] sm:text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-white font-bold px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap shrink-0';
         }
         if (toggleIcon) toggleIcon.textContent = '🖱️';
-        if (toggleText) toggleText.textContent = 'Control PC';
+        if (toggleText) toggleText.textContent = 'Control';
         console.log('[Remote Desktop] 🖱️ Remote Control Mode: DEACTIVATED');
       }
       return this.isEnabled;

@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  supabase,
+  getEphemeralSupabaseAuthClient,
   pendingSubscriptionUpdates,
   pendingTransactionInserts,
   queueSubscriptionDeduction
@@ -167,5 +169,27 @@ test('Billing & Quota Management Unit Tests', async (t) => {
     }
 
     assert.equal(ledgerInserts.length, 0, 'No redundant zero-minute rows should be written to the ledger');
+  });
+
+  await t.test('Supabase Admin Client Isolation: persistSession is disabled and ephemeral auth client never mutates admin singleton', async () => {
+    assert.ok(supabase, 'Admin supabase client must be initialized');
+    if (supabase.auth && typeof supabase.auth.persistSession !== 'undefined') {
+      assert.equal(supabase.auth.persistSession, false, 'Admin supabase client must disable persistSession so service_role key cannot downgrade to a user JWT');
+      assert.equal(supabase.auth.autoRefreshToken, false, 'Admin supabase client must disable autoRefreshToken');
+    }
+    const authClient = getEphemeralSupabaseAuthClient();
+    assert.ok(authClient, 'Ephemeral auth client must be returned');
+    if (typeof supabase._getAccessToken === 'function') {
+      assert.notEqual(authClient, supabase, 'User auth mutations must use a separate ephemeral client, never the shared admin singleton');
+      assert.equal(authClient.auth.persistSession, false, 'Ephemeral auth client must also disable persistSession');
+    }
+  });
+
+  await t.test('Cluster Master Relay: forwards planck:subscription_updated across worker processes', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    const clusterRelaySection = serverSrc.slice(0, 2000);
+    assert.match(clusterRelaySection, /msg\.type === 'planck:subscription_updated'/, 'Cluster master must forward planck:subscription_updated to keep worker caches synced');
   });
 });

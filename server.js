@@ -23,7 +23,14 @@ if (isClusteringEnabled && isClusterPrimary && targetWorkers > 1) {
 
   // Relay inter-worker broadcasts & presence sync across cluster workers with zero Redis dependency
   cluster.on('message', (worker, msg) => {
-    if (msg && (msg.type === 'planck:cluster_broadcast' || msg.type === 'planck:room_presence' || msg.type === 'planck:cluster_call_hangup' || msg.type === 'planck:room_user_mapping' || msg.type === 'planck:phone_account_mapping')) {
+    if (msg && (
+      msg.type === 'planck:cluster_broadcast' ||
+      msg.type === 'planck:room_presence' ||
+      msg.type === 'planck:cluster_call_hangup' ||
+      msg.type === 'planck:room_user_mapping' ||
+      msg.type === 'planck:phone_account_mapping' ||
+      msg.type === 'planck:subscription_updated'
+    )) {
       for (const id in cluster.workers) {
         const targetWorker = cluster.workers[id];
         if (targetWorker && targetWorker !== worker && targetWorker.isConnected()) {
@@ -69,11 +76,29 @@ process.on('unhandledRejection', (reason, promise) => {
   console.error('[UNHANDLED PROMISE REJECTION PREVENTED]:', reason?.stack || reason);
 });
 
-// Initialize Supabase Admin Client
+// Initialize Supabase Admin Client (strictly non-persisting so service_role key can NEVER be downgraded to a user JWT)
 const supabaseUrl = process.env.SUPABASE_URL || 'https://vaygxujyafmbnzsxfbcy.supabase.co';
 const supabaseKey = process.env.SUPABASE_SECRET_KEY || 'sb_secret_V_s8ejcHxoOD3EmXTamHmQ__QSvzepN';
-let supabase = (supabaseUrl && supabaseKey) ? createSupabaseClient(supabaseUrl, supabaseKey) : null;
+const SUPABASE_STATELESS_AUTH_OPTIONS = {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false
+  }
+};
+let supabase = (supabaseUrl && supabaseKey)
+  ? createSupabaseClient(supabaseUrl, supabaseKey, SUPABASE_STATELESS_AUTH_OPTIONS)
+  : null;
 let supabaseAdmin = supabase;
+
+// Ephemeral per-request client for user login / signup / refreshSession calls so the shared admin client's
+// Authorization header is never mutated to an 'authenticated' user JWT (which would trigger RLS and silently drop writes).
+function getEphemeralSupabaseAuthClient() {
+  if (supabaseUrl && supabaseKey && supabase && typeof supabase._getAccessToken === 'function') {
+    return createSupabaseClient(supabaseUrl, supabaseKey, SUPABASE_STATELESS_AUTH_OPTIONS);
+  }
+  return supabase;
+}
 
 if (!supabase && (process.env.NODE_ENV === 'test' || process.env.TEST)) {
   const mockSupabase = {
@@ -262,22 +287,28 @@ async function flushBatchBilling() {
       for (let i = 0; i < updatesToProcess.length; i += CHUNK_SIZE) {
         const chunk = updatesToProcess.slice(i, i + CHUNK_SIZE);
         await Promise.allSettled(chunk.map(async ([uId, payload]) => {
-          const { error: upErr } = await supabase.from('user_subscriptions')
+          const { data: upData, error: upErr } = await supabase.from('user_subscriptions')
             .update(payload)
-            .eq('user_id', uId);
-          if (upErr) {
-            console.error(`[Batch Billing Update Error for user ${uId}]:`, upErr.message);
+            .eq('user_id', uId)
+            .select('minutes_balance');
+          if (upErr || !upData || upData.length === 0) {
+            if (upErr) {
+              console.error(`[Batch Billing Update Error for user ${uId}]:`, upErr.message);
+            } else {
+              console.error(`[Batch Billing 0-Row Update Warning for user ${uId}]: Update affected 0 rows for minutes_balance=${payload?.minutes_balance}`);
+            }
             // If update failed because of extra category columns, fallback to updating core minutes_balance
             if (payload && payload.minutes_balance !== undefined) {
               const fallbackPayload = {
                 minutes_balance: payload.minutes_balance,
                 updated_at: payload.updated_at || new Date().toISOString()
               };
-              const { error: fbErr } = await supabase.from('user_subscriptions')
+              const { data: fbData, error: fbErr } = await supabase.from('user_subscriptions')
                 .update(fallbackPayload)
-                .eq('user_id', uId);
-              if (fbErr) {
-                console.error(`[Batch Billing Fallback Update Error for user ${uId}]:`, fbErr.message);
+                .eq('user_id', uId)
+                .select('minutes_balance');
+              if (fbErr || !fbData || fbData.length === 0) {
+                console.error(`[Batch Billing Fallback Update Error for user ${uId}]:`, fbErr ? fbErr.message : '0 rows updated');
               } else {
                 console.log(`[Batch Billing Fallback Success]: Persisted minutes_balance=${payload.minutes_balance} for user ${uId}`);
                 if (userSubscriptionCache.has(uId)) {
@@ -2314,10 +2345,11 @@ async function getAuthenticatedUser(token, refreshToken = null) {
       }
     }
 
-    // If access token is expired or missing, auto-refresh via refresh_token so user is never logged out
+    // If access token is expired or missing, auto-refresh via refresh_token using an ephemeral client so admin client is never mutated
     if (!user && refreshToken) {
       try {
-        const { data: refreshData, error: refreshErr } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
+        const authClient = getEphemeralSupabaseAuthClient();
+        const { data: refreshData, error: refreshErr } = await authClient.auth.refreshSession({ refresh_token: refreshToken });
         if (!refreshErr && refreshData?.session && refreshData?.user) {
           user = refreshData.user;
           freshToken = refreshData.session.access_token;
@@ -2701,7 +2733,8 @@ app.post('/api/auth/signup', async (req, res) => {
   }
 
   try {
-    const { data, error } = await supabase.auth.signUp({
+    const authClient = getEphemeralSupabaseAuthClient();
+    const { data, error } = await authClient.auth.signUp({
       email: cleanEmail,
       password,
       options: {
@@ -2802,7 +2835,8 @@ app.post('/api/auth/login', async (req, res) => {
   }
 
   try {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    const authClient = getEphemeralSupabaseAuthClient();
+    const { data, error } = await authClient.auth.signInWithPassword({ email, password });
     if (error) {
       recordFailedLogin(clientIp);
       return res.status(401).json({ error: error.message });
@@ -2933,7 +2967,8 @@ app.post('/api/auth/refresh', async (req, res) => {
   }
 
   try {
-    const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
+    const authClient = getEphemeralSupabaseAuthClient();
+    const { data, error } = await authClient.auth.refreshSession({ refresh_token: refreshToken });
     if (error || !data?.session) {
       res.clearCookie('auth_token', getAuthCookieOptions(req));
       res.clearCookie('refresh_token', getAuthCookieOptions(req));
@@ -6420,11 +6455,14 @@ wss.on('connection', async (ws, req) => {
         supabase.from('user_subscriptions')
           .update(updatePayload)
           .eq('user_id', authUser.id)
-          .then(({ error: liveUpErr }) => {
-            if (liveUpErr) {
+          .select('minutes_balance')
+          .then(({ data: liveUpData, error: liveUpErr }) => {
+            if (liveUpErr || !liveUpData || liveUpData.length === 0) {
+              console.warn(`[Live Minute Persist Warn for ${authUser.email}]:`, liveUpErr ? liveUpErr.message : '0 rows updated — retrying fallback');
               supabase.from('user_subscriptions')
                 .update({ minutes_balance: newTotalBal, updated_at: updatePayload.updated_at })
                 .eq('user_id', authUser.id)
+                .select('minutes_balance')
                 .catch(() => {});
             }
           })
@@ -6489,14 +6527,16 @@ wss.on('connection', async (ws, req) => {
           updated_at: new Date().toISOString()
         };
         try {
-          const { error: endSubErr } = await supabase.from('user_subscriptions')
+          const { data: endSubData, error: endSubErr } = await supabase.from('user_subscriptions')
             .update(finalPayload)
-            .eq('user_id', authUser.id);
-          if (endSubErr) {
-            console.warn('[Session Stop Sub Update Warn]:', endSubErr.message);
+            .eq('user_id', authUser.id)
+            .select('minutes_balance');
+          if (endSubErr || !endSubData || endSubData.length === 0) {
+            console.warn('[Session Stop Sub Update Warn]:', endSubErr ? endSubErr.message : '0 rows updated — retrying fallback');
             await supabase.from('user_subscriptions')
               .update({ minutes_balance: userSub.minutes_balance, updated_at: finalPayload.updated_at })
-              .eq('user_id', authUser.id);
+              .eq('user_id', authUser.id)
+              .select('minutes_balance');
           }
           console.log(`[Session Recorded] Authoritatively persisted final balance in Supabase for user ${authUser.email}: ${userSub.minutes_balance}m`);
         } catch (e) {
@@ -7199,6 +7239,8 @@ app.use(adminRouter);
 module.exports = {
   app,
   server,
+  supabase,
+  getEphemeralSupabaseAuthClient,
   liveRooms,
   activeCallMeters,
   activeTelecomCalls,

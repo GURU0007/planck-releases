@@ -1087,19 +1087,19 @@
       if (!btn) return;
 
       if (this.isCandidateMicPending) {
-        btn.className = 'text-xs bg-amber-600/80 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg border border-amber-400/70 transition cursor-wait flex items-center gap-1 shrink-0';
+        btn.className = 'text-[11px] sm:text-xs bg-amber-600/80 text-white font-bold px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-lg border border-amber-400/70 transition cursor-wait flex items-center justify-center gap-1 whitespace-nowrap shrink-0';
         if (icon) icon.textContent = '⏳';
         if (text) text.textContent = 'Mic...';
         return;
       }
 
       if (this.isCandidateMicEnabled) {
-        btn.className = 'text-xs bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg border border-emerald-400 shadow-md shadow-emerald-600/30 transition cursor-pointer flex items-center gap-1 shrink-0';
+        btn.className = 'text-[11px] sm:text-xs bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-lg border border-emerald-400 shadow-md shadow-emerald-600/30 transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap shrink-0';
         btn.title = 'Candidate Mic ON (Hearing Interviewer + Candidate). Click to revert to Computer Audio only.';
         if (icon) icon.textContent = '🎙️';
-        if (text) text.textContent = 'Both Audio';
+        if (text) text.textContent = 'Both';
       } else {
-        btn.className = 'text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1 shrink-0';
+        btn.className = 'text-[11px] sm:text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-white font-bold px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap shrink-0';
         btn.title = errorMsg
           ? `Candidate Mic failed: ${errorMsg}`
           : 'On-Demand: Mix Candidate Mic + Computer Audio for Spectator/Companion Only (AI stays interviewer-only)';
