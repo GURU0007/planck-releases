@@ -37,6 +37,13 @@ test('Brevity & Question Filtering Unit Tests', async (t) => {
     // Verify brevity of quick response (under 25 words)
     const wordCount = hearResp.split(/\s+/).filter(Boolean).length;
     assert.ok(wordCount <= 25, `Quick response has ${wordCount} words, should be <= 25`);
+
+    // Backchannel nods ("Mhmm. Okay.", "Great. Fine.") must be handled concisely without triggering essays
+    assert.equal(isLogisticalOrSmallTalk('Mhmm. Okay.'), true);
+    assert.equal(isLogisticalOrSmallTalk('Great. Fine.'), true);
+    assert.equal(isLogisticalOrSmallTalk('Okay. Got it.'), true);
+    const nodResp = getLogisticalQuickResponse('Mhmm. Okay.');
+    assert.ok(nodResp.split(/\s+/).filter(Boolean).length <= 15);
   });
 
   await t.test('Word count and single-paragraph ceiling simulation logic', () => {

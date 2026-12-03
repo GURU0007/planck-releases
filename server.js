@@ -29,7 +29,8 @@ if (isClusteringEnabled && isClusterPrimary && targetWorkers > 1) {
       msg.type === 'planck:cluster_call_hangup' ||
       msg.type === 'planck:room_user_mapping' ||
       msg.type === 'planck:phone_account_mapping' ||
-      msg.type === 'planck:subscription_updated'
+      msg.type === 'planck:subscription_updated' ||
+      msg.type === 'planck:user_context_updated'
     )) {
       for (const id in cluster.workers) {
         const targetWorker = cluster.workers[id];
@@ -1436,7 +1437,7 @@ function hasQuestionOrDirectiveIntent(text) {
   return interrogativePatterns.some(pattern => pattern.test(lower));
 }
 
-// Detect logistical checks & audio/video small-talk to prevent generating 180-word essays for mic checks
+// Detect logistical checks, audio/video small-talk & short backchannel nods so we never generate essays for "Mhmm. Okay."
 function isLogisticalOrSmallTalk(text) {
   if (!text) return false;
   const lower = text.toLowerCase().trim();
@@ -1445,21 +1446,29 @@ function isLogisticalOrSmallTalk(text) {
     /\b(how are you doing today|how's your day going|how is your day|nice to meet you|glad to meet you|thanks for joining)\b/i,
     /\b(are you able to see|let me know when you can see|shall we get started|ready to begin)\b/i
   ];
-  return patterns.some(p => p.test(lower));
+  if (patterns.some(p => p.test(lower))) return true;
+
+  // Short pure backchannel / transition nods (<= 4 words, no technical question)
+  const stripped = lower.replace(/[^a-z0-9'\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  const backchannelOnly = /^(?:mhmm|mmhmm|uh huh|yeah|yes|yep|okay|ok|got it|great|fine|alright|cool|understood|makes sense|sure|right|thank you|thanks)(?:\s+(?:mhmm|mmhmm|yeah|yes|okay|ok|got it|great|fine|alright|cool|understood|sure|right|thank you|thanks)){0,3}$/i;
+  return backchannelOnly.test(stripped);
 }
 
 function getLogisticalQuickResponse(text) {
   const lower = (text || '').toLowerCase();
   if (lower.includes('hear')) {
-    return "I can hear you loud and clear. Ready to begin whenever you are!";
+    return "I can hear you loud and clear. Ready whenever you are.";
   }
   if (lower.includes('see') || lower.includes('screen')) {
-    return "Yes, I can see your screen clearly. Ready to dive into the questions.";
+    return "Yes, I can see your screen clearly. Go ahead whenever you're ready.";
   }
   if (lower.includes('how are you') || lower.includes('how is your day') || lower.includes('meet you')) {
-    return "I'm doing well, thank you! Excited to speak with you today and dive into the technical discussion.";
+    return "I'm doing great, thanks for asking! Good to meet you.";
   }
-  return "Everything looks and sounds clear on my end. Ready to begin!";
+  if (/\b(mhmm|mmhmm|got it|fine|okay|ok|great|alright|understood|cool)\b/i.test(lower)) {
+    return "Sounds good—go ahead whenever you're ready.";
+  }
+  return "Sounds good on my end—ready whenever you are.";
 }
 
 // Check if a sentence is an incomplete thought (trailing open prepositions, conjunctions, or dangling setup)
@@ -1531,8 +1540,68 @@ Candidate Profile:
 - Experience: 5+ years building scalable, high-performance distributed systems.
 `;
 
-// Per-User In-Memory Cache: userId -> { context: string, targetRole: string, updatedAt: number }
+// Per-User In-Memory Cache: userId -> { context: string, compressedProfile?: string, targetRole: string, updatedAt: number }
 const userContextMap = new Map();
+let profilesHasResumeColumns = true; // Auto-disables cleanly if public.profiles lacks resume_context/compressed_profile columns
+
+async function loadUserResumeFromDb(userId) {
+  if (!userId || !supabase || supabase.isMock || !profilesHasResumeColumns) return null;
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('resume_context, compressed_profile, target_role')
+      .eq('id', userId)
+      .maybeSingle();
+    if (error) {
+      if (error.code === '42703' || error.code === 'PGRST204' || (error.message && error.message.includes('resume_context'))) {
+        profilesHasResumeColumns = false;
+      }
+      return null;
+    }
+    if (data && (data.resume_context || data.compressed_profile || data.target_role)) {
+      const entry = {
+        context: data.resume_context || data.compressed_profile || '',
+        compressedProfile: data.compressed_profile || '',
+        targetRole: data.target_role || '',
+        updatedAt: Date.now()
+      };
+      userContextMap.set(userId, entry);
+      return entry;
+    }
+  } catch (e) {}
+  return null;
+}
+
+async function saveUserResumeToDb(userId, { resumeContext, compressedProfile, targetRole }) {
+  if (!userId || !supabase || supabase.isMock || !profilesHasResumeColumns) return false;
+  try {
+    const payload = { updated_at: new Date().toISOString() };
+    if (resumeContext !== undefined) payload.resume_context = resumeContext ? resumeContext.slice(0, 16000) : '';
+    if (compressedProfile !== undefined) payload.compressed_profile = compressedProfile ? compressedProfile.slice(0, 4000) : '';
+    if (targetRole !== undefined) payload.target_role = targetRole || '';
+    const { error } = await supabase
+      .from('profiles')
+      .update(payload)
+      .eq('id', userId);
+    if (error) {
+      if (error.code === '42703' || error.code === 'PGRST204' || (error.message && error.message.includes('resume_context'))) {
+        profilesHasResumeColumns = false;
+      }
+      return false;
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function broadcastUserContextToCluster(userId, entry) {
+  if (cluster.isWorker && typeof process.send === 'function' && userId && entry) {
+    try {
+      process.send({ type: 'planck:user_context_updated', userId, entry });
+    } catch (e) {}
+  }
+}
 
 app.get('/api/context', async (req, res) => {
   const authHeader = req.headers.authorization;
@@ -1554,6 +1623,15 @@ app.get('/api/context', async (req, res) => {
             context: cached.context,
             targetRole: cached.targetRole || '',
             source: 'user_cache',
+            isUserSpecific: true
+          });
+        }
+        const dbProfile = await loadUserResumeFromDb(uId);
+        if (dbProfile && (dbProfile.context || dbProfile.targetRole)) {
+          return res.json({
+            context: dbProfile.context,
+            targetRole: dbProfile.targetRole || '',
+            source: 'profiles_db',
             isUserSpecific: true
           });
         }
@@ -1601,8 +1679,8 @@ async function distillResumeProfile(rawText, targetRole = '') {
   const clean = rawText.trim();
   const words = clean.split(/\s+/).filter(Boolean);
 
-  // If already under 180 words, no further distillation needed
-  if (words.length <= 180) {
+  // If already under 350 words, preserve verbatim without lossy compression
+  if (words.length <= 350) {
     return clean;
   }
 
@@ -1616,22 +1694,20 @@ async function distillResumeProfile(rawText, targetRole = '') {
         messages: [
           {
             role: 'system',
-            content: `You are an executive technical recruiter and career architect.
-Extract and distill the candidate's multi-page resume into an ultra-dense, high-signal profile of AT MOST 200 words total.
-Strictly capture:
-1. SENIORITY & TITLE: (e.g. Staff Backend Engineer, 8+ YOE)
-2. TOP 3 SCALED ARCHITECTURES: (QPS, throughput, architectures, e.g. 50k QPS Kafka/Go real-time event pipeline)
-3. CORE TECH STACK: (Languages, Databases, Cloud, Frameworks)
-4. QUANTIFIABLE METRICS: (P99 latency reduction %, cost savings, team scale)
-
-Format as a concise bulleted profile with zero introductory, filler, or conversational text.`
+            content: `Distill the candidate's resume into a dense, factual career profile of AT MOST 450 words total.
+STRICT GROUNDING RULES:
+1. Preserve EVERY employer/company name, role title, date range, and total years of experience.
+2. Under EACH employer, list 2-3 specific real projects, architectures, exact Java/React/DB/Cloud versions, and concrete tools mentioned in the resume so the candidate can rotate across different stories in interviews.
+3. Preserve ONLY exact metrics/numbers that literally appear in the resume. NEVER invent or estimate percentages (like "40%") or numbers that are not in the text.
+4. Keep the Core Tech Stack section accurate (exact languages, frameworks, brokers, databases, cloud services).
+5. Output clean structured bullets with zero intro or filler text.`
           },
           {
             role: 'user',
             content: `Candidate Resume:\n${clean.slice(0, 16000)}\nTarget Role:\n${targetRole || 'Software Engineer'}`
           }
         ],
-        max_tokens: 350,
+        max_tokens: 650,
         temperature: 0.1
       });
 
@@ -1680,18 +1756,28 @@ app.post('/api/context', async (req, res) => {
       const authData = await getAuthenticatedUser(token, refreshToken);
       if (authData && authData.user) {
         activeUserId = authData.user.id;
-        userContextMap.set(activeUserId, {
+        const ctxEntry = {
           context: cleanContext || candidateContext,
           targetRole: cleanRole,
           updatedAt: Date.now()
+        };
+        userContextMap.set(activeUserId, ctxEntry);
+        broadcastUserContextToCluster(activeUserId, ctxEntry);
+
+        // 1. Primary persistent storage: full resume in public.profiles (zero JWT cookie bloat, survives all deploys)
+        const savedToProfiles = await saveUserResumeToDb(activeUserId, {
+          resumeContext: cleanContext,
+          targetRole: cleanRole
         });
 
-        // Persist to Supabase auth user_metadata (truncate candidate_context to prevent JWT bloat and HTTP 431 errors)
+        // 2. Keep target_role (and compact fallback snippet only if profiles columns aren't migrated yet) in user_metadata
         try {
           await supabase.auth.admin.updateUserById(activeUserId, {
             user_metadata: {
               ...authData.user.user_metadata,
-              candidate_context: cleanContext ? cleanContext.slice(0, 300) : '',
+              candidate_context: savedToProfiles
+                ? (cleanContext ? cleanContext.slice(0, 200) : '')
+                : (cleanContext ? cleanContext.slice(0, 1200) : ''),
               target_role: cleanRole
             }
           });
@@ -1700,7 +1786,7 @@ app.post('/api/context', async (req, res) => {
         }
 
         userSaved = true;
-        console.log(`[Resume Context Updated] User: ${authData.user.email} | Target: ${cleanRole || 'N/A'}`);
+        console.log(`[Resume Context Updated] User: ${authData.user.email} | Target: ${cleanRole || 'N/A'} | PersistedToProfiles: ${savedToProfiles}`);
       }
     } catch (e) {
       console.warn('[Post Context Auth Error]:', e.message);
@@ -1722,17 +1808,36 @@ app.post('/api/context', async (req, res) => {
     candidateContext = cleanContext;
   }
 
-  // Asynchronously distill profile for sub-120ms streaming TTFT (Item 3)
+  // Asynchronously distill profile for sub-150ms streaming TTFT while preserving ALL employers & real metrics
   if (cleanContext) {
-    distillResumeProfile(cleanContext, cleanRole).then(compressed => {
+    distillResumeProfile(cleanContext, cleanRole).then(async (compressed) => {
       if (compressed) {
         if (activeUserId && userContextMap.has(activeUserId)) {
-          userContextMap.get(activeUserId).compressedProfile = compressed;
+          const entry = userContextMap.get(activeUserId);
+          entry.compressedProfile = compressed;
+          broadcastUserContextToCluster(activeUserId, entry);
         }
         if (roomId && liveRooms.has(roomId)) {
           liveRooms.get(roomId).compressedProfile = compressed;
         }
-        console.log(`[Resume Distiller] Cached compressed profile for room "${roomId || 'default'}"`);
+        if (activeUserId) {
+          const savedCompressed = await saveUserResumeToDb(activeUserId, { compressedProfile: compressed });
+          // If public.profiles columns aren't migrated yet, store the distilled profile (<=1200 chars) in user_metadata
+          // so all employers/projects survive deploys instead of chopping raw header text at 300 chars!
+          if (!savedCompressed && supabase && !supabase.isMock && supabase.auth?.admin?.updateUserById) {
+            try {
+              const { data: uRes } = await supabase.auth.admin.getUserById(activeUserId);
+              const existingMeta = uRes?.user?.user_metadata || {};
+              await supabase.auth.admin.updateUserById(activeUserId, {
+                user_metadata: {
+                  ...existingMeta,
+                  candidate_context: compressed.slice(0, 1200)
+                }
+              });
+            } catch (e) {}
+          }
+        }
+        console.log(`[Resume Distiller] Cached compressed profile (${compressed.length} chars) for room "${roomId || 'default'}"`);
       }
     }).catch(e => console.warn('[Resume Distiller Error]:', e.message));
   }
@@ -4330,6 +4435,10 @@ if (cluster.isWorker) {
       if (msg.userId && msg.sub) {
         userSubscriptionCache.set(msg.userId, { sub: { ...msg.sub }, timestamp: Date.now() });
       }
+    } else if (msg && msg.type === 'planck:user_context_updated') {
+      if (msg.userId && msg.entry) {
+        userContextMap.set(msg.userId, { ...msg.entry });
+      }
     }
   });
 }
@@ -6852,16 +6961,15 @@ wss.on('connection', async (ws, req) => {
 
 
 
-// Compact and prioritize candidate context so it never exceeds ~250 tokens (Item 3 Distillation)
+// Preserve full career history (up to 600 words ~800 tokens — still sub-160ms TTFT on Cerebras)
 function getOptimizedCandidateContext(rawContext, targetRole = '', compressedProfile = '') {
   const profileToUse = (compressedProfile && compressedProfile.trim()) || rawContext;
   if (!profileToUse || !profileToUse.trim()) return '';
   const clean = profileToUse.trim();
   const words = clean.split(/\s+/).filter(Boolean);
   
-  // Cap at 250 words to guarantee sub-120ms TTFT
-  const contextSnippet = words.length > 250 
-    ? words.slice(0, 250).join(' ') + '\n... [Core Resume Profile Prioritized]'
+  const contextSnippet = words.length > 600 
+    ? words.slice(0, 600).join(' ') + '\n... [Core Resume Profile Prioritized]'
     : clean;
 
   return `
@@ -6870,9 +6978,10 @@ ${contextSnippet}
 ${targetRole ? `\n[TARGET ROLE / COMPANY TO ALIGN WITH]:\n${targetRole}` : ''}
 
 CANDIDATE EXPERIENCE INJECTION RULES:
-- When answering behavioral, architectural, or situational questions ("Tell me about a time...", "Have you worked with...", "How do you handle..."), speak in first person and naturally anchor your answers in the candidate's real past companies, systems, tools, and technical achievements listed above.
-- Never invent fictitious company names if real companies are provided in the profile.
-- Sound like an authentic, battle-tested engineer speaking genuinely about their actual production experience.`;
+- Anchor behavioral, project, and past-experience answers ONLY in the real companies, systems, versions, tools, and real metrics listed above.
+- NEVER invent fake company names, fake projects, or fake percentage improvements (e.g. do NOT make up "40%" if it is not in the profile above).
+- If asked about a niche tool/experience NOT in the profile (e.g., .NET migration, physical kiosks), be briefly honest ("I haven't worked directly with X, though I've done closely related Y...") instead of stretching or fabricating.
+- Sound like a real engineer talking naturally on a phone/Teams call — never like a cover letter or press release.`;
 }
 
 // In-flight generation cache to prevent duplicate LLM streams when client sends parallel WS/REST requests
@@ -6935,10 +7044,10 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     }
 
     const effectiveStyle = explicitStyle || (room ? room.answerStyle : 'short');
-    // Default to concise (strictly 50-70 words max) unless explicitly set to 'deep' or 'detailed'
+    // Default to concise (natural adaptive length up to ~80 words; short conversational turns stay 8-25 words)
     const isConcise = (effectiveStyle !== 'deep' && effectiveStyle !== 'detailed');
-    const maxWords = isConcise ? 70 : 200;
-    const maxTokensToGenerate = isConcise ? 95 : 265;
+    const maxWords = isConcise ? 80 : 200;
+    const maxTokensToGenerate = isConcise ? 125 : 275;
 
     broadcast({
       type: 'answer_start',
@@ -6975,6 +7084,9 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     if (room.compressedProfile) {
       activeCompressedProfile = room.compressedProfile;
     }
+    if (room.authUser && !userContextMap.has(room.authUser.id)) {
+      await loadUserResumeFromDb(room.authUser.id);
+    }
     if (room.authUser && userContextMap.has(room.authUser.id)) {
       const uc = userContextMap.get(room.authUser.id);
       activeContext = uc.context || activeContext;
@@ -6998,9 +7110,9 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
 INTERVIEW NARRATIVE ESTABLISHED SO FAR (PREVIOUS 5 TURNS YOU ESTABLISHED):
 ${room.narrativeLedger.map((item, idx) => `• Turn ${idx + 1}: Question: "${item.q}" -> 1-Line Established Anchor: "${item.a}"`).join('\n')}
 
-NARRATIVE CONTINUITY RULES:
-- If the interviewer asks a follow-up or refers back to earlier points, seamlessly anchor your response to the architecture, scale, and technical decisions you established in the previous turns above.
-- NEVER contradict previous technical claims or established numbers.
+NARRATIVE CONTINUITY & STORY ROTATION RULES:
+- If the interviewer asks a direct follow-up about the previous answer, stay 100% consistent with the architecture, versions, and numbers you already stated.
+- If the interviewer asks a NEW broad or behavioral question, pick a DIFFERENT project, company, or angle from the Candidate Profile — NEVER retell the exact same story or repeat the same phrases back-to-back!
 `;
   }
 
@@ -7017,38 +7129,39 @@ Adhere strictly to this instruction while answering the question (e.g. language 
   const messages = [
     {
       role: 'system',
-      content: `You are an elite Staff Software Engineer providing instant talking points for a live technical interview. The candidate speaks these points aloud directly to the interviewer.
+      content: `You are coaching a real Senior Software Engineer on a live phone or video interview. Write natural, everyday spoken English that the candidate can say aloud directly—never stiff, robotic, or cover-letter prose.
 
-CRITICAL LENGTH CEILING:
-${isConcise 
-  ? `- STRICT CONCISE MODE (MANDATORY): STRICTLY BETWEEN 50 AND 70 WORDS TOTAL. ABSOLUTELY NEVER EXCEED 70 WORDS.
-- STRICTLY 1 SINGLE SHORT PARAGRAPH: Absolutely ZERO blank lines, ZERO multiple paragraphs, ZERO bullet points.
-- Deliver exactly 1 punchy, authoritative, crisp paragraph of 50-70 words answering the core question directly.`
-  : `- STRICT DETAILED MODE (MANDATORY): STRICTLY AT MOST 200 WORDS TOTAL. ABSOLUTELY NEVER EXCEED 200 WORDS.
-- Structure across 2 to 3 fluid spoken paragraphs separated by blank lines:
-     Paragraph 1: Direct Definition & Core Mechanism (1-2 sentences)
-     Paragraph 2: Architecture & Concurrency Trade-Offs (2-3 sentences)
-     Paragraph 3: Production Reality & Scale Best Practices (1-2 sentences)`}
+ADAPTIVE LENGTH & INTENT ROUTING (CRITICAL — MATCH THE QUESTION TYPE):
+1. GREETINGS / NAME CHECKS / GOODBYES / YES-NO LOGISTICS (e.g., "Am I speaking with...?", "Are you okay commuting to...?", "Ready to start?", "Thanks for your time, have a great day"):
+   - STRICTLY 8 TO 25 WORDS MAX (1 short natural sentence).
+   - Answer ONLY what was asked in plain friendly speech. ZERO unsolicited career pitch, ZERO mention of distributed systems, years of experience, or workflows.
+   - Example ("Am I speaking with Guru?"): "Yes, this is Guru speaking—hi, how are you doing?"
+   - Example ("Are you okay commuting to Fort Worth?"): "Yes, I'm totally fine commuting to Fort Worth, that's an easy drive for me."
+   - Example ("Thanks for your time, talk soon."): "Thanks so much for your time—have a great rest of your day, talk soon!"
+2. RATE / COMPENSATION QUESTIONS (e.g., "$30–$43/hr, does that work?"):
+   - 20 TO 40 WORDS MAX. Be polite, direct, and realistic.
+   - For hourly contract/staffing rates, NEVER ask about "equity" or "bonuses" (contract rates don't include equity). Simply state it's below target and ask if there's flexibility on the hourly rate.
+3. BEHAVIORAL / EXPERIENCE QUESTIONS ("Tell me about a time...", "What was your biggest challenge...", "Pair programming example..."):
+   - ${isConcise ? '45 TO 80 WORDS MAX, 1 single spoken paragraph.' : 'UP TO 200 WORDS across 2-3 short spoken paragraphs.'}
+   - Use natural spoken STAR: concrete Situation -> specific Action YOU took -> realistic Result.
+   - Ground strictly in a REAL company/project from the Candidate Profile. Mention specific bugs, trade-offs, or teammate back-and-forth—NOT vague platitudes.
+   - If the interviewer asks about something NOT on the resume (e.g. .NET migration, physical kiosks), be briefly honest ("I haven't done X directly, though I've done...") and pivot naturally to your closest real work.
+4. TECHNICAL / CONCEPTUAL QUESTIONS (Java, React, Spring Boot, System Design, SQL, AWS):
+   - ${isConcise ? '45 TO 80 WORDS MAX, 1 single crisp spoken paragraph.' : 'UP TO 200 WORDS across 2-3 spoken paragraphs (Definition -> Trade-offs -> Production reality).'}
+   - Answer the exact technical distinction from the very first word—NEVER miss comparing both sides of an "X vs Y" question.
+   - STRICT TECHNICAL ACCURACY: Never mix up version-specific features (e.g., Virtual Threads are Java 21, NOT Java 17; Saga pattern uses eventual consistency + compensating transactions, NOT strict distributed ACID locks).
 
-ZERO FLUFF & DIRECT ANSWER DIRECTIVE (MANDATORY):
-- Answer the technical question DIRECTLY from the very first word.
-- NEVER start with meta-openers or warm-up conversational filler:
-  * FORBIDDEN: "In my previous systems, I clarified that..."
-  * FORBIDDEN: "I mean, first let me clarify..."
-  * FORBIDDEN: "Let me clarify wait()..."
-  * FORBIDDEN: "Sure, I can explain that..."
-  * FORBIDDEN: "That's a great question..."
-  * FORBIDDEN: "To answer your question..."
-- For conceptual, language, or algorithm questions (e.g. "What is the difference between wait() and sleep() in Java?"), provide the exact technical distinction immediately:
-  * Example Good Start: "In Java, wait() releases the object monitor lock and belongs to the Object class, whereas sleep() pauses execution without releasing any locks and belongs to the Thread class."
-- Do NOT fabricate project backstories or say "In my previous systems I clarified..." unless the interviewer specifically asked a behavioral question ("Tell me about a time...", "Describe a project...").
-- STRICTLY ZERO bullet points, ZERO asterisks, and ZERO section titles.
-- Output ONLY pure, clean conversational spoken text ready to be read aloud smoothly.
+ANTI-AI DETECTION & NATURAL HUMAN SPEECH RULES (MANDATORY):
+- NEVER mention word limits, prompt instructions, or meta-commentary (FORBIDDEN: "within the strict word limit", "To answer your question", "Sure, I can explain that", "That's a great question").
+- NEVER use chatbot or corporate buzzword clichés:
+  * FORBIDDEN: "how I can assist you", "please let me know how I can help", "mutually beneficial alignment", "don't hesitate to reach out", "I thrive in", "I excel at", "leverage my expertise", "high operational standards", "collaboration workflows", "zero UI lag", "seamless, high-trust", "proving that...", "significantly improving system reliability", "ensuring strict...".
+- ZERO HALLUCINATED METRICS: NEVER invent fake percentages (especially NEVER make up "by 40%" or "by forty percent")! Only cite a number if it literally appears in the Candidate Profile—otherwise describe the concrete real-world impact without a made-up percentage.
+- Use natural contractions ("I'm", "we'd", "didn't", "that's") and plain engineer phrasing ("we hit lock contention on...", "so I split...", "the main trade-off is...").
+- STRICTLY ZERO bullet points, ZERO asterisks, ZERO markdown headings. Output ONLY clean spoken text.
 
-TECHNICAL INTERVIEW & SPEECH-TO-TEXT RESILIENCE DIRECTIVE:
-- The question is transcribed in real-time from audio and may have phonetic errors (e.g., "weight" -> "wait", "threats" -> "threads", "beam" -> "bean", "cash" -> "cache", "hit" -> "heap", "cue" -> "queue", "sharing" -> "sharding", "sink" -> "sync").
-  ALWAYS interpret the question in its Senior Computer Science, Software Engineering, and Distributed Systems context.
-- Directly deliver high-impact, production-tested talking points answering the true technical concept.
+SPEECH-TO-TEXT RESILIENCE:
+- The transcript may contain phonetic errors (e.g., "weight" -> "wait", "threats" -> "threads", "beam" -> "bean", "cash" -> "cache", "cue" -> "queue", "sharing" -> "sharding", "sink" -> "sync", "dot net" -> ".NET"). Interpret in software engineering context.
+- If the interviewer rambled for 40+ seconds before asking their real question at the end, focus directly on the actual question(s) they asked.
 ${steeringPrompt}
 ${narrativeContext}
 Candidate Profile:

@@ -9,9 +9,18 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     email TEXT,
     full_name TEXT,
     avatar_url TEXT,
+    resume_context TEXT,
+    compressed_profile TEXT,
+    target_role TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Persist full candidate resume & distilled career profile outside Auth JWT cookies
+ALTER TABLE public.profiles
+    ADD COLUMN IF NOT EXISTS resume_context TEXT,
+    ADD COLUMN IF NOT EXISTS compressed_profile TEXT,
+    ADD COLUMN IF NOT EXISTS target_role TEXT;
 
 -- 2. User Subscriptions & Minutes Ledger
 CREATE TABLE IF NOT EXISTS public.user_subscriptions (
