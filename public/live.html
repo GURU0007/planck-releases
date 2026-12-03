@@ -56,7 +56,7 @@
   <!-- Mobile Pull-To-Refresh -->
   <script src="/pull_to_refresh.js"></script>
   <!-- Isolated P2P WebRTC Desktop Streamer -->
-  <script src="/p2p_streamer.js?v=2.5"></script>
+  <script src="/p2p_streamer.js?v=2.6"></script>
   <!-- Remote Copilot Controller (Companion 0-touch Deck) -->
   <script src="/remote_copilot_controller.js?v=1.3"></script>
   <!-- Remote OS Desktop Input (1:1 Companion Hardware Input Injection) -->
@@ -197,6 +197,24 @@
       border: none !important;
       padding: 4px !important;
       background: #000000 !important;
+    }
+    #p2pInlineViewer:fullscreen #p2pVideoWrapper,
+    #p2pInlineViewer:-webkit-full-screen #p2pVideoWrapper {
+      aspect-ratio: auto !important;
+      flex: 1 1 0% !important;
+      height: 100% !important;
+      opacity: 1 !important;
+      pointer-events: auto !important;
+    }
+    /* Audio-only collapsed state: hides video visually (0px) while keeping WebRTC audio & Snap alive */
+    #p2pVideoWrapper.p2p-video-collapsed {
+      aspect-ratio: auto !important;
+      flex: 0 0 0px !important;
+      height: 0px !important;
+      min-height: 0px !important;
+      border-width: 0px !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
     }
   </style>
 </head>
@@ -830,8 +848,8 @@
   <!-- VIEW 1: DEDICATED Q&A COPILOT (EDGE-TO-EDGE 50/50 SPLIT HUD ON DESKTOP + BALANCED 50/50 STACK ON MOBILE) -->
   <main id="qaViewContainer" class="flex-1 min-h-0 w-full overflow-hidden flex flex-col lg:flex-row p-1 sm:p-1.5 gap-1.5 bg-slate-950">
     
-    <!-- LEFT 50% (DESKTOP) / TOP 50% (MOBILE): LIVE CANDIDATE DESKTOP VIEWER -->
-    <div id="p2pInlineViewer" class="hidden flex-col shrink-0 lg:shrink lg:flex-1 lg:w-1/2 lg:min-w-0 h-[48%] lg:h-full w-full bg-slate-900/95 border border-cyan-500/40 rounded-xl p-1.5 shadow-2xl backdrop-blur-md transition-all overflow-hidden">
+    <!-- LEFT 50% (DESKTOP) / SHRINK-WRAPPED 16:9 TOP (MOBILE): LIVE CANDIDATE DESKTOP VIEWER -->
+    <div id="p2pInlineViewer" class="hidden flex-col shrink-0 lg:shrink lg:flex-1 lg:w-1/2 lg:min-w-0 h-auto lg:h-full w-full bg-slate-900/95 border border-cyan-500/40 rounded-xl p-1.5 shadow-2xl backdrop-blur-md transition-all overflow-hidden">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-1.5 gap-1.5 shrink-0">
         <div class="flex items-center justify-between sm:justify-start gap-1.5 min-w-0">
           <div class="flex items-center gap-1.5 min-w-0">
@@ -839,9 +857,17 @@
             <span id="p2pInlineStatus" class="text-[10px] text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-full border border-slate-700/60 font-semibold truncate">Connecting...</span>
           </div>
           <div class="flex sm:hidden items-center gap-1 shrink-0">
-            <button onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleFullscreen();" type="button" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-2 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1" title="Fullscreen Live Screen" aria-label="Fullscreen Live Screen">
-              <span>⛶</span>
-              <span>Full</span>
+            <button id="p2pCollapseVideoBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleVideoCollapse();" type="button" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-1.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1 whitespace-nowrap" title="Hide video and keep Audio-Only bar">
+              <span id="p2pCollapseVideoIcon">👁️</span>
+              <span id="p2pCollapseVideoText">Hide</span>
+            </button>
+            <button id="p2pMobileZoomBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleVideoZoom();" type="button" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-1.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-0.5 whitespace-nowrap" title="Cycle video zoom (1x / 1.8x / 2.5x) or pinch-to-zoom">
+              <span>🔍</span>
+              <span id="p2pMobileZoomText">1x</span>
+            </button>
+            <button id="p2pMobileFullscreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleFullscreen();" type="button" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-1.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-0.5 whitespace-nowrap" title="Fullscreen Landscape Live Screen" aria-label="Fullscreen Live Screen">
+              <span id="p2pMobileFullscreenIcon">⛶</span>
+              <span id="p2pMobileFullscreenText">Full</span>
             </button>
             <button onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen(false);" type="button" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition cursor-pointer" title="Close Screen View" aria-label="Close Screen View">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -866,6 +892,10 @@
             <svg class="w-3.5 h-3.5 text-white shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
             <span>Snap</span>
           </button>
+          <button id="p2pZoomBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleVideoZoom();" type="button" class="hidden sm:inline-flex text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer items-center justify-center gap-1 whitespace-nowrap shrink-0" title="Cycle video zoom (1x / 1.8x / 2.5x)">
+            <span>🔍</span>
+            <span id="p2pZoomText">1x</span>
+          </button>
           <button id="p2pFullscreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleFullscreen();" type="button" class="hidden sm:inline-flex text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer items-center justify-center gap-1 whitespace-nowrap shrink-0" title="Toggle Edge-to-Edge Fullscreen View">
             <span id="p2pFullscreenIcon">⛶</span>
             <span id="p2pFullscreenText">Full</span>
@@ -875,8 +905,8 @@
           </button>
         </div>
       </div>
-      <div id="p2pVideoWrapper" class="relative flex-1 min-h-0 w-full bg-black rounded-lg overflow-hidden flex items-center justify-center border border-slate-800/80 shadow-inner">
-        <video id="p2pInlineVideo" autoplay playsinline muted class="w-full h-full object-contain"></video>
+      <div id="p2pVideoWrapper" class="relative aspect-video lg:aspect-auto lg:flex-1 min-h-0 w-full bg-black rounded-lg overflow-hidden flex items-center justify-center border border-slate-800/80 shadow-inner touch-none">
+        <video id="p2pInlineVideo" autoplay playsinline muted class="w-full h-full object-contain origin-center will-change-transform"></video>
         <div id="p2pInlinePlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-500 gap-2 p-4 text-center">
           <svg class="w-7 h-7 opacity-40 animate-spin" fill="none" viewBox="0 0 24 24">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>

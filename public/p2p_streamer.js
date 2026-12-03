@@ -58,8 +58,13 @@
       this.p2pMixedAudioTrack = null;
       this.isCandidateMicEnabled = false;
       this.isCandidateMicPending = false;
+      this.isVideoCollapsed = false;
+      this.videoZoom = 1;
+      this.videoPanX = 0;
+      this.videoPanY = 0;
+      this._zoomGesturesBound = false;
 
-      // Sync fullscreen button label when user presses Esc or toggles fullscreen
+      // Sync fullscreen button label & release orientation lock when user presses Esc / Android Back
       if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
         const syncFs = () => this.updateFullscreenUI();
         document.addEventListener('fullscreenchange', syncFs);
@@ -106,6 +111,8 @@
         viewer.classList.add('flex');
         this.isWatching = true;
         this.videoElement = document.getElementById('p2pInlineVideo');
+        this._bindVideoZoomGestures();
+        this.applyVideoTransform();
 
         if (toggleBtn) {
           toggleBtn.classList.remove('bg-slate-900', 'text-slate-300', 'border-slate-700/80');
@@ -132,6 +139,8 @@
         viewer.classList.remove('flex');
         viewer.classList.add('hidden');
         this.isWatching = false;
+        this.toggleVideoCollapse(false);
+        this.resetVideoZoom();
 
         if (toggleBtn) {
           toggleBtn.classList.remove('bg-cyan-600', 'text-white', 'border-cyan-400', 'shadow-md', 'shadow-cyan-600/30');
@@ -1125,7 +1134,207 @@
     }
 
     /**
+     * Toggle Audio-Only collapsed state on mobile (0px video frame while WebRTC audio & Snap stay live)
+     */
+    toggleVideoCollapse(forceState) {
+      const wrapper = document.getElementById('p2pVideoWrapper');
+      const btn = document.getElementById('p2pCollapseVideoBtn');
+      const icon = document.getElementById('p2pCollapseVideoIcon');
+      const text = document.getElementById('p2pCollapseVideoText');
+      if (!wrapper) return;
+
+      const nextCollapsed = typeof forceState === 'boolean' ? forceState : !this.isVideoCollapsed;
+      this.isVideoCollapsed = nextCollapsed;
+
+      if (this.isVideoCollapsed) {
+        wrapper.classList.add('p2p-video-collapsed');
+        this.resetVideoZoom();
+        if (btn) {
+          btn.className = 'text-[10px] bg-cyan-600 hover:bg-cyan-500 text-white font-bold px-1.5 py-1 rounded-lg border border-cyan-400 shadow-sm transition cursor-pointer flex items-center gap-1 whitespace-nowrap';
+          btn.title = 'Show Live Screen video';
+        }
+        if (icon) icon.textContent = '📺';
+        if (text) text.textContent = 'Show';
+      } else {
+        wrapper.classList.remove('p2p-video-collapsed');
+        if (btn) {
+          btn.className = 'text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-1.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1 whitespace-nowrap';
+          btn.title = 'Hide video and keep Audio-Only bar';
+        }
+        if (icon) icon.textContent = '👁️';
+        if (text) text.textContent = 'Hide';
+      }
+    }
+
+    /**
+     * Cycle quick zoom presets (1x -> 1.8x -> 2.5x -> 1x)
+     */
+    toggleVideoZoom() {
+      if (this.isVideoCollapsed) {
+        this.toggleVideoCollapse(false);
+      }
+      if (this.videoZoom < 1.5) {
+        this.setVideoZoom(1.8, 0, 0);
+      } else if (this.videoZoom < 2.2) {
+        this.setVideoZoom(2.5, 0, 0);
+      } else {
+        this.resetVideoZoom();
+      }
+    }
+
+    resetVideoZoom() {
+      this.videoZoom = 1;
+      this.videoPanX = 0;
+      this.videoPanY = 0;
+      this.applyVideoTransform();
+    }
+
+    setVideoZoom(scale, panX = this.videoPanX, panY = this.videoPanY) {
+      const clampedScale = Math.max(1, Math.min(3.5, Number(scale) || 1));
+      this.videoZoom = Math.round(clampedScale * 100) / 100;
+
+      if (this.videoZoom <= 1.02) {
+        this.videoZoom = 1;
+        this.videoPanX = 0;
+        this.videoPanY = 0;
+      } else {
+        const wrapper = document.getElementById('p2pVideoWrapper');
+        const rect = wrapper ? wrapper.getBoundingClientRect() : null;
+        if (rect && rect.width > 0 && rect.height > 0) {
+          const maxPanX = (rect.width * (this.videoZoom - 1)) / 2;
+          const maxPanY = (rect.height * (this.videoZoom - 1)) / 2;
+          this.videoPanX = Math.max(-maxPanX, Math.min(maxPanX, panX));
+          this.videoPanY = Math.max(-maxPanY, Math.min(maxPanY, panY));
+        } else {
+          this.videoPanX = panX;
+          this.videoPanY = panY;
+        }
+      }
+      this.applyVideoTransform();
+    }
+
+    applyVideoTransform() {
+      const video = this.videoElement || document.getElementById('p2pInlineVideo');
+      if (video) {
+        video.style.transform = this.videoZoom > 1
+          ? `translate3d(${this.videoPanX.toFixed(1)}px, ${this.videoPanY.toFixed(1)}px, 0) scale(${this.videoZoom})`
+          : '';
+      }
+
+      const label = this.videoZoom > 1 ? `${this.videoZoom.toFixed(1).replace(/\.0$/, '')}x` : '1x';
+      const desktopBtn = document.getElementById('p2pZoomBtn');
+      const desktopText = document.getElementById('p2pZoomText');
+      const mobileBtn = document.getElementById('p2pMobileZoomBtn');
+      const mobileText = document.getElementById('p2pMobileZoomText');
+      if (desktopText) desktopText.textContent = label;
+      if (mobileText) mobileText.textContent = label;
+
+      const isZoomed = this.videoZoom > 1;
+      if (desktopBtn) {
+        desktopBtn.className = isZoomed
+          ? 'hidden sm:inline-flex text-xs bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-bold px-2 py-1 rounded-lg border border-cyan-400 shadow-md shadow-cyan-600/30 transition cursor-pointer items-center justify-center gap-1 whitespace-nowrap shrink-0'
+          : 'hidden sm:inline-flex text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer items-center justify-center gap-1 whitespace-nowrap shrink-0';
+      }
+      if (mobileBtn) {
+        mobileBtn.className = isZoomed
+          ? 'text-[10px] bg-cyan-600 hover:bg-cyan-500 text-white font-bold px-1.5 py-1 rounded-lg border border-cyan-400 shadow-sm transition cursor-pointer flex items-center gap-0.5 whitespace-nowrap'
+          : 'text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-1.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-0.5 whitespace-nowrap';
+      }
+    }
+
+    /**
+     * Bind smooth 2-finger pinch-to-zoom, 1-finger pan (when zoomed), and double-tap zoom on #p2pVideoWrapper
+     */
+    _bindVideoZoomGestures() {
+      if (this._zoomGesturesBound) return;
+      const wrapper = document.getElementById('p2pVideoWrapper');
+      if (!wrapper || typeof wrapper.addEventListener !== 'function') return;
+      this._zoomGesturesBound = true;
+
+      let pinchStartDist = 0;
+      let pinchStartZoom = 1;
+      let panStartX = 0;
+      let panStartY = 0;
+      let panOriginX = 0;
+      let panOriginY = 0;
+      let isPanning = false;
+      let lastTapTime = 0;
+
+      const touchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+      wrapper.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          isPanning = false;
+          pinchStartDist = touchDist(e.touches[0], e.touches[1]);
+          pinchStartZoom = this.videoZoom;
+        } else if (e.touches.length === 1) {
+          const now = Date.now();
+          const remoteActive = Boolean(window.PlanckRemoteDesktopInput && window.PlanckRemoteDesktopInput.isEnabled);
+          if (!remoteActive && now - lastTapTime < 280) {
+            lastTapTime = 0;
+            if (this.videoZoom > 1) {
+              this.resetVideoZoom();
+            } else {
+              const rect = wrapper.getBoundingClientRect();
+              const tapRelX = (e.touches[0].clientX - rect.left) - rect.width / 2;
+              const tapRelY = (e.touches[0].clientY - rect.top) - rect.height / 2;
+              this.setVideoZoom(2.0, -tapRelX, -tapRelY);
+            }
+            return;
+          }
+          lastTapTime = now;
+
+          if (this.videoZoom > 1 && !remoteActive) {
+            isPanning = true;
+            panStartX = e.touches[0].clientX;
+            panStartY = e.touches[0].clientY;
+            panOriginX = this.videoPanX;
+            panOriginY = this.videoPanY;
+          }
+        }
+      }, { passive: true });
+
+      wrapper.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          e.preventDefault();
+          const dist = touchDist(e.touches[0], e.touches[1]);
+          const nextZoom = pinchStartZoom * (dist / pinchStartDist);
+          this.setVideoZoom(nextZoom, this.videoPanX, this.videoPanY);
+        } else if (e.touches.length === 1 && isPanning && this.videoZoom > 1) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - panStartX;
+          const dy = e.touches[0].clientY - panStartY;
+          this.setVideoZoom(this.videoZoom, panOriginX + dx, panOriginY + dy);
+        }
+      }, { passive: false });
+
+      wrapper.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) pinchStartDist = 0;
+        if (e.touches.length === 0) isPanning = false;
+      }, { passive: true });
+
+      // Desktop mouse drag to pan when zoomed & Remote OS Control is OFF
+      wrapper.addEventListener('mousedown', (e) => {
+        const remoteActive = Boolean(window.PlanckRemoteDesktopInput && window.PlanckRemoteDesktopInput.isEnabled);
+        if (this.videoZoom <= 1 || remoteActive || e.button !== 0) return;
+        isPanning = true;
+        panStartX = e.clientX;
+        panStartY = e.clientY;
+        panOriginX = this.videoPanX;
+        panOriginY = this.videoPanY;
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!isPanning || this.videoZoom <= 1) return;
+        this.setVideoZoom(this.videoZoom, panOriginX + (e.clientX - panStartX), panOriginY + (e.clientY - panStartY));
+      });
+      window.addEventListener('mouseup', () => {
+        isPanning = false;
+      });
+    }
+
+    /**
      * Toggle true edge-to-edge Fullscreen on the Live Candidate Screen Viewer
+     * Automatically locks mobile devices to landscape so 16:9 laptop streams fill 100% of the screen.
      */
     toggleFullscreen() {
       const viewer = document.getElementById('p2pInlineViewer');
@@ -1138,17 +1347,35 @@
           if (document.exitFullscreen) document.exitFullscreen();
           else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
         } catch (e) {}
+        if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.unlock === 'function') {
+          try { screen.orientation.unlock(); } catch (e) {}
+        }
         return;
       }
 
+      // Ensure video is expanded before entering fullscreen
+      if (this.isVideoCollapsed) {
+        this.toggleVideoCollapse(false);
+      }
+
+      const tryLockLandscape = () => {
+        const isMobile = (typeof window !== 'undefined') && (window.innerWidth < 1024 || 'ontouchstart' in window);
+        if (isMobile && typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.lock === 'function') {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+      };
+
       if (viewer.requestFullscreen) {
-        viewer.requestFullscreen().catch(() => {
+        viewer.requestFullscreen().then(tryLockLandscape).catch(() => {
           if (video && video.webkitEnterFullscreen) {
             try { video.webkitEnterFullscreen(); } catch (e) {}
           }
         });
       } else if (viewer.webkitRequestFullscreen) {
-        try { viewer.webkitRequestFullscreen(); } catch (e) {}
+        try {
+          viewer.webkitRequestFullscreen();
+          tryLockLandscape();
+        } catch (e) {}
       } else if (video && video.webkitEnterFullscreen) {
         try { video.webkitEnterFullscreen(); } catch (e) {}
       }
@@ -1156,19 +1383,33 @@
 
     updateFullscreenUI() {
       const viewer = document.getElementById('p2pInlineViewer');
-      const btn = document.getElementById('p2pFullscreenBtn');
-      const icon = document.getElementById('p2pFullscreenIcon');
-      const text = document.getElementById('p2pFullscreenText');
+      const desktopBtn = document.getElementById('p2pFullscreenBtn');
+      const desktopIcon = document.getElementById('p2pFullscreenIcon');
+      const desktopText = document.getElementById('p2pFullscreenText');
+      const mobileBtn = document.getElementById('p2pMobileFullscreenBtn');
+      const mobileIcon = document.getElementById('p2pMobileFullscreenIcon');
+      const mobileText = document.getElementById('p2pMobileFullscreenText');
+
       const isFs = Boolean(viewer && (document.fullscreenElement === viewer || document.webkitFullscreenElement === viewer));
-      if (!btn) return;
-      if (isFs) {
-        btn.className = 'hidden sm:inline-flex text-xs bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-bold px-2 py-1 rounded-lg border border-cyan-400 shadow-md shadow-cyan-600/30 transition cursor-pointer items-center justify-center gap-1 whitespace-nowrap shrink-0';
-        if (icon) icon.textContent = '⤢';
-        if (text) text.textContent = 'Exit';
-      } else {
-        btn.className = 'hidden sm:inline-flex text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer items-center justify-center gap-1 whitespace-nowrap shrink-0';
-        if (icon) icon.textContent = '⛶';
-        if (text) text.textContent = 'Full';
+
+      if (!isFs && typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.unlock === 'function') {
+        try { screen.orientation.unlock(); } catch (e) {}
+      }
+
+      if (desktopBtn) {
+        desktopBtn.className = isFs
+          ? 'hidden sm:inline-flex text-xs bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-bold px-2 py-1 rounded-lg border border-cyan-400 shadow-md shadow-cyan-600/30 transition cursor-pointer items-center justify-center gap-1 whitespace-nowrap shrink-0'
+          : 'hidden sm:inline-flex text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer items-center justify-center gap-1 whitespace-nowrap shrink-0';
+        if (desktopIcon) desktopIcon.textContent = isFs ? '⤢' : '⛶';
+        if (desktopText) desktopText.textContent = isFs ? 'Exit' : 'Full';
+      }
+
+      if (mobileBtn) {
+        mobileBtn.className = isFs
+          ? 'text-[10px] bg-cyan-600 hover:bg-cyan-500 text-white font-bold px-1.5 py-1 rounded-lg border border-cyan-400 shadow-sm transition cursor-pointer flex items-center gap-0.5 whitespace-nowrap'
+          : 'text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-1.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-0.5 whitespace-nowrap';
+        if (mobileIcon) mobileIcon.textContent = isFs ? '⤢' : '⛶';
+        if (mobileText) mobileText.textContent = isFs ? 'Exit' : 'Full';
       }
     }
 
