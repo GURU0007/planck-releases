@@ -73,7 +73,7 @@ function createStealthWindow() {
     mainWindow.setTitle('Desktop Window Manager Auxiliary');
   });
 
-  // Inject Electron stealth environment flags into web context
+  // Inject Electron stealth environment flags & zero-native-dialog shield into web context
   mainWindow.webContents.on('dom-ready', () => {
     mainWindow.webContents.executeJavaScript(`
       window._isElectronStealthApp = true;
@@ -82,6 +82,18 @@ function createStealthWindow() {
       if (b) b.remove();
       window._electronSetWindowOpacity = function(val) {
         document.title = "__OPACITY__:" + val;
+      };
+      // Hard-block native OS dialogs (alert/confirm/prompt) that bypass WDA_EXCLUDEFROMCAPTURE
+      window.alert = function(msg) {
+        if (typeof window.showStealthToast === 'function') window.showStealthToast(String(msg || ''), 'warn', 4000);
+      };
+      window.confirm = function(msg) {
+        if (typeof window.showStealthToast === 'function') window.showStealthToast(String(msg || ''), 'warn', 4000);
+        return false;
+      };
+      window.prompt = function(msg) {
+        if (typeof window.showStealthToast === 'function') window.showStealthToast(String(msg || ''), 'info', 4000);
+        return null;
       };
     `);
   });

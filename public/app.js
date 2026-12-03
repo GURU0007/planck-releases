@@ -783,7 +783,9 @@ async function startRecording() {
         });
       } catch (err) {
         if (err.message === 'NO_TAB_AUDIO') {
-          alert("Google Voice tab audio was not shared! When selecting your Google Voice or Meeting tab in the browser popup, make sure the checkbox 'Also share tab audio' (at bottom-left) is checked.");
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast('Tab audio was not shared — check "Also share tab audio" at the bottom-left of the browser popup.', 'warn', 5000);
+          }
         } else if (err.name !== 'NotAllowedError') {
           console.warn('[Audio] Tab capture cancelled or error:', err);
         }
@@ -813,7 +815,9 @@ async function startRecording() {
 
   } catch (err) {
     console.error('Audio capture error:', err);
-    alert('Audio capture failed: ' + err.message);
+    if (typeof window.showStealthToast === 'function') {
+      window.showStealthToast('Audio capture failed: ' + err.message, 'error', 4200);
+    }
     stopRecording();
   }
 }
@@ -1026,7 +1030,9 @@ function handleWebSocketMessage(event) {
 
   if (data.type === 'concurrent_session_kicked') {
     if (typeof stopRecording === 'function') stopRecording();
-    alert(data.message || 'Session disconnected: your account was opened on another device.');
+    if (typeof window.showStealthToast === 'function') {
+      window.showStealthToast(data.message || 'Session disconnected: your account was opened on another device.', 'warn', 4500);
+    }
     window.location.replace('/?reason=concurrent_session_kicked');
     return;
   }

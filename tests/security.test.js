@@ -186,4 +186,30 @@ test('Batch 1 Security Hardening Suite', async (t) => {
     const authJsSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'auth.js'), 'utf8');
     assert.ok(authJsSource.includes("cleanHash.replace(/^#/, '')"), 'auth.js must extract tokens from URL fragment (#...)');
   });
+
+  await t.test('Stealth Zero-Dialog Shield & Manual Solve Capture: zero native alert/confirm/prompt calls and live transcript priority', () => {
+    const publicDir = path.join(__dirname, '..', 'public');
+    const filesToGuard = ['live.html', 'recruiter.html', 'app.js', 'auth.js'];
+    for (const file of filesToGuard) {
+      const content = fs.readFileSync(path.join(publicDir, file), 'utf8');
+      assert.equal(/(?<![.\w])alert\s*\(/.test(content), false, `${file} must NEVER call native alert() (leaks outside WDA_EXCLUDEFROMCAPTURE)`);
+      assert.equal(/(?<![.\w])confirm\s*\(/.test(content), false, `${file} must NEVER call native confirm()`);
+      assert.equal(/(?<![.\w])prompt\s*\(\s*['"`]/.test(content), false, `${file} must NEVER call native prompt()`);
+    }
+
+    const authJs = fs.readFileSync(path.join(publicDir, 'auth.js'), 'utf8');
+    assert.ok(authJs.includes('window.showStealthToast = showStealthToast'), 'auth.js must expose in-DOM stealth toast');
+    assert.ok(authJs.includes('window.alert = function'), 'auth.js must trap window.alert into stealth toast');
+
+    const liveHtml = fs.readFileSync(path.join(publicDir, 'live.html'), 'utf8');
+    assert.ok(liveHtml.includes('latestLiveTranscript = activeDisplay'), 'live.html must capture latestLiveTranscript on every incoming transcript');
+    assert.ok(liveHtml.includes("activeGenerationMode !== 'manual'"), 'live.html must NOT auto-wipe spoken speech after 3.5s silence in Manual Mode');
+    assert.ok(liveHtml.includes('qaLiveSpeechText ? qaLiveSpeechText.textContent'), 'Solve must read textContent instead of layout-dependent innerText');
+
+    for (const overlayPath of ['stealth-overlay.js', path.join('stealth-package', 'stealth-overlay.js')]) {
+      const overlaySrc = fs.readFileSync(path.join(__dirname, '..', overlayPath), 'utf8');
+      assert.ok(overlaySrc.includes('window.alert = function'), `${overlayPath} must override window.alert at Electron dom-ready`);
+      assert.ok(overlaySrc.includes('window.prompt = function'), `${overlayPath} must override window.prompt at Electron dom-ready`);
+    }
+  });
 });

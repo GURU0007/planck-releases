@@ -9,6 +9,91 @@
   'use strict';
 
   // -------------------------------------------------------------------------
+  // ZERO-NATIVE-DIALOG STEALTH GUARD:
+  // Native OS window.alert / confirm / prompt dialogs in Electron spawn outside
+  // WDA_EXCLUDEFROMCAPTURE and leak a visible OS popup onto screen shares!
+  // Route ALL notifications strictly into an in-DOM toast inside the protected window.
+  // -------------------------------------------------------------------------
+  let _stealthToastTimer = null;
+  function showStealthToast(message, level = 'info', durationMs = 3600) {
+    try {
+      const text = String(message || '').trim();
+      if (!text || typeof document === 'undefined') return;
+      const render = () => {
+        if (!document.body) return;
+        let el = document.getElementById('planckStealthToast');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'planckStealthToast';
+          el.setAttribute('role', 'status');
+          el.style.cssText = [
+            'position:fixed', 'top:12px', 'left:50%', 'transform:translateX(-50%)',
+            'z-index:2147483647', 'max-width:min(92vw,440px)', 'padding:8px 14px',
+            'border-radius:10px', 'font-size:12px', 'font-weight:600', 'line-height:1.35',
+            'box-shadow:0 8px 24px rgba(0,0,0,0.45)', 'display:flex', 'align-items:center',
+            'gap:10px', 'backdrop-filter:blur(10px)', 'transition:opacity 0.2s ease',
+            'cursor:pointer', 'white-space:pre-line'
+          ].join(';');
+          el.addEventListener('click', () => {
+            el.style.opacity = '0';
+            setTimeout(() => { if (el.parentNode) el.style.display = 'none'; }, 180);
+          });
+          document.body.appendChild(el);
+        }
+
+        const styles = {
+          warn:    { bg: 'rgba(120,53,15,0.95)', border: '1px solid rgba(251,191,36,0.55)', color: '#fef3c7' },
+          error:   { bg: 'rgba(127,29,29,0.95)', border: '1px solid rgba(248,113,113,0.55)', color: '#fee2e2' },
+          success: { bg: 'rgba(6,78,59,0.95)',   border: '1px solid rgba(52,211,153,0.55)', color: '#d1fae5' },
+          info:    { bg: 'rgba(15,23,42,0.96)',  border: '1px solid rgba(129,140,248,0.5)', color: '#e2e8f0' }
+        };
+        const palette = styles[level] || styles.info;
+        el.style.background = palette.bg;
+        el.style.border = palette.border;
+        el.style.color = palette.color;
+        el.textContent = text;
+        el.style.display = 'flex';
+        el.style.opacity = '1';
+
+        if (_stealthToastTimer) clearTimeout(_stealthToastTimer);
+        _stealthToastTimer = setTimeout(() => {
+          el.style.opacity = '0';
+          setTimeout(() => { el.style.display = 'none'; }, 200);
+        }, Math.max(1500, Number(durationMs) || 3600));
+      };
+
+      if (document.body) {
+        render();
+      } else {
+        document.addEventListener('DOMContentLoaded', render, { once: true });
+      }
+    } catch (e) {}
+  }
+  window.showStealthToast = showStealthToast;
+
+  // Hard-block native OS dialogs so Electron/browsers never pop a screen-share-visible MessageBox
+  try {
+    window.alert = function(msg) {
+      showStealthToast(msg, 'warn', 4200);
+    };
+    const isStealthOrLivePage = Boolean(
+      window._isElectronStealthApp ||
+      (window.navigator && window.navigator.userAgent && window.navigator.userAgent.toLowerCase().includes('electron')) ||
+      (window.location && (window.location.pathname.includes('/live') || window.location.pathname.includes('/recruiter') || window.location.search.includes('stealth')))
+    );
+    if (isStealthOrLivePage) {
+      window.confirm = function(msg) {
+        showStealthToast(msg, 'warn', 4000);
+        return false;
+      };
+      window.prompt = function(msg) {
+        showStealthToast(msg, 'info', 4000);
+        return null;
+      };
+    }
+  } catch (e) {}
+
+  // -------------------------------------------------------------------------
   // Zero-Leakage URL Sanitizer: Read handoff tokens from URL fragment (#...) or
   // legacy query params, persist locally, and immediately scrub from address bar
   // -------------------------------------------------------------------------
@@ -1958,7 +2043,7 @@
         const candInput = document.getElementById('candidatePhoneInput');
         if (candInput) candInput.value = data.phone;
 
-        alert(`✅ Phone Updated!\n\nYour registered phone is now set to ${data.phone}.\n\nIt is now locked for the next 30 days.`);
+        showStealthToast(`Phone updated to ${data.phone} (locked for 30 days).`, 'success', 4500);
         closePhoneUpdateModal();
         await checkSession();
       } catch (err) {
@@ -2550,7 +2635,7 @@
       window.location.href = data.checkout_url;
     } catch (err) {
       console.error('[Planck Upgrade Error]:', err);
-      alert('Checkout error: ' + (err.message || 'Unable to connect to payment gateway. Please try again.'));
+      showStealthToast('Checkout error: ' + (err.message || 'Unable to connect to payment gateway. Please try again.'), 'error', 4500);
       buttons.forEach((b, i) => {
         b.disabled = false;
         b.innerHTML = originalContents[i];

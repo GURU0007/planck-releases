@@ -52,7 +52,7 @@
   <!-- Planck Native Reactive Store Engine -->
   <script src="/store.js?v=2.0"></script>
   <!-- Planck Auth & Subscription Manager -->
-  <script src="/auth.js?v=5.4"></script>
+  <script src="/auth.js?v=5.5"></script>
   <!-- Mobile Pull-To-Refresh -->
   <script src="/pull_to_refresh.js"></script>
   <!-- Isolated P2P WebRTC Desktop Streamer -->
@@ -1267,9 +1267,12 @@
     if (roomIdDisplayBox) {
       roomIdDisplayBox.addEventListener('click', () => {
         const currentVal = roomIdDisplay ? roomIdDisplay.textContent : roomId;
-        const target = prompt('Enter Room ID to connect to:', currentVal || 'main_room');
-        if (target && target.trim()) {
-          window.location.search = `?room=${encodeURIComponent(target.trim())}`;
+        if (navigator.clipboard && navigator.clipboard.writeText && currentVal) {
+          navigator.clipboard.writeText(currentVal).then(() => {
+            if (typeof window.showStealthToast === 'function') {
+              window.showStealthToast(`Room ID copied: ${currentVal}`, 'info', 2500);
+            }
+          }).catch(() => {});
         }
       });
     }
@@ -1277,6 +1280,7 @@
     // State Variables
     let currentAiAnswer = '';
     let currentQuestion = '';
+    let latestLiveTranscript = '';
     let pastTurns = (window.PlanckStore && window.PlanckStore.get('pastTurns')) || [];
     let isInitialWaiting = true;
     let needsSpeechReset = false;
@@ -1399,6 +1403,9 @@
     function clearActiveTurn(broadcast = true) {
       currentAiAnswer = '';
       currentQuestion = '';
+      latestLiveTranscript = '';
+      accumulatedPromptWords = [];
+      if (qaStreamer) qaStreamer.clear();
       qaAnswerContent.innerHTML = `
         <div class="h-full flex flex-col items-center justify-center text-slate-500 space-y-2 py-8">
           <div class="w-9 h-9 rounded-xl bg-indigo-950/40 border border-indigo-800/40 flex items-center justify-center text-indigo-400">
@@ -1648,7 +1655,9 @@
         if (isCapturingAudio && typeof stopLiveCapture === 'function') {
           stopLiveCapture();
         }
-        alert(data.message || 'Session disconnected: your account was opened in another window.');
+        if (typeof window.showStealthToast === 'function') {
+          window.showStealthToast(data.message || 'Session disconnected: your account was opened in another window.', 'warn', 5000);
+        }
         return;
       }
 
@@ -1770,6 +1779,7 @@
         lastReceivedTokenIndex = 0;
         currentAiAnswer = '';
         currentQuestion = data.question;
+        latestLiveTranscript = '';
         accumulatedPromptWords = [];
         needsSpeechReset = true;
 
@@ -1928,10 +1938,14 @@
       const timeSinceLastChunk = now - lastChunkTime;
       lastChunkTime = now;
 
-      // Reset when starting fresh turn, after answer generation, or after > 3.5s of speaker silence
-      if (isInitialWaiting || needsSpeechReset || timeSinceLastChunk > 3500) {
+      // Reset when starting fresh turn or after answer generation.
+      // CRITICAL: In Manual Mode, NEVER auto-wipe spoken speech on a 3.5s silence pause —
+      // keep the full spoken question intact until the user explicitly clicks Solve or Clear!
+      const shouldSilenceReset = (activeGenerationMode !== 'manual') && (timeSinceLastChunk > 3500);
+      if (isInitialWaiting || needsSpeechReset || shouldSilenceReset) {
         isInitialWaiting = false;
         needsSpeechReset = false;
+        latestLiveTranscript = '';
         qaLiveSpeechText.innerHTML = '';
         qaStreamer.clear();
         accumulatedPromptWords = [];
@@ -1966,6 +1980,9 @@
       }
 
       const activeDisplay = cleanClientText(rawDisplay);
+      if (activeDisplay) {
+        latestLiveTranscript = activeDisplay;
+      }
 
       // Update streamer smoothly at 60 FPS
       qaStreamer.update(activeDisplay);
@@ -2506,12 +2523,16 @@
       const spectatorUrl = `${window.location.origin}/live?room=${encodeURIComponent(currentRoom)}&spectator=true`;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(spectatorUrl).then(() => {
-          alert(`Spectator Link Copied!\n\n${spectatorUrl}\n\nOpen this link on your phone, iPad, or another computer to watch your screen live.`);
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast('Spectator link copied — open on your phone/companion device.', 'success', 3800);
+          }
         }).catch(() => {
-          prompt('Copy your spectator link:', spectatorUrl);
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast(`Spectator URL: ${spectatorUrl}`, 'info', 5000);
+          }
         });
-      } else {
-        prompt('Copy your spectator link:', spectatorUrl);
+      } else if (typeof window.showStealthToast === 'function') {
+        window.showStealthToast(`Spectator URL: ${spectatorUrl}`, 'info', 5000);
       }
     }
     window.copySpectatorLink = copySpectatorLink;
@@ -2641,9 +2662,38 @@
     }
 
     function triggerManualAnswerForCurrentQuestion() {
-      const q = (currentQuestion || qaLiveSpeechText?.innerText || '').replace(/^["'“”‘’\s]+|["'“”‘’\s]+$/g, '').trim();
-      if (!q || q.includes("Waiting for interviewer's question") || q.includes("Problem Solved")) {
-        alert('No question detected yet. Wait for the interviewer to speak, then click Solve.');
+      const isPlaceholder = (s) => !s ||
+        s.includes("Waiting for interviewer's question") ||
+        s.includes('Problem Solved') ||
+        s.startsWith('[Code Snapper]') ||
+        s.includes('Connecting to recruiter line');
+
+      // Prioritize live incoming spoken transcript over stale currentQuestion / layout-dependent innerText
+      const candidates = [
+        latestLiveTranscript,
+        (qaStreamer && Array.isArray(qaStreamer.displayedWords) && qaStreamer.displayedWords.length > 0)
+          ? qaStreamer.displayedWords.join(' ')
+          : '',
+        (Array.isArray(accumulatedPromptWords) && accumulatedPromptWords.length > 0)
+          ? accumulatedPromptWords.join(' ')
+          : '',
+        qaLiveSpeechText ? qaLiveSpeechText.textContent : '',
+        currentQuestion
+      ];
+
+      let q = '';
+      for (const raw of candidates) {
+        const cleaned = String(raw || '').replace(/^["'“”‘’\s]+|["'“”‘’\s]+$/g, '').trim();
+        if (cleaned && !isPlaceholder(cleaned)) {
+          q = cleaned;
+          break;
+        }
+      }
+
+      if (!q) {
+        if (typeof window.showStealthToast === 'function') {
+          window.showStealthToast('No question detected yet — wait for speech, then click Solve.', 'warn', 3200);
+        }
         return;
       }
       submitManualQuestion(q);
@@ -2843,7 +2893,9 @@
     // Gap E: Client-Side Interview Playbook Downloader (Zero-Database Overhead)
     function downloadInterviewPlaybook() {
       if (!pastTurns || pastTurns.length === 0) {
-        alert('No questions recorded in this session yet.');
+        if (typeof window.showStealthToast === 'function') {
+          window.showStealthToast('No questions recorded in this session yet.', 'info', 3000);
+        }
         return;
       }
 
@@ -3396,7 +3448,9 @@
         let stream = null;
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-          alert('Screen/Tab Audio capture is not supported in this browser. Please use Google Chrome, Edge, or the Planck Desktop App on HTTPS.');
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast('Screen/Tab Audio capture requires Chrome, Edge, or the Planck Desktop App over HTTPS.', 'error', 4500);
+          }
           stopLiveCapture();
           return;
         }
@@ -3414,7 +3468,9 @@
             stopLiveCapture();
             return;
           }
-          alert('Audio capture error: ' + (displayErr.message || displayErr.name));
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast('Audio capture error: ' + (displayErr.message || displayErr.name), 'error', 4200);
+          }
           stopLiveCapture();
           return;
         }
@@ -3433,8 +3489,8 @@
           const modal = document.getElementById('audioHelpModal');
           if (modal) {
             modal.classList.remove('hidden');
-          } else {
-            alert('To capture interviewer voice: In the sharing popup, choose "Chrome Tab" and check the "Also share tab audio" box at the bottom!');
+          } else if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast('Choose "Chrome Tab" and check "Also share tab audio" to capture interviewer voice.', 'warn', 5000);
           }
           stopLiveCapture();
           return;
@@ -4242,7 +4298,9 @@
             window.showStealthToast('🛡️ Compliance certified. Copilot unlocked.');
           }
         } else {
-          alert(data.error || 'Failed to record compliance certification. Please try again.');
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast(data.error || 'Failed to record compliance certification. Please try again.', 'error', 4200);
+          }
           if (btn) btn.disabled = false;
           if (text) text.textContent = 'I Agree & Certify — Unlock Copilot';
         }

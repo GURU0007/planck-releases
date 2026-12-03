@@ -40,7 +40,7 @@
   <!-- Planck Native Reactive Store Engine -->
   <script src="/store.js?v=2.0"></script>
   <!-- Planck Auth & Subscription Manager -->
-  <script src="/auth.js?v=5.4"></script>
+  <script src="/auth.js?v=5.5"></script>
   <!-- Mobile Pull-To-Refresh -->
   <script src="/pull_to_refresh.js"></script>
 
@@ -1675,7 +1675,9 @@
       }
 
       if (data.type === 'concurrent_session_kicked') {
-        alert(data.message || 'Session disconnected: your account was opened on another device.');
+        if (typeof window.showStealthToast === 'function') {
+          window.showStealthToast(data.message || 'Session disconnected: your account was opened on another device.', 'warn', 4500);
+        }
         window.location.replace('/?reason=concurrent_session_kicked');
         return;
       }
@@ -2028,7 +2030,9 @@
           const data = JSON.parse(event.data);
           // Always handle host-only errors/quota alerts from micSocket
           if (data.type === 'system_error') {
-            alert(data.message || 'Audio transcription error.');
+            if (typeof window.showStealthToast === 'function') {
+              window.showStealthToast(data.message || 'Audio transcription error.', 'error', 4200);
+            }
             stopMicListening();
             return;
           }
@@ -2136,7 +2140,9 @@
       } catch (e) {}
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        alert('Microphone capture requires a modern browser over HTTPS or localhost.');
+        if (typeof window.showStealthToast === 'function') {
+          window.showStealthToast('Microphone capture requires a modern browser over HTTPS or localhost.', 'error', 4200);
+        }
         return;
       }
 
@@ -2174,9 +2180,11 @@
       } catch (err) {
         console.error('[Recruiter Mic Start Error]:', err);
         if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-          alert('Microphone permission was denied. Please allow microphone access in your browser address bar and try again.');
-        } else {
-          alert('Could not start microphone: ' + (err.message || err));
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast('Microphone permission denied. Allow microphone access in browser settings and retry.', 'error', 4500);
+          }
+        } else if (typeof window.showStealthToast === 'function') {
+          window.showStealthToast('Could not start microphone: ' + (err.message || err), 'error', 4200);
         }
         stopMicListening();
       }
@@ -2318,7 +2326,9 @@
       const text = (overrideText || (speechBox ? speechBox.value.trim() : '') || currentQuestionText || currentTurnAnswers.question || '').trim();
 
       if (!text) {
-        alert('Please wait for the recruiter to speak or type a question into the box first.');
+        if (typeof window.showStealthToast === 'function') {
+          window.showStealthToast('Wait for the recruiter to speak or type a question into the box first.', 'warn', 3200);
+        }
         return;
       }
 
@@ -2673,7 +2683,12 @@
         const candidatePhoneInput = document.getElementById('candidatePhoneInput');
         const candidatePhone = candidatePhoneInput ? candidatePhoneInput.value.trim() : '';
 
-        if (!to) return alert('Please enter the recruiter phone number');
+        if (!to) {
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast('Please enter the recruiter phone number.', 'warn', 3200);
+          }
+          return;
+        }
 
         startOutboundCallBtn.disabled = true;
         startOutboundCallBtn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Ringing Your Phone First...';
@@ -2692,15 +2707,19 @@
             startCallTimer();
             if (d.mode === 'bridge') {
               phoneStatusText.textContent = `📞 Ringing ${candidatePhone}... Answer your phone!`;
-              alert(`Planck is ringing your cell phone (${candidatePhone}).\n\nPick up your phone — you will hear "Connecting you to recruiter", and you will be connected directly to the recruiter!`);
+              if (typeof window.showStealthToast === 'function') {
+                window.showStealthToast(`Ringing your cell (${candidatePhone}) — pick up to bridge directly to the recruiter.`, 'success', 5500);
+              }
             } else {
               phoneStatusText.textContent = `Dialing ${to}...`;
             }
-          } else {
-            alert(d.error || 'Failed to place call');
+          } else if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast(d.error || 'Failed to place call.', 'error', 4200);
           }
         } catch (err) {
-          alert('Call error: ' + err.message);
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast('Call error: ' + err.message, 'error', 4200);
+          }
         } finally {
           startOutboundCallBtn.disabled = false;
           startOutboundCallBtn.innerHTML = '<i data-lucide="phone-call" class="w-4 h-4"></i> Call &amp; Bridge Recruiter';
@@ -2852,7 +2871,9 @@
           const modal = document.getElementById('complianceGateModal');
           if (modal) modal.classList.add('hidden');
         } else {
-          alert(data.error || 'Failed to record compliance certification. Please try again.');
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast(data.error || 'Failed to record compliance certification. Please try again.', 'error', 4200);
+          }
           if (btn) btn.disabled = false;
           if (text) text.textContent = 'I Agree & Certify — Unlock Copilot';
         }
