@@ -77,8 +77,9 @@ process.on('unhandledRejection', (reason, promise) => {
 });
 
 // Initialize Supabase Admin Client (strictly non-persisting so service_role key can NEVER be downgraded to a user JWT)
-const supabaseUrl = process.env.SUPABASE_URL || 'https://vaygxujyafmbnzsxfbcy.supabase.co';
-const supabaseKey = process.env.SUPABASE_SECRET_KEY || 'sb_secret_V_s8ejcHxoOD3EmXTamHmQ__QSvzepN';
+const isTestEnv = process.env.NODE_ENV === 'test' || process.env.TEST === 'true' || process.env.TEST === '1';
+const supabaseUrl = process.env.SUPABASE_URL || '';
+const supabaseKey = process.env.SUPABASE_SECRET_KEY || '';
 const SUPABASE_STATELESS_AUTH_OPTIONS = {
   auth: {
     persistSession: false,
@@ -86,7 +87,7 @@ const SUPABASE_STATELESS_AUTH_OPTIONS = {
     detectSessionInUrl: false
   }
 };
-let supabase = (supabaseUrl && supabaseKey)
+let supabase = (!isTestEnv && supabaseUrl && supabaseKey)
   ? createSupabaseClient(supabaseUrl, supabaseKey, SUPABASE_STATELESS_AUTH_OPTIONS)
   : null;
 let supabaseAdmin = supabase;
@@ -94,32 +95,65 @@ let supabaseAdmin = supabase;
 // Ephemeral per-request client for user login / signup / refreshSession calls so the shared admin client's
 // Authorization header is never mutated to an 'authenticated' user JWT (which would trigger RLS and silently drop writes).
 function getEphemeralSupabaseAuthClient() {
-  if (supabaseUrl && supabaseKey && supabase && typeof supabase._getAccessToken === 'function') {
+  if (!isTestEnv && supabaseUrl && supabaseKey && supabase && typeof supabase._getAccessToken === 'function') {
     return createSupabaseClient(supabaseUrl, supabaseKey, SUPABASE_STATELESS_AUTH_OPTIONS);
   }
   return supabase;
 }
 
-if (!supabase && (process.env.NODE_ENV === 'test' || process.env.TEST)) {
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isValidUuid(val) {
+  return typeof val === 'string' && UUID_REGEX.test(val.trim());
+}
+
+if (isTestEnv && process.env.TEST_USE_LIVE_SUPABASE !== 'true') {
+  const createMockQueryChain = () => {
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      in: () => chain,
+      or: () => chain,
+      limit: () => chain,
+      order: () => chain,
+      single: async () => ({ data: null, error: null }),
+      maybeSingle: async () => ({ data: null, error: null }),
+      insert: () => chain,
+      update: () => chain,
+      upsert: () => chain,
+      delete: () => chain,
+      then: (resolve, reject) => Promise.resolve({ data: [], error: null }).then(resolve, reject),
+      catch: (reject) => Promise.resolve({ data: [], error: null }).catch(reject)
+    };
+    return chain;
+  };
   const mockSupabase = {
+    isMock: true,
     auth: {
+      persistSession: false,
+      autoRefreshToken: false,
       admin: {
         listUsers: async () => ({
           data: {
             users: [
-              { id: 'test_user_id', email: 'refund_candidate@planck.ai' },
-              { id: 'non_existent_test_user_id', email: 'unit_test_candidate@planck.ai' }
+              { id: '00000000-0000-4000-8000-000000000001', email: 'refund_candidate@planck.ai' },
+              { id: '00000000-0000-4000-8000-000000000002', email: 'unit_test_candidate@planck.ai' }
             ]
           },
           error: null
-        })
+        }),
+        getUserById: async () => ({ data: null, error: null }),
+        updateUserById: async () => ({ data: null, error: null })
       },
       signInWithPassword: async ({ email, password }) => {
         if (email === 'valid_user@test.com' && password === 'ValidPassword123!') {
-          return { data: { user: { id: 'test_user_id', email }, session: { access_token: 'mock_token', refresh_token: 'mock_refresh' } }, error: null };
+          return { data: { user: { id: '00000000-0000-4000-8000-000000000001', email }, session: { access_token: 'mock_token', refresh_token: 'mock_refresh' } }, error: null };
         }
         return { data: null, error: { message: 'Invalid login credentials' } };
       },
+      signUp: async ({ email }) => ({
+        data: { user: { id: '00000000-0000-4000-8000-000000000003', email }, session: null },
+        error: null
+      }),
       refreshSession: async ({ refresh_token }) => {
         if (refresh_token === 'valid_refresh_token') {
           return { data: { session: { access_token: 'mock_refreshed_token', refresh_token: 'valid_refresh_token' } }, error: null };
@@ -127,34 +161,19 @@ if (!supabase && (process.env.NODE_ENV === 'test' || process.env.TEST)) {
         return { data: null, error: { message: 'Session expired. Please sign in again.' } };
       },
       getUser: async (token) => {
-        if (token === 'mock_token') return { data: { user: { id: 'test_user_id' } }, error: null };
+        if (token === 'mock_token') return { data: { user: { id: '00000000-0000-4000-8000-000000000001' } }, error: null };
         return { data: null, error: { message: 'Invalid token' } };
       }
     },
-    from: () => {
-      const chain = {
-        select: () => chain,
-        eq: () => chain,
-        order: () => chain,
-        single: async () => ({ data: null, error: null }),
-        maybeSingle: async () => ({ data: null, error: null }),
-        insert: async () => ({ data: null, error: null }),
-        update: () => chain,
-        upsert: async () => ({ data: null, error: null }),
-        delete: () => chain
-      };
-      return chain;
-    }
+    from: () => createMockQueryChain()
   };
   supabase = mockSupabase;
   supabaseAdmin = mockSupabase;
-  console.log('[Supabase Test] Initialized mock Supabase client for zero-dependency CI testing.');
-}
-
-if (supabase) {
+  console.log('[Supabase Test] Initialized mock Supabase client for zero-dependency CI testing (0 live DB hits).');
+} else if (supabase) {
   console.log('[Supabase] Initialized with URL:', supabaseUrl);
 } else {
-  console.warn('[Supabase Warning] SUPABASE_SECRET_KEY is missing from environment variables');
+  console.warn('[Supabase Warning] SUPABASE_URL or SUPABASE_SECRET_KEY is missing from environment variables');
 }
 
 // ========================================================
@@ -165,8 +184,6 @@ let redisPub = null;
 let redisSub = null;
 let redisClient = null;
 let isRedisConnected = false;
-
-const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.TEST);
 
 const REDIS_URL = isTestEnv ? null : process.env.REDIS_URL;
 if (REDIS_URL) {
@@ -3325,21 +3342,21 @@ async function applyDodoCredit({
     return { ok: false, error: 'Database client not initialized' };
   }
 
-  let subUserId = userId;
+  let subUserId = isValidUuid(userId) ? userId.trim() : null;
   if (!subUserId && userEmail) {
     try {
       if (supabase.auth?.admin?.listUsers) {
         const { data: usersData } = await supabase.auth.admin.listUsers();
         const matched = usersData?.users?.find(u => u.email?.toLowerCase() === userEmail.toLowerCase());
-        if (matched) subUserId = matched.id;
+        if (matched && isValidUuid(matched.id)) subUserId = matched.id;
       }
     } catch (uErr) {
       console.warn('[Dodo Credit] User lookup exception:', uErr.message);
     }
   }
 
-  if (!subUserId) {
-    return { ok: false, error: `User could not be resolved for email: ${userEmail || 'unknown'}` };
+  if (!subUserId || !isValidUuid(subUserId)) {
+    return { ok: false, error: `Valid user UUID could not be resolved for email: ${userEmail || 'unknown'}` };
   }
 
   // 1. Persistent Idempotency Check across both payment_id and subscription_id
@@ -4072,7 +4089,7 @@ app.post('/api/dodo/webhook', async (req, res) => {
 
       if (supabase && (targetUserId || targetEmail || eventData.customer?.customer_id)) {
         try {
-          let subUserId = targetUserId;
+          let subUserId = isValidUuid(targetUserId) ? targetUserId.trim() : null;
           const custId = eventData.customer?.customer_id;
           if (!subUserId && custId) {
             try {
@@ -4082,7 +4099,7 @@ app.post('/api/dodo/webhook', async (req, res) => {
                 .or('dodo_customer_id.eq.' + custId + ',stripe_customer_id.eq.' + custId)
                 .limit(1)
                 .maybeSingle();
-              if (matchedSub && matchedSub.user_id) subUserId = matchedSub.user_id;
+              if (matchedSub && isValidUuid(matchedSub.user_id)) subUserId = matchedSub.user_id;
             } catch (cErr) {}
           }
           if (!subUserId && targetEmail) {
@@ -4090,14 +4107,14 @@ app.post('/api/dodo/webhook', async (req, res) => {
               if (supabase.auth?.admin?.listUsers) {
                 const { data: usersData } = await supabase.auth.admin.listUsers();
                 const matched = usersData?.users?.find(u => u.email?.toLowerCase() === targetEmail.toLowerCase());
-                if (matched) subUserId = matched.id;
+                if (matched && isValidUuid(matched.id)) subUserId = matched.id;
               }
             } catch (uErr) {
               console.warn('[Dodo Webhook] auth.admin user lookup exception:', uErr.message);
             }
           }
 
-          if (subUserId) {
+          if (subUserId && isValidUuid(subUserId)) {
             const { data: currentSub } = await supabase
               .from('user_subscriptions')
               .select('*')
@@ -7271,6 +7288,7 @@ module.exports = {
   server,
   supabase,
   getEphemeralSupabaseAuthClient,
+  isValidUuid,
   authTokenUserCache,
   getCachedAuthUser,
   setCachedAuthUser,

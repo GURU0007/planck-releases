@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const {
   supabase,
   getEphemeralSupabaseAuthClient,
+  isValidUuid,
+  applyDodoCredit,
   authTokenUserCache,
   getCachedAuthUser,
   setCachedAuthUser,
@@ -217,5 +219,29 @@ test('Billing & Quota Management Unit Tests', async (t) => {
     // Clean up
     authTokenUserCache.delete(validJwt);
     assert.equal(getCachedAuthUser(validJwt), null);
+  });
+
+  await t.test('Test Isolation & UUID Guard: test mode uses mockSupabase, no hardcoded secret key, and invalid UUIDs are rejected before Postgres', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert.equal(serverSrc.includes('sb_secret_'), false, 'server.js must not contain hardcoded Supabase secret keys');
+
+    if (process.env.NODE_ENV === 'test' || process.env.TEST === 'true') {
+      assert.equal(supabase.isMock, true, 'Test runs must use mockSupabase instead of hitting live production Supabase');
+    }
+
+    assert.equal(isValidUuid('b577f203-5a85-4597-8a39-28c3b96e83bd'), true);
+    assert.equal(isValidUuid('non_existent_test_user_id'), false);
+    assert.equal(isValidUuid(''), false);
+
+    const badRes = await applyDodoCredit({
+      userId: 'non_existent_test_user_id',
+      userEmail: 'nobody_in_mock@example.com',
+      planTier: 'pro',
+      minutesToGrant: 500
+    });
+    assert.equal(badRes.ok, false);
+    assert.match(badRes.error, /UUID/i);
   });
 });
