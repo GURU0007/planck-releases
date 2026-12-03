@@ -359,4 +359,36 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
     assert.equal(m.reliability.webrtcTurnRelayRate, 25);
     assert.equal(m.reliability.webrtcReconnectSuccessRate, 100);
   });
+
+  await t.test('Small-talk / logistical fast-track emits answer_start, answer_token, and answer_done cleanly (no answerId ReferenceError)', async () => {
+    const roomId = 'test_smalltalk_room_' + Date.now();
+    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short' });
+
+    const sentFrames = [];
+    const mockWs = { readyState: WebSocket.OPEN, send: (raw) => sentFrames.push(JSON.parse(raw)) };
+
+    try {
+      const reply = await generateInstantAnswer('Okay. Yeah. Thank you.', mockWs, null, roomId, null, 'short', false, {
+        tiers: [{ label: 'Unused', model: 'unused', client: { chat: { completions: { create: async () => { throw new Error('Should not hit LLM'); } } } } }]
+      });
+
+      assert.ok(reply && reply.length > 0, 'Small-talk fast-track must return a natural spoken reply');
+      const startFrame = sentFrames.find(f => f.type === 'answer_start');
+      const tokenFrame = sentFrames.find(f => f.type === 'answer_token');
+      const doneFrame = sentFrames.find(f => f.type === 'answer_done');
+
+      assert.ok(startFrame && startFrame.answerId, 'Must emit answer_start with answerId');
+      assert.ok(tokenFrame && tokenFrame.answerId === startFrame.answerId, 'Must emit answer_token with matching answerId');
+      assert.ok(doneFrame && doneFrame.answerId === startFrame.answerId, 'Must emit answer_done with matching answerId');
+    } finally {
+      liveRooms.delete(roomId);
+    }
+  });
+
+  await t.test('Twilio Inbound Webhook Guard: ring hold timeout stays strictly below Twilio 15s Error 11200 limit', () => {
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert.ok(serverSrc.includes('12500 - elapsedBeforeHoldMs'), 'Twilio voice webhook must respond strictly under Twilio 15s HTTP read timeout');
+    assert.equal(serverSrc.includes('}, 22000);'), false, 'Must NOT hold Twilio webhook for 22s (triggers Error 11200 Application Error)');
+    assert.ok(serverSrc.includes('function scheduleTelecomDgReconnect'), 'Twilio phone stream must auto-reconnect Deepgram on drops');
+  });
 });

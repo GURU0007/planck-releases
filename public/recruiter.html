@@ -1843,6 +1843,7 @@
 
       // 7. Answer Done
       if (data.type === 'answer_done') {
+        if (data.answerId && activeAnswerId && data.answerId !== activeAnswerId) return;
         const finishedStyle = data.answerStyle || activeGeneratingStyle || currentStyle;
         const q = data.question || currentQuestionText || currentTurnAnswers.question;
         const normQ = normalizeQuestionKey(q);

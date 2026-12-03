@@ -4783,6 +4783,7 @@ app.get('/api/telecom/config', async (req, res) => {
 
 // Twilio Incoming Call Webhook (Ringing Stage - Waits for candidate to click Answer Call button)
 app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) => {
+  const webhookStartMs = Date.now();
   try {
     const from = req.body?.From || 'Recruiter Call';
     const to = req.body?.To || TWILIO_MASTER_DID;
@@ -4840,28 +4841,41 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) =>
 
     // ANSWER-ON-CLICK ARCHITECTURE (Zero charges for unpicked rings)
     // Hold the HTTP response open. While pending, Twilio plays real carrier network ringing to the caller.
-    // Billing status on Twilio: "ringing" (0 billed seconds, $0.00 cost).
+    // CRITICAL: Twilio enforces a strict 15-second HTTP webhook read timeout (Error 11200 -> plays
+    // "An application error has occurred" to the recruiter!). Always respond within 12.5s total elapsed time.
     pendingTwilioWebhookResponses.set(callSid, res);
 
-    // 22-second ring timeout: If candidate does not click "Answer Call" within 22s,
-    // reject the call with SIP 486 (Busy). The call was NEVER picked up. Twilio bills $0.00!
+    const elapsedBeforeHoldMs = Date.now() - webhookStartMs;
+    const maxHoldBudgetMs = Math.max(2000, 12500 - elapsedBeforeHoldMs);
+
+    // Dynamic ring timeout strictly under Twilio's 15s HTTP read timeout:
+    // If candidate does not click "Answer Call" in time, reject cleanly with SIP 486 (Busy) — zero charge, zero Error 11200!
     const ringTimeoutTimer = setTimeout(() => {
       const pRes = pendingTwilioWebhookResponses.get(callSid);
       if (pRes) {
         pendingTwilioWebhookResponses.delete(callSid);
-        console.log(`[Twilio Ringing Timeout] Candidate did not answer call ${callSid} within 22s. Rejecting with SIP 486 (Busy). Zero charge.`);
-        const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Reject reason="busy"/>
-</Response>`;
+        console.log(`[Twilio Ringing Timeout] Candidate did not answer call ${callSid} within ${Math.round(maxHoldBudgetMs / 1000)}s. Rejecting cleanly with SIP 486 (Busy).`);
+        const rejectTwiml = `<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n  <Reject reason="busy"/>\n</Response>`;
         try {
-          pRes.setHeader('Content-Type', 'text/xml');
-          pRes.send(rejectTwiml);
+          if (!pRes.headersSent) {
+            pRes.setHeader('Content-Type', 'text/xml');
+            pRes.send(rejectTwiml);
+          }
         } catch (e) {}
       }
       activeTelecomCalls.delete(callSid);
       broadcastToRoom(targetRoomId, { type: 'telecom_call_ended', callControlId: callSid });
-    }, 22000);
+    }, maxHoldBudgetMs);
+
+    // If caller hangs up while ringing, clear the pending timer and dismiss incoming ring UI immediately
+    res.on('close', () => {
+      if (!res.writableEnded && pendingTwilioWebhookResponses.get(callSid) === res) {
+        pendingTwilioWebhookResponses.delete(callSid);
+        clearTimeout(ringTimeoutTimer);
+        activeTelecomCalls.delete(callSid);
+        broadcastToRoom(targetRoomId, { type: 'telecom_call_ended', callControlId: callSid });
+      }
+    });
 
     activeTelecomCalls.set(callSid, {
       callControlId: callSid,
@@ -5276,20 +5290,13 @@ telecomWss.on('connection', (ws, req) => {
     groq = new Groq({ apiKey: groqApiKey });
   }
 
-  // Configure Deepgram for 8kHz PCMU / mulaw telecom audio with CS Keyterm Boosting
-  const dgConnection = deepgram.listen.live({
-    model: 'nova-3',
-    language: 'en',
-    smart_format: true,
-    punctuate: true,
-    interim_results: true,
-    vad_events: true,
-    endpointing: 300,
-    encoding: 'mulaw',
-    sample_rate: 8000,
-    channels: 1,
-    keyterm: CS_TECH_KEYTERMS,
-  });
+  // Configure Deepgram for 8kHz PCMU / mulaw telecom audio with single-flight auto-reconnect
+  let dgConnection = null;
+  let telecomDgReconnectTimer = null;
+  let telecomDgReconnectAttempts = 0;
+  let telecomDgEpoch = 0;
+  let telecomDgIsConnecting = false;
+  const MAX_TELECOM_DG_RECONNECTS = 12;
 
   let recruiterTurnUtterances = []; // Continuously accumulates recruiter utterances across mid-sentence pauses
   let isGenerating = false;
@@ -5306,6 +5313,11 @@ telecomWss.on('connection', (ws, req) => {
   async function stopCallCleanup() {
     if (hasCallCleanedUp) return;
     hasCallCleanedUp = true;
+    telecomDgEpoch += 1;
+    if (telecomDgReconnectTimer) {
+      clearTimeout(telecomDgReconnectTimer);
+      telecomDgReconnectTimer = null;
+    }
     if (meterInterval) {
       clearInterval(meterInterval);
       meterInterval = null;
@@ -5390,60 +5402,126 @@ telecomWss.on('connection', (ws, req) => {
   activeRoom.telecomUtterances = recruiterTurnUtterances;
 
   const pendingAudioQueue = [];
-  dgConnection.on(LiveTranscriptionEvents.Open, () => {
-    console.log(`[Telecom STT] Deepgram Nova-3 active for phone call ${callControlId} (8000Hz mulaw)`);
-    while (pendingAudioQueue.length > 0) {
-      const chunk = pendingAudioQueue.shift();
-      try { dgConnection.send(chunk); } catch (e) {}
-    }
-  });
 
-  dgConnection.on(LiveTranscriptionEvents.Error, (err) => {
-    console.warn(`[Telecom STT Error] Call: ${callControlId}`, err?.message || err);
-  });
-
-  dgConnection.on(LiveTranscriptionEvents.Close, (e) => {
-    console.log(`[Telecom STT Closed] Call: ${callControlId}`);
-  });
-
-  dgConnection.on(LiveTranscriptionEvents.Transcript, async (data) => {
-    const rawText = data.channel.alternatives[0]?.transcript || '';
-    if (!rawText.trim()) return;
-
-    const corrected = autocorrectTechTerms(rawText);
-    const isFinal = data.is_final;
-    const activeUtterances = (liveRooms.get(roomId)?.telecomUtterances) || recruiterTurnUtterances;
-
-    if (isFinal) {
-      const lastPhrase = activeUtterances[activeUtterances.length - 1];
-      if (!lastPhrase || lastPhrase.trim().toLowerCase() !== corrected.trim().toLowerCase()) {
-        activeUtterances.push(corrected);
+  function scheduleTelecomDgReconnect(reason = 'closed') {
+    if (hasCallCleanedUp || ws.readyState !== WebSocket.OPEN) return;
+    if (telecomDgReconnectTimer || telecomDgIsConnecting) return;
+    telecomDgReconnectAttempts += 1;
+    try {
+      if (typeof telemetry.recordDeepgramDisconnect === 'function') {
+        telemetry.recordDeepgramDisconnect(`telecom_${reason}`);
       }
-      const rawAccumulated = activeUtterances.join(' ').trim();
-      const accumulatedSpeech = deduplicatePhrases(rawAccumulated);
-      console.log(`[Phone Recruiter STT] "${corrected}" (Full turn so far: ${accumulatedSpeech.length} chars)`);
-
-      // Broadcast full cumulative speech to recruiter dashboard in real-time (holds 2-3+ minutes continuously!)
-      const tPayload = {
-        type: 'transcript',
-        text: corrected,
-        cumulativeText: accumulatedSpeech,
-        isFinal,
-        isPhoneCall: true
-      };
-      broadcastToRoom(roomId, tPayload);
-    } else {
-      // Send interim words without wiping accumulator
-      const interimPayload = {
-        type: 'transcript',
-        text: corrected,
-        cumulativeText: (activeUtterances.join(' ') + ' ' + corrected).trim(),
-        isFinal: false,
-        isPhoneCall: true
-      };
-      broadcastToRoom(roomId, interimPayload);
+    } catch (e) {}
+    if (telecomDgReconnectAttempts > MAX_TELECOM_DG_RECONNECTS) {
+      console.error(`[Telecom STT] Exhausted ${MAX_TELECOM_DG_RECONNECTS} Deepgram reconnect attempts for call ${callControlId}.`);
+      return;
     }
-  });
+    const delayMs = Math.min(5000, 800 * Math.pow(2, telecomDgReconnectAttempts - 1));
+    console.log(`[Telecom STT Auto-Heal] Reconnecting Deepgram (#${telecomDgReconnectAttempts}, ${reason}) in ${delayMs}ms...`);
+    telecomDgReconnectTimer = setTimeout(() => {
+      telecomDgReconnectTimer = null;
+      startTelecomDeepgramSession();
+    }, delayMs);
+  }
+
+  function startTelecomDeepgramSession() {
+    if (hasCallCleanedUp || ws.readyState !== WebSocket.OPEN || telecomDgIsConnecting) return;
+    telecomDgIsConnecting = true;
+    const myEpoch = ++telecomDgEpoch;
+
+    try {
+      const nextDg = deepgram.listen.live({
+        model: 'nova-3',
+        language: 'en',
+        smart_format: true,
+        punctuate: true,
+        interim_results: true,
+        vad_events: true,
+        endpointing: 300,
+        encoding: 'mulaw',
+        sample_rate: 8000,
+        channels: 1,
+        keyterm: CS_TECH_KEYTERMS,
+      });
+      dgConnection = nextDg;
+
+      nextDg.on(LiveTranscriptionEvents.Open, () => {
+        if (myEpoch !== telecomDgEpoch) {
+          try { nextDg.finish(); } catch (e) {}
+          return;
+        }
+        telecomDgIsConnecting = false;
+        telecomDgReconnectAttempts = 0;
+        console.log(`[Telecom STT] Deepgram Nova-3 active for phone call ${callControlId} (8000Hz mulaw)`);
+        while (pendingAudioQueue.length > 0) {
+          const chunk = pendingAudioQueue.shift();
+          try { nextDg.send(chunk); } catch (e) {}
+        }
+      });
+
+      nextDg.on(LiveTranscriptionEvents.Error, (err) => {
+        if (myEpoch !== telecomDgEpoch) return;
+        console.warn(`[Telecom STT Error] Call: ${callControlId}`, err?.message || err);
+        telecomDgIsConnecting = false;
+        telecomDgEpoch += 1;
+        try { nextDg.finish(); } catch (e) {}
+        scheduleTelecomDgReconnect('error');
+      });
+
+      nextDg.on(LiveTranscriptionEvents.Close, (e) => {
+        if (myEpoch !== telecomDgEpoch) return;
+        console.log(`[Telecom STT Closed] Call: ${callControlId}`);
+        telecomDgIsConnecting = false;
+        scheduleTelecomDgReconnect('close');
+      });
+
+      nextDg.on(LiveTranscriptionEvents.Transcript, async (data) => {
+        if (myEpoch !== telecomDgEpoch) return;
+        const rawText = data.channel.alternatives[0]?.transcript || '';
+        if (!rawText.trim()) return;
+
+        const corrected = autocorrectTechTerms(rawText);
+        const isFinal = data.is_final;
+        const activeUtterances = (liveRooms.get(roomId)?.telecomUtterances) || recruiterTurnUtterances;
+
+        if (isFinal) {
+          const lastPhrase = activeUtterances[activeUtterances.length - 1];
+          if (!lastPhrase || lastPhrase.trim().toLowerCase() !== corrected.trim().toLowerCase()) {
+            activeUtterances.push(corrected);
+          }
+          const rawAccumulated = activeUtterances.join(' ').trim();
+          const accumulatedSpeech = deduplicatePhrases(rawAccumulated);
+          console.log(`[Phone Recruiter STT] "${corrected}" (Full turn so far: ${accumulatedSpeech.length} chars)`);
+
+          // Broadcast full cumulative speech to recruiter dashboard in real-time (holds 2-3+ minutes continuously!)
+          const tPayload = {
+            type: 'transcript',
+            text: corrected,
+            cumulativeText: accumulatedSpeech,
+            isFinal,
+            isPhoneCall: true
+          };
+          broadcastToRoom(roomId, tPayload);
+        } else {
+          // Send interim words without wiping accumulator
+          const interimPayload = {
+            type: 'transcript',
+            text: corrected,
+            cumulativeText: (activeUtterances.join(' ') + ' ' + corrected).trim(),
+            isFinal: false,
+            isPhoneCall: true
+          };
+          broadcastToRoom(roomId, interimPayload);
+        }
+      });
+    } catch (err) {
+      telecomDgIsConnecting = false;
+      console.warn(`[Telecom STT Init Error] Call: ${callControlId}`, err?.message || err);
+      scheduleTelecomDgReconnect('init_error');
+    }
+  }
+
+  startTelecomDeepgramSession();
 
   ws.on('message', (msg) => {
     try {
@@ -7296,8 +7374,8 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
         room.history = room.history.slice(-30);
       }
     }
-    broadcast({ type: 'answer_token', token: quickResponse, tokenIndex: 1, answerId });
-    broadcast({ type: 'answer_done', answerId, question, answerStyle: isConcise ? 'short' : 'deep' });
+    broadcast({ type: 'answer_token', token: quickResponse, tokenIndex: 1 });
+    broadcast({ type: 'answer_done', question, answerStyle: isConcise ? 'short' : 'deep' });
     return quickResponse;
   }
 
