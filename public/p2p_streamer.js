@@ -58,6 +58,13 @@
       this.p2pMixedAudioTrack = null;
       this.isCandidateMicEnabled = false;
       this.isCandidateMicPending = false;
+
+      // Sync fullscreen button label when user presses Esc or toggles fullscreen
+      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        const syncFs = () => this.updateFullscreenUI();
+        document.addEventListener('fullscreenchange', syncFs);
+        document.addEventListener('webkitfullscreenchange', syncFs);
+      }
     }
 
     /**
@@ -96,6 +103,7 @@
 
       if (shouldOpen) {
         viewer.classList.remove('hidden');
+        viewer.classList.add('flex');
         this.isWatching = true;
         this.videoElement = document.getElementById('p2pInlineVideo');
 
@@ -114,6 +122,14 @@
 
         this.initiateSpectatorConnection();
       } else {
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (fsEl && fsEl === viewer) {
+          try {
+            if (document.exitFullscreen) document.exitFullscreen();
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          } catch (e) {}
+        }
+        viewer.classList.remove('flex');
         viewer.classList.add('hidden');
         this.isWatching = false;
 
@@ -1105,6 +1121,54 @@
           : 'On-Demand: Mix Candidate Mic + Computer Audio for Spectator/Companion Only (AI stays interviewer-only)';
         if (icon) icon.textContent = '🎙️';
         if (text) text.textContent = '+ Mic';
+      }
+    }
+
+    /**
+     * Toggle true edge-to-edge Fullscreen on the Live Candidate Screen Viewer
+     */
+    toggleFullscreen() {
+      const viewer = document.getElementById('p2pInlineViewer');
+      const video = this.videoElement || document.getElementById('p2pInlineVideo');
+      if (!viewer) return;
+
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fsEl) {
+        try {
+          if (document.exitFullscreen) document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } catch (e) {}
+        return;
+      }
+
+      if (viewer.requestFullscreen) {
+        viewer.requestFullscreen().catch(() => {
+          if (video && video.webkitEnterFullscreen) {
+            try { video.webkitEnterFullscreen(); } catch (e) {}
+          }
+        });
+      } else if (viewer.webkitRequestFullscreen) {
+        try { viewer.webkitRequestFullscreen(); } catch (e) {}
+      } else if (video && video.webkitEnterFullscreen) {
+        try { video.webkitEnterFullscreen(); } catch (e) {}
+      }
+    }
+
+    updateFullscreenUI() {
+      const viewer = document.getElementById('p2pInlineViewer');
+      const btn = document.getElementById('p2pFullscreenBtn');
+      const icon = document.getElementById('p2pFullscreenIcon');
+      const text = document.getElementById('p2pFullscreenText');
+      const isFs = Boolean(viewer && (document.fullscreenElement === viewer || document.webkitFullscreenElement === viewer));
+      if (!btn) return;
+      if (isFs) {
+        btn.className = 'hidden sm:inline-flex text-xs bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-bold px-2 py-1 rounded-lg border border-cyan-400 shadow-md shadow-cyan-600/30 transition cursor-pointer items-center justify-center gap-1 whitespace-nowrap shrink-0';
+        if (icon) icon.textContent = '⤢';
+        if (text) text.textContent = 'Exit';
+      } else {
+        btn.className = 'hidden sm:inline-flex text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white font-bold px-2 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer items-center justify-center gap-1 whitespace-nowrap shrink-0';
+        if (icon) icon.textContent = '⛶';
+        if (text) text.textContent = 'Full';
       }
     }
 
