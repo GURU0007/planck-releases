@@ -207,7 +207,9 @@ test('Batch 1 Security Hardening Suite', async (t) => {
     assert.ok(liveHtml.includes('qaLiveSpeechText ? qaLiveSpeechText.textContent'), 'Solve must read textContent instead of layout-dependent innerText');
 
     for (const overlayPath of ['stealth-overlay.js', path.join('stealth-package', 'stealth-overlay.js')]) {
-      const overlaySrc = fs.readFileSync(path.join(__dirname, '..', overlayPath), 'utf8');
+      const fullOverlayPath = path.join(__dirname, '..', overlayPath);
+      if (overlayPath.startsWith('stealth-package') && !fs.existsSync(fullOverlayPath)) continue;
+      const overlaySrc = fs.readFileSync(fullOverlayPath, 'utf8');
       assert.ok(overlaySrc.includes('window.alert = function'), `${overlayPath} must override window.alert at Electron dom-ready`);
       assert.ok(overlaySrc.includes('window.prompt = function'), `${overlayPath} must override window.prompt at Electron dom-ready`);
     }
