@@ -2539,9 +2539,9 @@
 
     function snapWindowToWebcam() {
       const snapBtn = document.getElementById('snapCameraBtn');
-      // Always enforce the exact compact eye-line dimensions (500px wide, centered under webcam)
+      // Always enforce the compact eye-line stealth dimensions (400px wide — 20% slimmer, centered under webcam)
       try {
-        const targetW = 500;
+        const targetW = 400;
         const targetH = Math.min(window.screen.availHeight || 720, 680);
         const leftPos = Math.max(0, Math.round(((window.screen.availWidth || window.innerWidth) - targetW) / 2));
         window.resizeTo(targetW, targetH);

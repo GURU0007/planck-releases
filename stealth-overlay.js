@@ -16,7 +16,7 @@ function createStealthWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
   const { width, height } = primaryDisplay.workAreaSize;
 
-  const winWidth = Math.min(580, Math.floor(width * 0.42));
+  const winWidth = Math.min(464, Math.floor(width * 0.34));
   const winHeight = Math.min(640, Math.floor(height * 0.72));
 
   mainWindow = new BrowserWindow({
