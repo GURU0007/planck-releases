@@ -373,4 +373,193 @@ test('P2P WebRTC Signaling & Remote Desktop Companion Protocol Tests', async (t)
     // On Windows/Linux test runner, darwin check cleanly guards execution
     assert.equal(typeof result, 'boolean');
   });
+
+  await t.test('On-Demand Candidate Mic: Isolated P2P mixer never touches Deepgram stream and releases hardware on off/disconnect', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const streamerSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'p2p_streamer.js'), 'utf8');
+
+    let getUserMediaCalls = 0;
+    let micTrackStopped = false;
+    let clonedLoopbackStopped = false;
+    let originalLoopbackStopped = false;
+    let mixerCtxClosed = false;
+    const replacedTracks = [];
+    const sentMessages = [];
+
+    const makeTrack = (kind, id, onStop) => ({
+      kind,
+      id,
+      enabled: true,
+      readyState: 'live',
+      onended: null,
+      stop() {
+        this.readyState = 'ended';
+        if (onStop) onStop();
+      },
+      clone() {
+        return makeTrack(kind, `${id}_clone`, () => { clonedLoopbackStopped = true; });
+      }
+    });
+
+    const originalVideoTrack = makeTrack('video', 'screen_video_1');
+    const originalLoopbackTrack = makeTrack('audio', 'loopback_audio_1', () => { originalLoopbackStopped = true; });
+    const mixedTrack = makeTrack('audio', 'mixed_audio_1');
+    const liveAudioStream = {
+      getVideoTracks: () => [originalVideoTrack],
+      getAudioTracks: () => [originalLoopbackTrack],
+      getTracks: () => [originalVideoTrack, originalLoopbackTrack]
+    };
+
+    const mockAudioSender = {
+      track: originalLoopbackTrack,
+      async replaceTrack(newTrack) {
+        this.track = newTrack;
+        replacedTracks.push(newTrack.id);
+      }
+    };
+
+    class MockRTCPeerConnection {
+      constructor() {
+        this.senders = [];
+        this.remoteDescription = null;
+        this.localDescription = null;
+        this.connectionState = 'connected';
+      }
+      addTrack(track) {
+        if (track.kind === 'audio') {
+          mockAudioSender.track = track;
+          this.senders.push(mockAudioSender);
+        } else {
+          this.senders.push({ track });
+        }
+      }
+      getSenders() { return this.senders; }
+      getTransceivers() { return [{ sender: mockAudioSender, receiver: { track: { kind: 'audio' } } }]; }
+      async setRemoteDescription(desc) { this.remoteDescription = desc; }
+      async createAnswer() { return { type: 'answer', sdp: 'v=0' }; }
+      async setLocalDescription(desc) { this.localDescription = desc; }
+      close() { this.connectionState = 'closed'; }
+    }
+
+    class MockAudioContext {
+      constructor() { this.state = 'running'; }
+      async resume() { this.state = 'running'; }
+      createMediaStreamSource() { return { connect() {} }; }
+      createGain() { return { gain: { value: 1 }, connect() {} }; }
+      createMediaStreamDestination() {
+        return { stream: { getAudioTracks: () => [mixedTrack] } };
+      }
+      close() {
+        this.state = 'closed';
+        mixerCtxClosed = true;
+      }
+    }
+
+    const sandboxWindow = {
+      _isElectronStealthApp: true,
+      _planck_liveAudioStream: liveAudioStream,
+      location: { search: '?app=stealth' },
+      navigator: {
+        userAgent: 'Electron/30.0',
+        mediaDevices: {
+          async getUserMedia() {
+            getUserMediaCalls += 1;
+            const micTrack = makeTrack('audio', 'candidate_mic_1', () => { micTrackStopped = true; });
+            return {
+              getAudioTracks: () => [micTrack],
+              getTracks: () => [micTrack]
+            };
+          }
+        }
+      },
+      AudioContext: MockAudioContext
+    };
+
+    const context = vm.createContext({
+      window: sandboxWindow,
+      document: {
+        documentElement: { classList: { contains: () => true } },
+        getElementById: () => null
+      },
+      navigator: sandboxWindow.navigator,
+      URLSearchParams,
+      WebSocket: { OPEN: 1 },
+      RTCPeerConnection: MockRTCPeerConnection,
+      RTCSessionDescription: function (d) { return d; },
+      RTCIceCandidate: function (c) { return c; },
+      MediaStream: function (tracks) { this.tracks = tracks; },
+      console,
+      setTimeout,
+      clearTimeout
+    });
+
+    vm.runInContext(streamerSource, context);
+    const streamer = sandboxWindow.PlanckP2PStreamer;
+    const mockWs = {
+      readyState: 1,
+      send: (str) => sentMessages.push(JSON.parse(str))
+    };
+    streamer.attachWebSocket(mockWs);
+
+    // 1. Spectator connects with offer: candidate mic must NOT open by default
+    await streamer.handleHostMessage({
+      type: 'p2p_signal',
+      fromSpectatorId: 'spec_1',
+      data: { type: 'offer', sdp: 'v=0' }
+    });
+    assert.equal(getUserMediaCalls, 0);
+    assert.equal(mockAudioSender.track.id, 'loopback_audio_1');
+    assert.equal(liveAudioStream.getAudioTracks()[0].id, 'loopback_audio_1');
+
+    // 2. Spectator toggles candidate mic ON on-demand
+    await streamer.handleHostMessage({
+      type: 'p2p_signal',
+      fromSpectatorId: 'spec_1',
+      data: { type: 'p2p_set_candidate_mic', enabled: true }
+    });
+    assert.equal(getUserMediaCalls, 1);
+    assert.equal(mockAudioSender.track.id, 'mixed_audio_1');
+    assert.deepEqual(replacedTracks, ['mixed_audio_1']);
+    // Deepgram's liveAudioStream must remain completely untouched
+    assert.equal(liveAudioStream.getAudioTracks()[0].id, 'loopback_audio_1');
+    assert.equal(originalLoopbackStopped, false);
+    const enabledStateMsg = sentMessages.find(m => m.data && m.data.type === 'p2p_candidate_mic_state' && m.data.enabled === true);
+    assert.ok(enabledStateMsg);
+    assert.equal(enabledStateMsg.toSpectatorId, 'spec_1');
+
+    // 3. Spectator toggles candidate mic OFF: hardware mic and mixer close immediately, original loopback untouched
+    await streamer.handleHostMessage({
+      type: 'p2p_signal',
+      fromSpectatorId: 'spec_1',
+      data: { type: 'p2p_set_candidate_mic', enabled: false }
+    });
+    assert.equal(mockAudioSender.track.id, 'loopback_audio_1');
+    assert.equal(micTrackStopped, true);
+    assert.equal(clonedLoopbackStopped, true);
+    assert.equal(mixerCtxClosed, true);
+    assert.equal(originalLoopbackStopped, false);
+
+    // 4. Re-enable and disconnect spectator: mic releases immediately without waiting 30s
+    micTrackStopped = false;
+    mixerCtxClosed = false;
+    await streamer.handleHostMessage({
+      type: 'p2p_signal',
+      fromSpectatorId: 'spec_1',
+      data: { type: 'p2p_set_candidate_mic', enabled: true }
+    });
+    assert.equal(getUserMediaCalls, 2);
+
+    await streamer.handleHostMessage({
+      type: 'spectator_count',
+      count: 0,
+      disconnectedSpectatorId: 'spec_1'
+    });
+    assert.equal(micTrackStopped, true);
+    assert.equal(mixerCtxClosed, true);
+    assert.equal(originalLoopbackStopped, false);
+    if (streamer._stopStreamTimeout) clearTimeout(streamer._stopStreamTimeout);
+  });
 });

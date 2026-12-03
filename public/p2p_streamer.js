@@ -47,6 +47,17 @@
       this.pendingViewerCandidates = []; // Array<candidate> (Viewer candidate queue)
       this.reconnectTimer = null;
       this.videoElement = null;
+
+      // Isolated on-demand Candidate Mic mixing (Spectator/Companion P2P ONLY; never touches Deepgram/liveAudioStream)
+      this.micRequestingSpectators = new Set();
+      this.micRequestSeq = new Map();
+      this.candidateMicStream = null;
+      this.p2pMixerCtx = null;
+      this.p2pMixerDest = null;
+      this.p2pClonedLoopbackTrack = null;
+      this.p2pMixedAudioTrack = null;
+      this.isCandidateMicEnabled = false;
+      this.isCandidateMicPending = false;
     }
 
     /**
@@ -119,6 +130,17 @@
           clearTimeout(this.reconnectTimer);
           this.reconnectTimer = null;
         }
+        if ((this.isCandidateMicEnabled || this.isCandidateMicPending) && this.ws && this.ws.readyState === WebSocket.OPEN) {
+          try {
+            this.ws.send(JSON.stringify({
+              type: 'p2p_signal',
+              data: { type: 'p2p_set_candidate_mic', enabled: false }
+            }));
+          } catch (e) {}
+        }
+        this.isCandidateMicEnabled = false;
+        this.isCandidateMicPending = false;
+        this.updateCandidateMicUI();
         if (this.spectatorPeer) {
           try { this.spectatorPeer.close(); } catch (e) {}
           this.spectatorPeer = null;
@@ -179,7 +201,24 @@
       // 1. Spectator count changed
       if (msg.type === 'spectator_count') {
         const count = msg.count || 0;
+        if (msg.disconnectedSpectatorId) {
+          const pc = this.peerConnections.get(msg.disconnectedSpectatorId);
+          if (pc) {
+            try { pc.close(); } catch (e) {}
+            this.peerConnections.delete(msg.disconnectedSpectatorId);
+          }
+          if (this.micRequestingSpectators.has(msg.disconnectedSpectatorId) || this.micRequestSeq.has(msg.disconnectedSpectatorId)) {
+            this.micRequestingSpectators.delete(msg.disconnectedSpectatorId);
+            this.micRequestSeq.delete(msg.disconnectedSpectatorId);
+            if (this.micRequestingSpectators.size === 0) {
+              this._cleanupMixerResources();
+              console.log('[P2P Host] Released candidate microphone (requesting spectator disconnected).');
+            }
+          }
+        }
         if (count === 0) {
+          // Immediately release candidate mic when zero spectators remain (never wait 30s)
+          this.releaseAllCandidateMic(false);
           if (!this._stopStreamTimeout) {
             this._stopStreamTimeout = setTimeout(() => {
               this._stopStreamTimeout = null;
@@ -190,13 +229,6 @@
           if (this._stopStreamTimeout) {
             clearTimeout(this._stopStreamTimeout);
             this._stopStreamTimeout = null;
-          }
-        }
-        if (msg.disconnectedSpectatorId) {
-          const pc = this.peerConnections.get(msg.disconnectedSpectatorId);
-          if (pc) {
-            try { pc.close(); } catch (e) {}
-            this.peerConnections.delete(msg.disconnectedSpectatorId);
           }
         }
       }
@@ -230,6 +262,7 @@
           }
         }));
       } else {
+        this.releaseAllCandidateMic(false);
         this.ws.send(JSON.stringify({
           type: 'p2p_signal',
           data: {
@@ -277,6 +310,7 @@
     }
 
     stopHostStream() {
+      this.releaseAllCandidateMic(false);
       // Only stop tracks if they were created exclusively by p2p streamer, NOT the main liveAudioStream!
       if (this.activeHostStream && this.activeHostStream !== window._planck_liveAudioStream) {
         this.activeHostStream.getTracks().forEach(t => {
@@ -291,7 +325,236 @@
       this.peerConnections.clear();
     }
 
+    /**
+     * Release all isolated P2P candidate mic & Web Audio mixer resources without touching window._planck_liveAudioStream
+     */
+    _cleanupMixerResources() {
+      if (this.candidateMicStream) {
+        this.candidateMicStream.getTracks().forEach(t => {
+          try { t.onended = null; t.stop(); } catch (e) {}
+        });
+        this.candidateMicStream = null;
+      }
+      if (this.p2pClonedLoopbackTrack) {
+        try { this.p2pClonedLoopbackTrack.stop(); } catch (e) {}
+        this.p2pClonedLoopbackTrack = null;
+      }
+      if (this.p2pMixerCtx) {
+        try {
+          if (this.p2pMixerCtx.state !== 'closed') {
+            this.p2pMixerCtx.close();
+          }
+        } catch (e) {}
+        this.p2pMixerCtx = null;
+      }
+      this.p2pMixerDest = null;
+      this.p2pMixedAudioTrack = null;
+    }
+
+    /**
+     * Hot-swap the outgoing audio track on an active spectator RTCPeerConnection
+     */
+    async swapPeerAudioTrack(pc, newTrack) {
+      if (!pc || !newTrack) return;
+      let audioSender = null;
+      if (typeof pc.getTransceivers === 'function') {
+        const audioTransceiver = pc.getTransceivers().find(t =>
+          (t.sender && t.sender.track && t.sender.track.kind === 'audio') ||
+          (t.receiver && t.receiver.track && t.receiver.track.kind === 'audio')
+        );
+        if (audioTransceiver) audioSender = audioTransceiver.sender;
+      }
+      if (!audioSender && typeof pc.getSenders === 'function') {
+        audioSender = pc.getSenders().find(s => s.track && s.track.kind === 'audio');
+      }
+      if (audioSender && typeof audioSender.replaceTrack === 'function') {
+        await audioSender.replaceTrack(newTrack);
+      }
+    }
+
+    /**
+     * Build an isolated Web Audio mix of loopback audio + candidate microphone ONLY for P2P spectators.
+     * Never modifies window._planck_liveAudioStream (Deepgram stays 100% loopback-only).
+     */
+    async ensureMixedAudioTrack(baseStream) {
+      if (
+        this.p2pMixedAudioTrack &&
+        this.p2pMixedAudioTrack.readyState === 'live' &&
+        this.candidateMicStream &&
+        this.candidateMicStream.getAudioTracks().some(t => t.readyState === 'live')
+      ) {
+        return this.p2pMixedAudioTrack;
+      }
+
+      this._cleanupMixerResources();
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Microphone capture is not supported in this environment.');
+      }
+
+      const micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        },
+        video: false
+      });
+
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const mixerCtx = new AudioCtx();
+      if (mixerCtx.state === 'suspended') {
+        try { await mixerCtx.resume(); } catch (e) {}
+      }
+      const dest = mixerCtx.createMediaStreamDestination();
+
+      const baseAudioTrack = baseStream && baseStream.getAudioTracks ? baseStream.getAudioTracks()[0] : null;
+      let loopbackTrack = null;
+      if (baseAudioTrack && baseAudioTrack.readyState === 'live') {
+        try {
+          loopbackTrack = typeof baseAudioTrack.clone === 'function' ? baseAudioTrack.clone() : baseAudioTrack;
+        } catch (e) {
+          loopbackTrack = baseAudioTrack;
+        }
+        this.p2pClonedLoopbackTrack = (loopbackTrack !== baseAudioTrack) ? loopbackTrack : null;
+        const loopbackSource = mixerCtx.createMediaStreamSource(new MediaStream([loopbackTrack]));
+        const loopbackGain = mixerCtx.createGain();
+        loopbackGain.gain.value = 1.0;
+        loopbackSource.connect(loopbackGain);
+        loopbackGain.connect(dest);
+      }
+
+      const micSource = mixerCtx.createMediaStreamSource(micStream);
+      const micGain = mixerCtx.createGain();
+      micGain.gain.value = 1.0;
+      micSource.connect(micGain);
+      micGain.connect(dest);
+
+      const mixedTrack = dest.stream.getAudioTracks()[0];
+      if (!mixedTrack) {
+        micStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+        try { mixerCtx.close(); } catch (e) {}
+        throw new Error('Failed to initialize mixed audio stream.');
+      }
+
+      this.candidateMicStream = micStream;
+      this.p2pMixerCtx = mixerCtx;
+      this.p2pMixerDest = dest;
+      this.p2pMixedAudioTrack = mixedTrack;
+
+      const micTrack = micStream.getAudioTracks()[0];
+      if (micTrack) {
+        micTrack.onended = () => {
+          console.warn('[P2P Host] Candidate microphone track ended externally. Reverting spectators to loopback audio.');
+          this.releaseAllCandidateMic(true);
+        };
+      }
+
+      console.log('[P2P Host] Isolated candidate mic + loopback mixer active (Deepgram remains loopback-only).');
+      return this.p2pMixedAudioTrack;
+    }
+
+    /**
+     * On-demand toggle of candidate microphone for a specific spectator
+     */
+    async setCandidateMicForSpectator(spectatorId, enabled) {
+      const seq = (this.micRequestSeq.get(spectatorId) || 0) + 1;
+      this.micRequestSeq.set(spectatorId, seq);
+
+      const sendMicState = (isOn, errorMsg) => {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+          const payload = { type: 'p2p_candidate_mic_state', enabled: Boolean(isOn) };
+          if (errorMsg) payload.error = errorMsg;
+          this.ws.send(JSON.stringify({
+            type: 'p2p_signal',
+            toSpectatorId: spectatorId,
+            data: payload
+          }));
+        }
+      };
+
+      const baseStream = this.activeHostStream || window._planck_liveAudioStream;
+
+      if (enabled) {
+        if (!baseStream || baseStream.getAudioTracks().length === 0) {
+          sendMicState(false, 'Start candidate session first');
+          return;
+        }
+        try {
+          const mixedTrack = await this.ensureMixedAudioTrack(baseStream);
+          // Guard against stale async completion (e.g., spectator toggled off or disconnected while getUserMedia was pending)
+          if (this.micRequestSeq.get(spectatorId) !== seq) {
+            if (this.micRequestingSpectators.size === 0) {
+              this._cleanupMixerResources();
+            }
+            return;
+          }
+          this.micRequestingSpectators.add(spectatorId);
+          const pc = this.peerConnections.get(spectatorId);
+          if (pc) {
+            await this.swapPeerAudioTrack(pc, mixedTrack);
+          }
+          sendMicState(true);
+        } catch (err) {
+          console.warn('[P2P Host] Candidate mic activation failed:', err && err.message ? err.message : err);
+          this.micRequestingSpectators.delete(spectatorId);
+          if (this.micRequestingSpectators.size === 0) {
+            this._cleanupMixerResources();
+          }
+          if (this.micRequestSeq.get(spectatorId) === seq) {
+            sendMicState(false, (err && err.message) ? err.message : 'Microphone access denied');
+          }
+        }
+      } else {
+        this.micRequestingSpectators.delete(spectatorId);
+        const pc = this.peerConnections.get(spectatorId);
+        const loopbackTrack = baseStream && baseStream.getAudioTracks ? baseStream.getAudioTracks()[0] : null;
+        if (pc && loopbackTrack && loopbackTrack.readyState === 'live') {
+          try { await this.swapPeerAudioTrack(pc, loopbackTrack); } catch (e) {}
+        }
+        if (this.micRequestingSpectators.size === 0) {
+          this._cleanupMixerResources();
+          console.log('[P2P Host] Candidate microphone released (no spectators requesting mic).');
+        }
+        sendMicState(false);
+      }
+    }
+
+    /**
+     * Immediately release candidate mic across all spectators and revert peers to loopback audio
+     */
+    releaseAllCandidateMic(notifySpectators = false) {
+      const hadMic = this.micRequestingSpectators.size > 0 || Boolean(this.candidateMicStream || this.p2pMixerCtx);
+      const baseStream = this.activeHostStream || window._planck_liveAudioStream;
+      const loopbackTrack = baseStream && baseStream.getAudioTracks ? baseStream.getAudioTracks()[0] : null;
+
+      if (loopbackTrack && loopbackTrack.readyState === 'live') {
+        this.micRequestingSpectators.forEach((specId) => {
+          const pc = this.peerConnections.get(specId);
+          if (pc) {
+            this.swapPeerAudioTrack(pc, loopbackTrack).catch(() => {});
+          }
+        });
+      }
+
+      this.micRequestingSpectators.clear();
+      this.micRequestSeq.clear();
+      this._cleanupMixerResources();
+
+      if (hadMic && notifySpectators && this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify({
+          type: 'p2p_signal',
+          data: { type: 'p2p_candidate_mic_state', enabled: false }
+        }));
+      }
+    }
+
     async processHostSignal(spectatorId, data) {
+      if (data.type === 'p2p_set_candidate_mic') {
+        await this.setCandidateMicForSpectator(spectatorId, Boolean(data.enabled));
+        return;
+      }
+
       if (data.type === 'offer') {
         console.log('[P2P Host] Received WebRTC offer from spectator:', spectatorId);
         const stream = await this.getOrCreateHostStream();
@@ -315,10 +578,20 @@
           track.enabled = true;
           pc.addTrack(track, stream);
         });
-        audioTracks.forEach(track => {
-          track.enabled = true;
-          pc.addTrack(track, stream);
-        });
+        const useMixedForSpectator =
+          this.micRequestingSpectators.has(spectatorId) &&
+          this.p2pMixedAudioTrack &&
+          this.p2pMixedAudioTrack.readyState === 'live';
+
+        if (useMixedForSpectator) {
+          this.p2pMixedAudioTrack.enabled = true;
+          pc.addTrack(this.p2pMixedAudioTrack, stream);
+        } else {
+          audioTracks.forEach(track => {
+            track.enabled = true;
+            pc.addTrack(track, stream);
+          });
+        }
 
         pc.onicecandidate = (event) => {
           if (event.candidate && this.ws && this.ws.readyState === WebSocket.OPEN) {
@@ -358,6 +631,11 @@
             type: 'p2p_signal',
             toSpectatorId: spectatorId,
             data: pc.localDescription
+          }));
+          this.ws.send(JSON.stringify({
+            type: 'p2p_signal',
+            toSpectatorId: spectatorId,
+            data: { type: 'p2p_candidate_mic_state', enabled: Boolean(useMixedForSpectator) }
           }));
         }
       } else if (data.type === 'candidate' && data.candidate) {
@@ -433,6 +711,9 @@
             try { this.spectatorPeer.close(); } catch (e) {}
             this.spectatorPeer = null;
           }
+          this.isCandidateMicEnabled = false;
+          this.isCandidateMicPending = false;
+          this.updateCandidateMicUI();
         }
         return;
       }
@@ -578,6 +859,24 @@
             snapBtn.disabled = true;
             snapBtn.classList.add('opacity-50', 'cursor-not-allowed');
           }
+          this.isCandidateMicEnabled = false;
+          this.isCandidateMicPending = false;
+          this.updateCandidateMicUI();
+          return;
+        }
+
+        if (data.type === 'p2p_candidate_mic_state') {
+          this.isCandidateMicEnabled = Boolean(data.enabled);
+          this.isCandidateMicPending = false;
+          this.updateCandidateMicUI(data.error);
+          if (this.spectatorPeer && (this.spectatorPeer.connectionState === 'connected' || this.spectatorPeer.iceConnectionState === 'connected')) {
+            this.updateStatus(
+              this.isCandidateMicEnabled ? 'Live Connected (Both Audio)' : 'Live Connected (Screen + Audio)',
+              'emerald'
+            );
+          } else if (data.error) {
+            this.updateStatus(`Mic unavailable: ${data.error}`, 'amber');
+          }
           return;
         }
 
@@ -659,7 +958,10 @@
             placeholder.style.display = 'none';
             placeholder.classList.add('hidden');
           }
-          this.updateStatus('Live Connected (Screen + Audio)', 'emerald');
+          this.updateStatus(
+            this.isCandidateMicEnabled ? 'Live Connected (Both Audio)' : 'Live Connected (Screen + Audio)',
+            'emerald'
+          );
         }
 
         // Listen for track unmute / keyframe arrival
@@ -748,6 +1050,61 @@
       } else {
         if (icon) icon.textContent = '🔇';
         if (text) text.textContent = 'Unmute';
+      }
+    }
+
+    /**
+     * Spectator/Companion on-demand toggle to hear candidate's microphone mixed with computer audio.
+     * Candidate's Stealth App Deepgram/AI pipeline remains strictly loopback-only.
+     */
+    toggleCandidateMic(forceState) {
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+        this.updateStatus('Not connected to candidate', 'amber');
+        return;
+      }
+      const desired = typeof forceState === 'boolean' ? forceState : !this.isCandidateMicEnabled;
+      this.isCandidateMicPending = true;
+      this.updateCandidateMicUI();
+
+      // Auto-unmute player when enabling candidate mic so viewer immediately hears both voices
+      if (desired && !this.isAudioUnmuted) {
+        this.toggleAudio();
+      }
+
+      this.ws.send(JSON.stringify({
+        type: 'p2p_signal',
+        data: {
+          type: 'p2p_set_candidate_mic',
+          enabled: desired
+        }
+      }));
+    }
+
+    updateCandidateMicUI(errorMsg) {
+      const btn = document.getElementById('p2pCandidateMicBtn');
+      const icon = document.getElementById('p2pCandidateMicIcon');
+      const text = document.getElementById('p2pCandidateMicText');
+      if (!btn) return;
+
+      if (this.isCandidateMicPending) {
+        btn.className = 'text-xs bg-amber-600/80 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg border border-amber-400/70 transition cursor-wait flex items-center gap-1 shrink-0';
+        if (icon) icon.textContent = '⏳';
+        if (text) text.textContent = 'Mic...';
+        return;
+      }
+
+      if (this.isCandidateMicEnabled) {
+        btn.className = 'text-xs bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg border border-emerald-400 shadow-md shadow-emerald-600/30 transition cursor-pointer flex items-center gap-1 shrink-0';
+        btn.title = 'Candidate Mic ON (Hearing Interviewer + Candidate). Click to revert to Computer Audio only.';
+        if (icon) icon.textContent = '🎙️';
+        if (text) text.textContent = 'Both Audio';
+      } else {
+        btn.className = 'text-xs bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg border border-slate-700/60 transition cursor-pointer flex items-center gap-1 shrink-0';
+        btn.title = errorMsg
+          ? `Candidate Mic failed: ${errorMsg}`
+          : 'On-Demand: Mix Candidate Mic + Computer Audio for Spectator/Companion Only (AI stays interviewer-only)';
+        if (icon) icon.textContent = '🎙️';
+        if (text) text.textContent = '+ Mic';
       }
     }
 
