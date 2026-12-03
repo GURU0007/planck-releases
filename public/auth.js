@@ -107,11 +107,51 @@
 
   // 1. Check current authentication session via secure HttpOnly cookie + Bearer token with silent auto-refresh
   let isLoggingOut = false;
+  let inFlightCheckSession = null;
+  let lastSubSyncTime = 0;
+  const SUB_SYNC_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes across all tabs (Dodo webhooks handle real-time updates)
 
-  async function checkSession() {
+  function shouldRunSubscriptionSync(forceSync = false) {
+    if (forceSync) return true;
+    const now = Date.now();
+    let sharedLast = lastSubSyncTime;
+    try {
+      const stored = parseInt(localStorage.getItem('planck_last_sub_sync_ts') || '0', 10);
+      if (!isNaN(stored) && stored > sharedLast) sharedLast = stored;
+    } catch (e) {}
+    return (now - sharedLast) >= SUB_SYNC_INTERVAL_MS;
+  }
+
+  function markSubscriptionSynced() {
+    const now = Date.now();
+    lastSubSyncTime = now;
+    try { localStorage.setItem('planck_last_sub_sync_ts', String(now)); } catch (e) {}
+  }
+
+  async function checkSession(opts = {}) {
     if (isLoggingOut) {
       return { user: null, subscription: null };
     }
+    const forceSync = Boolean(opts && opts.forceSync);
+    if (inFlightCheckSession && !forceSync) {
+      return inFlightCheckSession;
+    }
+    const runPromise = _runCheckSession({ forceSync });
+    inFlightCheckSession = runPromise;
+    try {
+      return await runPromise;
+    } finally {
+      if (inFlightCheckSession === runPromise) {
+        inFlightCheckSession = null;
+      }
+    }
+  }
+
+  async function _runCheckSession(opts = {}) {
+    if (isLoggingOut) {
+      return { user: null, subscription: null };
+    }
+    const forceSync = Boolean(opts && opts.forceSync);
     try {
       let storedToken = localStorage.getItem('planck_auth_token') || '';
       const storedRefreshToken = localStorage.getItem('planck_refresh_token') || '';
@@ -201,8 +241,15 @@
         }
         renderNavAuthUI(true);
 
-        // Background processor synchronization (reconciles dashboard refunds or upgrades)
-        if (currentUser && currentUser.id && currentSubscription && (currentSubscription.planTier !== 'free' || currentSubscription.dodoCustomerId)) {
+        // Background processor synchronization (throttled to once every 15m across tabs, or immediately on payment return)
+        if (
+          currentUser &&
+          currentUser.id &&
+          currentSubscription &&
+          (currentSubscription.planTier !== 'free' || currentSubscription.dodoCustomerId) &&
+          shouldRunSubscriptionSync(forceSync)
+        ) {
+          markSubscriptionSynced();
           const syncToken = localStorage.getItem('planck_auth_token') || storedToken || '';
           const syncRefreshToken = localStorage.getItem('planck_refresh_token') || storedRefreshToken || '';
           const syncHeaders = { 'Content-Type': 'application/json' };
@@ -261,7 +308,7 @@
                 if (refreshData.refreshToken) {
                   localStorage.setItem('planck_refresh_token', refreshData.refreshToken);
                 }
-                return await checkSession();
+                return await _runCheckSession(opts);
               }
             }
           } catch (refErr) {
@@ -2767,8 +2814,8 @@
         const cleanUrl = window.location.pathname + window.location.hash;
         window.history.replaceState({}, document.title, cleanUrl);
 
-        // Fetch fresh subscription session immediately
-        const sessionData = await checkSession();
+        // Fetch fresh subscription session immediately (forceSync reconciles Dodo checkout)
+        const sessionData = await checkSession({ forceSync: true });
         const currentTier = (sessionData?.subscription?.planTier || '').toLowerCase();
         const currentBal = sessionData?.subscription?.minutesBalance || 0;
         if (currentTier === planName.toLowerCase() || currentBal > 20) {
@@ -2815,8 +2862,10 @@
     initAuthSession();
   }
 
-  // Background timer: sync remaining minutes from server every 60 seconds (only when NOT capturing audio)
+  // Background timer: sync remaining minutes every 5 minutes ONLY on visible tabs when NOT capturing audio
+  // (Active audio sessions already receive real-time quota_update pushes over WebSocket)
   setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
     const isSessionActive = Boolean(
       window.isCapturingAudio ||
       window.isHostCapturing ||
@@ -2828,7 +2877,7 @@
     if (getUser() && !isSessionActive) {
       checkSession();
     }
-  }, 60000);
+  }, 300000);
 
   function getAccountRoomId() {
     const user = currentUser || getUser();
@@ -2907,11 +2956,10 @@
     toggleUserDropdown
   };
 
-  // Window & Tab Visibility Auto-Reconciliation:
-  // When admin or user returns from payment processor tab to Planck.ai, automatically sync state!
-  let lastTabSyncTime = 0;
+  // Window & Tab Visibility Auto-Reconciliation (60s cooldown prevents Alt-Tab Supabase burst spikes)
+  let lastTabSyncTime = Date.now();
   function handleTabReconciliation() {
-    if (document.visibilityState === 'visible' && Date.now() - lastTabSyncTime > 4000) {
+    if (document.visibilityState === 'visible' && Date.now() - lastTabSyncTime > 60000) {
       lastTabSyncTime = Date.now();
       checkSession();
     }

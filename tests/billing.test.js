@@ -3,6 +3,9 @@ const assert = require('node:assert/strict');
 const {
   supabase,
   getEphemeralSupabaseAuthClient,
+  authTokenUserCache,
+  getCachedAuthUser,
+  setCachedAuthUser,
   pendingSubscriptionUpdates,
   pendingTransactionInserts,
   queueSubscriptionDeduction
@@ -191,5 +194,28 @@ test('Billing & Quota Management Unit Tests', async (t) => {
     const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     const clusterRelaySection = serverSrc.slice(0, 2000);
     assert.match(clusterRelaySection, /msg\.type === 'planck:subscription_updated'/, 'Cluster master must forward planck:subscription_updated to keep worker caches synced');
+  });
+
+  await t.test('Auth Token Cache: caches valid JWTs briefly and refuses nearly-expired JWTs', () => {
+    const makeJwt = (expSec) => {
+      const h = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+      const p = Buffer.from(JSON.stringify({ sub: 'u1', exp: expSec })).toString('base64url');
+      return `${h}.${p}.sig`;
+    };
+
+    const validJwt = makeJwt(Math.floor(Date.now() / 1000) + 300);
+    const expiringJwt = makeJwt(Math.floor(Date.now() / 1000) + 5);
+    const mockUser = { id: 'u1', email: 'test@planck.ai' };
+
+    setCachedAuthUser(validJwt, mockUser);
+    assert.deepEqual(getCachedAuthUser(validJwt), mockUser);
+
+    // Must NOT cache a JWT expiring within 10s so silent refresh can trigger cleanly
+    setCachedAuthUser(expiringJwt, mockUser);
+    assert.equal(getCachedAuthUser(expiringJwt), null);
+
+    // Clean up
+    authTokenUserCache.delete(validJwt);
+    assert.equal(getCachedAuthUser(validJwt), null);
   });
 });

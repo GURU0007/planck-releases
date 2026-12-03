@@ -2328,6 +2328,49 @@ function parseCookies(cookieHeader) {
   return list;
 }
 
+// Short-TTL verified JWT -> Supabase user cache (eliminates redundant Supabase Auth HTTP round-trips during bursts)
+const authTokenUserCache = new Map(); // token -> { user, expiresAt }
+const AUTH_TOKEN_CACHE_TTL_MS = 60000; // 60 seconds
+const AUTH_TOKEN_CACHE_MAX_SIZE = 2000;
+
+function getJwtExpMs(jwt) {
+  try {
+    const parts = String(jwt).split('.');
+    if (parts.length !== 3) return null;
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function getCachedAuthUser(token) {
+  if (!token) return null;
+  const entry = authTokenUserCache.get(token);
+  if (!entry) return null;
+  if (Date.now() >= entry.expiresAt) {
+    authTokenUserCache.delete(token);
+    return null;
+  }
+  return entry.user;
+}
+
+function setCachedAuthUser(token, user) {
+  if (!token || !user) return;
+  const now = Date.now();
+  const jwtExpMs = getJwtExpMs(token);
+  // Never cache past JWT expiry (leave 10s safety buffer so silent refresh triggers cleanly)
+  const maxAllowedExp = jwtExpMs ? (jwtExpMs - 10000) : (now + AUTH_TOKEN_CACHE_TTL_MS);
+  const expiresAt = Math.min(now + AUTH_TOKEN_CACHE_TTL_MS, maxAllowedExp);
+  if (expiresAt <= now) return;
+
+  if (authTokenUserCache.size >= AUTH_TOKEN_CACHE_MAX_SIZE) {
+    const firstKey = authTokenUserCache.keys().next().value;
+    if (firstKey) authTokenUserCache.delete(firstKey);
+  }
+  authTokenUserCache.set(token, { user, expiresAt });
+}
+
 // Fetch authenticated user profile & remaining minute balance (with silent auto-refresh for expired JWTs)
 async function getAuthenticatedUser(token, refreshToken = null) {
   if (!supabase) return null;
@@ -2339,9 +2382,13 @@ async function getAuthenticatedUser(token, refreshToken = null) {
     let freshRefreshToken = refreshToken;
 
     if (token) {
-      const { data, error } = await supabase.auth.getUser(token);
-      if (!error && data?.user) {
-        user = data.user;
+      user = getCachedAuthUser(token);
+      if (!user) {
+        const { data, error } = await supabase.auth.getUser(token);
+        if (!error && data?.user) {
+          user = data.user;
+          setCachedAuthUser(token, user);
+        }
       }
     }
 
@@ -2354,6 +2401,7 @@ async function getAuthenticatedUser(token, refreshToken = null) {
           user = refreshData.user;
           freshToken = refreshData.session.access_token;
           freshRefreshToken = refreshData.session.refresh_token;
+          setCachedAuthUser(freshToken, user);
           console.log(`[Auth Silent Refresh] Successfully refreshed expired session for: ${user.email}`);
         }
       } catch (refEx) {
@@ -2898,6 +2946,9 @@ app.post('/api/auth/logout', async (req, res) => {
   const refreshToken = req.cookies?.refresh_token || req.headers?.['x-refresh-token'];
 
   let userId = null;
+  if (token) {
+    authTokenUserCache.delete(token);
+  }
   if (token || refreshToken) {
     try {
       const authData = await getAuthenticatedUser(token, refreshToken);
@@ -3766,13 +3817,8 @@ app.post('/api/subscription/sync', async (req, res) => {
     const dodoEnv = process.env.DODO_PAYMENTS_ENV || 'test';
     const baseUrl = dodoEnv === 'live' ? 'https://live.dodopayments.com' : 'https://test.dodopayments.com';
 
-    // 1. Fetch current subscription from Supabase
-    const { data: currentSub } = await supabase
-      .from('user_subscriptions')
-      .select('*')
-      .eq('user_id', userId)
-      .maybeSingle();
-
+    // 1. Reuse already-fetched subscription from getAuthenticatedUser (avoids duplicate DB round-trip)
+    const currentSub = authData.subscription;
     if (!currentSub) {
       return res.json({ ok: true, subscription: authData.subscription });
     }
@@ -6449,24 +6495,8 @@ wss.on('connection', async (ws, req) => {
       if (supabase && authUser) {
         sessionMinutesDeducted += 1;
         try { telemetry.recordDeepgramAudio(60); } catch (e) {}
-        // Persist minute deduction in real-time to user_subscriptions without per-minute ledger spam
+        // Single authoritative real-time persist to user_subscriptions (queueSubscriptionDeduction triggers immediate flushBatchBilling)
         queueSubscriptionDeduction(authUser.id, updatePayload, null);
-        // Authoritatively persist to Supabase immediately so concurrent reads never see stale minutes
-        supabase.from('user_subscriptions')
-          .update(updatePayload)
-          .eq('user_id', authUser.id)
-          .select('minutes_balance')
-          .then(({ data: liveUpData, error: liveUpErr }) => {
-            if (liveUpErr || !liveUpData || liveUpData.length === 0) {
-              console.warn(`[Live Minute Persist Warn for ${authUser.email}]:`, liveUpErr ? liveUpErr.message : '0 rows updated — retrying fallback');
-              supabase.from('user_subscriptions')
-                .update({ minutes_balance: newTotalBal, updated_at: updatePayload.updated_at })
-                .eq('user_id', authUser.id)
-                .select('minutes_balance')
-                .catch(() => {});
-            }
-          })
-          .catch(() => {});
       }
 
       const currentCatBal = currentCategory === 'recruiter' ? newRecruiterBal : newInterviewBal;
@@ -7241,6 +7271,9 @@ module.exports = {
   server,
   supabase,
   getEphemeralSupabaseAuthClient,
+  authTokenUserCache,
+  getCachedAuthUser,
+  setCachedAuthUser,
   liveRooms,
   activeCallMeters,
   activeTelecomCalls,
