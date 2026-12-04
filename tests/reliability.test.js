@@ -11,6 +11,8 @@ const {
   liveRooms,
   listAllSupabaseUsers,
   findSupabaseUserByEmail,
+  autocorrectTechTerms,
+  isIncompleteThought,
   compileQuickProfile,
   validateResumeQuality,
   generateInstantAnswer
@@ -529,5 +531,44 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
     assert.ok(idxHtml.includes('/resume_helper.js'), 'index.html must load shared resume_helper.js');
     assert.ok(liveHtml.includes('liveQuickTabPane') && liveHtml.includes('liveJobDescriptionInput'), 'live.html must provide Quick Fill blocks and Job Description');
     assert.ok(recHtml.includes('recQuickTabPane') && recHtml.includes('recJobDescriptionInput'), 'recruiter.html must provide Quick Fill blocks and Job Description');
+  });
+
+  await t.test('Live Audio Resilience: STT corrections, incomplete-thought hold, no 12s bleed-over, and deterministic Playbook anchor sync', async () => {
+    assert.ok(autocorrectTechTerms('caching with Redis or Kafine').includes('Caffeine'));
+    assert.ok(autocorrectTechTerms('Tuning Workman for PostgreSQL complex joint operations').includes('work_mem'));
+    assert.ok(autocorrectTechTerms('Tuning Workman for PostgreSQL complex joint operations').includes('complex join operations'));
+    assert.ok(autocorrectTechTerms('How does g one collect garbage in the JVM heap').includes('G1'));
+    assert.ok(autocorrectTechTerms('A media joiner, Expected salary?').toLowerCase().includes('immediate joiner'));
+
+    assert.equal(isIncompleteThought('What patterns did you implement to handle service discovery and'), true);
+    assert.equal(isIncompleteThought('ensure fast response times for frequently accessed'), true);
+    assert.equal(isIncompleteThought('How do you ensure observability and trace errors effectively in a distributed'), true);
+    assert.equal(isIncompleteThought('How do you design caching strategies with Redis and Caffeine?'), false);
+
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert.equal(serverSrc.includes('timeSinceLastAnswer <= 12000'), false, 'Must NOT glue next question onto previous question for 12s');
+    assert.ok(serverSrc.includes('timeSinceLastAnswer <= 3200') && serverSrc.includes('isAmendmentContinuation(cleanChunk)'), 'Must restrict amendment merge to 3.2s dependent clauses');
+
+    // Verify answer_done fires BEFORE turn_summary_update and ledger entries carry answerId
+    const roomId = 'test_anchor_order_' + Date.now();
+    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], narrativeLedger: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short', candidateContext: MOCK_VALID_PROFILE });
+    const frames = [];
+    const mockWs = { readyState: WebSocket.OPEN, send: (raw) => frames.push(JSON.parse(raw)) };
+    try {
+      await generateInstantAnswer('How do you optimize PostgreSQL joins?', mockWs, null, roomId, null, 'short', false, {
+        tiers: [{
+          label: 'Mock', model: 'mock',
+          client: { chat: { completions: { create: async () => (async function* () { yield { choices: [{ delta: { content: 'Use EXPLAIN ANALYZE and composite indexes.' } }] }; })() } } }
+        }]
+      });
+      const doneIdx = frames.findIndex(f => f.type === 'answer_done');
+      const summaryIdx = frames.findIndex(f => f.type === 'turn_summary_update');
+      assert.ok(doneIdx !== -1 && summaryIdx !== -1, 'Must emit both answer_done and turn_summary_update');
+      assert.ok(doneIdx < summaryIdx, 'answer_done MUST fire before turn_summary_update so pastTurns[0] exists');
+      const ledger = frames[summaryIdx].narrativeLedger;
+      assert.ok(ledger && ledger[0] && ledger[0].answerId === frames[doneIdx].answerId, 'Ledger anchor must carry matching answerId');
+    } finally {
+      liveRooms.delete(roomId);
+    }
   });
 });

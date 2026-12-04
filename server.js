@@ -1467,6 +1467,18 @@ function autocorrectTechTerms(text) {
     corrected = corrected.replace(/\bthreats\b/gi, 'threads').replace(/\bthreat\b/gi, 'thread');
   }
 
+  // Real-world live interview STT corrections (Deepgram Nova-3 observed mishearings)
+  corrected = corrected.replace(/\b(kafine|cafine|caffine)\b/gi, 'Caffeine');
+  corrected = corrected.replace(/\b(a\s+media\s+joiner|media\s+joiner)\b/gi, 'immediate joiner');
+  if (/\b(gc|garbage|heap|region|jvm|java|collector|collection)\b/i.test(corrected)) {
+    corrected = corrected.replace(/\bg[\s-]*one\b/gi, 'G1');
+  }
+  if (/\b(postgres|postgresql|sql|query|index|indexes|indexing|sort|sorts|table|database|tuning|explain)\b/i.test(corrected)) {
+    corrected = corrected.replace(/\b(workman|work\s*men|work\s*mem)\b/gi, 'work_mem');
+    corrected = corrected.replace(/\bjoint\s+(operations?|queries|query|tables?)\b/gi, 'join $1');
+    corrected = corrected.replace(/\bcomplex\s+joint\b/gi, 'complex join');
+  }
+
   return corrected;
 }
 
@@ -1587,12 +1599,14 @@ function isIncompleteThought(text) {
   const words = trimmed.split(/\s+/).filter(Boolean);
   if (words.length < 2) return true; // Need at least 2 words (e.g. "Explain why", "Define polymorphism")
 
-  // Trailing open connectors that cannot end a complete spoken thought
+  // Trailing open connectors & dangling prepositions/modifiers that cannot end a complete spoken thought
   const lastWord = words[words.length - 1];
   const trailingConnectors = [
-    'and', 'or', 'but', 'nor', 'between', 'with', 'to', 'for', 'in', 'on', 'at', 'by',
-    'the', 'a', 'an', 'into', 'onto', 'than', 'because', 'although', 'whether', 'like',
-    'such', 'where', 'while', 'as', 'since', 'suppose', 'assuming', 'if'
+    'and', 'or', 'but', 'nor', 'between', 'with', 'to', 'for', 'in', 'on', 'at', 'by', 'of', 'from', 'about',
+    'the', 'a', 'an', 'into', 'onto', 'than', 'because', 'although', 'whether', 'like', 'using', 'through',
+    'during', 'without', 'such', 'where', 'while', 'as', 'since', 'suppose', 'assuming', 'if',
+    'your', 'our', 'their', 'its', 'this', 'that', 'these', 'those', 'very', 'really',
+    'distributed', 'accessed', 'smooth', 'large', 'frequently'
   ];
 
   if (trailingConnectors.includes(lastWord)) return true;
@@ -6930,16 +6944,20 @@ wss.on('connection', async (ws, req) => {
           const isDuplicate = lastAdded && lastAdded.toLowerCase().trim() === cleanChunk.toLowerCase();
 
           if (!isDuplicate) {
-            // Check if speech arrives within continuation/amendment window (up to 12s):
-            if (lastActiveQuestion && timeSinceLastAnswer <= 12000) {
+            // Only merge with lastActiveQuestion when speech arrives within 3.2s AND is genuinely a dependent amendment
+            // (never glue a brand-new question onto the previous already-answered question!)
+            const startsNewTopic = /\b(?:speaking of|moving on|next question|let's pivot|let's wrap up|since we've covered|that's a very|could you describe|how do you|what about|tell me about|walk me through)\b/i.test(cleanChunk);
+            const isShortContinuation = lastActiveQuestion && timeSinceLastAnswer <= 3200 && !startsNewTopic && isAmendmentContinuation(cleanChunk);
+
+            if (isShortContinuation) {
               if (isLogisticalOrSmallTalk(cleanChunk)) {
                 console.log(`[Turn Filter] Dropping logistical filler: "${cleanChunk}"`);
               } else if (!lastActiveQuestion.toLowerCase().includes(cleanChunk.toLowerCase())) {
-                console.log(`[Turn Append] Accumulating continuation to question: "${cleanChunk}"`);
+                console.log(`[Turn Append] Accumulating short amendment to question: "${cleanChunk}"`);
                 currentTurnPhrases = [lastActiveQuestion, cleanChunk];
               }
             } else {
-              // Normal continuous turn accumulation across multiple sentences
+              // Fresh turn: clear previous answered question so stale text never bleeds into the next question
               lastActiveQuestion = '';
               const alreadyInBuffer = currentTurnPhrases.some(p => p.toLowerCase().trim() === cleanChunk.toLowerCase());
               if (!alreadyInBuffer) {
@@ -6951,10 +6969,11 @@ wss.on('connection', async (ws, req) => {
           // Clean duplicate loops across the accumulated phrases
           const rawJoined = currentTurnPhrases.join(' ').trim();
           const currentTurn = deduplicatePhrases(rawJoined);
-          
-          // Snappy conversational pause threshold: 450ms for complete questions, 1200ms fallback for multi-clause questions
-          const hasQuestionEnding = /[?]$/.test(currentTurn) || /(?:explain|how|what|why|differentiate|compare)\b/i.test(currentTurn);
-          const silenceMs = hasQuestionEnding && isSpeechFinal && !isIncompleteThought(currentTurn) ? 450 : 1200;
+
+          // Fast 550ms trigger ONLY when the utterance actually finishes with a question mark and isn't dangling;
+          // otherwise wait 1350ms so multi-clause questions finish cleanly instead of cutting off mid-sentence
+          const endsWithQuestionMark = /[?]\s*$/.test(currentTurn);
+          const silenceMs = endsWithQuestionMark && isSpeechFinal && !isIncompleteThought(currentTurn) ? 550 : 1350;
 
           console.log(`[Nova-3 Speech Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, timeout: ${silenceMs}ms)`);
 
@@ -7733,7 +7752,8 @@ INTERVIEW NARRATIVE ESTABLISHED SO FAR (PREVIOUS 5 TURNS YOU ESTABLISHED):
 ${room.narrativeLedger.map((item, idx) => `• Turn ${idx + 1}: Question: "${item.q}" -> 1-Line Established Anchor: "${item.a}"`).join('\n')}
 
 NARRATIVE CONTINUITY & STORY ROTATION RULES:
-- If the interviewer asks a direct follow-up about the previous answer, stay 100% consistent with the architecture, versions, and numbers you already stated.
+- If the interviewer asks a direct follow-up about the previous answer (e.g., "And how did you optimize it?"), build STRICTLY on Turn N-1's EXACT architecture and root cause—NEVER contradict what you just said (e.g., if Turn N-1 said data was already in Redis, do NOT claim in Turn N that you moved it into Redis!).
+- STALE BLEED-OVER GUARD: If the transcript opens with a partial fragment or recap of a question you ALREADY answered in an earlier turn and then asks a NEW question at the end, ignore the stale opening completely and answer ONLY the new question at the end.
 - If the interviewer asks a NEW broad or behavioral question, pick a COMPLETELY DIFFERENT domain/system from the Candidate Profile (rotate across React UI, database/SQL, auth/RBAC, Kubernetes/AWS, RabbitMQ, or caching—never recycle the same Kafka/fraud story twice) and vary your opening phrase (do NOT open consecutive turns with "I recently...").
 `;
   }
@@ -7776,7 +7796,13 @@ ADAPTIVE LENGTH & INTENT ROUTING (CRITICAL — MATCH THE QUESTION TYPE):
 5. TECHNICAL / CONCEPTUAL QUESTIONS (Java, React, Spring Boot, System Design, SQL, AWS):
    - ${isConcise ? '45 TO 80 WORDS MAX, 1 single crisp spoken paragraph.' : 'UP TO 200 WORDS across 2-3 spoken paragraphs (Definition -> Trade-offs -> Production reality).'}
    - Answer the exact technical distinction from the very first word—NEVER miss comparing both sides of an "X vs Y" question.
-   - STRICT TECHNICAL ACCURACY: Never mix up version-specific features (e.g., Virtual Threads previewed in Java 19/20 and were finalized as stable in Java 21, NOT Java 17; Saga pattern uses eventual consistency + compensating transactions, NOT strict distributed ACID locks).
+   - STRICT TECHNICAL ACCURACY (ZERO BLENDING OR STALE FACTS):
+     * Never mix up version-specific features (Virtual Threads finalized in Java 21, NOT Java 17; Saga pattern uses eventual consistency + compensating transactions, NOT strict distributed ACID locks).
+     * Never confuse Redis server memory with JVM heap memory: missing Redis TTLs exhausts Redis memory, NOT the JVM heap. JVM heap leaks come from retained strong references (static maps, unbounded local caches, unclosed ThreadLocals), and Java GC has NO manual "triggers" you "miss".
+     * Browsers and React hooks NEVER consume Kafka directly—backend services consume Kafka and push updates to the UI via WebSockets or SSE. For high-frequency live UI streams, use throttling or batching (flush every 100–200ms), NOT debouncing (debouncing starves continuous streams).
+     * When asked about caching with both Redis and Caffeine, address multi-tier caching (Caffeine as ultra-fast in-process L1 + Redis as shared distributed L2).
+     * For Spring Boot 3+ distributed tracing, mention Micrometer Tracing / OpenTelemetry rather than legacy Spring Cloud Sleuth.
+     * For Spring @Transactional self-invocation, recommend moving the method to a separate Spring bean FIRST (or self-injection / AspectJ weaving)—NEVER say @Async fixes it (@Async has the same AOP proxy self-invocation trap).
 
 ANTI-AI DETECTION & NATURAL HUMAN SPEECH RULES (MANDATORY):
 - Talk like a real senior engineer explaining something out loud to a coworker over coffee or Zoom—NEVER like a written essay, textbook, or blog post.
@@ -7794,8 +7820,8 @@ ANTI-AI DETECTION & NATURAL HUMAN SPEECH RULES (MANDATORY):
 - STRICTLY ZERO bullet points, ZERO asterisks, ZERO markdown headings. Output ONLY clean spoken text.
 
 SPEECH-TO-TEXT RESILIENCE:
-- The transcript may contain phonetic errors (e.g., "weight" -> "wait", "threats" -> "threads", "beam" -> "bean", "cash" -> "cache", "cue" -> "queue", "sharing" -> "sharding", "sink" -> "sync", "dot net" -> ".NET"). Interpret in software engineering context.
-- If the interviewer rambled for 40+ seconds before asking their real question at the end, focus directly on the actual question(s) they asked.
+- The transcript may contain phonetic errors (e.g., "weight" -> "wait", "threats" -> "threads", "beam" -> "bean", "cash" -> "cache", "cue" -> "queue", "sharing" -> "sharding", "sink" -> "sync", "dot net" -> ".NET", "Kafine" -> "Caffeine", "Workman" -> "work_mem", "joint" -> "join", "g one" -> "G1"). Interpret in software engineering context.
+- If the interviewer rambled for 40+ seconds or if the start of the transcript contains leftover words from an earlier already-answered question, ignore the stale prefix and answer ONLY the actual new question(s) at the end.
 Candidate Profile (STRICT GROUND TRUTH — ONLY CLAIM SKILLS & EXPERIENCE LISTED HERE):
 ${optimizedContext}
 ${jobDescriptionContext}${narrativeContext}
@@ -8024,6 +8050,7 @@ ${steeringPrompt}`
         const firstPara = room.currentAnswer.split(/\n\s*\n/)[0] || room.currentAnswer;
         const cleanSummary = firstPara.replace(/[*_`#]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 150);
         room.narrativeLedger.push({
+          answerId: currentAnswerId,
           q: room.currentQuestion.replace(/\s+/g, ' ').slice(0, 85),
           a: cleanSummary
         });
@@ -8031,15 +8058,16 @@ ${steeringPrompt}`
         if (room.narrativeLedger.length > 5) {
           room.narrativeLedger.shift();
         }
+      }
 
-        // Broadcast updated turn summary trail to frontend
+      // Broadcast answer_done BEFORE turn_summary_update so frontend pushes pastTurns[0] with matching answerId first!
+      broadcast({ type: 'answer_done', question, answerStyle: isConcise ? 'short' : 'deep' });
+      if (room && !silent && room.narrativeLedger && room.narrativeLedger.length > 0) {
         broadcast({
           type: 'turn_summary_update',
           narrativeLedger: room.narrativeLedger
         });
       }
-
-      broadcast({ type: 'answer_done', question, answerStyle: isConcise ? 'short' : 'deep' });
       streamSuccess = true;
       return silent ? accumulatedText : (room ? room.currentAnswer : accumulatedText);
     } catch (err) {
@@ -8259,6 +8287,9 @@ module.exports = {
   getAccountRoomId,
   validateAndNormalizeUSPhone,
   normalizePhoneNumber,
+  autocorrectTechTerms,
+  isIncompleteThought,
+  isAmendmentContinuation,
   cleanQuestionForLLM,
   isLogisticalOrSmallTalk,
   getLogisticalQuickResponse,

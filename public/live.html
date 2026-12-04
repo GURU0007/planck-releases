@@ -1927,11 +1927,12 @@
            pastTurns[0].question.startsWith(currentQuestion.slice(0, 30)));
 
         if (isAmendment) {
+          pastTurns[0].answerId = activeAnswerId;
           pastTurns[0].question = currentQuestion;
           pastTurns[0].answer = currentAiAnswer;
           pastTurns[0].time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         } else {
-          pastTurns.unshift({ question: currentQuestion, answer: currentAiAnswer, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+          pastTurns.unshift({ answerId: activeAnswerId, question: currentQuestion, answer: currentAiAnswer, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
           // Bounded FIFO ring buffer: keep max 30 turns in memory to guarantee flat 10-hour DOM footprint
           if (pastTurns.length > 30) {
             pastTurns = pastTurns.slice(0, 30);
@@ -2505,9 +2506,16 @@
 
     function renderNarrativeLedger(ledger) {
       if (!ledger || !Array.isArray(ledger)) return;
-      // Pair 1-line summary anchors with recent turns
-      ledger.forEach((item, idx) => {
-        const match = pastTurns.find(t => t.question && t.question.includes(item.q.slice(0, 30)));
+      // Pair 1-line summary anchors deterministically by answerId first (prevents cross-turn Playbook anchor drift!)
+      ledger.forEach((item) => {
+        let match = null;
+        if (item.answerId) {
+          match = pastTurns.find(t => t.answerId && t.answerId === item.answerId);
+        }
+        if (!match && item.q) {
+          const normQ = item.q.replace(/\s+/g, ' ').trim();
+          match = pastTurns.find(t => t.question && t.question.replace(/\s+/g, ' ').trim().startsWith(normQ));
+        }
         if (match) {
           match.summary = item.a;
         }
