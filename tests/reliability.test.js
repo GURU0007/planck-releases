@@ -16,6 +16,8 @@ const {
   isTrailingOverlapOfPrevious,
   stripStalePrefixQuestion,
   isYesNoQuestion,
+  buildConditionalStackGuardrails,
+  shouldAttachJobDescription,
   compileQuickProfile,
   validateResumeQuality,
   generateInstantAnswer
@@ -671,6 +673,79 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
       assert.ok(deepWords <= 140, `Deep answer must be <= 140 words (got ${deepWords})`);
       assert.ok(deepParas <= 2, `Deep answer must be <= 2 paragraphs (got ${deepParas})`);
       assert.match(deepAns, /[.!?]$/, 'Deep answer must end on a complete sentence');
+    } finally {
+      liveRooms.delete(roomId);
+    }
+  });
+
+  await t.test('Universal Stack-Agnostic Prompt & Conditional JD Gating: zero Java leakage on Python/Frontend and JD only on experience turns', async () => {
+    // 1. Conditional stack pack routing
+    const pyPack = buildConditionalStackGuardrails('How do you handle CPU-bound work with asyncio?', 'Senior Python Engineer: FastAPI, PostgreSQL, Celery');
+    assert.ok(pyPack.includes('PYTHON:'), 'Python profile/question must attach PYTHON pack');
+    assert.equal(pyPack.includes('JAVA/SPRING:'), false, 'Python profile/question must NOT leak JAVA/SPRING pack');
+
+    const fePack = buildConditionalStackGuardrails('How do you structure state in Angular?', 'Senior Frontend Engineer: Angular, RxJS, TypeScript');
+    assert.ok(fePack.includes('FRONTEND:'), 'Angular question must attach FRONTEND pack');
+    assert.equal(fePack.includes('JAVA/SPRING:'), false, 'Frontend profile/question must NOT leak JAVA/SPRING pack');
+
+    const distPack = buildConditionalStackGuardrails('How do you prevent split brain with distributed locks?', 'Senior Go Engineer: Go, etcd');
+    assert.ok(distPack.includes('DISTRIBUTED SYSTEMS/DB:'), 'Distributed lock question must attach DISTRIBUTED SYSTEMS/DB pack');
+    assert.ok(distPack.includes('GO/RUST:'), 'Go profile must attach GO/RUST pack');
+    assert.equal(distPack.includes('JAVA/SPRING:'), false, 'Go profile must NOT leak JAVA/SPRING pack');
+
+    // 2. Conditional JD gating
+    assert.equal(shouldAttachJobDescription('How does optimistic vs pessimistic locking work?'), false);
+    assert.equal(shouldAttachJobDescription('How do you prevent split brain during network partitions?'), false);
+    assert.equal(shouldAttachJobDescription('Have you worked with Kafka and Golang?'), true);
+    assert.equal(shouldAttachJobDescription('Tell me about a time you solved a tough production outage.'), true);
+    assert.equal(shouldAttachJobDescription('Why are you interested in this role?'), true);
+
+    // 3. End-to-end prompt verification on Python room with saved JD
+    const pyProfile = compileQuickProfile({
+      name: 'Priya Nair',
+      targetRole: 'Senior Python Backend Engineer',
+      yearsExperience: '6 years',
+      techStack: 'Python 3.12, FastAPI, PostgreSQL, Redis, Celery, Docker, AWS',
+      highlights: 'Built async API gateways and Celery worker pipelines for real-time billing.'
+    });
+    const roomId = 'test_universal_py_' + Date.now();
+    liveRooms.set(roomId, {
+      hostWs: null, spectators: new Set(), history: [], narrativeLedger: [],
+      currentQuestion: '', currentAnswer: '', answerStyle: 'short',
+      candidateContext: pyProfile,
+      jobDescription: 'Senior Python Engineer with FastAPI and Kubernetes experience.'
+    });
+
+    const capturedPrompts = [];
+    const mockTier = {
+      label: 'MockCapture', model: 'mock',
+      client: {
+        chat: {
+          completions: {
+            create: async (req) => {
+              capturedPrompts.push(req.messages[0].content);
+              return (async function* () { yield { choices: [{ delta: { content: 'Clean spoken answer.' } }] }; })();
+            }
+          }
+        }
+      }
+    };
+
+    try {
+      // Pure conceptual question -> NO JD, NO Java/Spring, YES Python, static core BEFORE dynamic mode
+      await generateInstantAnswer('How does the Python GIL affect asyncio versus multiprocessing?', null, null, roomId, null, 'short', false, { tiers: [mockTier] });
+      const conceptPrompt = capturedPrompts[0];
+      assert.equal(conceptPrompt.includes('TARGET JOB DESCRIPTION'), false, 'Pure conceptual question must NOT attach JD');
+      assert.equal(conceptPrompt.includes('JAVA/SPRING:'), false, 'Python user must NOT receive Java/Spring rules');
+      assert.equal(conceptPrompt.includes('PayPal'), false, 'Universal core must NOT hardcode personal employer names');
+      assert.ok(conceptPrompt.includes('PYTHON:'), 'Python user must receive PYTHON guardrail pack');
+      assert.ok(conceptPrompt.indexOf('VOICE CADENCE EXAMPLES:') < conceptPrompt.indexOf('ACTIVE LENGTH MODE'), 'Static core must precede dynamic Short/Deep mode for prefix caching');
+
+      // Experience question -> DOES attach JD
+      await generateInstantAnswer('Tell me about your production experience with FastAPI and Kubernetes.', null, null, roomId, null, 'short', false, { tiers: [mockTier] });
+      const expPrompt = capturedPrompts[1];
+      assert.ok(expPrompt.includes('TARGET JOB DESCRIPTION (FRAMING LENS ONLY'), 'Experience question MUST attach JD');
+      assert.ok(expPrompt.includes('FastAPI and Kubernetes experience'), 'Experience question MUST include saved JD text');
     } finally {
       liveRooms.delete(roomId);
     }

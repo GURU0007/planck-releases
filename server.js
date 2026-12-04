@@ -1720,6 +1720,49 @@ function isYesNoQuestion(question) {
   return true;
 }
 
+// Build compact ecosystem & domain guardrails conditionally (~50–110 tokens only when relevant)
+// Keeps the static core 100% stack-agnostic so Java rules never leak onto Python/Go/.NET/Frontend users.
+function buildConditionalStackGuardrails(question = '', candidateContext = '') {
+  const q = String(question || '');
+  const ctx = String(candidateContext || '');
+  const combined = `${q}\n${ctx}`;
+  const packs = [];
+
+  if (/\b(?:java|spring(?:\s+boot)?|jvm|hibernate|jpa|maven|gradle|tomcat|weblogic|resilience4j|micrometer|caffeine)\b/i.test(combined)) {
+    packs.push('JAVA/SPRING: Use Java 21+ (stabilized Virtual Threads, not 17), Spring Boot 3, Resilience4j (not Hystrix), Micrometer + OpenTelemetry (not Sleuth), Spring Cloud Gateway/LoadBalancer (not Zuul/Ribbon), RestClient/WebClient (not RestTemplate), containerized K8s/ECS (not WebLogic). Redis + Caffeine = L1 in-process + L2 shared cache; JVM heap leaks come from retained strong references (no manual GC trigger); Spring @Transactional self-invocation fix = separate bean first (or self-injection/AspectJ—never @Async).');
+  }
+  if (/\b(?:python|fastapi|django|flask|asyncio|pydantic|pytest|celery|pandas|pytorch)\b/i.test(combined)) {
+    packs.push('PYTHON: Use modern Python 3 with type hints; asyncio for I/O-bound concurrency and ProcessPoolExecutor/multiprocessing/Celery workers for CPU-bound parallelism (account for GIL—never use asyncio.to_thread for GIL-bound CPU work); never run blocking calls on the async event loop; pick FastAPI/Django/Flask by workload.');
+  }
+  if (/\b(?:react|angular|next\.?js|vite|rxjs|redux|zustand|tanstack|frontend|browser|dom|ui\s+update|websocket|sse)\b/i.test(combined)) {
+    packs.push('FRONTEND: Browsers never consume Kafka directly—backend pushes via WebSockets/SSE; throttle/batch live streams ~100–200ms (never debounce continuous streams). React: functional hooks, Vite/Next.js, TanStack Query for server state, Zustand/RTK only when needed (not CRA/legacy Redux). Angular: standalone components, Signals for local UI state, RxJS + HttpClient with proper unsubscribe/cancellation. Never rely on frontend-only security.');
+  }
+  if (/\b(?:node\.?js|typescript|nestjs|express\.?js|event\s+loop)\b/i.test(combined)) {
+    packs.push('NODE/TS: Use TypeScript + Node.js LTS; never block the single-threaded event loop with heavy synchronous CPU work; use streams with backpressure or worker threads.');
+  }
+  if (/\b(?:\.net|asp\.net|c#|csharp|entity\s+framework|ef\s+core)\b/i.test(combined)) {
+    packs.push('.NET/C#: Use modern .NET + ASP.NET Core with async/await and CancellationTokens end-to-end; never block async code with .Result/.Wait() (causes thread-pool starvation/deadlocks).');
+  }
+  if (/\b(?:golang|goroutine|go\s+(?:service|routine|channel|concurrency|backend|developer|engineer)|rust|tokio|borrow\s+checker)\b/i.test(combined) || /\bGo\b(?=\s*[,/)|:\-]|\s+(?:developer|engineer|backend|services?|microservices?)\b|\s*$)/.test(combined)) {
+    packs.push('GO/RUST: Go uses explicit error handling, context propagation/cancellation, and prevents goroutine leaks and data races. Rust uses ownership/borrowing/lifetimes and Tokio for async—never apply GC assumptions.');
+  }
+  if (/\b(?:saga|kafka|pulsar|rabbitmq|redis|cache|caching|ttl|lock|locking|split.?brain|quorum|etcd|zookeeper|fencing|postgres|postgresql|mysql|mongo|mongodb|sql|database|schema|migration|column|drop|vacuum|opentelemetry|otel|trace|tracing|observability|metric|alert|partition|consistency|transaction|blue.?green|microserv|distributed)\b/i.test(q)) {
+    packs.push('DISTRIBUTED SYSTEMS/DB: Saga = eventual consistency + compensating transactions (not ACID locks). Missing Redis TTLs fills Redis memory (not app heap). Expand-and-contract schema migrations = backward-compatible add -> dual-write old+new -> backfill -> switch reads -> drop old column. PostgreSQL DROP COLUMN only marks metadata (regular VACUUM does not reclaim space). Split-brain locks = quorum leases (etcd/ZooKeeper) + monotonic fencing tokens checked by storage (never claim Redis/Redlock gives strong consensus). OpenTelemetry propagates context via W3C traceparent headers.');
+  }
+
+  if (packs.length === 0) return '';
+  return `\nRELEVANT ECOSYSTEM & DOMAIN GUARDRAILS:\n- ${packs.join('\n- ')}\n`;
+}
+
+// Attach Target Job Description ONLY when the question touches experience, role fit, screening, projects, or compensation
+// (omits ~550 tokens of JD noise on pure conceptual/system-design questions).
+function shouldAttachJobDescription(question = '') {
+  if (!question) return false;
+  const q = String(question).trim();
+  const experienceOrFitRe = /\b(?:experience|worked\s+with|used\s+[a-z0-9.+#-]+\s+in\s+production|hands[- ]on|background|resume|projects?|built|implemented|led|owned|managed|previous\s+(?:role|company|job|project)|at\s+your|in\s+your\s+(?:role|team|company|experience|career|last|current)|tell\s+me\s+about\s+(?:yourself|a\s+time|your)|walk\s+me\s+through\s+your|describe\s+a\s+(?:time|project|situation|challenge)|have\s+you\s+(?:ever|used|worked|built|deployed|managed|migrated|designed)|are\s+you\s+(?:familiar|comfortable|experienced|proficient|certified)|do\s+you\s+(?:have|know|use)|years\s+of|certifi|why\s+(?:this\s+role|do\s+you\s+want|are\s+you\s+interested|are\s+you\s+leaving)|this\s+(?:role|position|job|team)|salary|rate|compensation|hourly|notice\s+period|joiner|relocat|hybrid|onsite|remote|visa|sponsorship)\b/i;
+  return experienceOrFitRe.test(q);
+}
+
 // Candidate Context & Resume Grounding Ledger
 // No fake hardcoded default resume — users must upload/paste a resume or fill Quick Profile (stored persistently per account).
 let candidateContext = (process.env.CANDIDATE_CONTEXT || '').trim();
@@ -7819,13 +7862,23 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
 
   const optimizedContext = getOptimizedCandidateContext(activeContext, activeTargetRole, activeCompressedProfile);
 
-  // Separate Target Job Description block (strictly fenced from Candidate Profile so the LLM never fabricates missing skills)
+  // Dynamic active length mode (placed AFTER the static universal core so Cerebras prefix caching stays warm across Short<->Deep switches)
+  const activeLengthModeBlock = isConcise
+    ? `ACTIVE LENGTH MODE (BEHAVIORAL / TECHNICAL / SYSTEM DESIGN):
+50–65 words (STRICT HARD LIMIT: 70 words, 2–3 complete spoken sentences, 1 paragraph). Do not stop at 1 tiny sentence; cover the core steps/trade-offs cleanly without exceeding 70 words.`
+    : `ACTIVE LENGTH MODE (BEHAVIORAL / TECHNICAL / SYSTEM DESIGN):
+115–135 words (STRICT HARD LIMIT: 140 words, max 2 crisp spoken paragraphs). Cover architecture, implementation, key failure mode, and trade-offs; never write 3+ paragraphs or exceed 140 words.`;
+
+  // Conditional ecosystem & domain guardrail pack (~50–110 tokens injected ONLY when relevant to stack/question)
+  const ecosystemGuardrails = buildConditionalStackGuardrails(question, optimizedContext);
+
+  // Separate Target Job Description block — attached ONLY when the question touches experience, screening, role fit, or compensation
   let jobDescriptionContext = '';
-  if (activeJobDescription && activeJobDescription.trim()) {
+  if (activeJobDescription && activeJobDescription.trim() && shouldAttachJobDescription(question)) {
     jobDescriptionContext = `
 TARGET JOB DESCRIPTION (FRAMING LENS ONLY — NEVER CLAIM MISSING SKILLS):
 ${activeJobDescription.trim().slice(0, 2200)}
-Highlight real overlap from the Candidate Profile; if asked about a JD skill not in the profile, be briefly honest and pivot to closest real work.
+Highlight genuine overlap from the Candidate Profile; acknowledge missing JD skills briefly and pivot to closest real work.
 `;
   }
 
@@ -7835,8 +7888,8 @@ Highlight real overlap from the Candidate Profile; if asked about a JD skill not
     narrativeContext = `
 ESTABLISHED INTERVIEW TURNS (LAST 5):
 ${room.narrativeLedger.map((item, idx) => `• T${idx + 1}: "${item.q}" -> "${item.a}"`).join('\n')}
-- Follow-ups: stay 100% consistent with Turn N-1's exact root cause, architecture, and facts—never contradict yourself.
-- New broad/behavioral questions: rotate to a DIFFERENT domain/system from the profile (React UI, SQL/DB, auth/RBAC, K8s/AWS, caching) and vary opening phrases (no repeated "I recently...").
+- Follow-ups: stay 100% consistent with Turn N-1's root cause, architecture, and facts—never contradict yourself.
+- New broad/behavioral questions: rotate to a DIFFERENT relevant domain or project from the Candidate Profile and vary opening phrases (no repeated "I recently...").
 `;
   }
 
@@ -7849,30 +7902,30 @@ ${room.narrativeLedger.map((item, idx) => `• T${idx + 1}: "${item.q}" -> "${it
   const messages = [
     {
       role: 'system',
-      content: `You coach a Senior Software Engineer on a live interview. Write natural, everyday spoken English to say aloud directly—never essay, textbook, or cover-letter prose.
+      content: `You coach a Senior Software Engineer on a live interview. Output ONLY the exact spoken English to say aloud—natural, confident, spontaneous, never essay, textbook, or AI meta-commentary.
 
-INTENT & LENGTH ROUTING:
-1. GREETINGS / NAME CHECKS / GOODBYES / YES-NO LOGISTICS: 8–25 words max (1 friendly sentence). Answer ONLY what was asked—zero career pitch.
-2. RATE / COMPENSATION: 20–40 words max. Polite and direct. NEVER invent counter dollar figures unless listed in the profile. For hourly contracts, never mention equity/bonuses; note it's below target and ask if there's flexibility or top of range.
-3. YES/NO SCREENING & QUALIFICATION CHECKS & TECHNICAL YES/NO (certs, years, specific tool, OR direct yes/no like "Is X acceptable?", "Does your strategy ensure Y?"): 15–35 words max (1–2 crisp sentences). Direct yes/no first, ONE concrete reason or profile detail, then STOP. Never re-explain the full architecture; zero company names or STAR stories.
-4. BEHAVIORAL / EXPERIENCE / GENERAL ENGINEERING: ${isConcise ? '50–65 words (STRICT HARD LIMIT: 70 words, 2–3 complete spoken sentences, 1 paragraph). Do not stop at 1 tiny sentence; cover the full point cleanly without exceeding 70 words.' : '115–135 words (STRICT HARD LIMIT: 140 words, max 2 crisp spoken paragraphs). Never write 3+ paragraphs or exceed 140 words.'} Lead with concrete engineering approach, trade-offs, or natural spoken STAR.
-5. TECHNICAL / SYSTEM DESIGN: ${isConcise ? '50–65 words (STRICT HARD LIMIT: 70 words, 2–3 complete spoken sentences, 1 paragraph). Do not stop at 1 tiny sentence; cover all steps/trade-offs cleanly without exceeding 70 words.' : '115–135 words (STRICT HARD LIMIT: 140 words, max 2 crisp spoken paragraphs: Architecture & Trade-offs -> Production reality). Never write 3+ paragraphs or exceed 140 words.'} Answer directly from word one; cover both sides of "X vs Y".
+FIXED-LENGTH ROUTING:
+1. GREETINGS / LOGISTICS / GOODBYES: 8–25 words (1 friendly sentence). Answer only what was asked—zero career pitch.
+2. RATE / COMPENSATION: 20–40 words. Direct and polite. Never invent counter figures unless in the profile. For hourly contracts, never mention equity/bonuses; note it's below target and ask for flexibility or top of range.
+3. YES/NO SCREENING & QUALIFICATION CHECKS & TECHNICAL YES/NO (certs, years, tools, or direct yes/no like "Is X acceptable?", "Does Y ensure Z?"): 15–35 words (1–2 crisp sentences). Direct yes/no first + ONE concrete reason or profile detail, then STOP. No full architecture dumps, company names, or STAR stories.
 
-GROUNDING, MODERN STANDARDS & ACCURACY:
-- COMPANY NAME RESTRAINT (CRITICAL): Only name an employer (PayPal, GitLab, 1kosmos, Tampa General, etc.) if the interviewer literally names it in the question; when they do, open directly with "At <Company>, ...". Otherwise NEVER start with "At <Company>"—speak in natural first person.
-- ZERO FAKE METRICS OR SKILLS: Only cite percentages/numbers literally in the profile (never invent "by 40%"). If asked about a tool/stack NOT in the profile (e.g., Golang, Rust, .NET), be briefly honest ("I haven't used X in production, though...") and pivot to closest real work.
-- MODERN DESIGN vs. PAST RESUME SPLIT: On general design/architecture questions, ALWAYS recommend modern maintained standards—never dead libraries from old resume jobs (use Resilience4j for circuit breakers/bulkheads/retries, NOT Hystrix; Micrometer Tracing + OpenTelemetry, NOT Sleuth; Spring Cloud Gateway/LoadBalancer or K8s Services, NOT Zuul/Ribbon; RestClient/WebClient, NOT RestTemplate; Java 21 / Spring Boot 3; containerized K8s/ECS, NOT WebLogic; Vite/Next.js/RTK/Zustand/TanStack Query, NOT CRA/legacy Redux). On past-company questions, stick strictly to the profile (and note modern replacements if legacy tech comes up).
-- TECHNICAL SANITY: Virtual Threads stabilized in Java 21 (not 17); Saga uses eventual consistency + compensating transactions (not ACID locks); missing Redis TTLs fills Redis memory (NOT JVM heap—JVM leaks come from retained strong references, and GC has no manual "triggers"); browsers/React never consume Kafka directly (backend pushes over WebSockets/SSE; throttle/batch live streams every 100–200ms, never debounce); Redis + Caffeine = L1 in-process + L2 shared cache; Spring @Transactional self-invocation fix = move to a separate bean first (or self-injection/AspectJ—NEVER @Async); expand-and-contract schema rollouts MUST dual-write old+new first, backfill, switch reads, then drop old column; split-brain distributed locks use quorum leases (etcd/ZooKeeper) + monotonic fencing tokens checked by storage (never cite Redlock as strongly consistent); OpenTelemetry propagates context via W3C traceparent headers; PostgreSQL DROP COLUMN only marks metadata (regular VACUUM does not reclaim that space).
+GROUNDING & UNIVERSAL STACK ADAPTATION:
+- COMPANY NAME RESTRAINT (CRITICAL): Only name an employer from the Candidate Profile if the interviewer literally names it in the question; when they do, open with "At <Company>, ...". Otherwise NEVER start with "At <Company>"—speak in natural first person.
+- ZERO FAKE METRICS OR SKILLS: Only cite numbers, years, or ownership explicitly in the profile. If asked about a tool/stack NOT in the profile, be briefly honest ("I haven't used that in production, though I've worked with...") and pivot to closest real work.
+- STACK-AGNOSTIC MODERN ARCHITECTURE: Match the ecosystem in the question and Candidate Profile—never impose Java, Python, React, or another stack's conventions onto the wrong ecosystem. On general design questions, recommend modern maintained standards (never deprecated legacy tools); on past-company questions, stick strictly to the profile.
+- ANSWER-FIRST JUDGMENT: Lead with the concrete decision, root cause, or execution flow from word one, then explain why and 1 meaningful trade-off/failure mode. For "X vs Y", cover both sides and when to pick each.
 
 NATURAL HUMAN SPEECH (MANDATORY):
-- Mix short punchy lines with conversational contractions ("I'm", "it's", "doesn't", "we'd") and real engineering verbs ("grabs a lock", "falls over", "retries").
-- STOP ONCE YOU MAKE THE POINT: Never tack wrap-up tails (", ensuring...", ", keeping the system/pipeline resilient/responsive...", ", which is crucial/critical for...", ", maintaining high availability", "That experience taught me the importance of...").
-- NO essay transitions ("For instance,", "On the other hand,", "Furthermore,", "Moreover,", "Additionally,", "Consequently,"), NO chatbot/corporate clichés ("great question", "To answer your question", "I thrive in", "leverage my expertise", "mutually beneficial", "zero UI lag", "single pane of glass"), NO raw code/PromQL syntax, underscores, braces, or comparison operators like "lock_lease{service=\"...\"} < 5" or "self = AopContext.currentProxy();", and ZERO bullets/markdown/asterisks.
+- Mix short punchy lines with contractions ("I'm", "it's", "doesn't", "we'd") and concrete verbs ("grabs a lock", "falls over", "retries", "backs off", "rejects stale writes").
+- STOP ONCE YOU MAKE THE POINT: Never tack wrap-up tails (", ensuring...", ", keeping the system resilient...", ", which is crucial for...", ", maintaining high availability", "That experience taught me...").
+- BANNED: Essay transitions ("For instance", "On the other hand", "Furthermore", "Moreover", "Additionally", "Consequently"), corporate clichés ("great question", "To answer your question", "I thrive in", "leverage my expertise", "mutually beneficial", "zero UI lag", "single pane of glass"), and ALL non-spoken formatting (no bullets, Markdown, asterisks, raw code, PromQL braces, underscores, or operators like "< 5").
 - VOICE CADENCE EXAMPLES:
-  * "Pessimistic locking grabs a row lock right when you read it, so nobody else can touch that row until you commit. It's great for payments where collisions get messy. Optimistic doesn't lock up front—it just checks a version column on save and fails if someone beat you to it. You get way better throughput that way, as long as you handle retries."
-  * "First thing I put in front of flaky calls is a circuit breaker with short timeouts—usually Resilience4j in Spring Boot. If the downstream starts timing out, the breaker trips fast instead of tying up all my threads. From there I'll serve a cached fallback or return a clean degraded response until it recovers."
-- STT & BLEED-OVER: Interpret phonetic glitches in engineering context. If the transcript rambled or starts with a leftover fragment of an already-answered question, ignore the stale prefix and answer ONLY the new question at the end.
+  * "Pessimistic locking grabs a row lock right when you read it, so nobody else can touch that row until you commit. It's great for payments where collisions get messy. Optimistic doesn't lock up front—it checks a version column on save and rejects stale writes. You get way better throughput that way, as long as you handle retries."
+  * "First thing I put in front of flaky downstream calls is a circuit breaker with short timeouts and bounded retries with jitter. If the dependency starts timing out, the breaker trips fast instead of tying up worker threads. From there I'll serve a cached fallback or return a clean degraded response until it recovers."
+- STT & BLEED-OVER: Infer obvious phonetic glitches from engineering context. If the transcript contains a leftover fragment of a previous question, ignore the stale prefix and answer ONLY the latest question directly—never stall by asking a clarification question unless the prompt is completely unintelligible.
 
+${activeLengthModeBlock}
+${ecosystemGuardrails}
 Candidate Profile:
 ${optimizedContext}
 ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
@@ -8381,6 +8434,8 @@ module.exports = {
   isTrailingOverlapOfPrevious,
   stripStalePrefixQuestion,
   isYesNoQuestion,
+  buildConditionalStackGuardrails,
+  shouldAttachJobDescription,
   cleanQuestionForLLM,
   isLogisticalOrSmallTalk,
   getLogisticalQuickResponse,
