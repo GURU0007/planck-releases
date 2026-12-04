@@ -7460,7 +7460,7 @@ ${room.narrativeLedger.map((item, idx) => `• Turn ${idx + 1}: Question: "${ite
 
 NARRATIVE CONTINUITY & STORY ROTATION RULES:
 - If the interviewer asks a direct follow-up about the previous answer, stay 100% consistent with the architecture, versions, and numbers you already stated.
-- If the interviewer asks a NEW broad or behavioral question, pick a DIFFERENT technical example or angle from the Candidate Profile (without unnecessarily name-dropping employers) — NEVER retell the exact same story or repeat the same phrases back-to-back!
+- If the interviewer asks a NEW broad or behavioral question, pick a COMPLETELY DIFFERENT domain/system from the Candidate Profile (rotate across React UI, database/SQL, auth/RBAC, Kubernetes/AWS, RabbitMQ, or caching—never recycle the same Kafka/fraud story twice) and vary your opening phrase (do NOT open consecutive turns with "I recently...").
 `;
   }
 
@@ -7628,7 +7628,8 @@ ${steeringPrompt}`
         }
         if (hasHitCap) break;
 
-        const token = chunk.choices?.[0]?.delta?.content || '';
+        const rawToken = chunk.choices?.[0]?.delta?.content || '';
+        const token = rawToken ? rawToken.replace(/[`*]/g, '') : '';
         if (token) {
           if (tokensReceived === 0) {
             if (ttftTimer) { clearTimeout(ttftTimer); ttftTimer = null; }
