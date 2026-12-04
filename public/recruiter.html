@@ -196,12 +196,6 @@
           </div>
 
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button id="micListenBtn" type="button" onclick="toggleMicListening()" class="px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/50 text-emerald-300 hover:text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer min-h-[38px] sm:min-h-0 active:scale-95" title="Use computer microphone to listen to speaker/room audio">
-              <i data-lucide="mic" class="w-4 h-4 sm:w-3.5 sm:h-3.5 text-emerald-400"></i>
-              <span class="sm:hidden">Mic</span>
-              <span class="hidden sm:inline">Listen (Mic)</span>
-            </button>
-            <span id="micAudioLevelBadge" class="hidden text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-slate-950 text-emerald-400 border border-emerald-800/60 shrink-0">-60 dB</span>
             <button onclick="clearSpeechBox()" class="px-2.5 sm:px-2 py-1.5 sm:py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs font-medium transition flex items-center gap-1 cursor-pointer min-h-[38px] sm:min-h-0" title="Clear recruiter speech box">
               <i data-lucide="trash-2" class="w-4 h-4 sm:w-3 sm:h-3 text-slate-300 sm:text-slate-400"></i>
               <span class="inline text-xs font-medium">Clear</span>
@@ -220,7 +214,7 @@
 
         <!-- Single Clean Speech Box (Zero inner border/bezel, seamlessly integrated) -->
         <div class="flex-1 min-h-0 relative flex flex-col">
-          <textarea id="recruiterSpeechBox" placeholder="Recruiter's live speech streams here (Phone or Mic)... Tap Generate Answer below for instant talking points." class="w-full h-full bg-transparent border-0 p-1 text-slate-100 text-sm sm:text-base leading-relaxed resize-none focus:outline-none font-sans selection:bg-indigo-500 selection:text-white placeholder:text-slate-500 placeholder:italic"></textarea>
+          <textarea id="recruiterSpeechBox" placeholder="Recruiter's live speech streams here... Tap Generate Answer below for instant talking points." class="w-full h-full bg-transparent border-0 p-1 text-slate-100 text-sm sm:text-base leading-relaxed resize-none focus:outline-none font-sans selection:bg-indigo-500 selection:text-white placeholder:text-slate-500 placeholder:italic"></textarea>
         </div>
 
         <!-- Footer hint -->
