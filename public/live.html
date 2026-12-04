@@ -160,7 +160,8 @@
     html.is-stealth-app #p2pWatchScreenBtn,
     html.is-stealth-app #mobileWatchScreenBtn,
     html.is-stealth-app #p2pInlineViewer,
-    html.is-stealth-app #mockPracticeNoticeBanner {
+    html.is-stealth-app #mockPracticeNoticeBanner,
+    html.is-stealth-app #mobileToolsContainer {
       display: none !important;
     }
     /* HUD Isolation: Hide Start audio capture, Pin & redundant top Snap buttons when in Companion HUD */
@@ -346,7 +347,7 @@
     </button>
 
     <!-- 4. More Tools Dropdown -->
-    <div class="relative shrink-0">
+    <div id="mobileToolsContainer" class="relative shrink-0">
       <button id="mobileToolsBtn" onclick="window.toggleMobileToolsPopover()" type="button" class="p-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition cursor-pointer flex items-center justify-center shadow-xs" title="More Tools">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
       </button>
@@ -383,7 +384,7 @@
         window.location.search.includes('desktop');
       if (isStealth) {
         document.documentElement.classList.add('is-stealth-app');
-        document.write('<style>#mockPracticeNoticeBanner, #p2pWatchScreenBtn, #mobileWatchScreenBtn, #p2pInlineViewer { display: none !important; }</style>');
+        document.write('<style>#mockPracticeNoticeBanner, #p2pWatchScreenBtn, #mobileWatchScreenBtn, #p2pInlineViewer, #mobileToolsContainer { display: none !important; }</style>');
       }
       const bannerDismissed = localStorage.getItem('planck_dismiss_mock_banner') === 'true';
       if (bannerDismissed) {
