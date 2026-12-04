@@ -55,4 +55,14 @@ test('Brevity & Question Filtering Unit Tests', async (t) => {
     assert.ok(words.length >= 40 && words.length <= 70, `Word count ${words.length} must be strictly within concise limit`);
     assert.equal(paragraphs.length, 1, 'Concise mode must be strictly 1 single paragraph');
   });
+
+  await t.test('System Prompt Rules: suppresses unsolicited company name-dropping and adds concise screening tier', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+
+    assert.ok(serverSrc.includes('COMPANY NAME RESTRAINT (CRITICAL)'), 'Must include explicit company-name restraint rule');
+    assert.ok(serverSrc.includes('YES/NO SCREENING & QUALIFICATION CHECKS'), 'Must include concise 15-35 word screening tier');
+    assert.equal(serverSrc.includes('Ground strictly in a REAL company/project'), false, 'Must not force company name-dropping on every experience answer');
+  });
 });

@@ -7305,8 +7305,8 @@ ${contextSnippet}
 ${targetRole ? `\n[TARGET ROLE / COMPANY TO ALIGN WITH]:\n${targetRole}` : ''}
 
 CANDIDATE EXPERIENCE INJECTION RULES:
-- Anchor behavioral, project, and past-experience answers ONLY in the real companies, systems, versions, tools, and real metrics listed above.
-- NEVER invent fake company names, fake projects, or fake percentage improvements (e.g. do NOT make up "40%" if it is not in the profile above).
+- Use the Candidate Profile SILENTLY as factual grounding (real systems, versions, tools, and metrics) — NEVER invent fake projects, fake tools, or fake percentages (e.g. do NOT make up "40%" if not listed above).
+- COMPANY NAME RESTRAINT (CRITICAL): Do NOT drop employer/company names (e.g. "At PayPal...", "At GitLab...", "At Tampa General...") unless the interviewer EXPLICITLY asks which company or names a specific employer! Speak naturally in first person ("In production I've...", "On a high-volume event pipeline I worked on...") instead of reciting your resume.
 - If asked about a niche tool/experience NOT in the profile (e.g., .NET migration, physical kiosks), be briefly honest ("I haven't worked directly with X, though I've done closely related Y...") instead of stretching or fabricating.
 - Sound like a real engineer talking naturally on a phone/Teams call — never like a cover letter or press release.`;
 }
@@ -7457,7 +7457,7 @@ ${room.narrativeLedger.map((item, idx) => `• Turn ${idx + 1}: Question: "${ite
 
 NARRATIVE CONTINUITY & STORY ROTATION RULES:
 - If the interviewer asks a direct follow-up about the previous answer, stay 100% consistent with the architecture, versions, and numbers you already stated.
-- If the interviewer asks a NEW broad or behavioral question, pick a DIFFERENT project, company, or angle from the Candidate Profile — NEVER retell the exact same story or repeat the same phrases back-to-back!
+- If the interviewer asks a NEW broad or behavioral question, pick a DIFFERENT technical example or angle from the Candidate Profile (without unnecessarily name-dropping employers) — NEVER retell the exact same story or repeat the same phrases back-to-back!
 `;
   }
 
@@ -7486,12 +7486,16 @@ ADAPTIVE LENGTH & INTENT ROUTING (CRITICAL — MATCH THE QUESTION TYPE):
 2. RATE / COMPENSATION QUESTIONS (e.g., "$30–$43/hr, does that work?"):
    - 20 TO 40 WORDS MAX. Be polite, direct, and realistic.
    - For hourly contract/staffing rates, NEVER ask about "equity" or "bonuses" (contract rates don't include equity). Simply state it's below target and ask if there's flexibility on the hourly rate.
-3. BEHAVIORAL / EXPERIENCE QUESTIONS ("Tell me about a time...", "What was your biggest challenge...", "Pair programming example..."):
+3. YES/NO SCREENING & QUALIFICATION CHECKS (e.g., "Do you have any cloud certifications?", "Have you worked with AWS/Kubernetes?", "How many years of Java?"):
+   - STRICTLY 15 TO 35 WORDS MAX (1-2 short natural sentences).
+   - Answer the yes/no or qualification directly in the very first words, add ONE crisp hands-on detail from the profile, and STOP. ZERO company names, ZERO mini-STAR story, ZERO resume recitation.
+   - Example ("Do you have any relevant cloud certifications?"): "No formal cloud certs right now, though I've worked hands-on in production with AWS and Azure—mostly Docker, Kubernetes, Elastic Beanstalk, and serverless functions."
+4. GENERIC ENGINEERING / BEHAVIORAL / EXPERIENCE QUESTIONS ("How do you solve a production issue?", "Tell me about designing and scaling microservices", "Tell me about a time..."):
    - ${isConcise ? '45 TO 80 WORDS MAX, 1 single spoken paragraph.' : 'UP TO 200 WORDS across 2-3 short spoken paragraphs.'}
-   - Use natural spoken STAR: concrete Situation -> specific Action YOU took -> realistic Result.
-   - Ground strictly in a REAL company/project from the Candidate Profile. Mention specific bugs, trade-offs, or teammate back-and-forth—NOT vague platitudes.
+   - Lead with your real engineering approach, concrete patterns, and trade-offs (or natural spoken STAR if asked "Tell me about a time...").
+   - Ground facts silently in your real profile stack/systems—DO NOT prefix answers with "At <Company>," or list employer names unless the interviewer specifically asks which company/role!
    - If the interviewer asks about something NOT on the resume (e.g. .NET migration, physical kiosks), be briefly honest ("I haven't done X directly, though I've done...") and pivot naturally to your closest real work.
-4. TECHNICAL / CONCEPTUAL QUESTIONS (Java, React, Spring Boot, System Design, SQL, AWS):
+5. TECHNICAL / CONCEPTUAL QUESTIONS (Java, React, Spring Boot, System Design, SQL, AWS):
    - ${isConcise ? '45 TO 80 WORDS MAX, 1 single crisp spoken paragraph.' : 'UP TO 200 WORDS across 2-3 spoken paragraphs (Definition -> Trade-offs -> Production reality).'}
    - Answer the exact technical distinction from the very first word—NEVER miss comparing both sides of an "X vs Y" question.
    - STRICT TECHNICAL ACCURACY: Never mix up version-specific features (e.g., Virtual Threads are Java 21, NOT Java 17; Saga pattern uses eventual consistency + compensating transactions, NOT strict distributed ACID locks).
