@@ -1857,9 +1857,8 @@
           const entry = turnAnswersByStyle.get(normKey) || {};
           entry[styleKey] = currentAiAnswer;
           turnAnswersByStyle.set(normKey, entry);
-          if (typeof prefetchAlternativeStyle === 'function') {
-            prefetchAlternativeStyle(currentQuestion || data.question, styleKey);
-          }
+          // On-demand style switching only: do not speculatively generate unused Deep essays in the background
+          // (saves ~50-60% Cerebras token & API call spend; Deep still streams in ~150ms when clicked)
         }
         startTeleprompterAutoScroll();
       }

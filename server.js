@@ -4635,7 +4635,7 @@ class CerebrasClient {
 
   // Pre-warms the TCP/TLS tunnel in the background so the user's 1st answer drops from 1s to ~150ms
   async warmup() {
-    if (!this.apiKey || this._isWarming) return;
+    if (isTestEnv || !this.apiKey || this._isWarming) return;
     this._isWarming = true;
     try {
       await this.chat.completions.create({
@@ -4656,7 +4656,7 @@ class CerebrasClient {
 
 const cerebrasApiKey = (process.env.CEREBRAS_API_KEY || '').trim();
 const masterCerebras = cerebrasApiKey ? new CerebrasClient(cerebrasApiKey) : null;
-if (masterCerebras) {
+if (masterCerebras && !isTestEnv) {
   console.log('[Cerebras AI] ✅ Initialized Cerebras Wafer-Scale inference client (qwen-3.8-27b & gpt-oss-120b)');
   masterCerebras.warmup();
 }
