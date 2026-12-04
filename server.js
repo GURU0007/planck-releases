@@ -6904,7 +6904,7 @@ wss.on('connection', async (ws, req) => {
         smart_format: true,
         punctuate: true,
         interim_results: true,
-        endpointing: 500,
+        endpointing: 300,
         vad_events: true,
         encoding: 'linear16',
         sample_rate: clientSampleRate,
@@ -7057,12 +7057,9 @@ wss.on('connection', async (ws, req) => {
           const currentTurn = deduplicatePhrases(rawJoined);
 
           // Fast 550ms trigger ONLY when the utterance finishes with a question mark and isn't dangling;
-          // 1350ms when punctuated with period/exclamation; 1850ms when unpunctuated mid-sentence so trailing 1-3 words land before firing
+          // otherwise wait 1350ms (exact previous latency; bleed-over is eliminated at 0ms by overlap/prefix filters)
           const endsWithQuestionMark = /[?]\s*$/.test(currentTurn);
-          const endsWithTerminalPunct = /[.!?]\s*$/.test(currentTurn);
-          const silenceMs = endsWithQuestionMark && isSpeechFinal && !isIncompleteThought(currentTurn)
-            ? 550
-            : (endsWithTerminalPunct && isSpeechFinal ? 1350 : 1850);
+          const silenceMs = endsWithQuestionMark && isSpeechFinal && !isIncompleteThought(currentTurn) ? 550 : 1350;
 
           console.log(`[Nova-3 Speech Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, timeout: ${silenceMs}ms)`);
 
