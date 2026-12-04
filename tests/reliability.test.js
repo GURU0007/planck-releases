@@ -11,9 +11,19 @@ const {
   liveRooms,
   listAllSupabaseUsers,
   findSupabaseUserByEmail,
+  compileQuickProfile,
+  validateResumeQuality,
   generateInstantAnswer
 } = require('../server');
 const { TelemetryService } = require('../telemetry_service');
+
+const MOCK_VALID_PROFILE = compileQuickProfile({
+  name: 'Alex Morgan',
+  targetRole: 'Senior Backend Engineer',
+  yearsExperience: '6 years',
+  techStack: 'Java 21, Spring Boot, Kafka, PostgreSQL, Redis, AWS',
+  highlights: 'Built event-driven payment services and distributed rate limiters.'
+});
 
 test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
   await t.test('Batch 2: listAllSupabaseUsers paginates cleanly past 50 and 1,000 users', async () => {
@@ -98,7 +108,7 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
 
   await t.test('Batch 3: Mid-stream Cerebras->Groq failover emits fresh answer_start & new answerId so HUD never corrupts', async () => {
     const roomId = 'test_failover_room_' + Date.now();
-    const room = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short' };
+    const room = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short', candidateContext: MOCK_VALID_PROFILE };
     liveRooms.set(roomId, room);
 
     const sentFrames = [];
@@ -167,7 +177,7 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
 
   await t.test('Batch 3: TTFT AbortController timeout aborts stalled primary tier and fails over to Groq immediately', async () => {
     const roomId = 'test_ttft_timeout_' + Date.now();
-    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short' });
+    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short', candidateContext: MOCK_VALID_PROFILE });
 
     const sentFrames = [];
     const mockWs = { readyState: WebSocket.OPEN, send: (raw) => sentFrames.push(JSON.parse(raw)) };
@@ -229,7 +239,7 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
 
   await t.test('Batch 3: Newer question aborts obsolete in-flight generation for the same room (no token interleaving)', async () => {
     const roomId = 'test_cancel_room_' + Date.now();
-    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short' });
+    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short', candidateContext: MOCK_VALID_PROFILE });
 
     const sentFrames = [];
     const mockWs = { readyState: WebSocket.OPEN, send: (raw) => sentFrames.push(JSON.parse(raw)) };
@@ -390,5 +400,134 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
     assert.ok(serverSrc.includes('12500 - elapsedBeforeHoldMs'), 'Twilio voice webhook must respond strictly under Twilio 15s HTTP read timeout');
     assert.equal(serverSrc.includes('}, 22000);'), false, 'Must NOT hold Twilio webhook for 22s (triggers Error 11200 Application Error)');
     assert.ok(serverSrc.includes('function scheduleTelecomDgReconnect'), 'Twilio phone stream must auto-reconnect Deepgram on drops');
+  });
+
+  await t.test('Resume Gate & Quick-Fill: compileQuickProfile and validateResumeQuality detect bad parses and accept valid profiles', () => {
+    assert.equal(compileQuickProfile({ name: 'Only Name' }), '', 'Quick profile requires role and techStack');
+    const compiled = compileQuickProfile({
+      name: 'Priya Sharma',
+      targetRole: 'Senior Python Data Engineer',
+      yearsExperience: '5 years',
+      techStack: 'Python, Spark, Airflow, Snowflake, AWS',
+      highlights: 'Built real-time ETL pipelines processing 2B events/day.'
+    });
+    assert.ok(compiled.includes('Priya Sharma') && compiled.includes('Snowflake'));
+    assert.equal(validateResumeQuality(compiled).isValid, true);
+
+    assert.equal(validateResumeQuality('').status, 'empty');
+    assert.equal(validateResumeQuality('Scanned PDF header only 6 words').isValid, false);
+    assert.equal(validateResumeQuality('PK\x03\x04 binary docx zip garbage ' + 'a '.repeat(40)).status, 'unreadable');
+    assert.equal(validateResumeQuality('\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD ' + 'word '.repeat(35)).status, 'unreadable');
+
+    const spaced = 'E X P E R I E N C E J A V A S P R I N G B O O T R E A C T A W S K A F K A R E D I S 2022 Senior Engineer';
+    const spacedRes = validateResumeQuality(spaced);
+    assert.equal(spacedRes.status, 'warning', 'Spaced-out PDF letters must trigger warning');
+    assert.ok(spacedRes.warnings.some(w => w.includes('spaced-out')));
+  });
+
+  await t.test('Resume Gate: generateInstantAnswer blocks empty-profile rooms with resume_required and zero LLM calls', async () => {
+    const roomId = 'test_no_resume_' + Date.now();
+    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short' });
+
+    const sentFrames = [];
+    const mockWs = { readyState: WebSocket.OPEN, send: (raw) => sentFrames.push(JSON.parse(raw)) };
+    let llmCalled = false;
+
+    try {
+      const res = await generateInstantAnswer(
+        'Tell me about yourself and your engineering background.',
+        mockWs,
+        null,
+        roomId,
+        null,
+        'short',
+        false,
+        {
+          tiers: [{
+            label: 'ShouldNotRun',
+            model: 'unused',
+            client: { chat: { completions: { create: async () => { llmCalled = true; throw new Error('Should not run'); } } } }
+          }]
+        }
+      );
+
+      assert.equal(res, '', 'Empty-profile room must return empty string');
+      assert.equal(llmCalled, false, 'Empty-profile room must NEVER invoke LLM');
+      assert.equal(sentFrames.some(f => f.type === 'resume_required'), true, 'Must emit resume_required event to UI');
+      assert.equal(sentFrames.some(f => f.type === 'answer_start'), false, 'Must not emit answer_start when blocked');
+    } finally {
+      liveRooms.delete(roomId);
+    }
+  });
+
+  await t.test('Job Description & Groq GPT-OSS Fix: separates JD lens from resume and sets reasoning_effort=low on Groq gpt-oss', async () => {
+    const roomId = 'test_jd_and_gptoss_' + Date.now();
+    liveRooms.set(roomId, {
+      hostWs: null,
+      spectators: new Set(),
+      history: [],
+      currentQuestion: '',
+      currentAnswer: '',
+      answerStyle: 'short',
+      candidateContext: MOCK_VALID_PROFILE,
+      jobDescription: 'Looking for a Backend Engineer with Java, Kafka, and optional Golang experience.'
+    });
+
+    const sentFrames = [];
+    const mockWs = { readyState: WebSocket.OPEN, send: (raw) => sentFrames.push(JSON.parse(raw)) };
+    let capturedReq = null;
+
+    try {
+      const ans = await generateInstantAnswer(
+        'Have you worked with Kafka and Golang?',
+        mockWs,
+        null,
+        roomId,
+        null,
+        'short',
+        false,
+        {
+          tiers: [{
+            label: 'Groq openai/gpt-oss-120b',
+            model: 'openai/gpt-oss-120b',
+            isCerebras: false,
+            client: {
+              chat: {
+                completions: {
+                  create: async (req) => {
+                    capturedReq = req;
+                    return (async function* () {
+                      yield { choices: [{ delta: { content: 'Yes on Kafka, not yet on Go.' } }] };
+                    })();
+                  }
+                }
+              }
+            }
+          }]
+        }
+      );
+
+      assert.equal(ans, 'Yes on Kafka, not yet on Go.');
+      assert.ok(capturedReq, 'LLM request must have been captured');
+      assert.equal(capturedReq.reasoning_effort, 'low', 'Groq gpt-oss tier MUST send reasoning_effort: low');
+      assert.ok(capturedReq.max_tokens >= 450, 'Groq gpt-oss tier MUST allocate token headroom for reasoning + content');
+      const sysPrompt = capturedReq.messages[0].content;
+      assert.ok(sysPrompt.includes('TARGET JOB DESCRIPTION (FRAMING LENS ONLY'), 'System prompt must fence Job Description separately');
+      assert.ok(sysPrompt.includes('optional Golang experience'), 'Job Description text must be included');
+      assert.ok(sysPrompt.includes('Alex Morgan'), 'Candidate Profile must be included');
+    } finally {
+      liveRooms.delete(roomId);
+    }
+  });
+
+  await t.test('Frontend Resume Resilience: live.html, recruiter.html, and index.html load shared resume_helper.js + Mammoth DOCX support', () => {
+    const liveHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'live.html'), 'utf8');
+    const recHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'recruiter.html'), 'utf8');
+    const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+    assert.ok(liveHtml.includes('/resume_helper.js'), 'live.html must load shared resume_helper.js');
+    assert.ok(recHtml.includes('/resume_helper.js') && recHtml.includes('mammoth.browser.min.js'), 'recruiter.html must load resume_helper.js and Mammoth DOCX parser');
+    assert.ok(idxHtml.includes('/resume_helper.js'), 'index.html must load shared resume_helper.js');
+    assert.ok(liveHtml.includes('liveQuickTabPane') && liveHtml.includes('liveJobDescriptionInput'), 'live.html must provide Quick Fill blocks and Job Description');
+    assert.ok(recHtml.includes('recQuickTabPane') && recHtml.includes('recJobDescriptionInput'), 'recruiter.html must provide Quick Fill blocks and Job Description');
   });
 });

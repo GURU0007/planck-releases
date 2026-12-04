@@ -460,99 +460,203 @@ function setupEventListeners() {
     });
   }
 
-  saveContextBtn.addEventListener('click', async () => {
-    const context = contextTextarea.value;
+  let appActiveProfileTab = 'upload';
+  let appAccountHasValidResume = null;
+  let appPendingStartCallback = null;
+  let appLastUploadedFile = null;
+  let appLastUploadedBuffer = null;
+
+  function switchAppProfileTab(tab) {
+    appActiveProfileTab = (tab === 'quick') ? 'quick' : 'upload';
+    const upBtn = document.getElementById('appTabUploadBtn');
+    const qBtn = document.getElementById('appTabQuickBtn');
+    const upPane = document.getElementById('appUploadTabPane');
+    const qPane = document.getElementById('appQuickTabPane');
+    const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition cursor-pointer';
+    const inactiveCls = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition cursor-pointer';
+    if (upBtn) upBtn.className = appActiveProfileTab === 'upload' ? activeCls : inactiveCls;
+    if (qBtn) qBtn.className = appActiveProfileTab === 'quick' ? activeCls : inactiveCls;
+    if (upPane) upPane.classList.toggle('hidden', appActiveProfileTab !== 'upload');
+    if (qPane) qPane.classList.toggle('hidden', appActiveProfileTab !== 'quick');
+  }
+
+  function showAppRescueBar(msg, allowOcr) {
+    const bar = document.getElementById('appResumeRescueBar');
+    const msgEl = document.getElementById('appResumeRescueMsg');
+    const ocrBtn = document.getElementById('appRunOcrBtn');
+    if (msgEl) msgEl.textContent = msg || '';
+    if (ocrBtn) ocrBtn.classList.toggle('hidden', !allowOcr);
+    if (bar) bar.classList.remove('hidden');
+  }
+
+  async function triggerAppResumeOcr() {
+    if (!appLastUploadedFile || !window.PlanckResumeHelper) return;
+    const ocrBtn = document.getElementById('appRunOcrBtn');
+    if (ocrBtn) { ocrBtn.disabled = true; ocrBtn.textContent = 'Running Vision OCR...'; }
+    contextSaveStatus.textContent = 'Reading resume via Vision OCR...';
     try {
-      const res = await fetch('/api/context', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ context })
-      });
-      if (res.ok) {
-        contextSaveStatus.textContent = 'Saved successfully!';
+      const res = await window.PlanckResumeHelper.runVisionOcrForFile(appLastUploadedFile, appLastUploadedBuffer);
+      if (contextTextarea) contextTextarea.value = res.text || '';
+      const bar = document.getElementById('appResumeRescueBar');
+      if (bar) bar.classList.add('hidden');
+      contextSaveStatus.textContent = '✓ OCR complete! Click "Save Context".';
+    } catch (err) {
+      showAppRescueBar(err.message || 'Vision OCR failed. Paste key points or switch to Quick Fill.', false);
+    } finally {
+      if (ocrBtn) { ocrBtn.disabled = false; ocrBtn.textContent = 'Auto-Fix with Vision OCR'; }
+    }
+  }
+
+  const appTabUploadBtn = document.getElementById('appTabUploadBtn');
+  const appTabQuickBtn = document.getElementById('appTabQuickBtn');
+  const appRunOcrBtn = document.getElementById('appRunOcrBtn');
+  const appSwitchQuickRescueBtn = document.getElementById('appSwitchQuickRescueBtn');
+  if (appTabUploadBtn) appTabUploadBtn.addEventListener('click', () => switchAppProfileTab('upload'));
+  if (appTabQuickBtn) appTabQuickBtn.addEventListener('click', () => switchAppProfileTab('quick'));
+  if (appRunOcrBtn) appRunOcrBtn.addEventListener('click', triggerAppResumeOcr);
+  if (appSwitchQuickRescueBtn) appSwitchQuickRescueBtn.addEventListener('click', () => switchAppProfileTab('quick'));
+
+  async function preloadAppAccountContext() {
+    if (!window.PlanckResumeHelper) return null;
+    try {
+      const d = await window.PlanckResumeHelper.fetchAccountContext(currentRoomId);
+      if (d) {
+        appAccountHasValidResume = !!d.hasValidResume;
+        if (d.context && contextTextarea) contextTextarea.value = d.context;
+        const jdEl = document.getElementById('appJobDescriptionInput');
+        if (jdEl && d.jobDescription) jdEl.value = d.jobDescription;
+        if (d.quickProfile) {
+          const qp = d.quickProfile;
+          if (document.getElementById('appQuickName')) document.getElementById('appQuickName').value = qp.name || '';
+          if (document.getElementById('appQuickYears')) document.getElementById('appQuickYears').value = qp.yearsExperience || '';
+          if (document.getElementById('appQuickRole')) document.getElementById('appQuickRole').value = qp.targetRole || '';
+          if (document.getElementById('appQuickStack')) document.getElementById('appQuickStack').value = qp.techStack || '';
+          if (document.getElementById('appQuickHighlights')) document.getElementById('appQuickHighlights').value = qp.highlights || '';
+        }
+      }
+      return d;
+    } catch (e) { return null; }
+  }
+  window.__ensureAppResumeReady = async function(onReady) {
+    if (appAccountHasValidResume === true) return true;
+    const d = await preloadAppAccountContext();
+    if (d && d.hasValidResume) {
+      appAccountHasValidResume = true;
+      return true;
+    }
+    appPendingStartCallback = typeof onReady === 'function' ? onReady : null;
+    const gate = document.getElementById('appResumeGateBanner');
+    if (gate) gate.classList.remove('hidden');
+    if (contextModal) contextModal.classList.remove('hidden');
+    return false;
+  };
+  preloadAppAccountContext();
+
+  saveContextBtn.addEventListener('click', async () => {
+    if (!window.PlanckResumeHelper) return;
+    const jobDescription = (document.getElementById('appJobDescriptionInput')?.value || '').trim();
+    let payload = { roomId: currentRoomId, jobDescription };
+
+    if (appActiveProfileTab === 'quick') {
+      const quickProfile = {
+        name: (document.getElementById('appQuickName')?.value || '').trim(),
+        yearsExperience: (document.getElementById('appQuickYears')?.value || '').trim(),
+        targetRole: (document.getElementById('appQuickRole')?.value || '').trim(),
+        techStack: (document.getElementById('appQuickStack')?.value || '').trim(),
+        highlights: (document.getElementById('appQuickHighlights')?.value || '').trim()
+      };
+      if (!quickProfile.targetRole || !quickProfile.techStack) {
+        contextSaveStatus.textContent = 'Please fill at least Role and Core Tech Stack.';
+        return;
+      }
+      payload.quickProfile = quickProfile;
+      payload.targetRole = quickProfile.targetRole;
+      payload.context = window.PlanckResumeHelper.compileQuickProfile(quickProfile);
+    } else {
+      const context = contextTextarea.value.trim();
+      const q = window.PlanckResumeHelper.validateResumeQuality(context);
+      if (!q.isValid) {
+        contextSaveStatus.textContent = q.warnings[0] || 'Need 30+ words or Quick Fill.';
+        showAppRescueBar(q.warnings[0] || 'Paste key points or switch to Quick Fill.', !!(appLastUploadedFile && /\.pdf$/i.test(appLastUploadedFile.name)));
+        return;
+      }
+      payload.context = context;
+    }
+
+    contextSaveStatus.textContent = 'Saving to account...';
+    saveContextBtn.disabled = true;
+    try {
+      const { ok, data } = await window.PlanckResumeHelper.saveAccountContext(payload);
+      if (ok) {
+        appAccountHasValidResume = true;
+        if (contextTextarea && data.context) contextTextarea.value = data.context;
+        contextSaveStatus.textContent = '✓ Saved permanently to your account!';
+        const cb = appPendingStartCallback;
+        appPendingStartCallback = null;
         setTimeout(() => {
           contextSaveStatus.textContent = '';
+          const gate = document.getElementById('appResumeGateBanner');
+          if (gate) gate.classList.add('hidden');
           contextModal.classList.add('hidden');
-        }, 1200);
+          saveContextBtn.disabled = false;
+          if (typeof cb === 'function') cb();
+        }, 900);
+      } else {
+        contextSaveStatus.textContent = (data && data.error) || 'Error saving context.';
+        saveContextBtn.disabled = false;
       }
     } catch (err) {
       contextSaveStatus.textContent = 'Error saving context.';
+      saveContextBtn.disabled = false;
     }
   });
+
+  window.__setAppLastUpload = (file, buf) => { appLastUploadedFile = file; appLastUploadedBuffer = buf; };
+  window.__showAppRescueBar = showAppRescueBar;
+  window.__triggerAppResumeOcr = triggerAppResumeOcr;
 }
 
-// Parse Resume (PDF, DOCX, TXT, MD) and populate context
+// Parse Resume (DOCX, PDF, TXT, Image + Vision OCR rescue) and populate context
 async function handleResumeFile(file) {
-  if (!file) return;
-
-  const fileName = file.name;
-  const lowerName = fileName.toLowerCase();
-  const isPdf = lowerName.endsWith('.pdf') || file.type === 'application/pdf';
-  const isDocx = lowerName.endsWith('.docx') || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  const isDoc = lowerName.endsWith('.doc') || file.type === 'application/msword';
+  if (!file || !window.PlanckResumeHelper) return;
 
   uploadStatusBadge.classList.remove('hidden');
   uploadStatusBadge.className = 'text-xs bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-full font-medium flex items-center gap-1.5 mt-2';
-  uploadStatusBadge.innerHTML = `<span class="w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span> Parsing ${escapeHtml(fileName)}...`;
+  uploadStatusBadge.innerHTML = `<span class="w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span> Parsing ${escapeHtml(file.name)}...`;
+
+  const rescueBar = document.getElementById('appResumeRescueBar');
+  if (rescueBar) rescueBar.classList.add('hidden');
 
   try {
-    let extractedText = '';
+    const parsed = await window.PlanckResumeHelper.parseResumeFile(file);
+    if (window.__setAppLastUpload) window.__setAppLastUpload(file, parsed.arrayBuffer || null);
 
-    if (isPdf) {
-      if (!window.pdfjsLib) {
-        throw new Error('PDF parser is initializing. Please try again in a moment.');
-      }
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      
-      const pageTexts = [];
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
-        const textContent = await page.getTextContent();
-        const str = textContent.items.map(item => item.str).join(' ');
-        pageTexts.push(str);
-      }
-      extractedText = pageTexts.join('\n\n');
-    } else if (isDocx) {
-      if (!window.mammoth) {
-        throw new Error('DOCX parser is initializing. Please check your connection and try again.');
-      }
-      const arrayBuffer = await file.arrayBuffer();
-      const result = await mammoth.extractRawText({ arrayBuffer: arrayBuffer });
-      extractedText = result.value || '';
-    } else if (isDoc) {
-      throw new Error('Legacy .doc format detected. Please save/export your resume as .docx or .pdf for clean parsing.');
-    } else {
-      extractedText = await file.text();
+    if (parsed.isImage && window.__triggerAppResumeOcr) {
+      await window.__triggerAppResumeOcr();
+      return;
     }
 
-    if (!extractedText.trim()) {
-      throw new Error('No readable text found in the file.');
+    if (parsed.text) contextTextarea.value = parsed.text;
+
+    if (!parsed.quality.isValid) {
+      if (window.__showAppRescueBar) window.__showAppRescueBar(parsed.quality.warnings[0], parsed.isPdf);
+      uploadStatusBadge.className = 'text-xs bg-rose-100 text-rose-800 px-3 py-1.5 rounded-full font-medium flex items-center gap-1.5 mt-2';
+      uploadStatusBadge.innerHTML = `<i data-lucide="alert-circle" class="w-3.5 h-3.5 text-rose-600"></i> <span>${escapeHtml(file.name)} needs OCR or Quick Fill</span>`;
+      lucide.createIcons();
+      return;
     }
 
-    // Clean whitespace
-    extractedText = extractedText.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-    contextTextarea.value = extractedText;
+    if (parsed.quality.status === 'warning' && window.__showAppRescueBar) {
+      window.__showAppRescueBar(parsed.quality.warnings[0], parsed.isPdf);
+    }
 
-    const words = extractedText.split(/\s+/).filter(Boolean).length;
     uploadStatusBadge.className = 'text-xs bg-emerald-100 text-emerald-800 px-3 py-1.5 rounded-full font-medium flex items-center gap-1.5 mt-2';
-    uploadStatusBadge.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600"></i> <span>${escapeHtml(fileName)} (${words} words extracted)</span>`;
+    uploadStatusBadge.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600"></i> <span>${escapeHtml(file.name)} (${parsed.quality.wordCount} words extracted)</span>`;
     lucide.createIcons();
-
-    // Auto-save to server
-    await fetch('/api/context', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ context: extractedText })
-    });
-
-    contextSaveStatus.textContent = '✓ Active in AI context!';
-    setTimeout(() => {
-      contextSaveStatus.textContent = '';
-    }, 3000);
-
+    contextSaveStatus.textContent = '✓ Extracted! Click "Save Context" to save to your account.';
   } catch (err) {
     console.error('Failed to parse file:', err);
+    if (window.__showAppRescueBar) window.__showAppRescueBar((err.message || 'Parse error') + ' — Switch to Quick Fill or paste text.', false);
     uploadStatusBadge.className = 'text-xs bg-rose-100 text-rose-800 px-3 py-1.5 rounded-full font-medium flex items-center gap-1.5 mt-2';
     uploadStatusBadge.innerHTML = `<i data-lucide="alert-circle" class="w-3.5 h-3.5 text-rose-600"></i> <span>${escapeHtml(err.message)}</span>`;
     lucide.createIcons();
@@ -746,6 +850,10 @@ async function toggleRecording() {
 }
 
 async function startRecording() {
+  if (typeof window.__ensureAppResumeReady === 'function') {
+    const ready = await window.__ensureAppResumeReady(() => startRecording());
+    if (!ready) return;
+  }
   try {
     console.log('[Audio] Requesting user media...');
 
@@ -1076,6 +1184,13 @@ function handleWebSocketMessage(event) {
 
   if (data.type === 'transcript') {
     renderLiveTranscript(data.text, data.isFinal, data.speaker);
+  }
+
+  if (data.type === 'resume_required') {
+    const gate = document.getElementById('appResumeGateBanner');
+    if (gate) gate.classList.remove('hidden');
+    if (contextModal) contextModal.classList.remove('hidden');
+    return;
   }
 
   if (data.type === 'answer_start') {

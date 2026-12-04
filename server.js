@@ -1639,15 +1639,141 @@ function isAmendmentContinuation(chunk) {
 }
 
 // Candidate Context & Resume Grounding Ledger
-let candidateContext = process.env.CANDIDATE_CONTEXT || `
-Candidate Profile:
-- Name: Candidate
-- Role: Senior Software Engineer / Full Stack Developer
-- Core Skills: Java, Spring Boot, React, Next.js, Node.js, SQL, Microservices, Docker, Kubernetes, AWS.
-- Experience: 5+ years building scalable, high-performance distributed systems.
-`;
+// No fake hardcoded default resume — users must upload/paste a resume or fill Quick Profile (stored persistently per account).
+let candidateContext = (process.env.CANDIDATE_CONTEXT || '').trim();
 
-// Per-User In-Memory Cache: userId -> { context: string, compressedProfile?: string, targetRole: string, updatedAt: number }
+/**
+ * Compile structured Quick Fill blocks into a clean, grounded candidate profile.
+ * Requires at least targetRole + techStack (and recommends name + yearsExperience).
+ */
+function compileQuickProfile(qp) {
+  if (!qp || typeof qp !== 'object') return '';
+  const name = typeof qp.name === 'string' ? qp.name.trim() : '';
+  const targetRole = typeof qp.targetRole === 'string' ? qp.targetRole.trim() : '';
+  const years = typeof qp.yearsExperience === 'string' || typeof qp.yearsExperience === 'number'
+    ? String(qp.yearsExperience).trim()
+    : '';
+  const techStack = typeof qp.techStack === 'string' ? qp.techStack.trim() : '';
+  const highlights = typeof qp.highlights === 'string' ? qp.highlights.trim() : '';
+
+  if (!targetRole || !techStack) return '';
+  const lines = ['Candidate Profile (Quick Fill):'];
+  if (name) lines.push(`- Name: ${name}`);
+  lines.push(`- Role: ${targetRole}`);
+  if (years) lines.push(`- Experience: ${years}`);
+  lines.push(`- Core Tech Stack: ${techStack}`);
+  if (highlights) lines.push(`- Key Projects & Highlights: ${highlights}`);
+  return lines.join('\n');
+}
+
+/**
+ * Deterministic resume readability & quality check.
+ * Catches empty files, scanned image PDFs (<30 words), garbled font encoding, glued words, and spaced-out letters.
+ */
+function validateResumeQuality(rawText, quickProfile = null) {
+  const compiledQuick = compileQuickProfile(quickProfile);
+  if (compiledQuick) {
+    const qWords = compiledQuick.split(/\s+/).filter(Boolean).length;
+    if (qWords >= 10) {
+      return {
+        isValid: true,
+        status: 'good',
+        wordCount: qWords,
+        warnings: [],
+        isQuickProfile: true
+      };
+    }
+  }
+
+  const text = typeof rawText === 'string' ? rawText.trim() : '';
+  if (!text) {
+    return {
+      isValid: false,
+      status: 'empty',
+      wordCount: 0,
+      warnings: ['No resume found. Upload a file, paste key points, or fill Quick Profile.'],
+      isQuickProfile: false
+    };
+  }
+
+  const words = text.split(/\s+/).filter(Boolean);
+  const wordCount = words.length;
+  const warnings = [];
+
+  // Allow explicitly formatted Quick Fill text even when compact (15-29 words)
+  const isQuickProfileText = text.startsWith('Candidate Profile (Quick Fill):') && /Role:/i.test(text) && /Core Tech Stack:/i.test(text);
+  if (isQuickProfileText && wordCount >= 12) {
+    return { isValid: true, status: 'good', wordCount, warnings: [], isQuickProfile: true };
+  }
+
+  if (wordCount < 15) {
+    return {
+      isValid: false,
+      status: 'empty',
+      wordCount,
+      warnings: ['Almost no text was found (<15 words). If this is a scanned/image PDF, use "Fix with Vision OCR" or switch to Quick Fill.'],
+      isQuickProfile: false
+    };
+  }
+
+  // Check for garbled font encoding / replacement characters / binary ZIP junk
+  const garbledMatches = text.match(/[\uFFFD\x00-\x08\x0B\x0C\x0E-\x1F]|[^\x20-\x7E\r\n\t\u00A0-\u024F\u2010-\u2027\u2030-\u205E\u20AC\u2122\u25AA-\u25CF\u2713-\u2717]/g) || [];
+  const garbledRatio = garbledMatches.length / Math.max(1, text.length);
+  const replacementCharCount = (text.match(/\uFFFD/g) || []).length;
+  if (garbledRatio > 0.05 || replacementCharCount >= 5 || text.startsWith('PK\x03\x04')) {
+    return {
+      isValid: false,
+      status: 'unreadable',
+      wordCount,
+      warnings: ['This file parsed with garbled font encoding or binary data. Click "Fix with Vision OCR" or switch to Quick Fill / paste your key points.'],
+      isQuickProfile: false
+    };
+  }
+
+  if (wordCount < 30) {
+    return {
+      isValid: false,
+      status: 'unreadable',
+      wordCount,
+      warnings: [`Only ${wordCount} words were extracted (minimum 30 words needed). If this is a scanned PDF, click "Fix with Vision OCR" or fill the Quick Profile blocks.`],
+      isQuickProfile: false
+    };
+  }
+
+  // Check for spaced-out characters ("E X P E R I E N C E") or severely glued words ("SeniorSoftwareEngineer")
+  const singleCharWords = words.filter(w => /^[A-Za-z]$/.test(w)).length;
+  const singleCharRatio = singleCharWords / Math.max(1, wordCount);
+  const avgWordLen = words.reduce((acc, w) => acc + w.length, 0) / Math.max(1, wordCount);
+
+  if (singleCharRatio > 0.30) {
+    warnings.push('Extracted text has spaced-out letters (common in custom-font PDFs). Review the text below or click "Fix with Vision OCR".');
+  }
+  if (avgWordLen > 14) {
+    warnings.push('Words appear glued together without spaces. Review the preview or click "Fix with Vision OCR".');
+  }
+
+  // Soft check for resume signals (catches accidental uploads of unrelated docs without blocking valid short pastes)
+  const signalPatterns = [
+    /\b(experience|work history|employment|skills|technologies|education|projects|summary|profile)\b/i,
+    /\b(engineer|developer|architect|manager|analyst|designer|scientist|lead|senior|staff|fullstack|backend|frontend|devops|qa|consultant)\b/i,
+    /\b(20\d{2}|19\d{2}|present|years?)\b/i,
+    /\b(java|python|javascript|typescript|react|node|spring|aws|azure|gcp|sql|postgres|kafka|redis|docker|kubernetes|c\+\+|go|golang|rust|angular|vue|\.net|swift|kotlin|terraform|spark)\b/i
+  ];
+  const matchedSignals = signalPatterns.filter(re => re.test(text)).length;
+  if (matchedSignals < 2) {
+    warnings.push('This text has few resume signals (role, skills, dates). Make sure your actual work history and tech stack are included.');
+  }
+
+  return {
+    isValid: true,
+    status: warnings.length > 0 ? 'warning' : 'good',
+    wordCount,
+    warnings,
+    isQuickProfile: false
+  };
+}
+
+// Per-User In-Memory Cache: userId -> { context: string, compressedProfile?: string, targetRole: string, jobDescription?: string, quickProfile?: object|null, updatedAt: number }
 const userContextMap = new Map();
 let profilesHasResumeColumns = true; // Auto-disables cleanly if public.profiles lacks resume_context/compressed_profile columns
 
@@ -1718,41 +1844,70 @@ app.get('/api/context', async (req, res) => {
   const roomId = req.query.roomId;
   let callerUser = null;
 
+  const buildResponse = (ctx, role, source, isUserSpecific, extras = {}) => {
+    const cleanCtx = typeof ctx === 'string' ? ctx.trim() : '';
+    const compressed = typeof extras.compressedProfile === 'string' ? extras.compressedProfile.trim() : '';
+    const quickProfile = extras.quickProfile || null;
+    const jobDescription = typeof extras.jobDescription === 'string' ? extras.jobDescription.trim() : '';
+    const quality = validateResumeQuality(compressed || cleanCtx, quickProfile);
+    return {
+      context: cleanCtx,
+      compressedProfile: compressed,
+      targetRole: role || '',
+      jobDescription,
+      quickProfile,
+      hasValidResume: quality.isValid,
+      quality,
+      source,
+      isUserSpecific
+    };
+  };
+
   if ((token || refreshToken) && supabase) {
     try {
       const authData = await getAuthenticatedUser(token, refreshToken);
       if (authData && authData.user) {
         callerUser = authData.user;
         const uId = authData.user.id;
+        const meta = authData.user.user_metadata || {};
+        const metaJd = typeof meta.job_description === 'string' ? meta.job_description : '';
+        const metaQuick = meta.quick_profile && typeof meta.quick_profile === 'object' ? meta.quick_profile : null;
+
         const cached = userContextMap.get(uId);
-        if (cached && (cached.context || cached.targetRole)) {
-          return res.json({
-            context: cached.context,
-            targetRole: cached.targetRole || '',
-            source: 'user_cache',
-            isUserSpecific: true
-          });
+        if (cached && (cached.context || cached.compressedProfile || cached.targetRole)) {
+          if (!cached.jobDescription && metaJd) cached.jobDescription = metaJd;
+          if (!cached.quickProfile && metaQuick) cached.quickProfile = metaQuick;
+          return res.json(buildResponse(cached.context, cached.targetRole, 'user_cache', true, {
+            compressedProfile: cached.compressedProfile,
+            jobDescription: cached.jobDescription,
+            quickProfile: cached.quickProfile
+          }));
         }
         const dbProfile = await loadUserResumeFromDb(uId);
-        if (dbProfile && (dbProfile.context || dbProfile.targetRole)) {
-          return res.json({
-            context: dbProfile.context,
-            targetRole: dbProfile.targetRole || '',
-            source: 'profiles_db',
-            isUserSpecific: true
-          });
+        if (dbProfile && (dbProfile.context || dbProfile.compressedProfile || dbProfile.targetRole)) {
+          dbProfile.jobDescription = metaJd;
+          dbProfile.quickProfile = metaQuick;
+          userContextMap.set(uId, dbProfile);
+          return res.json(buildResponse(dbProfile.context, dbProfile.targetRole, 'profiles_db', true, {
+            compressedProfile: dbProfile.compressedProfile,
+            jobDescription: metaJd,
+            quickProfile: metaQuick
+          }));
         }
-        const meta = authData.user.user_metadata;
-        if (meta && (meta.candidate_context || meta.target_role)) {
-          const uContext = meta.candidate_context || candidateContext;
-          const uRole = meta.target_role || '';
-          userContextMap.set(uId, { context: uContext, targetRole: uRole, updatedAt: Date.now() });
-          return res.json({
+        if (meta && (meta.candidate_context || meta.target_role || metaQuick)) {
+          const uContext = meta.candidate_context || compileQuickProfile(metaQuick) || '';
+          const uRole = meta.target_role || (metaQuick && metaQuick.targetRole) || '';
+          userContextMap.set(uId, {
             context: uContext,
             targetRole: uRole,
-            source: 'user_profile',
-            isUserSpecific: true
+            jobDescription: metaJd,
+            quickProfile: metaQuick,
+            updatedAt: Date.now()
           });
+          return res.json(buildResponse(uContext, uRole, 'user_profile', true, {
+            jobDescription: metaJd,
+            quickProfile: metaQuick
+          }));
         }
       }
     } catch (e) {
@@ -1766,18 +1921,21 @@ app.get('/api/context', async (req, res) => {
     const isOwner = callerUser && (roomId === getAccountRoomId(callerUser.id, 'user') || roomId === getAccountRoomId(callerUser.id, 'recruiter'));
     if (!isPrivateAccountRoom || isOwner) {
       const room = liveRooms.get(roomId);
-      if (room.candidateContext || room.targetRole) {
-        return res.json({
-          context: room.candidateContext || candidateContext,
-          targetRole: room.targetRole || '',
-          source: 'room',
-          isUserSpecific: false
-        });
+      if (room.candidateContext || room.compressedProfile || room.targetRole) {
+        return res.json(buildResponse(room.candidateContext || '', room.targetRole || '', 'room', false, {
+          compressedProfile: room.compressedProfile || '',
+          jobDescription: room.jobDescription || '',
+          quickProfile: room.quickProfile || null
+        }));
       }
     }
   }
 
-  return res.json({ context: candidateContext, targetRole: '', source: 'default', isUserSpecific: false });
+  if (candidateContext) {
+    return res.json(buildResponse(candidateContext, '', 'env_default', false));
+  }
+
+  return res.json(buildResponse('', '', 'none', false));
 });
 
 // High-Density 250-Token Resume Profile Distiller (Item 3)
@@ -1842,9 +2000,9 @@ STRICT GROUNDING RULES:
 }
 
 app.post('/api/context', async (req, res) => {
-  const { context, targetRole, roomId } = req.body;
-  if (context === undefined && targetRole === undefined) {
-    return res.status(400).json({ error: 'Context or targetRole is required' });
+  const { context, targetRole, jobDescription, quickProfile, roomId } = req.body || {};
+  if (context === undefined && targetRole === undefined && quickProfile === undefined && jobDescription === undefined) {
+    return res.status(400).json({ ok: false, error: 'Resume text or Quick Fill profile is required.' });
   }
 
   const authHeader = req.headers.authorization;
@@ -1852,8 +2010,45 @@ app.post('/api/context', async (req, res) => {
   const token = req.cookies?.auth_token || bearerToken;
   const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'] || req.query.refreshToken;
 
-  const cleanContext = typeof context === 'string' ? context.trim() : '';
-  const cleanRole = typeof targetRole === 'string' ? targetRole.trim() : '';
+  const cleanQuickProfile = (quickProfile && typeof quickProfile === 'object') ? {
+    name: typeof quickProfile.name === 'string' ? quickProfile.name.trim().slice(0, 120) : '',
+    targetRole: typeof quickProfile.targetRole === 'string' ? quickProfile.targetRole.trim().slice(0, 160) : '',
+    yearsExperience: (typeof quickProfile.yearsExperience === 'string' || typeof quickProfile.yearsExperience === 'number')
+      ? String(quickProfile.yearsExperience).trim().slice(0, 60) : '',
+    techStack: typeof quickProfile.techStack === 'string' ? quickProfile.techStack.trim().slice(0, 600) : '',
+    highlights: typeof quickProfile.highlights === 'string' ? quickProfile.highlights.trim().slice(0, 2000) : ''
+  } : null;
+
+  const compiledQuick = compileQuickProfile(cleanQuickProfile);
+  const rawProvidedContext = typeof context === 'string' ? context.trim() : '';
+  const cleanContext = rawProvidedContext || compiledQuick;
+  const cleanRole = (typeof targetRole === 'string' && targetRole.trim())
+    ? targetRole.trim().slice(0, 160)
+    : (cleanQuickProfile?.targetRole || '');
+  const cleanJobDescription = typeof jobDescription === 'string' ? jobDescription.trim().slice(0, 3000) : '';
+
+  const quality = validateResumeQuality(cleanContext, cleanQuickProfile);
+  if (!quality.isValid) {
+    return res.status(400).json({
+      ok: false,
+      hasValidResume: false,
+      quality,
+      error: quality.warnings[0] || 'Please upload a readable resume, paste key points (30+ words), or fill Quick Profile.'
+    });
+  }
+
+  // Synchronously distill profile (with 4s safety timeout) so user gets immediate "What AI Understood" confirmation
+  let compressed = '';
+  try {
+    if (!isTestEnv) {
+      compressed = await Promise.race([
+        distillResumeProfile(cleanContext, cleanRole),
+        new Promise((resolve) => setTimeout(() => resolve(''), 4000))
+      ]);
+    }
+  } catch (e) {
+    console.warn('[Resume Distiller Sync Warning]:', e.message);
+  }
 
   let userSaved = false;
   let activeUserId = null;
@@ -1864,28 +2059,34 @@ app.post('/api/context', async (req, res) => {
       if (authData && authData.user) {
         activeUserId = authData.user.id;
         const ctxEntry = {
-          context: cleanContext || candidateContext,
+          context: cleanContext,
+          compressedProfile: compressed || '',
           targetRole: cleanRole,
+          jobDescription: cleanJobDescription,
+          quickProfile: compiledQuick ? cleanQuickProfile : null,
           updatedAt: Date.now()
         };
         userContextMap.set(activeUserId, ctxEntry);
         broadcastUserContextToCluster(activeUserId, ctxEntry);
 
-        // 1. Primary persistent storage: full resume in public.profiles (zero JWT cookie bloat, survives all deploys)
+        // 1. Primary persistent storage: full resume + distilled profile in public.profiles (survives all deploys)
         const savedToProfiles = await saveUserResumeToDb(activeUserId, {
           resumeContext: cleanContext,
+          compressedProfile: compressed || undefined,
           targetRole: cleanRole
         });
 
-        // 2. Keep target_role (and compact fallback snippet only if profiles columns aren't migrated yet) in user_metadata
+        // 2. Persist target_role, job_description, quick_profile (and compact resume fallback if needed) in user_metadata
         try {
           await supabase.auth.admin.updateUserById(activeUserId, {
             user_metadata: {
               ...authData.user.user_metadata,
               candidate_context: savedToProfiles
-                ? (cleanContext ? cleanContext.slice(0, 200) : '')
-                : (cleanContext ? cleanContext.slice(0, 1200) : ''),
-              target_role: cleanRole
+                ? (compressed || cleanContext).slice(0, 300)
+                : (compressed || cleanContext).slice(0, 1200),
+              target_role: cleanRole,
+              job_description: cleanJobDescription.slice(0, 2500),
+              quick_profile: compiledQuick ? cleanQuickProfile : null
             }
           });
         } catch (metaErr) {
@@ -1893,68 +2094,108 @@ app.post('/api/context', async (req, res) => {
         }
 
         userSaved = true;
-        console.log(`[Resume Context Updated] User: ${authData.user.email} | Target: ${cleanRole || 'N/A'} | PersistedToProfiles: ${savedToProfiles}`);
+        console.log(`[Resume Context Updated] User: ${authData.user.email} | Target: ${cleanRole || 'N/A'} | JD: ${cleanJobDescription ? cleanJobDescription.length + 'c' : 'none'} | PersistedToProfiles: ${savedToProfiles}`);
       }
     } catch (e) {
       console.warn('[Post Context Auth Error]:', e.message);
     }
   }
 
-  // If in a live room, also attach directly to the active room (with IDOR protection)
+  // Attach directly to active room (with IDOR protection) — NEVER mutate global candidateContext across users
   if (roomId && liveRooms.has(roomId)) {
     const isPrivateAccountRoom = roomId.startsWith('user_') || roomId.startsWith('recruiter_');
     const isOwner = activeUserId && (roomId === getAccountRoomId(activeUserId, 'user') || roomId === getAccountRoomId(activeUserId, 'recruiter'));
     if (!isPrivateAccountRoom || isOwner) {
       const room = liveRooms.get(roomId);
-      if (cleanContext) room.candidateContext = cleanContext;
-      if (cleanRole) room.targetRole = cleanRole;
+      room.candidateContext = cleanContext;
+      room.compressedProfile = compressed || '';
+      room.targetRole = cleanRole;
+      room.jobDescription = cleanJobDescription;
+      room.quickProfile = compiledQuick ? cleanQuickProfile : null;
     }
-  }
-
-  if (!userSaved && cleanContext) {
-    candidateContext = cleanContext;
-  }
-
-  // Asynchronously distill profile for sub-150ms streaming TTFT while preserving ALL employers & real metrics
-  if (cleanContext) {
-    distillResumeProfile(cleanContext, cleanRole).then(async (compressed) => {
-      if (compressed) {
-        if (activeUserId && userContextMap.has(activeUserId)) {
-          const entry = userContextMap.get(activeUserId);
-          entry.compressedProfile = compressed;
-          broadcastUserContextToCluster(activeUserId, entry);
-        }
-        if (roomId && liveRooms.has(roomId)) {
-          liveRooms.get(roomId).compressedProfile = compressed;
-        }
-        if (activeUserId) {
-          const savedCompressed = await saveUserResumeToDb(activeUserId, { compressedProfile: compressed });
-          // If public.profiles columns aren't migrated yet, store the distilled profile (<=1200 chars) in user_metadata
-          // so all employers/projects survive deploys instead of chopping raw header text at 300 chars!
-          if (!savedCompressed && supabase && !supabase.isMock && supabase.auth?.admin?.updateUserById) {
-            try {
-              const { data: uRes } = await supabase.auth.admin.getUserById(activeUserId);
-              const existingMeta = uRes?.user?.user_metadata || {};
-              await supabase.auth.admin.updateUserById(activeUserId, {
-                user_metadata: {
-                  ...existingMeta,
-                  candidate_context: compressed.slice(0, 1200)
-                }
-              });
-            } catch (e) {}
-          }
-        }
-        console.log(`[Resume Distiller] Cached compressed profile (${compressed.length} chars) for room "${roomId || 'default'}"`);
-      }
-    }).catch(e => console.warn('[Resume Distiller Error]:', e.message));
   }
 
   return res.json({
     ok: true,
-    message: userSaved ? 'Personal career profile saved to your account!' : 'Context updated successfully',
-    isUserSpecific: userSaved,
-    targetRole: cleanRole
+    hasValidResume: true,
+    quality,
+    distilledPreview: compressed || cleanContext.slice(0, 600),
+    context: cleanContext,
+    targetRole: cleanRole,
+    jobDescription: cleanJobDescription,
+    quickProfile: compiledQuick ? cleanQuickProfile : null,
+    message: userSaved ? 'Personal career profile saved to your account!' : 'Context updated for this session',
+    isUserSpecific: userSaved
   });
+});
+
+// Vision OCR Fallback for scanned/image PDFs or broken-font resumes (reuses Groq Vision qwen/qwen3.8-27b)
+app.post('/api/resume/ocr', async (req, res) => {
+  const { images, fileName } = req.body || {};
+  if (!Array.isArray(images) || images.length === 0 || images.length > 3) {
+    return res.status(400).json({ ok: false, error: 'Please provide 1 to 3 resume page images for Vision OCR.' });
+  }
+
+  // Require valid authenticated session in non-test environments to prevent unauthenticated Vision API abuse
+  if (!isTestEnv && supabase && !supabase.isMock) {
+    const authHeader = req.headers.authorization;
+    const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+    const token = req.cookies?.auth_token || bearerToken;
+    const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'];
+    const authData = (token || refreshToken) ? await getAuthenticatedUser(token, refreshToken) : null;
+    if (!authData || !authData.user) {
+      return res.status(401).json({ ok: false, error: 'Please sign in to use Vision OCR resume rescue.' });
+    }
+  }
+
+  for (const img of images) {
+    if (typeof img !== 'string' || !img.startsWith('data:image/') || img.length > 5_500_000) {
+      return res.status(400).json({ ok: false, error: 'Invalid or oversized image payload (max ~4MB per page).' });
+    }
+  }
+
+  const visionClient = groqInstances.length > 0 ? groqInstances[currentGroqKeyIdx % groqInstances.length] : (activeGroq || masterGroq);
+  if (!visionClient) {
+    return res.status(503).json({ ok: false, error: 'Vision OCR is temporarily unavailable. Please paste your resume or use Quick Fill.' });
+  }
+
+  try {
+    const userContent = [
+      {
+        type: 'text',
+        text: `Transcribe ALL text from this resume (${fileName || 'uploaded resume'}) accurately in clean reading order. Preserve the candidate's name, role, dates, every employer/company name, technical skills, and bullet points. Output ONLY clean plain text—no markdown code fences, no commentary.`
+      },
+      ...images.map((url) => ({ type: 'image_url', image_url: { url } }))
+    ];
+
+    const completion = await visionClient.chat.completions.create({
+      model: 'qwen/qwen3.8-27b',
+      messages: [
+        { role: 'system', content: 'You are a high-accuracy OCR engine for software engineering resumes. Extract every real word faithfully without inventing or omitting anything.' },
+        { role: 'user', content: userContent }
+      ],
+      max_tokens: 2200,
+      temperature: 0.05
+    });
+
+    const extractedText = (completion.choices?.[0]?.message?.content || '').trim();
+    const quality = validateResumeQuality(extractedText);
+    if (!extractedText) {
+      return res.status(422).json({ ok: false, error: 'Vision OCR could not read text from this image. Please use Quick Fill or paste your resume.' });
+    }
+
+    return res.json({
+      ok: true,
+      text: extractedText,
+      quality
+    });
+  } catch (err) {
+    console.error('[Resume OCR Error]:', err.message);
+    return res.status(502).json({
+      ok: false,
+      error: 'Vision OCR failed to process this file. Please paste your key points or switch to Quick Fill.'
+    });
+  }
 });
 
 // GET /api/user/phone - Retrieve user's tied phone number and account rooms
@@ -7397,16 +7638,15 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     const maxWords = isConcise ? 80 : 200;
     const maxTokensToGenerate = isConcise ? 145 : 295;
 
+  // Fast-track logistical checks (e.g. "Can you hear me?", "Can you see my screen?", "Thank you")
+  if (isLogisticalOrSmallTalk(question)) {
+    const quickResponse = getLogisticalQuickResponse(question);
     broadcast({
       type: 'answer_start',
       question: question,
       timestamp: new Date().toISOString(),
       answerStyle: isConcise ? 'short' : 'deep'
     });
-
-  // Fast-track logistical checks (e.g. "Can you hear me?", "Can you see my screen?") without dumping 180-word essays
-  if (isLogisticalOrSmallTalk(question)) {
-    const quickResponse = getLogisticalQuickResponse(question);
     if (room && !silent) {
       room.currentAnswer = quickResponse;
       room.history.push({
@@ -7423,33 +7663,67 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     return quickResponse;
   }
 
-  // Resolve user-specific or room-specific resume profile
+  // Resolve user-specific or room-specific resume profile + optional target job description
   let activeContext = candidateContext;
   let activeTargetRole = '';
   let activeCompressedProfile = '';
+  let activeJobDescription = '';
 
   if (room) {
-    if (room.compressedProfile) {
-      activeCompressedProfile = room.compressedProfile;
-    }
+    if (room.compressedProfile) activeCompressedProfile = room.compressedProfile;
+    if (room.jobDescription) activeJobDescription = room.jobDescription;
+
     if (room.authUser && !userContextMap.has(room.authUser.id)) {
       await loadUserResumeFromDb(room.authUser.id);
     }
     if (room.authUser && userContextMap.has(room.authUser.id)) {
       const uc = userContextMap.get(room.authUser.id);
       activeContext = uc.context || activeContext;
-      activeTargetRole = uc.targetRole || '';
+      activeTargetRole = uc.targetRole || activeTargetRole;
       activeCompressedProfile = uc.compressedProfile || activeCompressedProfile;
-    } else if (room.authUser?.user_metadata?.candidate_context) {
-      activeContext = room.authUser.user_metadata.candidate_context;
-      activeTargetRole = room.authUser.user_metadata.target_role || '';
+      activeJobDescription = uc.jobDescription || activeJobDescription;
+    } else if (room.authUser?.user_metadata?.candidate_context || room.authUser?.user_metadata?.quick_profile) {
+      const meta = room.authUser.user_metadata;
+      activeContext = meta.candidate_context || compileQuickProfile(meta.quick_profile) || activeContext;
+      activeTargetRole = meta.target_role || (meta.quick_profile && meta.quick_profile.targetRole) || activeTargetRole;
     } else if (room.candidateContext) {
       activeContext = room.candidateContext;
-      activeTargetRole = room.targetRole || '';
+      activeTargetRole = room.targetRole || activeTargetRole;
+    }
+    if (!activeJobDescription && room.authUser?.user_metadata?.job_description) {
+      activeJobDescription = room.authUser.user_metadata.job_description;
     }
   }
 
+  const profileQuality = validateResumeQuality(activeCompressedProfile || activeContext);
+  if (!profileQuality.isValid) {
+    console.log(`[Resume Gate] Blocked answer generation for room "${roomId}" — no valid resume/quick profile saved.`);
+    broadcast({
+      type: 'resume_required',
+      question: question,
+      message: 'Please upload your resume or fill Quick Profile once to unlock personalized AI answers.'
+    });
+    return '';
+  }
+
+  broadcast({
+    type: 'answer_start',
+    question: question,
+    timestamp: new Date().toISOString(),
+    answerStyle: isConcise ? 'short' : 'deep'
+  });
+
   const optimizedContext = getOptimizedCandidateContext(activeContext, activeTargetRole, activeCompressedProfile);
+
+  // Separate Target Job Description block (strictly fenced from Candidate Profile so the LLM never fabricates missing skills)
+  let jobDescriptionContext = '';
+  if (activeJobDescription && activeJobDescription.trim()) {
+    jobDescriptionContext = `
+TARGET JOB DESCRIPTION (FRAMING LENS ONLY — DO NOT HALLUCINATE MISSING SKILLS):
+${activeJobDescription.trim().slice(0, 2200)}
+STRICT JD GROUNDING RULE: Emphasize real overlapping skills and experience from the Candidate Profile above. NEVER claim you used a tool, language, framework, or certification from the Job Description if it does NOT appear in the Candidate Profile—if asked about a JD requirement you lack, be briefly honest ("I haven't used X in production yet, though I've worked closely with Y...") and pivot to your closest real experience.
+`;
+  }
 
   // Multi-Turn Stateful Narrative Continuity Ledger (Rolling last 5 questions)
   let narrativeContext = '';
@@ -7506,8 +7780,9 @@ ADAPTIVE LENGTH & INTENT ROUTING (CRITICAL — MATCH THE QUESTION TYPE):
 
 ANTI-AI DETECTION & NATURAL HUMAN SPEECH RULES (MANDATORY):
 - Talk like a real senior engineer explaining something out loud to a coworker over coffee or Zoom—NEVER like a written essay, textbook, or blog post.
-- STOP TALKING ONCE YOU MAKE THE POINT: NEVER tack a tidy wrap-up clause onto the end of sentences (", ensuring...", ", which is crucial for...", ", which was critical for...", ", keeping the system resilient", ", maintaining high availability", ", aligns well with the market").
+- STOP TALKING ONCE YOU MAKE THE POINT: NEVER tack a tidy participial wrap-up onto the end of sentences (FORBIDDEN endings: ", ensuring...", ", keeping the system resilient...", ", keeping the pipeline resilient...", ", keeping the system responsive...", ", which is crucial for...", ", which was critical for...", ", maintaining high availability", ", aligns well with the market", "That experience taught me the importance of..."). End directly on the concrete action or outcome.
 - ZERO ESSAY TRANSITIONS: NEVER write "For instance,", "On the other hand,", "Furthermore,", "Moreover,", "In addition,", "Additionally,", or "Consequently,". Use plain spoken connectors instead ("So...", "With that...", "The catch is...", "Basically...", "When that happens...").
+- ZERO RAW CODE SYNTAX IN SPOKEN ANSWERS: NEVER write inline code, semicolons, or method-call syntax like "self = AopContext.currentProxy(); self.foo()" or "(e.g., ...)". Explain mechanisms in clean everyday spoken words you would actually say aloud.
 - MIX SENTENCE LENGTHS NATURALLY: pair short punchy spoken lines ("HashMap isn't thread-safe at all.", "That's the main trade-off.") with normal conversational explanation, using contractions ("I'm", "it's", "doesn't", "we'd", "didn't") and real engineering verbs ("grabs a lock", "falls over", "gets backed up", "retries").
 - SPOKEN VOICE CALIBRATION EXAMPLES (MATCH THIS EXACT HUMAN CADENCE):
   * Technical ("Pessimistic vs optimistic locking?"): "Pessimistic locking grabs a row lock right when you read it, so nobody else can touch that row until you commit. It's great for payments where collisions get messy. Optimistic doesn't lock up front—it just checks a version column on save and fails if someone beat you to it. You get way better throughput that way, as long as you handle retries."
@@ -7521,9 +7796,9 @@ ANTI-AI DETECTION & NATURAL HUMAN SPEECH RULES (MANDATORY):
 SPEECH-TO-TEXT RESILIENCE:
 - The transcript may contain phonetic errors (e.g., "weight" -> "wait", "threats" -> "threads", "beam" -> "bean", "cash" -> "cache", "cue" -> "queue", "sharing" -> "sharding", "sink" -> "sync", "dot net" -> ".NET"). Interpret in software engineering context.
 - If the interviewer rambled for 40+ seconds before asking their real question at the end, focus directly on the actual question(s) they asked.
-Candidate Profile:
+Candidate Profile (STRICT GROUND TRUTH — ONLY CLAIM SKILLS & EXPERIENCE LISTED HERE):
 ${optimizedContext}
-${narrativeContext}
+${jobDescriptionContext}${narrativeContext}
 ${steeringPrompt}`
     },
     {
@@ -7543,6 +7818,7 @@ ${steeringPrompt}`
       INFERENCE_TIERS.push({
         client: masterCerebras,
         model: 'qwen-3.8-27b',
+        isCerebras: true,
         label: 'Cerebras qwen-3.8-27b (Wafer-Scale, 0-Reasoning)'
       });
     }
@@ -7558,6 +7834,7 @@ ${steeringPrompt}`
         INFERENCE_TIERS.push({
           client: groqClient,
           model: groqPrimaryModels[gIdx],
+          isCerebras: false,
           label: `Groq ${groqPrimaryModels[gIdx]} (Key ${((currentGroqKeyIdx + gIdx) % groqPoolLen) + 1})`
         });
       }
@@ -7568,6 +7845,7 @@ ${steeringPrompt}`
       INFERENCE_TIERS.push({
         client: masterCerebras,
         model: 'gpt-oss-120b',
+        isCerebras: true,
         label: 'Cerebras gpt-oss-120b (Wafer-Scale 120B)'
       });
     }
@@ -7607,13 +7885,25 @@ ${steeringPrompt}`
         }
       }, ttftTimeoutMs);
 
-      const stream = await clientToUse.chat.completions.create({
+      // Reasoning models (openai/gpt-oss-120b, openai/gpt-oss-20b) count hidden reasoning tokens against max_tokens.
+      // Force low reasoning effort + sufficient headroom so Groq failover tiers never emit 0 content tokens.
+      const isGptOssModel = /gpt-oss/i.test(modelToUse);
+      const isCerebrasTier = tier.isCerebras === true || clientToUse === masterCerebras;
+      const effectiveMaxTokens = isGptOssModel
+        ? Math.max(maxTokensToGenerate, isConcise ? 450 : 700)
+        : maxTokensToGenerate;
+      const completionReq = {
         model: modelToUse,
         messages: messages,
         stream: true,
         temperature: 0.36,
-        max_tokens: maxTokensToGenerate,
-      }, { signal: tierController.signal });
+        max_tokens: effectiveMaxTokens,
+      };
+      if (isGptOssModel && !isCerebrasTier) {
+        completionReq.reasoning_effort = 'low';
+      }
+
+      const stream = await clientToUse.chat.completions.create(completionReq, { signal: tierController.signal });
 
       let tokenIndex = 0;
       let hasHitCap = false;
@@ -7972,6 +8262,8 @@ module.exports = {
   cleanQuestionForLLM,
   isLogisticalOrSmallTalk,
   getLogisticalQuickResponse,
+  compileQuickProfile,
+  validateResumeQuality,
   generateInstantAnswer,
   DODO_PRODUCTS,
   processedDodoWebhookIds,

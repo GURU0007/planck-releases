@@ -8,9 +8,11 @@
   <meta http-equiv="Expires" content="0">
   <title>planck.ai — Recruiter Phone Screen Copilot</title>
   
-  <!-- PDF.js & Mammoth for Resume Parsing -->
+  <!-- PDF.js, Mammoth & Shared Resume Helper for Resume Parsing -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
+  <script>if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+  <script src="/resume_helper.js?v=1.0"></script>
 
   <!-- Google Fonts: Inter (Optical Size Variable) & JetBrains Mono (OpenAI & Linear Standard) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -596,31 +598,65 @@
     </div>
   </div>
 
-  <!-- RESUME CONTEXT MODAL -->
+  <!-- RESUME / QUICK-FILL / JD CONTEXT MODAL -->
   <div id="resumeModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-800 p-5 sm:p-6 space-y-4 text-white">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold text-white flex items-center gap-2">
-          <i data-lucide="file-up" class="w-5 h-5 text-indigo-400"></i>
-          <span>Upload Resume &amp; Candidate Context</span>
-        </h3>
-        <button id="closeResumeModalBtn" class="text-slate-400 hover:text-white p-1 rounded-lg">
+    <div class="bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-800 p-5 space-y-3.5 text-white max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <div>
+          <h3 class="text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="file-up" class="w-5 h-5 text-indigo-400"></i>
+            <span>Resume &amp; Candidate Profile</span>
+          </h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">Saved permanently to your account &bull; never asked again once set</p>
+        </div>
+        <button id="closeResumeModalBtn" class="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
 
-      <p class="text-xs text-slate-400">
-        Planck aligns recruiter answers to your actual experience, previous company accomplishments, and target compensation.
-      </p>
-
-      <div class="space-y-2">
-        <input type="file" id="resumeFileInput" accept=".pdf,.docx,.txt" class="block w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer" />
-        <textarea id="resumeTextarea" rows="6" placeholder="Or paste your resume, key projects, and salary requirements here..." class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+      <div id="recruiterResumeGateBanner" class="hidden rounded-xl bg-amber-950/50 border border-amber-600/50 px-3 py-2 text-[11px] text-amber-200 leading-relaxed">
+        <strong class="text-amber-300">One-time setup required:</strong> Upload your resume, paste key points, or fill Quick Profile once so Planck answers recruiter calls accurately.
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-2">
-        <button id="saveResumeBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-xl text-xs transition shadow-md">
-          Save Context
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <button type="button" id="recTabUploadBtn" onclick="switchRecruiterProfileTab('upload')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition cursor-pointer">Upload / Paste Resume</button>
+        <button type="button" id="recTabQuickBtn" onclick="switchRecruiterProfileTab('quick')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition cursor-pointer">Quick Fill Blocks</button>
+      </div>
+
+      <!-- TAB 1: UPLOAD / PASTE -->
+      <div id="recUploadTabPane" class="space-y-2.5">
+        <input type="file" id="resumeFileInput" accept=".docx,.pdf,.doc,.txt,.md,.png,.jpg,.jpeg,.webp" class="block w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer" />
+        <div id="recResumeRescueBar" class="hidden rounded-xl bg-rose-950/40 border border-rose-700/50 p-2.5 space-y-2">
+          <p id="recResumeRescueMsg" class="text-[11px] text-rose-200"></p>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" id="recRunOcrBtn" onclick="triggerRecruiterResumeOcr()" class="hidden px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer">Auto-Fix with Vision OCR</button>
+            <button type="button" onclick="switchRecruiterProfileTab('quick')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">Use Quick Fill Blocks</button>
+          </div>
+        </div>
+        <textarea id="resumeTextarea" rows="5" placeholder="Uploaded resume appears here — or paste your resume, key projects, and target rate (30+ words)..." class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+      </div>
+
+      <!-- TAB 2: QUICK FILL -->
+      <div id="recQuickTabPane" class="hidden space-y-2">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input id="recQuickName" type="text" placeholder="Your Name *" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+          <input id="recQuickYears" type="text" placeholder="Years of Experience (e.g. 6 years) *" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+        </div>
+        <input id="recQuickRole" type="text" placeholder="Role / Title (e.g. Senior Java Fullstack Engineer) *" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+        <input id="recQuickStack" type="text" placeholder="Core Tech Stack (e.g. Java, Spring Boot, React, AWS, Kafka, SQL) *" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+        <textarea id="recQuickHighlights" rows="3" placeholder="Key projects, recent companies, or target rate (Optional)" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"></textarea>
+      </div>
+
+      <!-- Optional Job Description -->
+      <details class="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2">
+        <summary class="text-[11px] font-semibold text-indigo-300 cursor-pointer select-none">+ Target Job Description (Optional)</summary>
+        <textarea id="recJobDescriptionInput" rows="3" placeholder="Paste the job description for this call (Planck highlights matching skills without inventing missing ones)..." class="w-full mt-2 bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"></textarea>
+      </details>
+
+      <div class="flex items-center justify-between pt-1">
+        <span id="recResumeStatus" class="text-xs text-emerald-400 font-medium"></span>
+        <button id="saveResumeBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-xl text-xs transition shadow-md cursor-pointer">
+          Save to Account
         </button>
       </div>
     </div>
@@ -1362,44 +1398,162 @@
       })
       .catch(() => {});
 
-    // Resume Modal Logic
-    if (openResumeModalBtn) openResumeModalBtn.onclick = () => resumeModal.classList.remove('hidden');
+    // Resume, Quick-Fill & JD Modal Logic (Persisted Once Per Account)
+    let recActiveProfileTab = 'upload';
+    let recLastUploadedFile = null;
+    let recLastUploadedBuffer = null;
+
+    function switchRecruiterProfileTab(tab) {
+      recActiveProfileTab = (tab === 'quick') ? 'quick' : 'upload';
+      const upBtn = document.getElementById('recTabUploadBtn');
+      const qBtn = document.getElementById('recTabQuickBtn');
+      const upPane = document.getElementById('recUploadTabPane');
+      const qPane = document.getElementById('recQuickTabPane');
+      const activeCls = 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition cursor-pointer';
+      const inactiveCls = 'px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition cursor-pointer';
+      if (upBtn) upBtn.className = recActiveProfileTab === 'upload' ? activeCls : inactiveCls;
+      if (qBtn) qBtn.className = recActiveProfileTab === 'quick' ? activeCls : inactiveCls;
+      if (upPane) upPane.classList.toggle('hidden', recActiveProfileTab !== 'upload');
+      if (qPane) qPane.classList.toggle('hidden', recActiveProfileTab !== 'quick');
+    }
+    window.switchRecruiterProfileTab = switchRecruiterProfileTab;
+
+    function showRecRescueBar(msg, allowOcr) {
+      const bar = document.getElementById('recResumeRescueBar');
+      const msgEl = document.getElementById('recResumeRescueMsg');
+      const ocrBtn = document.getElementById('recRunOcrBtn');
+      if (msgEl) msgEl.textContent = msg || '';
+      if (ocrBtn) ocrBtn.classList.toggle('hidden', !allowOcr);
+      if (bar) bar.classList.remove('hidden');
+    }
+
+    async function triggerRecruiterResumeOcr() {
+      if (!recLastUploadedFile || !window.PlanckResumeHelper) return;
+      const ocrBtn = document.getElementById('recRunOcrBtn');
+      const statusEl = document.getElementById('recResumeStatus');
+      if (ocrBtn) { ocrBtn.disabled = true; ocrBtn.textContent = 'Running Vision OCR...'; }
+      if (statusEl) { statusEl.className = 'text-xs text-indigo-300 font-medium'; statusEl.textContent = 'Reading resume via Vision OCR...'; }
+      try {
+        const res = await window.PlanckResumeHelper.runVisionOcrForFile(recLastUploadedFile, recLastUploadedBuffer);
+        if (resumeTextarea) resumeTextarea.value = res.text || '';
+        const bar = document.getElementById('recResumeRescueBar');
+        if (bar) bar.classList.add('hidden');
+        if (statusEl) { statusEl.className = 'text-xs text-emerald-400 font-medium'; statusEl.textContent = '✓ OCR complete! Click "Save to Account".'; }
+      } catch (err) {
+        showRecRescueBar(err.message || 'Vision OCR failed. Paste key points or switch to Quick Fill.', false);
+      } finally {
+        if (ocrBtn) { ocrBtn.disabled = false; ocrBtn.textContent = 'Auto-Fix with Vision OCR'; }
+      }
+    }
+    window.triggerRecruiterResumeOcr = triggerRecruiterResumeOcr;
+
+    async function loadRecruiterAccountContext() {
+      if (!window.PlanckResumeHelper) return null;
+      try {
+        const d = await window.PlanckResumeHelper.fetchAccountContext(roomId);
+        if (d) {
+          if (d.context && resumeTextarea) resumeTextarea.value = d.context;
+          const jdEl = document.getElementById('recJobDescriptionInput');
+          if (jdEl && d.jobDescription) jdEl.value = d.jobDescription;
+          if (d.quickProfile) {
+            const qp = d.quickProfile;
+            if (document.getElementById('recQuickName')) document.getElementById('recQuickName').value = qp.name || '';
+            if (document.getElementById('recQuickYears')) document.getElementById('recQuickYears').value = qp.yearsExperience || '';
+            if (document.getElementById('recQuickRole')) document.getElementById('recQuickRole').value = qp.targetRole || '';
+            if (document.getElementById('recQuickStack')) document.getElementById('recQuickStack').value = qp.techStack || '';
+            if (document.getElementById('recQuickHighlights')) document.getElementById('recQuickHighlights').value = qp.highlights || '';
+          }
+        }
+        return d;
+      } catch (e) { return null; }
+    }
+
+    if (openResumeModalBtn) openResumeModalBtn.onclick = () => openResumeModal(false);
     if (closeResumeModalBtn) closeResumeModalBtn.onclick = () => resumeModal.classList.add('hidden');
 
-    fetch('/api/context')
-      .then(r => r.json())
-      .then(d => { if (d.context) resumeTextarea.value = d.context; })
-      .catch(() => {});
+    loadRecruiterAccountContext();
 
     if (saveResumeBtn) {
       saveResumeBtn.onclick = async () => {
-        const context = resumeTextarea.value.trim();
-        await fetch('/api/context', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ context })
-        });
-        resumeModal.classList.add('hidden');
+        if (!window.PlanckResumeHelper) return;
+        const statusEl = document.getElementById('recResumeStatus');
+        const jobDescription = (document.getElementById('recJobDescriptionInput')?.value || '').trim();
+        let payload = { roomId, jobDescription };
+
+        if (recActiveProfileTab === 'quick') {
+          const quickProfile = {
+            name: (document.getElementById('recQuickName')?.value || '').trim(),
+            yearsExperience: (document.getElementById('recQuickYears')?.value || '').trim(),
+            targetRole: (document.getElementById('recQuickRole')?.value || '').trim(),
+            techStack: (document.getElementById('recQuickStack')?.value || '').trim(),
+            highlights: (document.getElementById('recQuickHighlights')?.value || '').trim()
+          };
+          if (!quickProfile.targetRole || !quickProfile.techStack) {
+            if (statusEl) { statusEl.className = 'text-xs text-rose-400 font-medium'; statusEl.textContent = 'Fill at least Role and Core Tech Stack.'; }
+            return;
+          }
+          payload.quickProfile = quickProfile;
+          payload.targetRole = quickProfile.targetRole;
+          payload.context = window.PlanckResumeHelper.compileQuickProfile(quickProfile);
+        } else {
+          const context = resumeTextarea ? resumeTextarea.value.trim() : '';
+          const q = window.PlanckResumeHelper.validateResumeQuality(context);
+          if (!q.isValid) {
+            if (statusEl) { statusEl.className = 'text-xs text-rose-400 font-medium'; statusEl.textContent = q.warnings[0] || 'Need 30+ words or Quick Fill.'; }
+            showRecRescueBar(q.warnings[0] || 'Paste key points or switch to Quick Fill.', !!(recLastUploadedFile && /\.pdf$/i.test(recLastUploadedFile.name)));
+            return;
+          }
+          payload.context = context;
+        }
+
+        if (statusEl) { statusEl.className = 'text-xs text-indigo-300 font-medium'; statusEl.textContent = 'Saving to account...'; }
+        saveResumeBtn.disabled = true;
+        try {
+          const { ok, data } = await window.PlanckResumeHelper.saveAccountContext(payload);
+          if (ok) {
+            if (resumeTextarea && data.context) resumeTextarea.value = data.context;
+            if (statusEl) { statusEl.className = 'text-xs text-emerald-400 font-medium'; statusEl.textContent = '✓ Saved permanently to your account!'; }
+            setTimeout(() => { resumeModal.classList.add('hidden'); saveResumeBtn.disabled = false; }, 700);
+          } else {
+            if (statusEl) { statusEl.className = 'text-xs text-rose-400 font-medium'; statusEl.textContent = (data && data.error) || 'Failed to save.'; }
+            saveResumeBtn.disabled = false;
+          }
+        } catch (err) {
+          if (statusEl) { statusEl.className = 'text-xs text-rose-400 font-medium'; statusEl.textContent = 'Network error.'; }
+          saveResumeBtn.disabled = false;
+        }
       };
     }
 
     if (resumeFileInput) {
       resumeFileInput.onchange = async (e) => {
         const file = e.target.files[0];
-        if (!file) return;
-        if (file.type === 'application/pdf') {
-          const arrayBuffer = await file.arrayBuffer();
-          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-          let fullText = '';
-          for (let i = 1; i <= Math.min(pdf.numPages, 3); i++) {
-            const page = await pdf.getPage(i);
-            const textContent = await page.getTextContent();
-            fullText += textContent.items.map(item => item.str).join(' ') + '\n';
+        if (!file || !window.PlanckResumeHelper) return;
+        const statusEl = document.getElementById('recResumeStatus');
+        recLastUploadedFile = file;
+        recLastUploadedBuffer = null;
+        const bar = document.getElementById('recResumeRescueBar');
+        if (bar) bar.classList.add('hidden');
+        if (statusEl) { statusEl.className = 'text-xs text-indigo-300 font-medium'; statusEl.textContent = `Parsing ${file.name}...`; }
+        try {
+          const parsed = await window.PlanckResumeHelper.parseResumeFile(file);
+          recLastUploadedBuffer = parsed.arrayBuffer || null;
+          if (parsed.isImage) {
+            await triggerRecruiterResumeOcr();
+            return;
           }
-          resumeTextarea.value = fullText.trim();
-        } else {
-          const text = await file.text();
-          resumeTextarea.value = text.trim();
+          if (parsed.text && resumeTextarea) resumeTextarea.value = parsed.text;
+          if (!parsed.quality.isValid) {
+            showRecRescueBar(parsed.quality.warnings[0] || 'Could not read text from this file.', parsed.isPdf);
+            if (statusEl) { statusEl.className = 'text-xs text-rose-400 font-medium'; statusEl.textContent = 'Needs Vision OCR or Quick Fill'; }
+          } else if (parsed.quality.status === 'warning') {
+            showRecRescueBar(parsed.quality.warnings[0], parsed.isPdf);
+            if (statusEl) { statusEl.className = 'text-xs text-amber-300 font-medium'; statusEl.textContent = `Extracted ${parsed.quality.wordCount} words — check text`; }
+          } else {
+            if (statusEl) { statusEl.className = 'text-xs text-emerald-400 font-medium'; statusEl.textContent = `✓ Extracted ${parsed.quality.wordCount} words! Click Save.`; }
+          }
+        } catch (err) {
+          showRecRescueBar((err.message || 'Parse error') + ' — Switch to Quick Fill or paste text.', false);
         }
       };
     }
@@ -1420,9 +1574,12 @@
       }
     }
 
-    function openResumeModal() {
+    function openResumeModal(requiredGate = false) {
       const modal = document.getElementById('resumeModal');
+      const banner = document.getElementById('recruiterResumeGateBanner');
+      if (banner) banner.classList.toggle('hidden', !requiredGate);
       if (modal) modal.classList.remove('hidden');
+      loadRecruiterAccountContext();
     }
     window.openResumeModal = openResumeModal;
 
@@ -1968,6 +2125,23 @@
             }
           }
         }
+      }
+
+      // 4b. Resume Required Gate from Backend
+      if (data.type === 'resume_required') {
+        answerEmptyState.classList.add('hidden');
+        recruiterAnswerContent.classList.remove('hidden');
+        recruiterAnswerContent.innerHTML = `
+          <div class="p-4 rounded-2xl bg-amber-950/40 border border-amber-600/40 space-y-2.5 text-left">
+            <p class="text-sm font-bold text-amber-200">Resume or Quick Profile Required</p>
+            <p class="text-xs text-slate-300 leading-relaxed">${(data.message || 'Add your resume or Quick Profile once to unlock live recruiter answers.').replace(/</g, '&lt;')}</p>
+            <button onclick="openResumeModal(true)" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer transition">
+              Insert Resume / Quick Fill
+            </button>
+          </div>
+        `;
+        openResumeModal(true);
+        return;
       }
 
       // 5. Answer Start
