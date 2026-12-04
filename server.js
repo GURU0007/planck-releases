@@ -1604,6 +1604,8 @@ function isIncompleteThought(text) {
     'the', 'a', 'an', 'into', 'onto', 'than', 'because', 'although', 'whether', 'like', 'using', 'through',
     'during', 'without', 'such', 'where', 'while', 'as', 'since', 'suppose', 'assuming', 'if',
     'your', 'our', 'their', 'its', 'this', 'that', 'these', 'those', 'very', 'really',
+    'all', 'every', 'some', 'any', 'no', 'not', 'two', 'phase', 'continuous',
+    'dropping', 'relying', 'handling', 'ensuring', 'across', 'within', 'under', 'over', 'per',
     'distributed', 'accessed', 'smooth', 'large', 'frequently'
   ];
 
@@ -1648,6 +1650,74 @@ function isAmendmentContinuation(chunk) {
     return true;
   }
   return false;
+}
+
+// Detect if a newly arrived final chunk is just the late-arriving tail/overlap of the JUST-answered question
+// (e.g. prevQuestion ended at "...without dropping" and chunk is "Spikes without dropping requests?")
+function isTrailingOverlapOfPrevious(chunk, prevQuestion) {
+  if (!chunk || !prevQuestion) return false;
+  const norm = (s) => s.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+  const cWords = norm(chunk);
+  const pWords = norm(prevQuestion);
+  if (cWords.length === 0 || pWords.length < 3) return false;
+  // If the chunk contains a brand-new full question after an acknowledgment, it's NOT just a trailing tail
+  if (chunk.includes('?') && /\?\s+[A-Za-z].{12,}/.test(chunk)) return false;
+  const tailWindow = pWords.slice(-10);
+  const tailStr = tailWindow.join(' ');
+  // Check if any 2-word bigram in the first 6 words of the chunk appears in the tail of prevQuestion
+  const headLimit = Math.min(cWords.length - 1, 6);
+  for (let i = 0; i < headLimit; i++) {
+    const bigram = `${cWords[i]} ${cWords[i + 1]}`;
+    if (tailStr.includes(bigram)) {
+      // Only treat as pure overlap if the chunk doesn't introduce a long new question after the overlap
+      const remainingWords = cWords.length - (i + 2);
+      if (remainingWords <= 5) return true;
+    }
+  }
+  return false;
+}
+
+// Strip a leaked previous half-question + interviewer acknowledgment prefix when a fresh question follows it
+// (e.g. "Is eventual consistency acceptable in your Saga implementation? Accurate. Would you favor Kafka over Pulsar...")
+function stripStalePrefixQuestion(text, prevQuestion = '') {
+  if (!text) return '';
+  let s = text.trim();
+  const qMarks = [];
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '?') qMarks.push(i);
+  }
+  // If there is a '?' followed by substantial new text (>= 18 chars), inspect whether the text before '?' is stale
+  if (qMarks.length >= 1) {
+    const firstQIdx = qMarks[0];
+    const before = s.slice(0, firstQIdx + 1).trim();
+    const after = s.slice(firstQIdx + 1).trim();
+    if (after.length >= 18) {
+      const ackOrTransitionRe = /^(?:accurate|understood|spot on|valid point|great|good|right|yes|exactly|correct|fair enough|makes sense|nice|solid|that'?s|that covers|moving (?:on|to)|shifting gears|let'?s (?:level up|move|shift|pivot)|next|for my final|buffered|preventing|and\s+(?:how|what|why|would|do|does|is|can))/i;
+      const overlapsPrev = prevQuestion ? isTrailingOverlapOfPrevious(before, prevQuestion) : false;
+      const afterHasQuestion = hasQuestionOrDirectiveIntent(after) || /\?\s*$/.test(after);
+      if (afterHasQuestion && (overlapsPrev || ackOrTransitionRe.test(after))) {
+        // Also strip leading interviewer praise/transition sentences right before the new question
+        const cleanedAfter = after.replace(/^(?:(?:accurate|understood|spot on|valid point|great|good|right|exactly|correct|makes sense|solid|that'?s[^.!?]*|that covers[^.!?]*|buffered[^.!?]*|preventing[^.!?]*|shifting gears|moving (?:on|to)[^,.!?]*|for my final question)[.!,]?\s*)+/i, '').trim();
+        return cleanedAfter.length >= 10 ? cleanedAfter : after;
+      }
+    }
+  }
+  return s;
+}
+
+// Detect direct yes/no questions (both HR screening and technical confirmation like "Is eventual consistency acceptable?")
+function isYesNoQuestion(question) {
+  if (!question) return false;
+  const s = question.trim().replace(/^["'\s]+|["'\s]+$/g, '');
+  // Extract the final question clause if prefixed by short setup (e.g. "Moving to compliance, does your...")
+  const clauseMatch = s.match(/(?:^|[.!,]\s+)((?:is|are|do|does|did|have|has|can|could|should|will|would)\b[^.!?]*\??)$/i);
+  const target = (clauseMatch ? clauseMatch[1] : s).trim().toLowerCase();
+  if (!/^(?:is|are|do|does|did|have|has|can|could|should|will|would)\b/.test(target)) return false;
+  // Exclude open-ended design / explanation / "X over Y" comparison prompts disguised with "Can/Would you..."
+  if (/^(?:can|could|would|will)\s+you\s+(?:explain|describe|walk|tell|design|architect|build|implement|handle|outline|compare|elaborate|favor|prefer|choose)\b/.test(target)) return false;
+  if (/\b(?:over|versus|vs\.?)\b/.test(target)) return false;
+  if (/\b(?:how|what|why|which|where|when)\b/.test(target.split(/\s+/).slice(0, 6).join(' '))) return false;
+  return true;
 }
 
 // Candidate Context & Resume Grounding Ledger
@@ -6779,6 +6849,7 @@ wss.on('connection', async (ws, req) => {
   let turnDebounceTimer = null;
   let lastAnswerGeneratedTime = 0;
   let lastActiveQuestion = '';
+  let lastFinalPhraseAt = 0;
   const AMENDMENT_WINDOW_MS = 7000; // 7s window to append continuation clauses before clearing past question
   let clientGenerationMode = (room && room.generationMode) ? room.generationMode : 'auto'; // Inherits room mode (default to AUTO)
   let dgReconnectTimer = null;
@@ -6833,7 +6904,7 @@ wss.on('connection', async (ws, req) => {
         smart_format: true,
         punctuate: true,
         interim_results: true,
-        endpointing: 300,
+        endpointing: 500,
         vad_events: true,
         encoding: 'linear16',
         sample_rate: clientSampleRate,
@@ -6904,8 +6975,9 @@ wss.on('connection', async (ws, req) => {
           turnDebounceTimer = null;
         }
 
-        // Clean any trailing hanging connectors before sending to LLM!
+        // Clean any trailing hanging connectors & strip any leaked previous half-question prefix!
         let questionToAnswer = deduplicatePhrases(accumulatedText).replace(/[\s,.:;—-]+(?:and|or|but|like|so|with|then|also)[\s,.:;—-]*$/i, '').trim();
+        questionToAnswer = stripStalePrefixQuestion(questionToAnswer, lastActiveQuestion);
         if (!questionToAnswer || questionToAnswer.length < 6) {
           questionToAnswer = accumulatedText;
         }
@@ -6913,6 +6985,7 @@ wss.on('connection', async (ws, req) => {
         lastActiveQuestion = questionToAnswer;
         lastAnswerGeneratedTime = Date.now();
         currentTurnPhrases = [];
+        lastFinalPhraseAt = 0;
         const activeStyle = room ? (room.answerStyle || 'short') : 'short';
         console.log(`[Copilot Auto-Trigger] ${triggerSource} Confirmed (style: ${activeStyle}): "${questionToAnswer}"`);
 
@@ -6942,6 +7015,19 @@ wss.on('connection', async (ws, req) => {
           const isDuplicate = lastAdded && lastAdded.toLowerCase().trim() === cleanChunk.toLowerCase();
 
           if (!isDuplicate) {
+            // Drop late-arriving tail/overlap of the question we JUST triggered (e.g. "Spikes without dropping requests?"
+            // arriving 500ms after "...without dropping" already fired) so it never sits in currentTurnPhrases and poisons the next turn
+            if ((isGenerating || timeSinceLastAnswer <= 4500) && lastActiveQuestion && isTrailingOverlapOfPrevious(cleanChunk, lastActiveQuestion)) {
+              console.log(`[Turn Filter] Dropping late trailing tail of previous question: "${cleanChunk}"`);
+              return;
+            }
+
+            // Expire stale un-fired buffer fragments after > 6s of silence (candidate finished speaking, new turn starting)
+            if (currentTurnPhrases.length > 0 && lastFinalPhraseAt > 0 && (now - lastFinalPhraseAt) > 6000) {
+              console.log(`[Turn Reset] Clearing stale buffered fragment after ${Math.round((now - lastFinalPhraseAt) / 1000)}s gap.`);
+              currentTurnPhrases = [];
+            }
+
             // Only merge with lastActiveQuestion when speech arrives within 3.2s AND is genuinely a dependent amendment
             // (never glue a brand-new question onto the previous already-answered question!)
             const startsNewTopic = /\b(?:speaking of|moving on|next question|let's pivot|let's wrap up|since we've covered|that's a very|could you describe|how do you|what about|tell me about|walk me through)\b/i.test(cleanChunk);
@@ -6953,6 +7039,7 @@ wss.on('connection', async (ws, req) => {
               } else if (!lastActiveQuestion.toLowerCase().includes(cleanChunk.toLowerCase())) {
                 console.log(`[Turn Append] Accumulating short amendment to question: "${cleanChunk}"`);
                 currentTurnPhrases = [lastActiveQuestion, cleanChunk];
+                lastFinalPhraseAt = now;
               }
             } else {
               // Fresh turn: clear previous answered question so stale text never bleeds into the next question
@@ -6960,6 +7047,7 @@ wss.on('connection', async (ws, req) => {
               const alreadyInBuffer = currentTurnPhrases.some(p => p.toLowerCase().trim() === cleanChunk.toLowerCase());
               if (!alreadyInBuffer) {
                 currentTurnPhrases.push(cleanChunk);
+                lastFinalPhraseAt = now;
               }
             }
           }
@@ -6968,10 +7056,13 @@ wss.on('connection', async (ws, req) => {
           const rawJoined = currentTurnPhrases.join(' ').trim();
           const currentTurn = deduplicatePhrases(rawJoined);
 
-          // Fast 550ms trigger ONLY when the utterance actually finishes with a question mark and isn't dangling;
-          // otherwise wait 1350ms so multi-clause questions finish cleanly instead of cutting off mid-sentence
+          // Fast 550ms trigger ONLY when the utterance finishes with a question mark and isn't dangling;
+          // 1350ms when punctuated with period/exclamation; 1850ms when unpunctuated mid-sentence so trailing 1-3 words land before firing
           const endsWithQuestionMark = /[?]\s*$/.test(currentTurn);
-          const silenceMs = endsWithQuestionMark && isSpeechFinal && !isIncompleteThought(currentTurn) ? 550 : 1350;
+          const endsWithTerminalPunct = /[.!?]\s*$/.test(currentTurn);
+          const silenceMs = endsWithQuestionMark && isSpeechFinal && !isIncompleteThought(currentTurn)
+            ? 550
+            : (endsWithTerminalPunct && isSpeechFinal ? 1350 : 1850);
 
           console.log(`[Nova-3 Speech Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, timeout: ${silenceMs}ms)`);
 
@@ -7575,7 +7666,12 @@ let cerebrasGptOssCooldownUntil = 0;
 async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuidance = null, explicitStyle = null, silent = false, options = {}) {
   const activeGroq = groq || masterGroq;
   const room = roomId ? liveRooms.get(roomId) : null;
-  const question = cleanQuestionForLLM(rawQuestion);
+  const prevLedgerQ = (room && Array.isArray(room.narrativeLedger) && room.narrativeLedger.length > 0)
+    ? room.narrativeLedger[room.narrativeLedger.length - 1].q
+    : '';
+  const cleanedRawQ = cleanQuestionForLLM(rawQuestion);
+  const strippedQ = stripStalePrefixQuestion(cleanedRawQ, prevLedgerQ);
+  const question = (strippedQ && strippedQ.length >= 8) ? strippedQ : cleanedRawQ;
   let currentAnswerId = 'ans_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
 
   const effectiveStyle = explicitStyle || (room ? room.answerStyle : 'short');
@@ -7643,10 +7739,11 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     }
 
     const effectiveStyle = explicitStyle || (room ? room.answerStyle : 'short');
-    // Default to concise (natural adaptive length up to ~80 words; short conversational turns stay 8-25 words)
+    // Default to concise (strict max 70 words; direct yes/no questions strictly 15–35 words)
     const isConcise = (effectiveStyle !== 'deep' && effectiveStyle !== 'detailed');
-    const maxWords = isConcise ? 80 : 200;
-    const maxTokensToGenerate = isConcise ? 145 : 295;
+    const isYesNo = isYesNoQuestion(question);
+    const maxWords = isConcise ? (isYesNo ? 35 : 70) : 200;
+    const maxTokensToGenerate = isConcise ? (isYesNo ? 75 : 130) : 295;
 
   // Fast-track logistical checks (e.g. "Can you hear me?", "Can you see my screen?", "Thank you")
   if (isLogisticalOrSmallTalk(question)) {
@@ -7760,12 +7857,12 @@ ${room.narrativeLedger.map((item, idx) => `• T${idx + 1}: "${item.q}" -> "${it
 INTENT & LENGTH ROUTING:
 1. GREETINGS / NAME CHECKS / GOODBYES / YES-NO LOGISTICS: 8–25 words max (1 friendly sentence). Answer ONLY what was asked—zero career pitch.
 2. RATE / COMPENSATION: 20–40 words max. Polite and direct. NEVER invent counter dollar figures unless listed in the profile. For hourly contracts, never mention equity/bonuses; note it's below target and ask if there's flexibility or top of range.
-3. YES/NO SCREENING & QUALIFICATION CHECKS (certs, years, specific tool): 15–35 words max (1–2 sentences). Direct yes/no first, ONE hands-on profile detail, then STOP. Zero company names or STAR stories.
-4. BEHAVIORAL / EXPERIENCE / GENERAL ENGINEERING: ${isConcise ? '45–80 words max, 1 spoken paragraph.' : 'Up to 200 words, 2–3 short spoken paragraphs.'} Lead with concrete engineering approach, trade-offs, or natural spoken STAR.
-5. TECHNICAL / SYSTEM DESIGN: ${isConcise ? '45–80 words max, 1 crisp spoken paragraph.' : 'Up to 200 words, 2–3 spoken paragraphs (Definition -> Trade-offs -> Production reality).'} Answer directly from word one; cover both sides of "X vs Y".
+3. YES/NO SCREENING & QUALIFICATION CHECKS & TECHNICAL YES/NO (certs, years, specific tool, OR direct yes/no like "Is X acceptable?", "Does your strategy ensure Y?"): 15–35 words max (1–2 crisp sentences). Direct yes/no first, ONE concrete reason or profile detail, then STOP. Never re-explain the full architecture; zero company names or STAR stories.
+4. BEHAVIORAL / EXPERIENCE / GENERAL ENGINEERING: ${isConcise ? '35–60 words max (STRICT HARD LIMIT: 70 words, 2–3 crisp spoken sentences, 1 paragraph). Never exceed 70 words.' : 'Up to 200 words, 2–3 short spoken paragraphs.'} Lead with concrete engineering approach, trade-offs, or natural spoken STAR.
+5. TECHNICAL / SYSTEM DESIGN: ${isConcise ? '35–60 words max (STRICT HARD LIMIT: 70 words, 2–3 crisp spoken sentences, 1 paragraph). Never exceed 70 words.' : 'Up to 200 words, 2–3 spoken paragraphs (Definition -> Trade-offs -> Production reality).'} Answer directly from word one; cover both sides of "X vs Y".
 
 GROUNDING, MODERN STANDARDS & ACCURACY:
-- COMPANY NAME RESTRAINT (CRITICAL): Only name an employer (PayPal, GitLab, 1kosmos, Tampa General, etc.) if the interviewer names it first; when they do, open directly with "At <Company>, ...". Otherwise speak in natural first person.
+- COMPANY NAME RESTRAINT (CRITICAL): Only name an employer (PayPal, GitLab, 1kosmos, Tampa General, etc.) if the interviewer literally names it in the question; when they do, open directly with "At <Company>, ...". Otherwise NEVER start with "At <Company>"—speak in natural first person.
 - ZERO FAKE METRICS OR SKILLS: Only cite percentages/numbers literally in the profile (never invent "by 40%"). If asked about a tool/stack NOT in the profile (e.g., Golang, Rust, .NET), be briefly honest ("I haven't used X in production, though...") and pivot to closest real work.
 - MODERN DESIGN vs. PAST RESUME SPLIT: On general design/architecture questions, ALWAYS recommend modern maintained standards—never dead libraries from old resume jobs (use Resilience4j for circuit breakers/bulkheads/retries, NOT Hystrix; Micrometer Tracing + OpenTelemetry, NOT Sleuth; Spring Cloud Gateway/LoadBalancer or K8s Services, NOT Zuul/Ribbon; RestClient/WebClient, NOT RestTemplate; Java 21 / Spring Boot 3; containerized K8s/ECS, NOT WebLogic; Vite/Next.js/RTK/Zustand/TanStack Query, NOT CRA/legacy Redux). On past-company questions, stick strictly to the profile (and note modern replacements if legacy tech comes up).
 - TECHNICAL SANITY: Virtual Threads stabilized in Java 21 (not 17); Saga uses eventual consistency + compensating transactions (not ACID locks); missing Redis TTLs fills Redis memory (NOT JVM heap—JVM leaks come from retained strong references, and GC has no manual "triggers"); browsers/React never consume Kafka directly (backend pushes over WebSockets/SSE; throttle/batch live streams every 100–200ms, never debounce); Redis + Caffeine = L1 in-process + L2 shared cache; Spring @Transactional self-invocation fix = move to a separate bean first (or self-injection/AspectJ—NEVER @Async).
@@ -7931,9 +8028,11 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
           // Active word count guard — wait for a clean sentence boundary instead of chopping mid-sentence
           const currentWords = (accumulatedText || '').split(/\s+/).filter(Boolean).length;
           const endsSentence = /[.!?]["')\]]*$/.test(accumulatedText.trim());
-          if (isConcise && currentWords >= 62) {
-            if (endsSentence || currentWords >= 92) {
-              console.log(`[Word Ceiling Guard] Concise mode reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
+          const conciseSoftCap = isYesNo ? 22 : 48;
+          const conciseHardCap = isYesNo ? 38 : 70;
+          if (isConcise && currentWords >= conciseSoftCap) {
+            if (endsSentence || currentWords >= conciseHardCap) {
+              console.log(`[Word Ceiling Guard] Concise mode${isYesNo ? ' (Yes/No)' : ''} reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
               hasHitCap = true;
               break;
             }
@@ -7957,12 +8056,22 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
 
       telemetry.recordLlmTokens(tokensReceived + 250);
 
+      const conciseMaxHardWords = isYesNo ? 38 : 70;
       const trimToCompleteSentence = (txt) => {
         let s = (txt || '').trim();
         if (isConcise) s = s.split(/\n\s*\n/)[0].trim();
+        // If concise mode still exceeded the hard word ceiling, trim cleanly to the last complete sentence within cap
+        if (isConcise) {
+          const wordsArr = s.split(/\s+/).filter(Boolean);
+          if (wordsArr.length > conciseMaxHardWords) {
+            const capped = wordsArr.slice(0, conciseMaxHardWords).join(' ');
+            const lastEndInCap = Math.max(capped.lastIndexOf('.'), capped.lastIndexOf('!'), capped.lastIndexOf('?'));
+            s = lastEndInCap > Math.floor(capped.length * 0.35) ? capped.slice(0, lastEndInCap + 1).trim() : capped;
+          }
+        }
         if (s && !/[.!?]["')\]]*$/.test(s)) {
           const lastEnd = Math.max(s.lastIndexOf('.'), s.lastIndexOf('!'), s.lastIndexOf('?'));
-          if (lastEnd > Math.floor(s.length * 0.45)) {
+          if (lastEnd > Math.floor(s.length * 0.35)) {
             s = s.slice(0, lastEnd + 1).trim();
           } else {
             s = s.replace(/[\s,;:—-]+(?:and|or|but|with|as|so|the|a|an|to|for|of|in|on)[\s,;:—-]*$/i, '.').trim();
@@ -8020,7 +8129,8 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
       }
 
       // Broadcast answer_done BEFORE turn_summary_update so frontend pushes pastTurns[0] with matching answerId first!
-      broadcast({ type: 'answer_done', question, answerStyle: isConcise ? 'short' : 'deep' });
+      const finalCleanAnswer = (room && room.currentAnswer) ? room.currentAnswer : accumulatedText;
+      broadcast({ type: 'answer_done', question, answer: finalCleanAnswer, answerStyle: isConcise ? 'short' : 'deep' });
       if (room && !silent && room.narrativeLedger && room.narrativeLedger.length > 0) {
         broadcast({
           type: 'turn_summary_update',
@@ -8253,6 +8363,9 @@ module.exports = {
   autocorrectTechTerms,
   isIncompleteThought,
   isAmendmentContinuation,
+  isTrailingOverlapOfPrevious,
+  stripStalePrefixQuestion,
+  isYesNoQuestion,
   cleanQuestionForLLM,
   isLogisticalOrSmallTalk,
   getLogisticalQuickResponse,

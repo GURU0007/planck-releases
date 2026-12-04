@@ -1918,6 +1918,11 @@
       if (data.type === 'answer_done') {
         if (data.answerId && activeAnswerId && data.answerId !== activeAnswerId) return;
 
+        if (typeof data.answer === 'string' && data.answer.trim()) {
+          currentAiAnswer = data.answer.trim();
+          renderFormattedQaAnswer(currentAiAnswer);
+        }
+
         qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
         qaAnswerStatusBadge.textContent = '✓ Ready to Speak';
         syncPiPView();

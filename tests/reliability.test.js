@@ -13,6 +13,9 @@ const {
   findSupabaseUserByEmail,
   autocorrectTechTerms,
   isIncompleteThought,
+  isTrailingOverlapOfPrevious,
+  stripStalePrefixQuestion,
+  isYesNoQuestion,
   compileQuickProfile,
   validateResumeQuality,
   generateInstantAnswer
@@ -567,6 +570,86 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
       assert.ok(doneIdx < summaryIdx, 'answer_done MUST fire before turn_summary_update so pastTurns[0] exists');
       const ledger = frames[summaryIdx].narrativeLedger;
       assert.ok(ledger && ledger[0] && ledger[0].answerId === frames[doneIdx].answerId, 'Ledger anchor must carry matching answerId');
+    } finally {
+      liveRooms.delete(roomId);
+    }
+  });
+
+  await t.test('Playbook Dec-04 Regressions: no leaked half-questions, strict <=70w Short ceiling, strict <=38w Yes/No cap, clean sentence trim', async () => {
+    // 1. Mid-sentence holds from actual live transcript
+    assert.equal(isIncompleteThought('How would you design resilient microservices without dropping'), true);
+    assert.equal(isIncompleteThought('How would you handle distributed transactions without relying on two phase'), true);
+    assert.equal(isIncompleteThought('does your data encryption strategy ensure protection across all'), true);
+    assert.equal(isIncompleteThought('how would you design a blue green pipeline to ensure continuous'), true);
+
+    // 2. Trailing overlap filter drops late Deepgram tail of already-answered question
+    assert.equal(
+      isTrailingOverlapOfPrevious('Spikes without dropping requests?', 'How would you design resilient microservices to handle traffic spikes without dropping'),
+      true
+    );
+    assert.equal(
+      isTrailingOverlapOfPrevious('Without relying on two phase commits?', 'How would you handle distributed transactions without relying on two phase'),
+      true
+    );
+    assert.equal(
+      isTrailingOverlapOfPrevious('How do you enforce GDPR across distributed storage tiers?', 'Would you favor Kafka over Pulsar for that event backbone'),
+      false
+    );
+
+    // 3. Stale half-question prefix stripper cleans leaked previous question + interviewer praise
+    assert.equal(
+      stripStalePrefixQuestion('Is eventual consistency acceptable in your Saga implementation? Accurate. Would you favor Kafka over Pulsar for that event backbone?'),
+      'Would you favor Kafka over Pulsar for that event backbone?'
+    );
+    assert.equal(
+      stripStalePrefixQuestion('Compliance requirements like GDPR across distributed storage tiers? Understood. Moving to compliance, does your data encryption strategy ensure end to end protection?'),
+      'does your data encryption strategy ensure end to end protection?'
+    );
+
+    // 4. Direct Yes/No detector distinguishes technical Yes/No from open design/comparison questions
+    assert.equal(isYesNoQuestion('Is eventual consistency acceptable in your Saga implementation?'), true);
+    assert.equal(isYesNoQuestion('Moving to compliance, does your data encryption strategy ensure end to end protection across all storage tiers?'), true);
+    assert.equal(isYesNoQuestion('Would you favor Kafka over Pulsar for that event backbone?'), false);
+    assert.equal(isYesNoQuestion('How would you design a zero downtime blue green deployment pipeline?'), false);
+
+    // 5. Hard word ceiling enforcement: Short <= 70 words, Yes/No <= 38 words, complete sentence in answer_done.answer
+    const roomId = 'test_word_cap_' + Date.now();
+    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], narrativeLedger: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short', candidateContext: MOCK_VALID_PROFILE });
+    const longRamble = 'First sentence explains the core architecture cleanly using an API gateway and Kafka outbox buffering. ' +
+      'Second sentence adds Resilience4j circuit breakers with Redis rate limiting and horizontal pod autoscaling on latency metrics. ' +
+      'Third sentence keeps rambling about observability dashboards and distributed tracing spans across every downstream service. ' +
+      'Fourth sentence definitely pushes this well past ninety words if left unchecked by the ceiling guard.';
+    try {
+      const shortFrames = [];
+      const shortWs = { readyState: WebSocket.OPEN, send: (raw) => shortFrames.push(JSON.parse(raw)) };
+      const shortAns = await generateInstantAnswer('How would you design resilient microservices for traffic spikes?', shortWs, null, roomId, null, 'short', false, {
+        tiers: [{
+          label: 'MockLong', model: 'mock',
+          client: { chat: { completions: { create: async () => (async function* () {
+            for (const w of longRamble.split(' ')) yield { choices: [{ delta: { content: w + ' ' } }] };
+          })() } } }
+        }]
+      });
+      const shortWords = shortAns.split(/\s+/).filter(Boolean).length;
+      assert.ok(shortWords <= 70, `Short answer must be <= 70 words (got ${shortWords})`);
+      assert.match(shortAns, /[.!?]$/, 'Short answer must end on a complete sentence');
+      const shortDone = shortFrames.find(f => f.type === 'answer_done');
+      assert.equal(shortDone.answer, shortAns, 'answer_done must send clean trimmed answer to frontend');
+
+      const ynFrames = [];
+      const ynWs = { readyState: WebSocket.OPEN, send: (raw) => ynFrames.push(JSON.parse(raw)) };
+      const ynAns = await generateInstantAnswer('Is eventual consistency acceptable in your Saga implementation?', ynWs, null, roomId, null, 'short', false, {
+        tiers: [{
+          label: 'MockYesNo', model: 'mock',
+          client: { chat: { completions: { create: async () => (async function* () {
+            const ynRamble = 'Yes, eventual consistency works well for Sagas when short read staleness is acceptable. Each service writes state and an outbox event atomically while compensating transactions handle rollbacks. And here is a third extra sentence that should be cut off cleanly.';
+            for (const w of ynRamble.split(' ')) yield { choices: [{ delta: { content: w + ' ' } }] };
+          })() } } }
+        }]
+      });
+      const ynWords = ynAns.split(/\s+/).filter(Boolean).length;
+      assert.ok(ynWords <= 38, `Yes/No answer must be <= 38 words (got ${ynWords})`);
+      assert.match(ynAns, /[.!?]$/, 'Yes/No answer must end on a complete sentence');
     } finally {
       liveRooms.delete(roomId);
     }
