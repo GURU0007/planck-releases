@@ -7579,6 +7579,8 @@ const inFlightGenerations = new Map(); // key -> { time, promise }
 // Per-room active generation controller so a new question aborts any stale in-flight stream cleanly
 const activeRoomGenerations = new Map(); // roomId -> { controller, epoch }
 let generationEpochSeq = 0;
+// Cooldown timestamp when Cerebras gpt-oss-120b hits its 5 RPM Shared-tier cap (avoids repeated 429 overhead)
+let cerebrasGptOssCooldownUntil = 0;
 
 // Ultra-fast streaming answer generator with automatic model fallback, TTFT timeout, and cancellation
 async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuidance = null, explicitStyle = null, silent = false, options = {}) {
@@ -7835,13 +7837,24 @@ ${steeringPrompt}`
     }
   ];
 
-  // Pure Ultra-Fast Cerebras Wafer & Groq LPU Hybrid Grid (<200ms TTFT, zero reasoning lag on spoken answers)
+  // Pure Ultra-Fast Cerebras Wafer & Groq LPU Hybrid Grid (GPT-OSS-120B primary for spoken Q&A, Qwen-3.8-27B 450-RPM instant burst failover & coding)
   const INFERENCE_TIERS = [];
 
   if (Array.isArray(options.tiers) && options.tiers.length > 0) {
     INFERENCE_TIERS.push(...options.tiers);
   } else {
-    // Tier 1: Cerebras Wafer-Scale Qwen 27B (~156ms TTFT, zero-reasoning direct content)
+    // Tier 1: Cerebras Wafer-Scale GPT-OSS-120B (~365ms TTFT, 58% lower cost, crisp spoken depth)
+    // Automatically skipped for 60s if Shared-tier 5 RPM limit is hit so bursts incur 0ms 429 overhead
+    if (masterCerebras && Date.now() >= cerebrasGptOssCooldownUntil) {
+      INFERENCE_TIERS.push({
+        client: masterCerebras,
+        model: 'gpt-oss-120b',
+        isCerebras: true,
+        label: 'Cerebras gpt-oss-120b (Wafer-Scale 120B)'
+      });
+    }
+
+    // Tier 2: Cerebras Wafer-Scale Qwen 27B (450 RPM / 150K TPM high-capacity burst & failover tier)
     if (masterCerebras) {
       INFERENCE_TIERS.push({
         client: masterCerebras,
@@ -7851,7 +7864,7 @@ ${steeringPrompt}`
       });
     }
 
-    // Tier 2: Groq LPU Pool
+    // Tier 3–5: Groq LPU Pool
     const groqPoolLen = Math.max(1, groqInstances.length);
     const groqPrimaryModels = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
     for (let gIdx = 0; gIdx < groqPrimaryModels.length; gIdx++) {
@@ -7866,16 +7879,6 @@ ${steeringPrompt}`
           label: `Groq ${groqPrimaryModels[gIdx]} (Key ${((currentGroqKeyIdx + gIdx) % groqPoolLen) + 1})`
         });
       }
-    }
-
-    // Tier 3: Cerebras Wafer-Scale Frontier 120B (~340ms TTFT)
-    if (masterCerebras) {
-      INFERENCE_TIERS.push({
-        client: masterCerebras,
-        model: 'gpt-oss-120b',
-        isCerebras: true,
-        label: 'Cerebras gpt-oss-120b (Wafer-Scale 120B)'
-      });
     }
   }
 
@@ -7947,7 +7950,9 @@ ${steeringPrompt}`
         if (hasHitCap) break;
 
         const rawToken = chunk.choices?.[0]?.delta?.content || '';
-        const token = rawToken ? rawToken.replace(/[`*]/g, '') : '';
+        const token = rawToken
+          ? rawToken.replace(/[`*]/g, '').replace(/\u2011/g, '-').replace(/[\u202F\u00A0]/g, ' ')
+          : '';
         if (token) {
           if (tokensReceived === 0) {
             if (ttftTimer) { clearTimeout(ttftTimer); ttftTimer = null; }
@@ -8080,6 +8085,10 @@ ${steeringPrompt}`
       const errMsg = err?.message || String(err);
       console.warn(`[AI Hot-Failover] Tier ${tierIdx + 1} (${modelToUse}) failed:`, errMsg);
       lastError = err;
+      if ((tier.isCerebras || clientToUse === masterCerebras) && modelToUse === 'gpt-oss-120b' && /429|too_many_requests|rate.?limit|quota/i.test(errMsg)) {
+        cerebrasGptOssCooldownUntil = Date.now() + 60000;
+        console.warn('[AI Hot-Failover] Cerebras gpt-oss-120b hit 429 RPM cap — cooling down 60s and routing straight to Cerebras qwen-3.8-27b (450 RPM).');
+      }
       try {
         if (typeof telemetry.recordLlmFailover === 'function') {
           telemetry.recordLlmFailover(tier.label, errMsg);
