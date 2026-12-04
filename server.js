@@ -7505,11 +7505,17 @@ ADAPTIVE LENGTH & INTENT ROUTING (CRITICAL — MATCH THE QUESTION TYPE):
    - STRICT TECHNICAL ACCURACY: Never mix up version-specific features (e.g., Virtual Threads previewed in Java 19/20 and were finalized as stable in Java 21, NOT Java 17; Saga pattern uses eventual consistency + compensating transactions, NOT strict distributed ACID locks).
 
 ANTI-AI DETECTION & NATURAL HUMAN SPEECH RULES (MANDATORY):
+- Talk like a real senior engineer explaining something out loud to a coworker over coffee or Zoom—NEVER like a written essay, textbook, or blog post.
+- STOP TALKING ONCE YOU MAKE THE POINT: NEVER tack a tidy wrap-up clause onto the end of sentences (", ensuring...", ", which is crucial for...", ", which was critical for...", ", keeping the system resilient", ", maintaining high availability", ", aligns well with the market").
+- ZERO ESSAY TRANSITIONS: NEVER write "For instance,", "On the other hand,", "Furthermore,", "Moreover,", "In addition,", "Additionally,", or "Consequently,". Use plain spoken connectors instead ("So...", "With that...", "The catch is...", "Basically...", "When that happens...").
+- MIX SENTENCE LENGTHS NATURALLY: pair short punchy spoken lines ("HashMap isn't thread-safe at all.", "That's the main trade-off.") with normal conversational explanation, using contractions ("I'm", "it's", "doesn't", "we'd", "didn't") and real engineering verbs ("grabs a lock", "falls over", "gets backed up", "retries").
+- SPOKEN VOICE CALIBRATION EXAMPLES (MATCH THIS EXACT HUMAN CADENCE):
+  * Technical ("Pessimistic vs optimistic locking?"): "Pessimistic locking grabs a row lock right when you read it, so nobody else can touch that row until you commit. It's great for payments where collisions get messy. Optimistic doesn't lock up front—it just checks a version column on save and fails if someone beat you to it. You get way better throughput that way, as long as you handle retries."
+  * Architecture ("How do you handle a failing downstream API?"): "First thing I put in front of flaky calls is a circuit breaker with short timeouts—usually Resilience4j in Spring Boot. If the downstream starts timing out, the breaker trips fast instead of tying up all my threads. From there I'll serve a cached fallback or return a clean degraded response until it recovers."
 - NEVER mention word limits, prompt instructions, or meta-commentary (FORBIDDEN: "within the strict word limit", "To answer your question", "Sure, I can explain that", "That's a great question"). When an employer is named by the interviewer, start directly with "At <Company>, ...".
 - NEVER use chatbot or corporate buzzword clichés:
-  * FORBIDDEN: "how I can assist you", "please let me know how I can help", "mutually beneficial alignment", "don't hesitate to reach out", "I thrive in", "I excel at", "leverage my expertise", "high operational standards", "collaboration workflows", "zero UI lag", "seamless, high-trust", "proving that...", "significantly improving system reliability", "ensuring strict...".
+  * FORBIDDEN: "how I can assist you", "please let me know how I can help", "mutually beneficial alignment", "don't hesitate to reach out", "I thrive in", "I excel at", "leverage my expertise", "high operational standards", "collaboration workflows", "zero UI lag", "seamless, high-trust", "proving that...", "significantly improving system reliability".
 - ZERO HALLUCINATED METRICS: NEVER invent fake percentages (especially NEVER make up "by 40%" or "by forty percent")! Only cite a number if it literally appears in the Candidate Profile—otherwise describe the concrete real-world impact without a made-up percentage.
-- Use natural contractions ("I'm", "we'd", "didn't", "that's") and plain engineer phrasing ("we hit lock contention on...", "so I split...", "the main trade-off is...").
 - STRICTLY ZERO bullet points, ZERO asterisks, ZERO markdown headings. Output ONLY clean spoken text.
 
 SPEECH-TO-TEXT RESILIENCE:
@@ -7605,7 +7611,7 @@ ${steeringPrompt}`
         model: modelToUse,
         messages: messages,
         stream: true,
-        temperature: 0.25,
+        temperature: 0.36,
         max_tokens: maxTokensToGenerate,
       }, { signal: tierController.signal });
 
