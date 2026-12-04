@@ -1754,6 +1754,60 @@ function buildConditionalStackGuardrails(question = '', candidateContext = '') {
   return `\nRELEVANT ECOSYSTEM & DOMAIN GUARDRAILS:\n- ${packs.join('\n- ')}\n`;
 }
 
+// Infer candidate seniority & role calibration from Target Role + Candidate Profile (explicit years, titles, or date spans)
+// Placed AFTER the static universal core so Cerebras 128-token prefix caching stays 100% intact across all users.
+function inferCandidateSeniority(profileText = '', targetRole = '') {
+  const role = String(targetRole || '').trim();
+  const text = String(profileText || '');
+  const combined = `${role}\n${text}`;
+
+  // 1. Check explicit years mention (e.g. "6+ years", "1.5 yrs", "0 years")
+  let years = null;
+  const yearsMatches = [...combined.matchAll(/\b(\d{1,2}(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\b/gi)]
+    .map(m => parseFloat(m[1]))
+    .filter(n => !isNaN(n) && n >= 0 && n <= 40);
+  if (yearsMatches.length > 0) {
+    years = Math.max(...yearsMatches);
+  }
+
+  // 2. Fallback: infer approximate span from employment years (e.g. 2019 - Present / 2026)
+  if (years === null) {
+    const currentYear = new Date().getFullYear();
+    const yearTokens = [...text.matchAll(/\b(199\d|20[0-2]\d)\b/g)]
+      .map(m => parseInt(m[1], 10))
+      .filter(y => y >= 1995 && y <= currentYear);
+    if (yearTokens.length >= 2) {
+      const minY = Math.min(...yearTokens);
+      const maxY = /\b(?:present|current|now)\b/i.test(text) ? currentYear : Math.max(...yearTokens);
+      const span = maxY - minY;
+      if (span >= 0 && span <= 35) years = span;
+    }
+  }
+
+  // 3. Explicit title overrides when clear
+  const roleLower = role.toLowerCase();
+  let tier = 'Mid-Level';
+  let guidance = 'Balance solid hands-on implementation details with practical trade-offs; do not exaggerate org-wide authority.';
+
+  if (/\b(?:staff|principal|distinguished|architect|vp|director)\b/i.test(roleLower) || (years !== null && years >= 10)) {
+    tier = 'Staff / Principal';
+    guidance = 'Demonstrate systems-level trade-offs, cross-team architectural judgment, failure modes, and operational pragmatism.';
+  } else if (/\b(?:senior|sr\.?|lead|tech\s+lead)\b/i.test(roleLower) || (years !== null && years >= 5)) {
+    tier = 'Senior';
+    guidance = 'Demonstrate confident hands-on ownership, concrete architectural trade-offs, and production reliability judgment.';
+  } else if (/\b(?:intern|new\s+grad|entry[- ]level|junior|jr\.?|fresher|graduate|associate)\b/i.test(roleLower) || (years !== null && years < 2)) {
+    tier = 'Entry-Level / Junior';
+    guidance = 'Emphasize clean fundamentals, clear reasoning, and honest project/internship/coursework contributions—never exaggerate senior leadership or large-scale production ownership.';
+  } else if (years !== null && years >= 2 && years < 5) {
+    tier = 'Mid-Level';
+    guidance = 'Focus on reliable feature delivery, clean debugging, and practical trade-offs from real hands-on work—avoid claiming Staff-level org leadership.';
+  }
+
+  const roleLabel = role || 'Software / Tech Candidate';
+  const yrsLabel = years !== null ? ` (~${years} yrs)` : '';
+  return `CANDIDATE LEVEL & ROLE: ${roleLabel} | ${tier}${yrsLabel}. ${guidance}`;
+}
+
 // Attach Target Job Description ONLY when the question touches experience, role fit, screening, projects, or compensation
 // (omits ~550 tokens of JD noise on pure conceptual/system-design questions).
 function shouldAttachJobDescription(question = '') {
@@ -7869,6 +7923,9 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     : `ACTIVE LENGTH MODE (BEHAVIORAL / TECHNICAL / SYSTEM DESIGN):
 115–135 words (STRICT HARD LIMIT: 140 words, max 2 crisp spoken paragraphs). Cover architecture, implementation, key failure mode, and trade-offs; never write 3+ paragraphs or exceed 140 words.`;
 
+  // Dynamic seniority calibration (derived automatically from Target Role + Resume/Quick Profile — placed after static core for prefix caching)
+  const seniorityCalibration = inferCandidateSeniority(optimizedContext, activeTargetRole);
+
   // Conditional ecosystem & domain guardrail pack (~50–110 tokens injected ONLY when relevant to stack/question)
   const ecosystemGuardrails = buildConditionalStackGuardrails(question, optimizedContext);
 
@@ -7902,7 +7959,7 @@ ${room.narrativeLedger.map((item, idx) => `• T${idx + 1}: "${item.q}" -> "${it
   const messages = [
     {
       role: 'system',
-      content: `You coach a Senior Software Engineer on a live interview. Output ONLY the exact spoken English to say aloud—natural, confident, spontaneous, never essay, textbook, or AI meta-commentary.
+      content: `You coach a candidate on a live technical interview. Output ONLY the exact spoken English to say aloud—natural, confident, spontaneous, never essay, textbook, or AI meta-commentary. Calibrate depth, ownership scope, and vocabulary strictly to the Candidate Profile's actual role and seniority.
 
 FIXED-LENGTH ROUTING:
 1. GREETINGS / LOGISTICS / GOODBYES: 8–25 words (1 friendly sentence). Answer only what was asked—zero career pitch.
@@ -7926,6 +7983,7 @@ NATURAL HUMAN SPEECH (MANDATORY):
 
 ${activeLengthModeBlock}
 ${ecosystemGuardrails}
+${seniorityCalibration}
 Candidate Profile:
 ${optimizedContext}
 ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
@@ -8435,6 +8493,7 @@ module.exports = {
   stripStalePrefixQuestion,
   isYesNoQuestion,
   buildConditionalStackGuardrails,
+  inferCandidateSeniority,
   shouldAttachJobDescription,
   cleanQuestionForLLM,
   isLogisticalOrSmallTalk,

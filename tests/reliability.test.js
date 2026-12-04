@@ -17,6 +17,7 @@ const {
   stripStalePrefixQuestion,
   isYesNoQuestion,
   buildConditionalStackGuardrails,
+  inferCandidateSeniority,
   shouldAttachJobDescription,
   compileQuickProfile,
   validateResumeQuality,
@@ -746,6 +747,14 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
       const expPrompt = capturedPrompts[1];
       assert.ok(expPrompt.includes('TARGET JOB DESCRIPTION (FRAMING LENS ONLY'), 'Experience question MUST attach JD');
       assert.ok(expPrompt.includes('FastAPI and Kubernetes experience'), 'Experience question MUST include saved JD text');
+      assert.equal(expPrompt.startsWith('You coach a Senior Software Engineer'), false, 'Opening line must stay role/seniority-neutral for all candidates');
+      assert.ok(expPrompt.includes('CANDIDATE LEVEL & ROLE:'), 'Prompt must include dynamic seniority calibration after static core');
+
+      // 4. Seniority inference across Entry/Junior, Mid, Senior, Staff, and date-span resumes
+      assert.ok(inferCandidateSeniority('BS Computer Science, Summer Software Intern, 0.5 years', 'New Grad Software Engineer').includes('Entry-Level / Junior'));
+      assert.ok(inferCandidateSeniority('Backend Developer (2023 - Present), Node.js, PostgreSQL', 'Software Engineer').includes('Mid-Level'));
+      assert.ok(inferCandidateSeniority('7 years building distributed payment systems in Java', 'Senior Backend Engineer').includes('Senior'));
+      assert.ok(inferCandidateSeniority('12 years leading platform architecture across orgs', 'Staff Software Engineer').includes('Staff / Principal'));
     } finally {
       liveRooms.delete(roomId);
     }
