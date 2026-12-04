@@ -1104,7 +1104,7 @@ app.get(['/live', '/live.html'], (req, res) => {
 });
 
 // Download Standalone Native Desktop Executable / App (Windows .exe, Mac .dmg, or zip)
-app.get(['/download/desktop-exe', '/download/desktop-zip', '/download/desktop-dmg', '/download/desktop-app', '/download/stealth-exe', '/download/stealth-zip', '/download/stealth-dmg', '/download/stealth-app'], requirePaidSubscriber, (req, res) => {
+app.get(['/download/desktop-exe', '/download/desktop-zip', '/download/desktop-dmg', '/download/desktop-mac', '/download/desktop-app', '/download/stealth-exe', '/download/stealth-zip', '/download/stealth-dmg', '/download/stealth-app'], requirePaidSubscriber, (req, res) => {
   const fs = require('fs');
   const isMacRequest = req.path.includes('mac') || req.path.includes('dmg') || req.path.includes('app') || req.query.os === 'mac';
 
@@ -1125,16 +1125,14 @@ app.get(['/download/desktop-exe', '/download/desktop-zip', '/download/desktop-dm
     return res.redirect('https://github.com/GURU0007/planck-releases/releases/latest/download/Planck-Windows.zip');
   }
 
-  // Direct 1-Click Windows Executable (.exe)
-  const exePath = path.join(__dirname, 'dist', 'Planck.exe');
+  // Direct 1-Click Windows Installer (.exe — creates Desktop & Start Menu shortcuts + auto-launches)
   const setupExePath = path.join(__dirname, 'dist', 'Planck-Setup.exe');
-  if (fs.existsSync(exePath)) return res.download(exePath, 'Planck.exe');
   if (fs.existsSync(setupExePath)) return res.download(setupExePath, 'Planck-Setup.exe');
-  res.redirect('https://github.com/GURU0007/planck-releases/releases/latest/download/Planck.exe');
+  res.redirect('https://github.com/GURU0007/planck-releases/releases/latest/download/Planck-Setup.exe');
 });
 
 // Download Standalone Desktop Launcher (Paid subscribers with minutes only)
-app.get(['/download/desktop', '/download/desktop-win', '/download/desktop-mac', '/download/stealth', '/download/stealth-win', '/download/stealth-mac'], requirePaidSubscriber, (req, res) => {
+app.get(['/download/desktop', '/download/desktop-win', '/download/stealth', '/download/stealth-win', '/download/stealth-mac'], requirePaidSubscriber, (req, res) => {
   // Always ensure end-users connect to production URL (not local development host)
   let baseUrl = 'https://planck-ai.onrender.com';
   const reqHost = req.get('host') || '';

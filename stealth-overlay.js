@@ -7,6 +7,7 @@ const path = require('path');
 const http = require('http');
 
 // Prevent Chromium from throttling audio and background timers in the overlay
+app.setName('Planck');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
@@ -28,7 +29,7 @@ function createStealthWindow() {
     transparent: false,
     opacity: 1.0, // Solid opaque stealth window
     frame: true,
-    title: 'Desktop Window Manager Auxiliary',
+    title: 'Planck',
     // Win32 WS_EX_TOOLWINDOW: OS-level exclusion from Windows Taskbar & Alt+Tab
     type: process.platform === 'win32' ? 'toolbar' : 'normal',
     skipTaskbar: true, // Invisible on taskbar
@@ -69,8 +70,8 @@ function createStealthWindow() {
         console.error('[Stealth OS Input Bridge Error]:', err);
       }
     }
-    // Always enforce cloaked OS window title against background process/window scrapers (HackerRank/Mercer)
-    mainWindow.setTitle('Desktop Window Manager Auxiliary');
+    // Always enforce clean OS window title in Task Manager
+    mainWindow.setTitle('Planck');
   });
 
   // Inject Electron stealth environment flags & zero-native-dialog shield into web context

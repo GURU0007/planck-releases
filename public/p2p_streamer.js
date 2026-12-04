@@ -867,7 +867,7 @@
                   <a href="/download/desktop-mac" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-white font-semibold px-2.5 py-1 rounded-lg border border-slate-700 flex items-center gap-1 transition" title="Download for macOS (.dmg)">
                     <span>🍏</span><span>macOS .dmg</span>
                   </a>
-                  <a href="/download/desktop-exe" download="Planck-Desktop-Setup.exe" class="text-[11px] bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-lg border border-emerald-500 shadow-sm flex items-center gap-1 transition" title="Download for Windows (.exe - Single Click)">
+                  <a href="/download/desktop-exe" download="Planck-Setup.exe" class="text-[11px] bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-lg border border-emerald-500 shadow-sm flex items-center gap-1 transition" title="Download for Windows (.exe - Single Click)">
                     <span>🪟</span><span>Windows .exe</span>
                   </a>
                 </div>
