@@ -7736,11 +7736,11 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     }
 
     const effectiveStyle = explicitStyle || (room ? room.answerStyle : 'short');
-    // Default to concise (strict max 70 words; direct yes/no questions strictly 15–35 words)
+    // Default to concise (50–65w target, strict max 70w; Yes/No 15–35w; Deep 115–140w max, 2 paragraphs max)
     const isConcise = (effectiveStyle !== 'deep' && effectiveStyle !== 'detailed');
     const isYesNo = isYesNoQuestion(question);
-    const maxWords = isConcise ? (isYesNo ? 35 : 70) : 200;
-    const maxTokensToGenerate = isConcise ? (isYesNo ? 75 : 130) : 295;
+    const maxWords = isConcise ? (isYesNo ? 35 : 70) : 140;
+    const maxTokensToGenerate = isConcise ? (isYesNo ? 75 : 145) : 215;
 
   // Fast-track logistical checks (e.g. "Can you hear me?", "Can you see my screen?", "Thank you")
   if (isLogisticalOrSmallTalk(question)) {
@@ -7855,8 +7855,8 @@ INTENT & LENGTH ROUTING:
 1. GREETINGS / NAME CHECKS / GOODBYES / YES-NO LOGISTICS: 8–25 words max (1 friendly sentence). Answer ONLY what was asked—zero career pitch.
 2. RATE / COMPENSATION: 20–40 words max. Polite and direct. NEVER invent counter dollar figures unless listed in the profile. For hourly contracts, never mention equity/bonuses; note it's below target and ask if there's flexibility or top of range.
 3. YES/NO SCREENING & QUALIFICATION CHECKS & TECHNICAL YES/NO (certs, years, specific tool, OR direct yes/no like "Is X acceptable?", "Does your strategy ensure Y?"): 15–35 words max (1–2 crisp sentences). Direct yes/no first, ONE concrete reason or profile detail, then STOP. Never re-explain the full architecture; zero company names or STAR stories.
-4. BEHAVIORAL / EXPERIENCE / GENERAL ENGINEERING: ${isConcise ? '35–60 words max (STRICT HARD LIMIT: 70 words, 2–3 crisp spoken sentences, 1 paragraph). Never exceed 70 words.' : 'Up to 200 words, 2–3 short spoken paragraphs.'} Lead with concrete engineering approach, trade-offs, or natural spoken STAR.
-5. TECHNICAL / SYSTEM DESIGN: ${isConcise ? '35–60 words max (STRICT HARD LIMIT: 70 words, 2–3 crisp spoken sentences, 1 paragraph). Never exceed 70 words.' : 'Up to 200 words, 2–3 spoken paragraphs (Definition -> Trade-offs -> Production reality).'} Answer directly from word one; cover both sides of "X vs Y".
+4. BEHAVIORAL / EXPERIENCE / GENERAL ENGINEERING: ${isConcise ? '50–65 words (STRICT HARD LIMIT: 70 words, 2–3 complete spoken sentences, 1 paragraph). Do not stop at 1 tiny sentence; cover the full point cleanly without exceeding 70 words.' : '115–135 words (STRICT HARD LIMIT: 140 words, max 2 crisp spoken paragraphs). Never write 3+ paragraphs or exceed 140 words.'} Lead with concrete engineering approach, trade-offs, or natural spoken STAR.
+5. TECHNICAL / SYSTEM DESIGN: ${isConcise ? '50–65 words (STRICT HARD LIMIT: 70 words, 2–3 complete spoken sentences, 1 paragraph). Do not stop at 1 tiny sentence; cover all steps/trade-offs cleanly without exceeding 70 words.' : '115–135 words (STRICT HARD LIMIT: 140 words, max 2 crisp spoken paragraphs: Architecture & Trade-offs -> Production reality). Never write 3+ paragraphs or exceed 140 words.'} Answer directly from word one; cover both sides of "X vs Y".
 
 GROUNDING, MODERN STANDARDS & ACCURACY:
 - COMPANY NAME RESTRAINT (CRITICAL): Only name an employer (PayPal, GitLab, 1kosmos, Tampa General, etc.) if the interviewer literally names it in the question; when they do, open directly with "At <Company>, ...". Otherwise NEVER start with "At <Company>"—speak in natural first person.
@@ -7967,7 +7967,7 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
       const isGptOssModel = /gpt-oss/i.test(modelToUse);
       const isCerebrasTier = tier.isCerebras === true || clientToUse === masterCerebras;
       const effectiveMaxTokens = isGptOssModel
-        ? Math.max(maxTokensToGenerate, isConcise ? 450 : 700)
+        ? Math.max(maxTokensToGenerate, isConcise ? 450 : 580)
         : maxTokensToGenerate;
       const completionReq = {
         model: modelToUse,
@@ -8009,9 +8009,14 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
             } catch (e) {}
           }
 
-          // In concise mode, strictly stop if model attempts to start a second paragraph
+          // In concise mode, strictly stop if model attempts to start a second paragraph; in deep mode cap at 2 paragraphs
           if (isConcise && (token.includes('\n\n') || accumulatedText.includes('\n\n') || (room && room.currentAnswer.includes('\n\n')))) {
             console.log('[Word Ceiling Guard] Concise mode reached end of single paragraph. Stopping stream.');
+            hasHitCap = true;
+            break;
+          }
+          if (!isConcise && ((accumulatedText + token).split(/\n\s*\n/).length > 2)) {
+            console.log('[Word Ceiling Guard] Deep mode reached 2-paragraph ceiling. Stopping stream.');
             hasHitCap = true;
             break;
           }
@@ -8025,7 +8030,7 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
           // Active word count guard — wait for a clean sentence boundary instead of chopping mid-sentence
           const currentWords = (accumulatedText || '').split(/\s+/).filter(Boolean).length;
           const endsSentence = /[.!?]["')\]]*$/.test(accumulatedText.trim());
-          const conciseSoftCap = isYesNo ? 22 : 48;
+          const conciseSoftCap = isYesNo ? 22 : 54;
           const conciseHardCap = isYesNo ? 38 : 70;
           if (isConcise && currentWords >= conciseSoftCap) {
             if (endsSentence || currentWords >= conciseHardCap) {
@@ -8033,8 +8038,8 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
               hasHitCap = true;
               break;
             }
-          } else if (!isConcise && currentWords >= 185) {
-            if (endsSentence || currentWords >= 225) {
+          } else if (!isConcise && currentWords >= 115) {
+            if (endsSentence || currentWords >= 140) {
               console.log(`[Word Ceiling Guard] Detailed mode reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
               hasHitCap = true;
               break;
@@ -8053,18 +8058,32 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
 
       telemetry.recordLlmTokens(tokensReceived + 250);
 
-      const conciseMaxHardWords = isYesNo ? 38 : 70;
+      const hardMaxWords = isConcise ? (isYesNo ? 38 : 70) : 140;
       const trimToCompleteSentence = (txt) => {
         let s = (txt || '').trim();
-        if (isConcise) s = s.split(/\n\s*\n/)[0].trim();
-        // If concise mode still exceeded the hard word ceiling, trim cleanly to the last complete sentence within cap
         if (isConcise) {
-          const wordsArr = s.split(/\s+/).filter(Boolean);
-          if (wordsArr.length > conciseMaxHardWords) {
-            const capped = wordsArr.slice(0, conciseMaxHardWords).join(' ');
-            const lastEndInCap = Math.max(capped.lastIndexOf('.'), capped.lastIndexOf('!'), capped.lastIndexOf('?'));
-            s = lastEndInCap > Math.floor(capped.length * 0.35) ? capped.slice(0, lastEndInCap + 1).trim() : capped;
+          s = s.split(/\n\s*\n/)[0].trim();
+        } else {
+          s = s.split(/\n\s*\n/).slice(0, 2).join('\n\n').trim();
+        }
+        // Strictly enforce hard word ceiling cleanly at the last complete sentence boundary
+        const wordsArr = s.split(/\s+/).filter(Boolean);
+        if (wordsArr.length > hardMaxWords) {
+          // Preserve paragraph break if deep mode while capping word count
+          let count = 0;
+          let cutIdx = s.length;
+          const tokenRe = /\S+/g;
+          let m;
+          while ((m = tokenRe.exec(s)) !== null) {
+            count++;
+            if (count === hardMaxWords) {
+              cutIdx = m.index + m[0].length;
+              break;
+            }
           }
+          const capped = s.slice(0, cutIdx).trim();
+          const lastEndInCap = Math.max(capped.lastIndexOf('.'), capped.lastIndexOf('!'), capped.lastIndexOf('?'));
+          s = lastEndInCap > Math.floor(capped.length * 0.35) ? capped.slice(0, lastEndInCap + 1).trim() : capped;
         }
         if (s && !/[.!?]["')\]]*$/.test(s)) {
           const lastEnd = Math.max(s.lastIndexOf('.'), s.lastIndexOf('!'), s.lastIndexOf('?'));

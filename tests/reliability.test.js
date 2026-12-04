@@ -650,6 +650,27 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
       const ynWords = ynAns.split(/\s+/).filter(Boolean).length;
       assert.ok(ynWords <= 38, `Yes/No answer must be <= 38 words (got ${ynWords})`);
       assert.match(ynAns, /[.!?]$/, 'Yes/No answer must end on a complete sentence');
+
+      // Deep mode must strictly cap at <= 140 words and <= 2 paragraphs
+      const deepFrames = [];
+      const deepWs = { readyState: WebSocket.OPEN, send: (raw) => deepFrames.push(JSON.parse(raw)) };
+      const deepRamble =
+        'Use a lease-based lock stored in a quorum service like etcd so each instance writes a short-lived lease key and only proceeds while renewing before TTL expires. Because a majority quorum owns the lease, network partitions cannot allow two active leaders simultaneously.\n\n' +
+        'Pair that with exponential backoff retries, fencing tokens in payload headers, and downstream verification before state-changing writes so stale leaders get rejected cleanly under heavy load.\n\n' +
+        'Third extra paragraph that should never be emitted in deep mode because strict two-paragraph and one-hundred-forty-word ceilings apply to every detailed answer in production.';
+      const deepAns = await generateInstantAnswer('How do you prevent split brain during network partitions with distributed locks?', deepWs, null, roomId, null, 'deep', false, {
+        tiers: [{
+          label: 'MockDeep', model: 'mock',
+          client: { chat: { completions: { create: async () => (async function* () {
+            for (const part of deepRamble.split(' ')) yield { choices: [{ delta: { content: part + ' ' } }] };
+          })() } } }
+        }]
+      });
+      const deepWords = deepAns.split(/\s+/).filter(Boolean).length;
+      const deepParas = deepAns.split(/\n\s*\n/).filter(Boolean).length;
+      assert.ok(deepWords <= 140, `Deep answer must be <= 140 words (got ${deepWords})`);
+      assert.ok(deepParas <= 2, `Deep answer must be <= 2 paragraphs (got ${deepParas})`);
+      assert.match(deepAns, /[.!?]$/, 'Deep answer must end on a complete sentence');
     } finally {
       liveRooms.delete(roomId);
     }
