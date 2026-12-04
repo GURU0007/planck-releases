@@ -2,7 +2,7 @@
   "name": "planck",
   "productName": "Planck",
   "version": "1.0.0",
-  "description": "Planck Assistant",
+  "description": "Planck",
   "author": "Planck.ai",
   "main": "stealth-overlay.js",
   "devDependencies": {

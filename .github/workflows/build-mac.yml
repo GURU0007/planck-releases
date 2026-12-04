@@ -24,9 +24,24 @@ jobs:
       - name: Install Build Dependencies
         run: npm install
 
+      - name: Generate macOS ICNS Icon from icon.png
+        run: |
+          mkdir -p Planck.iconset
+          sips -z 16 16     icon.png --out Planck.iconset/icon_16x16.png
+          sips -z 32 32     icon.png --out Planck.iconset/icon_16x16@2x.png
+          sips -z 32 32     icon.png --out Planck.iconset/icon_32x32.png
+          sips -z 64 64     icon.png --out Planck.iconset/icon_32x32@2x.png
+          sips -z 128 128   icon.png --out Planck.iconset/icon_128x128.png
+          sips -z 256 256   icon.png --out Planck.iconset/icon_128x128@2x.png
+          sips -z 256 256   icon.png --out Planck.iconset/icon_256x256.png
+          sips -z 512 512   icon.png --out Planck.iconset/icon_256x256@2x.png
+          cp icon.png Planck.iconset/icon_512x512.png
+          iconutil -c icns Planck.iconset -o icon.icns
+          rm -rf Planck.iconset
+
       - name: Package macOS Universal Electron App (Apple Silicon & Intel)
         run: |
-          npx @electron/packager . Planck --platform=darwin --arch=universal --out=dist --overwrite
+          npx @electron/packager . Planck --platform=darwin --arch=universal --icon=icon.icns --out=dist --overwrite
 
       - name: Create Native macOS DMG with Applications Symlink
         run: |
@@ -64,7 +79,7 @@ jobs:
 
       - name: Package Windows x64 App
         run: |
-          npx @electron/packager . Planck --platform=win32 --arch=x64 --out=dist --overwrite --win32metadata.ProductName="Planck Assistant" --win32metadata.FileDescription="Planck Assistant" --win32metadata.CompanyName="Planck.ai"
+          npx @electron/packager . Planck --platform=win32 --arch=x64 --icon=icon.ico --out=dist --overwrite --win32metadata.ProductName="Planck" --win32metadata.FileDescription="Planck" --win32metadata.InternalName="Planck" --win32metadata.OriginalFilename="Planck.exe" --win32metadata.CompanyName="Planck.ai"
 
       - name: Install Inno Setup
         shell: pwsh
@@ -83,18 +98,12 @@ jobs:
           Compress-Archive -Path dist/Planck-win32-x64/* -DestinationPath dist/Planck-Windows.zip -Force
           Get-Item dist/Planck-Windows.zip
 
-      - name: Build 1-Click Silent Background Executable (Planck.exe)
-        shell: pwsh
-        run: |
-          & "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /optimize+ /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /out:dist\LauncherStub.exe Launcher.cs
-          cmd.exe /c copy /b "dist\LauncherStub.exe" + "dist\Planck-Windows.zip" "dist\Planck.exe"
-          Get-Item dist/Planck.exe
-
       - name: Prepare Backward-Compatible File Copies
         shell: pwsh
         run: |
-          Copy-Item dist/Planck-Setup.exe dist/Planck-Stealth-Setup.exe
-          Copy-Item dist/Planck-Windows.zip dist/Planck-Stealth-Windows.zip
+          Copy-Item dist/Planck-Setup.exe dist/Planck.exe -Force
+          Copy-Item dist/Planck-Setup.exe dist/Planck-Stealth-Setup.exe -Force
+          Copy-Item dist/Planck-Windows.zip dist/Planck-Stealth-Windows.zip -Force
 
       - name: Upload Windows Executable and ZIP to GitHub Release v1.0.0
         shell: pwsh
