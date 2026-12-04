@@ -1566,6 +1566,9 @@ function getLogisticalQuickResponse(text) {
   if (lower.includes('see') || lower.includes('screen')) {
     return "Yes, I can see your screen clearly. Go ahead whenever you're ready.";
   }
+  if (/\b(thank you|thanks|appreciate|goodbye|bye|have a (?:great|good|nice) (?:day|one|evening|weekend))\b/i.test(lower)) {
+    return "Thanks so much—appreciate your time, have a great day!";
+  }
   if (lower.includes('how are you') || lower.includes('how is your day') || lower.includes('meet you')) {
     return "I'm doing great, thanks for asking! Good to meet you.";
   }
@@ -7392,7 +7395,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     // Default to concise (natural adaptive length up to ~80 words; short conversational turns stay 8-25 words)
     const isConcise = (effectiveStyle !== 'deep' && effectiveStyle !== 'detailed');
     const maxWords = isConcise ? 80 : 200;
-    const maxTokensToGenerate = isConcise ? 125 : 275;
+    const maxTokensToGenerate = isConcise ? 145 : 295;
 
     broadcast({
       type: 'answer_start',
@@ -7498,10 +7501,10 @@ ADAPTIVE LENGTH & INTENT ROUTING (CRITICAL — MATCH THE QUESTION TYPE):
 5. TECHNICAL / CONCEPTUAL QUESTIONS (Java, React, Spring Boot, System Design, SQL, AWS):
    - ${isConcise ? '45 TO 80 WORDS MAX, 1 single crisp spoken paragraph.' : 'UP TO 200 WORDS across 2-3 spoken paragraphs (Definition -> Trade-offs -> Production reality).'}
    - Answer the exact technical distinction from the very first word—NEVER miss comparing both sides of an "X vs Y" question.
-   - STRICT TECHNICAL ACCURACY: Never mix up version-specific features (e.g., Virtual Threads are Java 21, NOT Java 17; Saga pattern uses eventual consistency + compensating transactions, NOT strict distributed ACID locks).
+   - STRICT TECHNICAL ACCURACY: Never mix up version-specific features (e.g., Virtual Threads previewed in Java 19/20 and were finalized as stable in Java 21, NOT Java 17; Saga pattern uses eventual consistency + compensating transactions, NOT strict distributed ACID locks).
 
 ANTI-AI DETECTION & NATURAL HUMAN SPEECH RULES (MANDATORY):
-- NEVER mention word limits, prompt instructions, or meta-commentary (FORBIDDEN: "within the strict word limit", "To answer your question", "Sure, I can explain that", "That's a great question").
+- NEVER mention word limits, prompt instructions, or meta-commentary (FORBIDDEN: "within the strict word limit", "To answer your question", "Sure, I can explain that", "That's a great question", "Since you specifically asked about...", "Since you asked about..."). If the interviewer names a company, jump straight into the answer naturally ("At PayPal, I built...").
 - NEVER use chatbot or corporate buzzword clichés:
   * FORBIDDEN: "how I can assist you", "please let me know how I can help", "mutually beneficial alignment", "don't hesitate to reach out", "I thrive in", "I excel at", "leverage my expertise", "high operational standards", "collaboration workflows", "zero UI lag", "seamless, high-trust", "proving that...", "significantly improving system reliability", "ensuring strict...".
 - ZERO HALLUCINATED METRICS: NEVER invent fake percentages (especially NEVER make up "by 40%" or "by forty percent")! Only cite a number if it literally appears in the Candidate Profile—otherwise describe the concrete real-world impact without a made-up percentage.
@@ -7642,16 +7645,17 @@ ${steeringPrompt}`
           if (room && !silent) room.currentAnswer += token;
           broadcast({ type: 'answer_token', token, tokenIndex });
 
-          // Active word count guard
+          // Active word count guard — wait for a clean sentence boundary instead of chopping mid-sentence
           const currentWords = (accumulatedText || '').split(/\s+/).filter(Boolean).length;
-          if (isConcise && currentWords >= 65) {
-            if (/[.!?]$/.test(token.trim()) || currentWords >= 72) {
+          const endsSentence = /[.!?]["')\]]*$/.test(accumulatedText.trim());
+          if (isConcise && currentWords >= 62) {
+            if (endsSentence || currentWords >= 92) {
               console.log(`[Word Ceiling Guard] Concise mode reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
               hasHitCap = true;
               break;
             }
-          } else if (!isConcise && currentWords >= 195) {
-            if (/[.!?]$/.test(token.trim()) || currentWords >= 204) {
+          } else if (!isConcise && currentWords >= 185) {
+            if (endsSentence || currentWords >= 225) {
               console.log(`[Word Ceiling Guard] Detailed mode reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
               hasHitCap = true;
               break;
@@ -7670,12 +7674,21 @@ ${steeringPrompt}`
 
       telemetry.recordLlmTokens(tokensReceived + 250);
 
-      accumulatedText = accumulatedText
-        .replace(/[\s,;:—-]+(?:and|or|but|with|as|so)[\s,;:—-]*$/i, '.')
-        .trim();
-      if (isConcise) {
-        accumulatedText = accumulatedText.split(/\n\s*\n/)[0].trim();
-      }
+      const trimToCompleteSentence = (txt) => {
+        let s = (txt || '').trim();
+        if (isConcise) s = s.split(/\n\s*\n/)[0].trim();
+        if (s && !/[.!?]["')\]]*$/.test(s)) {
+          const lastEnd = Math.max(s.lastIndexOf('.'), s.lastIndexOf('!'), s.lastIndexOf('?'));
+          if (lastEnd > Math.floor(s.length * 0.45)) {
+            s = s.slice(0, lastEnd + 1).trim();
+          } else {
+            s = s.replace(/[\s,;:—-]+(?:and|or|but|with|as|so|the|a|an|to|for|of|in|on)[\s,;:—-]*$/i, '.').trim();
+          }
+        }
+        return s;
+      };
+
+      accumulatedText = trimToCompleteSentence(accumulatedText);
 
       if (silent) {
         streamSuccess = true;
@@ -7683,13 +7696,7 @@ ${steeringPrompt}`
       }
 
       if (room && room.currentAnswer) {
-        // Tidy any dangling connectors if cut at word ceiling
-        room.currentAnswer = room.currentAnswer
-          .replace(/[\s,;:—-]+(?:and|or|but|with|as|so)[\s,;:—-]*$/i, '.')
-          .trim();
-        if (isConcise) {
-          room.currentAnswer = room.currentAnswer.split(/\n\s*\n/)[0].trim();
-        }
+        room.currentAnswer = trimToCompleteSentence(room.currentAnswer);
       }
 
       if (room) {

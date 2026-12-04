@@ -44,6 +44,9 @@ test('Brevity & Question Filtering Unit Tests', async (t) => {
     assert.equal(isLogisticalOrSmallTalk('Okay. Got it.'), true);
     const nodResp = getLogisticalQuickResponse('Mhmm. Okay.');
     assert.ok(nodResp.split(/\s+/).filter(Boolean).length <= 15);
+
+    const thanksResp = getLogisticalQuickResponse('Okay. Yeah. Thank you.');
+    assert.ok(/thanks|appreciate/i.test(thanksResp), 'Closing thank-you must return a polite closing, not a start-of-call prompt');
   });
 
   await t.test('Word count and single-paragraph ceiling simulation logic', () => {
