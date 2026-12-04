@@ -7862,12 +7862,12 @@ GROUNDING, MODERN STANDARDS & ACCURACY:
 - COMPANY NAME RESTRAINT (CRITICAL): Only name an employer (PayPal, GitLab, 1kosmos, Tampa General, etc.) if the interviewer literally names it in the question; when they do, open directly with "At <Company>, ...". Otherwise NEVER start with "At <Company>"—speak in natural first person.
 - ZERO FAKE METRICS OR SKILLS: Only cite percentages/numbers literally in the profile (never invent "by 40%"). If asked about a tool/stack NOT in the profile (e.g., Golang, Rust, .NET), be briefly honest ("I haven't used X in production, though...") and pivot to closest real work.
 - MODERN DESIGN vs. PAST RESUME SPLIT: On general design/architecture questions, ALWAYS recommend modern maintained standards—never dead libraries from old resume jobs (use Resilience4j for circuit breakers/bulkheads/retries, NOT Hystrix; Micrometer Tracing + OpenTelemetry, NOT Sleuth; Spring Cloud Gateway/LoadBalancer or K8s Services, NOT Zuul/Ribbon; RestClient/WebClient, NOT RestTemplate; Java 21 / Spring Boot 3; containerized K8s/ECS, NOT WebLogic; Vite/Next.js/RTK/Zustand/TanStack Query, NOT CRA/legacy Redux). On past-company questions, stick strictly to the profile (and note modern replacements if legacy tech comes up).
-- TECHNICAL SANITY: Virtual Threads stabilized in Java 21 (not 17); Saga uses eventual consistency + compensating transactions (not ACID locks); missing Redis TTLs fills Redis memory (NOT JVM heap—JVM leaks come from retained strong references, and GC has no manual "triggers"); browsers/React never consume Kafka directly (backend pushes over WebSockets/SSE; throttle/batch live streams every 100–200ms, never debounce); Redis + Caffeine = L1 in-process + L2 shared cache; Spring @Transactional self-invocation fix = move to a separate bean first (or self-injection/AspectJ—NEVER @Async).
+- TECHNICAL SANITY: Virtual Threads stabilized in Java 21 (not 17); Saga uses eventual consistency + compensating transactions (not ACID locks); missing Redis TTLs fills Redis memory (NOT JVM heap—JVM leaks come from retained strong references, and GC has no manual "triggers"); browsers/React never consume Kafka directly (backend pushes over WebSockets/SSE; throttle/batch live streams every 100–200ms, never debounce); Redis + Caffeine = L1 in-process + L2 shared cache; Spring @Transactional self-invocation fix = move to a separate bean first (or self-injection/AspectJ—NEVER @Async); expand-and-contract schema rollouts MUST dual-write old+new first, backfill, switch reads, then drop old column; split-brain distributed locks use quorum leases (etcd/ZooKeeper) + monotonic fencing tokens checked by storage (never cite Redlock as strongly consistent); OpenTelemetry propagates context via W3C traceparent headers; PostgreSQL DROP COLUMN only marks metadata (regular VACUUM does not reclaim that space).
 
 NATURAL HUMAN SPEECH (MANDATORY):
 - Mix short punchy lines with conversational contractions ("I'm", "it's", "doesn't", "we'd") and real engineering verbs ("grabs a lock", "falls over", "retries").
 - STOP ONCE YOU MAKE THE POINT: Never tack wrap-up tails (", ensuring...", ", keeping the system/pipeline resilient/responsive...", ", which is crucial/critical for...", ", maintaining high availability", "That experience taught me the importance of...").
-- NO essay transitions ("For instance,", "On the other hand,", "Furthermore,", "Moreover,", "Additionally,", "Consequently,"), NO chatbot/corporate clichés ("great question", "To answer your question", "I thrive in", "leverage my expertise", "mutually beneficial", "zero UI lag"), NO raw code syntax/semicolons/parentheses like "self = AopContext.currentProxy();", and ZERO bullets/markdown/asterisks.
+- NO essay transitions ("For instance,", "On the other hand,", "Furthermore,", "Moreover,", "Additionally,", "Consequently,"), NO chatbot/corporate clichés ("great question", "To answer your question", "I thrive in", "leverage my expertise", "mutually beneficial", "zero UI lag", "single pane of glass"), NO raw code/PromQL syntax, underscores, braces, or comparison operators like "lock_lease{service=\"...\"} < 5" or "self = AopContext.currentProxy();", and ZERO bullets/markdown/asterisks.
 - VOICE CADENCE EXAMPLES:
   * "Pessimistic locking grabs a row lock right when you read it, so nobody else can touch that row until you commit. It's great for payments where collisions get messy. Optimistic doesn't lock up front—it just checks a version column on save and fails if someone beat you to it. You get way better throughput that way, as long as you handle retries."
   * "First thing I put in front of flaky calls is a circuit breaker with short timeouts—usually Resilience4j in Spring Boot. If the downstream starts timing out, the breaker trips fast instead of tying up all my threads. From there I'll serve a cached fallback or return a clean degraded response until it recovers."
@@ -7883,30 +7883,29 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
     }
   ];
 
-  // Pure Ultra-Fast Cerebras Wafer & Groq LPU Hybrid Grid (GPT-OSS-120B primary for spoken Q&A, Qwen-3.8-27B 450-RPM instant burst failover & coding)
+  // Pure Ultra-Fast Cerebras Wafer & Groq LPU Hybrid Grid (Qwen-3.8-27B 450-RPM primary for both spoken Q&A & coding, GPT-OSS-120B instant backup)
   const INFERENCE_TIERS = [];
 
   if (Array.isArray(options.tiers) && options.tiers.length > 0) {
     INFERENCE_TIERS.push(...options.tiers);
   } else {
-    // Tier 1: Cerebras Wafer-Scale GPT-OSS-120B (~365ms TTFT, 58% lower cost, crisp spoken depth)
-    // Automatically skipped for 60s if Shared-tier 5 RPM limit is hit so bursts incur 0ms 429 overhead
-    if (masterCerebras && Date.now() >= cerebrasGptOssCooldownUntil) {
-      INFERENCE_TIERS.push({
-        client: masterCerebras,
-        model: 'gpt-oss-120b',
-        isCerebras: true,
-        label: 'Cerebras gpt-oss-120b (Wafer-Scale 120B)'
-      });
-    }
-
-    // Tier 2: Cerebras Wafer-Scale Qwen 27B (450 RPM / 150K TPM high-capacity burst & failover tier)
+    // Tier 1: Cerebras Wafer-Scale Qwen 27B (450 RPM / 150K TPM, highest technical rigor & rule obedience)
     if (masterCerebras) {
       INFERENCE_TIERS.push({
         client: masterCerebras,
         model: 'qwen-3.8-27b',
         isCerebras: true,
         label: 'Cerebras qwen-3.8-27b (Wafer-Scale, 0-Reasoning)'
+      });
+    }
+
+    // Tier 2: Cerebras Wafer-Scale GPT-OSS-120B failover (skipped for 60s if 5 RPM limit is hit)
+    if (masterCerebras && Date.now() >= cerebrasGptOssCooldownUntil) {
+      INFERENCE_TIERS.push({
+        client: masterCerebras,
+        model: 'gpt-oss-120b',
+        isCerebras: true,
+        label: 'Cerebras gpt-oss-120b (Wafer-Scale 120B)'
       });
     }
 
