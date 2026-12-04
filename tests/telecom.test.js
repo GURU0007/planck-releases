@@ -72,4 +72,57 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
     assert.equal(isMinuteBoundary(120), false, 'Second 120 is within Minute 2');
     assert.equal(isMinuteBoundary(121), true, 'Second 121 triggers Minute 3 bill');
   });
+
+  await t.test('2-Way Bidirectional Browser Voice: builds valid Twilio media frames and encodes G.711 mulaw cleanly', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { buildTwilioMediaFrame } = require('../server');
+
+    // 1. Validate Twilio Bidirectional Media Stream frame builder
+    const samplePayload = Buffer.alloc(160, 0xFF).toString('base64');
+    const frame = buildTwilioMediaFrame('MZ1234567890abcdef', samplePayload);
+    assert.deepEqual(frame, {
+      event: 'media',
+      streamSid: 'MZ1234567890abcdef',
+      media: { payload: samplePayload }
+    });
+    assert.equal(buildTwilioMediaFrame('', samplePayload), null, 'Missing streamSid must be rejected');
+    assert.equal(buildTwilioMediaFrame('MZ123', ''), null, 'Empty payload must be rejected');
+    assert.equal(buildTwilioMediaFrame('MZ123', 'A'.repeat(20000)), null, 'Oversized payload must be rejected');
+
+    // 2. Verify ITU-T G.711 mulaw encode/decode round-trip accuracy
+    const encodeMulaw = (sample) => {
+      const BIAS = 0x84;
+      const CLIP = 32635;
+      let sign = (sample < 0) ? 0x80 : 0x00;
+      if (sample < 0) sample = -sample;
+      if (sample > CLIP) sample = CLIP;
+      sample += BIAS;
+      let exponent = 7;
+      for (let expMask = 0x4000; (sample & expMask) === 0 && exponent > 0; exponent--, expMask >>= 1) {}
+      const mantissa = (sample >> (exponent + 3)) & 0x0F;
+      return (~(sign | (exponent << 4) | mantissa)) & 0xFF;
+    };
+    const decodeMulaw = (byte) => {
+      const mu = ~byte;
+      const sign = (mu & 0x80) ? -1 : 1;
+      const exponent = (mu >> 4) & 0x07;
+      const mantissa = mu & 0x0F;
+      return sign * ((((mantissa << 3) + 132) << exponent) - 132);
+    };
+    assert.equal(decodeMulaw(encodeMulaw(0)), 0, 'Silence must round-trip to 0');
+    assert.ok(Math.abs(decodeMulaw(encodeMulaw(10000)) - 10000) < 300, 'Positive speech sample must round-trip within G.711 quantization');
+    assert.ok(Math.abs(decodeMulaw(encodeMulaw(-10000)) - (-10000)) < 300, 'Negative speech sample must round-trip within G.711 quantization');
+
+    // 3. Verify recruiter.html & server.js wiring (echoCancellation ON, Deepgram bypassed)
+    const recruiterHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'recruiter.html'), 'utf8');
+    assert.ok(recruiterHtml.includes('function startBrowserVoiceReturn'), 'recruiter.html must capture browser mic on inbound call answer');
+    assert.ok(recruiterHtml.includes('echoCancellation: true'), 'Browser call mic must enable echoCancellation');
+    assert.ok(recruiterHtml.includes("type: 'telecom_outbound_audio'"), 'Browser must stream mulaw frames as telecom_outbound_audio');
+    assert.ok(recruiterHtml.includes('id="callMuteBtn"'), 'Active call UI must expose Mute/Unmute button');
+
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert.ok(serverSrc.includes("parsed.type === 'telecom_outbound_audio'"), 'server.js must relay telecom_outbound_audio back to Twilio');
+    assert.ok(serverSrc.includes('targetRoom.sendTelecomAudio = sendOutboundMulawToTwilio'), 'server.js must attach return stream writer to room');
+  });
 });

@@ -287,7 +287,13 @@
             <span class="text-[9px] font-mono bg-black/40 px-1.5 py-0.5 rounded-full text-emerald-200 border border-white/20 shrink-0 hidden xs:inline">Fast</span>
           </button>
 
-          <!-- 3. Single End Call Button (Active during calls on both Mobile and Web) -->
+          <!-- 3. Mute/Unmute Mic Button (Visible during active 2-way browser voice calls) -->
+          <button id="callMuteBtn" type="button" onclick="toggleBrowserCallMute()" class="hidden py-3 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-emerald-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer shrink-0 min-h-[48px] border border-emerald-500/40 whitespace-nowrap" title="Mute / Unmute your voice to the recruiter">
+            <i data-lucide="mic" class="w-4 h-4 shrink-0"></i>
+            <span>Mic On</span>
+          </button>
+
+          <!-- 4. Single End Call Button (Active during calls on both Mobile and Web) -->
           <button id="mobileBottomHangupBtn" type="button" onclick="hangupActiveCall()" class="hidden py-3 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/30 transition cursor-pointer shrink-0 min-h-[48px] border border-rose-400/40 animate-pulse whitespace-nowrap" title="End Phone Call">
             <i data-lucide="phone-off" class="w-4 h-4 shrink-0"></i>
             <span>End Call</span>
@@ -1639,6 +1645,173 @@
       }
     }
 
+    // =========================================================================
+    // 2-WAY BROWSER VOICE RETURN (Browser Mic -> 8kHz G.711 Mu-Law -> Twilio)
+    // Runs strictly on Twilio's existing <Connect><Stream> ($0.00 extra cost).
+    // Candidate voice bypasses Deepgram so ONLY the recruiter's voice is transcribed.
+    // =========================================================================
+    let browserCallMicStream = null;
+    let browserCallMicCtx = null;
+    let browserCallMicSource = null;
+    let browserCallMicProcessor = null;
+    let browserCallMicMuteGain = null;
+    let isBrowserCallMicActive = false;
+    let isBrowserCallMicMuted = false;
+    let isOutboundCellBridgeCall = false;
+
+    function linearPcm16ToMulaw(sample) {
+      const BIAS = 0x84;
+      const CLIP = 32635;
+      let sign = (sample < 0) ? 0x80 : 0x00;
+      if (sample < 0) sample = -sample;
+      if (sample > CLIP) sample = CLIP;
+      sample += BIAS;
+      let exponent = 7;
+      for (let expMask = 0x4000; (sample & expMask) === 0 && exponent > 0; exponent--, expMask >>= 1) {}
+      const mantissa = (sample >> (exponent + 3)) & 0x0F;
+      return (~(sign | (exponent << 4) | mantissa)) & 0xFF;
+    }
+
+    function updateBrowserCallMuteUI() {
+      const muteBtn = document.getElementById('callMuteBtn');
+      if (!muteBtn) return;
+      if (!isBrowserCallMicActive) {
+        muteBtn.classList.add('hidden');
+        return;
+      }
+      muteBtn.classList.remove('hidden');
+      if (isBrowserCallMicMuted) {
+        muteBtn.className = 'py-3 px-3.5 rounded-xl bg-amber-950/80 hover:bg-amber-900/80 active:scale-95 text-amber-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer shrink-0 min-h-[48px] border border-amber-500/60 whitespace-nowrap';
+        muteBtn.innerHTML = '<i data-lucide="mic-off" class="w-4 h-4 shrink-0"></i><span>Muted</span>';
+      } else {
+        muteBtn.className = 'py-3 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-emerald-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer shrink-0 min-h-[48px] border border-emerald-500/40 whitespace-nowrap';
+        muteBtn.innerHTML = '<i data-lucide="mic" class="w-4 h-4 shrink-0"></i><span>Mic On</span>';
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function toggleBrowserCallMute() {
+      if (!isBrowserCallMicActive) return;
+      isBrowserCallMicMuted = !isBrowserCallMicMuted;
+      if (browserCallMicStream) {
+        browserCallMicStream.getAudioTracks().forEach(t => { t.enabled = !isBrowserCallMicMuted; });
+      }
+      updateBrowserCallMuteUI();
+    }
+    window.toggleBrowserCallMute = toggleBrowserCallMute;
+
+    async function startBrowserVoiceReturn() {
+      if (isBrowserCallMicActive || isOutboundCellBridgeCall) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        if (typeof window.showStealthToast === 'function') {
+          window.showStealthToast('Browser mic unavailable over non-HTTPS connection — recruiter cannot hear you.', 'warn', 4500);
+        }
+        return;
+      }
+
+      try {
+        browserCallMicStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
+        });
+        browserCallMicCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (browserCallMicCtx.state === 'suspended') {
+          await browserCallMicCtx.resume();
+        }
+
+        const inputRate = browserCallMicCtx.sampleRate || 48000;
+        const ratio = inputRate / 8000;
+        let phase = 0;
+        const mulawQueue = [];
+
+        browserCallMicSource = browserCallMicCtx.createMediaStreamSource(browserCallMicStream);
+        browserCallMicProcessor = browserCallMicCtx.createScriptProcessor(2048, 1, 1);
+        browserCallMicMuteGain = browserCallMicCtx.createGain();
+        browserCallMicMuteGain.gain.value = 0;
+
+        browserCallMicProcessor.onaudioprocess = (e) => {
+          if (!isBrowserCallMicActive || isBrowserCallMicMuted) return;
+          if (!socket || socket.readyState !== WebSocket.OPEN) return;
+
+          const input = e.inputBuffer.getChannelData(0);
+          while (phase < input.length) {
+            const idx = Math.floor(phase);
+            const frac = phase - idx;
+            const s0 = input[idx] || 0;
+            const s1 = (idx + 1 < input.length) ? input[idx + 1] : s0;
+            const interpolated = s0 + (s1 - s0) * frac;
+            const clamped = Math.max(-1, Math.min(1, interpolated));
+            const pcm16 = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
+            mulawQueue.push(linearPcm16ToMulaw(pcm16));
+            phase += ratio;
+          }
+          phase -= input.length;
+
+          // Flush exact 160-byte (20ms @ 8kHz) G.711 mulaw packets for Twilio Media Streams
+          while (mulawQueue.length >= 160) {
+            let binStr = '';
+            for (let i = 0; i < 160; i++) {
+              binStr += String.fromCharCode(mulawQueue[i]);
+            }
+            mulawQueue.splice(0, 160);
+            try {
+              socket.send(JSON.stringify({
+                type: 'telecom_outbound_audio',
+                payload: btoa(binStr)
+              }));
+            } catch (sendErr) {}
+          }
+        };
+
+        browserCallMicSource.connect(browserCallMicProcessor);
+        browserCallMicProcessor.connect(browserCallMicMuteGain);
+        browserCallMicMuteGain.connect(browserCallMicCtx.destination);
+
+        isBrowserCallMicActive = true;
+        isBrowserCallMicMuted = false;
+        updateBrowserCallMuteUI();
+        console.log(`[2-Way Browser Voice] Mic streaming 8kHz mulaw to recruiter (input ${inputRate}Hz, echoCancellation: ON)`);
+      } catch (err) {
+        console.warn('[2-Way Browser Voice Error]:', err?.message || err);
+        stopBrowserVoiceReturn();
+        if (typeof window.showStealthToast === 'function') {
+          window.showStealthToast('Allow browser microphone permission so the recruiter can hear you.', 'warn', 4500);
+        }
+      }
+    }
+
+    function stopBrowserVoiceReturn() {
+      isBrowserCallMicActive = false;
+      isBrowserCallMicMuted = false;
+      if (browserCallMicProcessor) {
+        try { browserCallMicProcessor.disconnect(); } catch (e) {}
+        browserCallMicProcessor.onaudioprocess = null;
+        browserCallMicProcessor = null;
+      }
+      if (browserCallMicSource) {
+        try { browserCallMicSource.disconnect(); } catch (e) {}
+        browserCallMicSource = null;
+      }
+      if (browserCallMicMuteGain) {
+        try { browserCallMicMuteGain.disconnect(); } catch (e) {}
+        browserCallMicMuteGain = null;
+      }
+      if (browserCallMicCtx) {
+        try { browserCallMicCtx.close(); } catch (e) {}
+        browserCallMicCtx = null;
+      }
+      if (browserCallMicStream) {
+        browserCallMicStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+        browserCallMicStream = null;
+      }
+      updateBrowserCallMuteUI();
+    }
+    window.addEventListener('beforeunload', stopBrowserVoiceReturn);
+
     let activeAnswerTokens = '';
     let currentQuestionText = '';
     let questionAnsweredPendingNextTurn = false;
@@ -1712,11 +1885,16 @@
         if (data.callControlId) activeCallControlId = data.callControlId;
         setCallActiveUI(true);
         startCallTimer();
+        if (!isOutboundCellBridgeCall && !isBrowserCallMicActive) {
+          startBrowserVoiceReturn();
+        }
       }
 
       // 3. Call Ended
       if (data.type === 'telecom_call_ended') {
         stopRingtoneLoop();
+        stopBrowserVoiceReturn();
+        isOutboundCellBridgeCall = false;
         incomingCallModal.classList.add('hidden');
         if (socket && socket.readyState === WebSocket.OPEN) {
           try {
@@ -2557,6 +2735,8 @@
 
       activeCallControlId = null;
       stopRingtoneLoop();
+      stopBrowserVoiceReturn();
+      isOutboundCellBridgeCall = false;
       stopCallTimer();
       setCallActiveUI(false);
       if (!skipSessionCheck && window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
@@ -2606,14 +2786,16 @@
       }
     }
 
-    // Accept Inbound Call
+    // Accept Inbound Call (starts 2-way browser voice immediately within user click gesture)
     if (acceptCallBtn) {
       acceptCallBtn.onclick = async () => {
+        isOutboundCellBridgeCall = false;
         initAudioContext();
         stopRingtoneLoop();
         incomingCallModal.classList.add('hidden');
         setCallActiveUI(true);
         startCallTimer();
+        startBrowserVoiceReturn();
         if (activeCallControlId) {
           try {
             await fetch('/api/telecom/answer', {
@@ -2701,6 +2883,7 @@
             setCallActiveUI(true);
             startCallTimer();
             if (d.mode === 'bridge') {
+              isOutboundCellBridgeCall = true;
               phoneStatusText.textContent = `📞 Ringing ${candidatePhone}... Answer your phone!`;
               if (typeof window.showStealthToast === 'function') {
                 window.showStealthToast(`Ringing your cell (${candidatePhone}) — pick up to bridge directly to the recruiter.`, 'success', 5500);

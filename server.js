@@ -5309,6 +5309,19 @@ telecomWss.on('connection', (ws, req) => {
   let callUserId = null;
   let targetRoom = null;
   let hasCallCleanedUp = false;
+  let streamSid = null;
+
+  function sendOutboundMulawToTwilio(base64Payload) {
+    if (!streamSid || hasCallCleanedUp || ws.readyState !== WebSocket.OPEN) return false;
+    const frame = buildTwilioMediaFrame(streamSid, base64Payload);
+    if (!frame) return false;
+    try {
+      ws.send(JSON.stringify(frame));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
 
   async function stopCallCleanup() {
     if (hasCallCleanedUp) return;
@@ -5317,6 +5330,14 @@ telecomWss.on('connection', (ws, req) => {
     if (telecomDgReconnectTimer) {
       clearTimeout(telecomDgReconnectTimer);
       telecomDgReconnectTimer = null;
+    }
+    if (targetRoom && targetRoom.sendTelecomAudio === sendOutboundMulawToTwilio) {
+      targetRoom.sendTelecomAudio = null;
+      targetRoom.telecomStreamSid = null;
+    }
+    if (activeRoom && activeRoom.sendTelecomAudio === sendOutboundMulawToTwilio) {
+      activeRoom.sendTelecomAudio = null;
+      activeRoom.telecomStreamSid = null;
     }
     if (meterInterval) {
       clearInterval(meterInterval);
@@ -5528,8 +5549,10 @@ telecomWss.on('connection', (ws, req) => {
       const data = JSON.parse(msg.toString());
       if (data.event === 'start') {
         const prevCallId = callControlId;
-        // Twilio Media Stream Start Event
+        // Twilio Media Stream Start Event (capture streamSid for bidirectional browser -> recruiter voice)
+        if (data.streamSid) streamSid = data.streamSid;
         if (data.start) {
+          if (data.start.streamSid) streamSid = data.start.streamSid;
           if (data.start.callSid) callControlId = data.start.callSid;
           if (data.start.customParameters?.callSid) callControlId = data.start.customParameters.callSid;
           if (data.start.customParameters?.roomId) roomId = data.start.customParameters.roomId.trim();
@@ -5537,14 +5560,24 @@ telecomWss.on('connection', (ws, req) => {
         if (prevCallId && prevCallId !== callControlId) {
           activeCallMeters.delete(prevCallId);
         }
-        activeCallMeters.set(callControlId, { stop: stopCallCleanup, ws, roomId });
-        console.log(`[Twilio Stream Started] Call: ${callControlId} -> Room: ${roomId}`);
+        activeCallMeters.set(callControlId, { stop: stopCallCleanup, ws, roomId, sendTelecomAudio: sendOutboundMulawToTwilio });
+        console.log(`[Twilio Stream Started] Call: ${callControlId} | StreamSid: ${streamSid || 'none'} -> Room: ${roomId}`);
         targetRoom = liveRooms.get(roomId);
         if (!targetRoom) {
           targetRoom = { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: null, answerStyle: 'short' };
           liveRooms.set(roomId, targetRoom);
         }
         targetRoom.telecomUtterances = recruiterTurnUtterances;
+        targetRoom.sendTelecomAudio = sendOutboundMulawToTwilio;
+        targetRoom.telecomStreamSid = streamSid;
+        if (streamSid) {
+          broadcastToRoom(roomId, {
+            type: 'telecom_stream_ready',
+            callControlId,
+            streamSid,
+            bidirectional: true
+          });
+        }
 
         // Resolve authenticated user for this phone call
         callUserId = targetRoom.authUser?.id || targetRoom.userId || roomToUserIdMap.get(roomId);
@@ -6176,6 +6209,14 @@ wss.on('connection', async (ws, req) => {
               spec.send(cmdPayload);
             }
           });
+        }
+        if (parsed.type === 'telecom_outbound_audio' && room && typeof parsed.payload === 'string') {
+          // Bidirectional browser-to-recruiter voice: strictly owner-only, bypasses Deepgram completely ($0 extra Twilio cost)
+          const isOwner = !room.userId || (check.user && check.user.id === room.userId);
+          if (isOwner && typeof room.sendTelecomAudio === 'function') {
+            room.sendTelecomAudio(parsed.payload);
+          }
+          return;
         }
         if (parsed.type === 'webrtc_metric' && typeof parsed.event === 'string') {
           try {
@@ -7865,12 +7906,26 @@ function canSpectatorSendRemoteInput(room, spectatorUser) {
   return Boolean(room.userId && spectatorUser && spectatorUser.id && room.userId === spectatorUser.id);
 }
 
+/**
+ * Build a validated Twilio Bidirectional Media Stream outbound audio frame (8kHz G.711 mulaw base64).
+ */
+function buildTwilioMediaFrame(streamSid, base64Payload) {
+  if (!streamSid || typeof streamSid !== 'string') return null;
+  if (!base64Payload || typeof base64Payload !== 'string' || base64Payload.length > 16384) return null;
+  return {
+    event: 'media',
+    streamSid,
+    media: { payload: base64Payload }
+  };
+}
+
 module.exports = {
   app,
   server,
   supabase,
   getEphemeralSupabaseAuthClient,
   isValidUuid,
+  buildTwilioMediaFrame,
   listAllSupabaseUsers,
   findSupabaseUserByEmail,
   verifySubscriberEligibility,
