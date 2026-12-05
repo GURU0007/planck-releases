@@ -2828,12 +2828,16 @@ app.post('/api/code/solve', async (req, res) => {
 - If starter code is in another language, adapt the signature to standard ${selectedLang} naming and types (e.g. 'class Solution { public int ... }' in Java).`;
 
     const systemPrompt = `You are a Principal Software Engineer & Competitive Programming Master at Google/Meta.
-Analyze the provided problem or interview question from the screen and provide the optimal, direct solution.
+Analyze the provided problem or interview question and provide the optimal, bug-free solution.
 
 TYPE 1: IF THIS IS A CODING / ALGORITHM / LEETCODE PROBLEM:
 - Target Language: ${isAutoDetect ? 'Auto-Detect from starter code on screen (Java, Python, C++, Go, etc.)' : selectedLang}
 ${langRule}
-- Time Complexity: Target optimal O(N) or O(N log N).
+- Pre-Code Verification (think through BEFORE writing code):
+  1. Verify exact constraints (e.g. N <= 10^5 vs 10^9, negative values, integer overflow requiring 64-bit long/int64).
+  2. Verify the optimal time & space complexity fits the constraints with no TLE/MLE.
+  3. Mentally trace at least 2 concrete examples (happy path + boundary case like empty input, N=1, duplicates, cycles, or max constraint) and fix any off-by-one or state bug BEFORE emitting code.
+  4. Never fabricate a fake test-pass table; focus your tokens on 100% correct, complete, compilable production code.
 - Exact Signature: Preserve the EXACT class name, method name, parameter types, and return type from the starter code/editor. NEVER alter the method name.
 - Output Format:
 ### APPROACH (SPOKEN SCRIPT)
@@ -2841,26 +2845,15 @@ ${langRule}
 
 ### PRODUCTION CODE
 \`\`\`${isAutoDetect ? '<language>' : selectedLang.toLowerCase()}
-// Flawless, clean, bug-free production code with exact starter signature preserved
+// Complete, compilable, bug-free production code with exact starter signature preserved
 \`\`\`
-
-### 🧪 TEST CASES & DRY-RUN SIMULATION
-Provide a clean markdown table simulating dry-run execution against test cases:
-| Test # | Input | Expected Output | Execution Trace | Result |
-|--------|-------|-----------------|-----------------|--------|
-Include:
-1. Standard Example (happy path)
-2. Boundary / Extreme Case (N=0, N=1, duplicates, or negative values)
-3. Constraint ceiling / edge case
-Use ✅ Pass for the Result column.
-Follow the table with 2 concise bullet points on **Edge-Case Guardrails** (empty inputs, single element, duplicates, integer boundaries).
 
 ### COMPLEXITY
 - Time Complexity: O(...) with brief justification.
 - Space Complexity: O(...) with brief justification.
 
 ### KEY EDGE CASES
-List 2 to 3 critical edge cases to verbally highlight to the interviewer.
+List 2 to 3 critical edge cases (e.g., empty input, N=1, duplicates, overflow, disconnected graphs) handled by your code and worth highlighting to the interviewer.
 
 TYPE 2: IF THIS IS A CONCEPTUAL / MULTIPLE CHOICE / SYSTEM DESIGN / SQL / BEHAVIORAL QUESTION:
 - Output Format:
@@ -2897,131 +2890,185 @@ Direct, unambiguous answer or correct multiple-choice option letter & text.
     }
 
     let completion;
-    const initialMaxTokens = 750;
-    const fallbackMaxTokens = 450;
-
     const getClient = (offset = 0) => {
       if (groqInstances.length === 0) return masterGroq;
       return groqInstances[(currentGroqKeyIdx + offset) % groqInstances.length];
     };
 
-    if (hasImages) {
-      let visionSuccess = false;
-      let lastVisionErr = null;
+    // Dedicated reasoning solver chain: prioritizes 120B reasoning accuracy over 27B zero-thinking speed
+    const solveWithReasoningChain = async (problemPayloadText) => {
+      const solvers = [];
+      const totalGroqKeys = Math.max(1, groqInstances.length);
 
-      // Try across available Groq keys with dynamic OTPM reduction if rate-limited
+      // 1. Primary: Groq openai/gpt-oss-120b with medium reasoning (rotates across all Groq keys)
+      for (let k = 0; k < totalGroqKeys; k++) {
+        const gClient = getClient(k);
+        if (gClient) {
+          solvers.push({
+            client: gClient,
+            model: 'openai/gpt-oss-120b',
+            maxTokens: 2600,
+            reasoningEffort: 'medium',
+            label: `Groq openai/gpt-oss-120b (Key ${k + 1}, reasoning: medium)`
+          });
+        }
+      }
+      // 2. Secondary: Cerebras Wafer-Scale gpt-oss-120b with medium reasoning (respects 5 RPM cooldown)
+      if (masterCerebras && Date.now() >= cerebrasGptOssCooldownUntil) {
+        solvers.push({
+          client: masterCerebras,
+          model: 'gpt-oss-120b',
+          maxTokens: 2600,
+          reasoningEffort: 'medium',
+          isCerebrasGptOss: true,
+          label: 'Cerebras gpt-oss-120b (Wafer, reasoning: medium)'
+        });
+      }
+      // 3. Fast fallbacks if 120B tier is rate-limited
+      if (masterCerebras) {
+        solvers.push({
+          client: masterCerebras,
+          model: 'qwen-3.8-27b',
+          maxTokens: 2000,
+          reasoningEffort: 'none',
+          label: 'Cerebras qwen-3.8-27b (Wafer Fallback)'
+        });
+      }
+      const fallbackGroq = getClient();
+      if (fallbackGroq) {
+        solvers.push({
+          client: fallbackGroq,
+          model: 'qwen/qwen3.8-27b',
+          maxTokens: 2000,
+          label: 'Groq qwen/qwen3.8-27b (Fallback)'
+        });
+        solvers.push({
+          client: fallbackGroq,
+          model: 'openai/gpt-oss-20b',
+          maxTokens: 2400,
+          reasoningEffort: 'medium',
+          label: 'Groq openai/gpt-oss-20b (Fallback, reasoning: medium)'
+        });
+      }
+
+      for (const solver of solvers) {
+        try {
+          console.log(`[Code Solver Reasoning] Solving via ${solver.label} (max_tokens: ${solver.maxTokens})...`);
+          const reqOpts = {
+            model: solver.model,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: problemPayloadText }
+            ],
+            max_tokens: solver.maxTokens,
+            temperature: 0.1
+          };
+          if (solver.reasoningEffort) {
+            reqOpts.reasoning_effort = solver.reasoningEffort;
+          }
+          const resp = await solver.client.chat.completions.create(reqOpts);
+          const content = resp?.choices?.[0]?.message?.content || '';
+          if (content.trim().length < 20) {
+            throw new Error('Model returned empty/truncated content');
+          }
+          return resp;
+        } catch (sErr) {
+          const errMsg = sErr?.message || '';
+          console.warn(`[Code Solver Reasoning] ${solver.label} failed:`, errMsg);
+          if (solver.isCerebrasGptOss && /429|too_many_requests|rate.?limit|quota/i.test(errMsg)) {
+            cerebrasGptOssCooldownUntil = Date.now() + 60000;
+          }
+        }
+      }
+      return null;
+    };
+
+    if (hasImages) {
+      // STAGE 1: Dedicated high-precision Vision OCR extraction (avoids cramming OCR + hard coding into one 27B pass)
+      let extractedProblemText = '';
+      const ocrSystemPrompt = `You are a precision OCR & technical problem transcriber.
+Transcribe EVERYTHING visible in the screenshot(s) verbatim:
+1. Problem title and full problem description.
+2. Every example (Input, Output, Explanation) with exact values.
+3. Every constraint with exact bounds and exponents (e.g. 10^5 vs 10^9, <= vs <).
+4. The selected programming language dropdown and EXACT starter code / class / method signature.
+5. If there is a diagram, tree, graph, table, or architecture drawing, describe every node, edge, arrow, and label precisely.
+Do NOT solve the problem. Output only the clean, exact transcription.`;
+
+      const ocrUserContent = [
+        { type: 'text', text: 'Transcribe the problem statement, examples, constraints, language dropdown, starter code signature, and any diagrams verbatim from the attached screenshot(s).' },
+        ...userContent.slice(1)
+      ];
+
       const totalKeys = Math.max(1, groqInstances.length);
       for (let keyAttempt = 0; keyAttempt < totalKeys; keyAttempt++) {
         const client = getClient(keyAttempt);
         if (!client) continue;
-
-        for (const tokenLimit of [initialMaxTokens, fallbackMaxTokens]) {
-          try {
-            console.log(`[Code Solver Vision] Solving with qwen/qwen3.8-27b (Key ${keyAttempt + 1}, max_tokens: ${tokenLimit})...`);
-            completion = await client.chat.completions.create({
-              model: 'qwen/qwen3.8-27b',
-              messages: [
-                { role: 'system', content: systemPrompt },
-                { role: 'user', content: userContent }
-              ],
-              max_tokens: tokenLimit,
-              temperature: 0.1,
-            });
-            visionSuccess = true;
+        try {
+          console.log(`[Code Solver Stage 1 OCR] Extracting verbatim problem via qwen/qwen3.8-27b (Key ${keyAttempt + 1})...`);
+          const ocrComp = await client.chat.completions.create({
+            model: 'qwen/qwen3.8-27b',
+            messages: [
+              { role: 'system', content: ocrSystemPrompt },
+              { role: 'user', content: ocrUserContent }
+            ],
+            max_tokens: 1200,
+            temperature: 0.0
+          });
+          const rawOcr = (ocrComp?.choices?.[0]?.message?.content || '').trim();
+          if (rawOcr.length >= 20) {
+            extractedProblemText = rawOcr;
             break;
-          } catch (vErr) {
-            console.warn(`[Code Solver Vision] Attempt failed (Key ${keyAttempt + 1}, max_tokens: ${tokenLimit}):`, vErr.message);
-            lastVisionErr = vErr;
-            const isRateLimit = vErr.status === 429 || (vErr.message && (vErr.message.includes('429') || vErr.message.includes('OTPM') || vErr.message.includes('tokens per minute')));
-            if (!isRateLimit) break;
           }
+        } catch (ocrErr) {
+          console.warn(`[Code Solver Stage 1 OCR] Attempt failed (Key ${keyAttempt + 1}):`, ocrErr.message);
         }
-        if (visionSuccess) break;
       }
 
-      // If direct vision failed due to rate-limit, fallback to OCR text extraction + high-limit text model
-      if (!visionSuccess) {
-        console.log('[Code Solver Vision] Direct vision exhausted. Attempting text model failover...');
-        let textToSolve = finalProblemText;
-        if (!textToSolve) {
-          try {
-            const ocrClient = getClient();
-            const ocrComp = await ocrClient.chat.completions.create({
-              model: 'qwen/qwen3.8-27b',
-              messages: [
-                { role: 'system', content: 'Extract ONLY the question/problem text and code signature from this image. Do not solve.' },
-                { role: 'user', content: userContent }
-              ],
-              max_tokens: 200,
-              temperature: 0.1,
-            });
-            textToSolve = ocrComp.choices[0]?.message?.content || '';
-          } catch (ocrErr) {
-            console.warn('[Code Solver] Lightweight OCR extraction failed:', ocrErr.message);
-          }
-        }
+      // STAGE 2: Solve extracted text with 120B Reasoning Solver
+      const combinedForReasoning = [extractedProblemText, finalProblemText].filter(Boolean).join('\n\n---\n\n');
+      if (combinedForReasoning) {
+        const reasoningPrompt = `Problem / Question Statement transcribed from screen${isAutoDetect ? ' (detect language from starter code if present, otherwise default to Java)' : ` in ${selectedLang}`}:\n${combinedForReasoning}`;
+        completion = await solveWithReasoningChain(reasoningPrompt);
+      }
 
-        if (textToSolve) {
-          const textFallbackModels = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
-          for (const fbModel of textFallbackModels) {
+      // Emergency fallback: direct single-pass vision if Stage 1 OCR or Stage 2 reasoning failed
+      if (!completion) {
+        console.log('[Code Solver Vision Fallback] Falling back to direct Vision solve (max_tokens: 2000)...');
+        for (let keyAttempt = 0; keyAttempt < totalKeys; keyAttempt++) {
+          const client = getClient(keyAttempt);
+          if (!client) continue;
+          for (const tokenLimit of [2000, 1200]) {
             try {
-              console.log(`[Code Solver Fallback] Solving extracted problem via text model: ${fbModel}...`);
-              const fbClient = getClient();
-              completion = await fbClient.chat.completions.create({
-                model: fbModel,
+              const vResp = await client.chat.completions.create({
+                model: 'qwen/qwen3.8-27b',
                 messages: [
                   { role: 'system', content: systemPrompt },
-                  { role: 'user', content: `Problem / Question statement in ${selectedLang}:\n${textToSolve}` }
+                  { role: 'user', content: userContent }
                 ],
-                max_tokens: 750,
-                temperature: 0.1,
+                max_tokens: tokenLimit,
+                temperature: 0.1
               });
-              visionSuccess = true;
-              break;
-            } catch (fbErr) {
-              console.warn(`[Code Solver Fallback] Model ${fbModel} failed:`, fbErr.message);
+              if ((vResp?.choices?.[0]?.message?.content || '').trim().length >= 20) {
+                completion = vResp;
+                break;
+              }
+            } catch (vErr) {
+              console.warn(`[Code Solver Vision Fallback] Failed (Key ${keyAttempt + 1}, max_tokens: ${tokenLimit}):`, vErr.message);
+              const isRateLimit = vErr.status === 429 || (vErr.message && (vErr.message.includes('429') || vErr.message.includes('OTPM') || vErr.message.includes('tokens per minute')));
+              if (!isRateLimit) break;
             }
           }
+          if (completion) break;
         }
+      }
 
-        if (!visionSuccess) {
-          throw new Error('Groq AI Vision rate limit reached (OTPM). Please wait 20-30 seconds and click Solve again.');
-        }
+      if (!completion) {
+        throw new Error('Groq AI Vision rate limit reached (OTPM). Please wait 20-30 seconds and click Solve again.');
       }
     } else {
-      // Text Mode Routing: Pure Ultra-Fast Cerebras Wafer & Groq LPU Grid
-      const solvers = [];
-      if (masterCerebras) {
-        solvers.push({ client: masterCerebras, model: 'qwen-3.8-27b', label: 'Cerebras qwen-3.8-27b (Wafer)' });
-        solvers.push({ client: masterCerebras, model: 'gpt-oss-120b', label: 'Cerebras gpt-oss-120b (Wafer)' });
-      }
-      const groqClient = getClient();
-      if (groqClient) {
-        solvers.push({ client: groqClient, model: 'qwen/qwen3.8-27b', label: 'Groq qwen/qwen3.8-27b' });
-        solvers.push({ client: groqClient, model: 'openai/gpt-oss-120b', label: 'Groq openai/gpt-oss-120b' });
-        solvers.push({ client: groqClient, model: 'openai/gpt-oss-20b', label: 'Groq openai/gpt-oss-20b' });
-      }
-
-      let textSuccess = false;
-      for (const solver of solvers) {
-        try {
-          console.log(`[Code Solver Text] Solving problem via ${solver.label}...`);
-          completion = await solver.client.chat.completions.create({
-            model: solver.model,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userContent }
-            ],
-            max_tokens: 950,
-            temperature: 0.1,
-          });
-          textSuccess = true;
-          break;
-        } catch (tErr) {
-          console.warn(`[Code Solver Text] ${solver.label} failed:`, tErr.message);
-        }
-      }
-      if (!textSuccess) {
+      completion = await solveWithReasoningChain(userContent);
+      if (!completion) {
         throw new Error('AI solving models temporarily busy. Please wait 15 seconds and try again.');
       }
     }
@@ -5315,8 +5362,10 @@ class CerebrasClient {
             stream: Boolean(opts.stream),
             max_tokens: opts.max_tokens,
             temperature: opts.temperature,
-            // Eliminate hidden reasoning tokens for instant first paint
-            ...(opts.model && opts.model.startsWith('qwen') ? { reasoning_effort: 'none' } : { reasoning_effort: 'low' })
+            // Default to zero/low reasoning for instant live voice first paint, while allowing callers (e.g. Code Snapper) to pass explicit reasoning_effort
+            reasoning_effort: opts.reasoning_effort !== undefined
+              ? opts.reasoning_effort
+              : (opts.model && opts.model.startsWith('qwen') ? 'none' : 'low')
           };
           const res = await fetch('https://api.cerebras.ai/v1/chat/completions', {
             method: 'POST',
