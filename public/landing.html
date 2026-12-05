@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="overflow-x-hidden bg-slate-950" style="background-color: #09090b; color-scheme: dark;">
+<html lang="en" class="overflow-x-hidden bg-slate-950" style="background-color: #020617; color-scheme: dark;">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,7 +7,7 @@
   <!-- PWA Manifest & App Meta -->
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <meta name="theme-color" content="#09090b">
+  <meta name="theme-color" content="#020617">
   <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,57 +18,9 @@
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
-    const MATTE_CARBON = {
-      50: '#fafafa',
-      100: '#f4f4f6',
-      200: '#e4e4e9',
-      300: '#cacad2',
-      400: '#9b9ba6',
-      500: '#6b6b76',
-      600: '#44444e',
-      700: '#2c2c33',
-      800: '#1d1d22',
-      900: '#111114',
-      950: '#09090b'
-    };
-    const MATTE_CRIMSON = {
-      50: '#fdf2f2',
-      100: '#fbe0e1',
-      200: '#f5b7ba',
-      300: '#ea8185',
-      400: '#db5258',
-      500: '#c23037',
-      600: '#a8242a',
-      700: '#7a1c21',
-      800: '#4d1518',
-      900: '#2d0f11',
-      950: '#1a090a'
-    };
-    const MATTE_OXBLOOD = {
-      50: '#fdf2f2',
-      100: '#fae2e3',
-      200: '#f2bfc1',
-      300: '#f09699',
-      400: '#e2656a',
-      500: '#b82b31',
-      600: '#942026',
-      700: '#6e191e',
-      800: '#451417',
-      900: '#290e10',
-      950: '#170809'
-    };
     tailwind.config = {
       theme: {
         extend: {
-          colors: {
-            slate: MATTE_CARBON,
-            indigo: MATTE_CRIMSON,
-            violet: MATTE_CRIMSON,
-            purple: MATTE_OXBLOOD,
-            cyan: MATTE_OXBLOOD,
-            blue: MATTE_CRIMSON,
-            teal: MATTE_OXBLOOD
-          },
           fontFamily: {
             sans: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
             mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
@@ -110,14 +62,14 @@
       animation: pulseGlow 6s ease-in-out infinite;
     }
 
-    /* Developer Code Syntax Highlighting Tokens (Matte Carbon Balanced) */
-    .token-kw { color: #e2656a; font-weight: 600; }
-    .token-fn { color: #e4e4e9; }
+    /* Developer Code Syntax Highlighting Tokens */
+    .token-kw { color: #c084fc; font-weight: 600; }
+    .token-fn { color: #38bdf8; }
     .token-str { color: #34d399; }
     .token-num { color: #fbbf24; }
-    .token-type { color: #f09699; font-weight: 500; }
-    .token-com { color: #6b6b76; font-style: italic; }
-    .token-op { color: #db5258; }
+    .token-type { color: #818cf8; font-weight: 500; }
+    .token-com { color: #64748b; font-style: italic; }
+    .token-op { color: #f43f5e; }
 
     /* Refined Button & Glow Styling (Comfortable on Mobile Eyes) */
     .btn-sheen {
@@ -127,7 +79,7 @@
       display: none;
     }
 
-    /* Live Equalizer Wave Animation (Matte Crimson) */
+    /* Live Equalizer Wave Animation */
     @keyframes soundwaveBounce {
       0%, 100% { height: 4px; opacity: 0.4; }
       50% { height: 20px; opacity: 1; }
@@ -135,59 +87,65 @@
     .wave-bar {
       width: 3px;
       border-radius: 9999px;
-      background: linear-gradient(to top, #942026, #e2656a);
+      background: linear-gradient(to top, #06b6d4, #818cf8);
       animation: soundwaveBounce 1.2s ease-in-out infinite alternate;
     }
 
-    /* Matte Carbon Tactile Developer Cards (Zero Neon Glare) */
+    /* Glassmorphic Developer Cards */
     .dev-card {
-      background: #111114;
-      border: 1px solid #232329;
-      transition: border-color 0.22s ease, transform 0.22s ease, box-shadow 0.22s ease;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      transition: all 0.25s ease;
     }
     .dev-card:hover {
-      border-color: rgba(194, 48, 55, 0.55);
-      box-shadow: 0 18px 36px -18px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(194, 48, 55, 0.16);
+      border-color: rgba(99, 102, 241, 0.45);
+      box-shadow: 0 20px 40px -15px rgba(99, 102, 241, 0.15);
     }
 
-    /* Pure Matte Obsidian Background Guarantee for Mobile & Web */
+    /* Pure Dark Background Guarantee for Mobile & Web */
     html, body {
-      background-color: #09090b !important;
+      background-color: #020617 !important;
       color-scheme: dark;
     }
 
-    /* Custom scrollbars (Matte Carbon Theme) */
+    /* Custom scrollbars (Dark Theme) */
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px;
     }
     ::-webkit-scrollbar-track {
-      background: #09090b;
+      background: #020617;
     }
     ::-webkit-scrollbar-thumb {
-      background: #2c2c33;
+      background: #334155;
       border-radius: 9999px;
     }
     ::-webkit-scrollbar-thumb:hover {
-      background: #7a1c21;
+      background: #475569;
     }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-600 selection:text-white flex flex-col overflow-x-hidden">
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500 selection:text-white flex flex-col overflow-x-hidden">
 
-  <!-- Subtle Flat Matte Carbon Top Vignette (Zero Neon Blur Blobs) -->
-  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0" style="background: radial-gradient(ellipse 70% 38% at 50% 0%, rgba(168, 36, 42, 0.10), transparent 70%);"></div>
+  <!-- Ambient Glow Gradients (Desktop only to keep mobile background pure dark #020617) -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0 hidden sm:block">
+    <div class="absolute -top-40 -left-40 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl glow-bg"></div>
+    <div class="absolute top-1/3 -right-40 w-96 h-96 bg-purple-600/20 rounded-full blur-3xl glow-bg" style="animation-delay: 2s;"></div>
+    <div class="absolute -bottom-40 left-1/3 w-96 h-96 bg-emerald-600/15 rounded-full blur-3xl glow-bg" style="animation-delay: 4s;"></div>
+  </div>
 
   <!-- TOP NAVIGATION BAR -->
-  <header class="relative z-20 border-b border-slate-800 bg-slate-950/92 backdrop-blur-md sticky top-0 px-4 sm:px-8 py-3.5 flex items-center justify-between">
+  <header class="relative z-20 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md sticky top-0 px-4 sm:px-8 py-3.5 flex items-center justify-between">
     <div class="flex items-center gap-6">
       <a href="/" class="flex items-center gap-2.5 group">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#942026] via-[#b8282e] to-[#c9383e] border border-[#ea8185]/25 flex items-center justify-center shadow-md shadow-black/60 group-hover:scale-105 transition-transform">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 via-indigo-600 to-purple-600 flex items-center justify-center shadow-lg shadow-cyan-500/25 group-hover:scale-105 transition-transform">
           <i data-lucide="zap" class="w-5 h-5 text-white fill-white"></i>
         </div>
         <div class="flex items-center">
           <span class="text-lg font-black tracking-tight text-white">
-            planck<span class="text-indigo-400">.ai</span>
+            planck<span class="text-cyan-400">.ai</span>
           </span>
         </div>
       </a>
@@ -246,7 +204,7 @@
       <!-- Hero Action CTA (Single High-Converting Primary Action) -->
       <div class="flex items-center justify-center w-full max-w-md mx-auto px-4 sm:px-0">
         <!-- Primary Claim / Launch Button -->
-        <button id="heroTrialCtaBtn" onclick="handleHeroTrialClick()" class="group relative w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 sm:px-9 h-12 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs sm:text-sm tracking-wide shadow-lg shadow-black/60 border border-indigo-400/35 hover:border-indigo-300/60 transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap">
+        <button id="heroTrialCtaBtn" onclick="handleHeroTrialClick()" class="group relative w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 sm:px-9 h-12 rounded-xl bg-gradient-to-r from-indigo-500 via-indigo-600 to-violet-600 hover:from-indigo-400 hover:via-indigo-500 hover:to-violet-500 text-white font-semibold text-xs sm:text-sm tracking-wide shadow-lg shadow-indigo-600/30 hover:shadow-indigo-500/50 border border-indigo-400/40 hover:border-indigo-300/70 transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap">
           <i id="heroBannerIcon" data-lucide="zap" class="w-4 h-4 text-indigo-200 group-hover:scale-110 transition-transform"></i>
           <span id="heroBannerBtnText" class="whitespace-nowrap font-semibold">Claim 20 Free Minutes</span>
           <span id="heroBannerBtnTextMobile" class="hidden"></span>
