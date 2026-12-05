@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /landing
+Allow: /privacy
+Allow: /terms
+Allow: /refund
+Disallow: /api/
+Disallow: /live
+Disallow: /recruiter
+Disallow: /app

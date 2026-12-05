@@ -1,0 +1,104 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body, button, input, textarea, select {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'calt';
+  letter-spacing: -0.011em;
+}
+
+code, kbd, pre, samp {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  letter-spacing: -0.02em;
+}
+
+@keyframes pulseGlow {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50% { opacity: 0.9; transform: scale(1.03); }
+}
+
+.glow-bg {
+  animation: pulseGlow 6s ease-in-out infinite;
+}
+
+/* Developer Code Syntax Highlighting Tokens */
+.token-kw { color: #c084fc; font-weight: 600; }
+.token-fn { color: #38bdf8; }
+.token-str { color: #34d399; }
+.token-num { color: #fbbf24; }
+.token-type { color: #818cf8; font-weight: 500; }
+.token-com { color: #94a3b8; font-style: italic; }
+.token-op { color: #f43f5e; }
+
+.btn-sheen {
+  position: relative;
+}
+
+.btn-breathe-glow {
+  display: none;
+}
+
+/* Live Equalizer Wave Animation */
+@keyframes soundwaveBounce {
+  0%, 100% { height: 4px; opacity: 0.4; }
+  50% { height: 20px; opacity: 1; }
+}
+
+.wave-bar {
+  width: 3px;
+  border-radius: 9999px;
+  background: linear-gradient(to top, #06b6d4, #818cf8);
+  animation: soundwaveBounce 1.2s ease-in-out infinite alternate;
+}
+
+/* Glassmorphic Bento & Developer Cards */
+.dev-card, .bento-card {
+  position: relative;
+  background: linear-gradient(180deg, rgba(17, 24, 39, 0.72) 0%, rgba(9, 13, 24, 0.90) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+.dev-card:hover, .bento-card:hover {
+  border-color: rgba(129, 140, 248, 0.38);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 22px 44px -16px rgba(79, 70, 229, 0.22);
+  transform: translateY(-2px);
+}
+
+/* Subtle Architectural Dot Grid Texture */
+.bg-grid-subtle {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Pure Deep Obsidian Background Guarantee for Mobile & Web */
+html, body {
+  background-color: #05070e !important;
+  color-scheme: dark;
+}
+
+/* Custom scrollbars (Dark Theme) */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #05070e;
+}
+::-webkit-scrollbar-thumb {
+  background: #273247;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}

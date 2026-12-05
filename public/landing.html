@@ -4,137 +4,32 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Planck.ai | Real-Time Voice AI Copilot for High-Stakes Tech Interviews</title>
+  <meta name="description" content="Planck.ai is a real-time voice AI copilot for high-stakes tech interviews and recruiter phone screens. Get sub-300ms spoken talking points, 1-click code walkthroughs, and carrier-synced phone answers.">
+  <link rel="canonical" href="https://planck-ai.onrender.com/">
+  <meta property="og:title" content="Planck.ai | Real-Time Voice AI Copilot for High-Stakes Tech Interviews">
+  <meta property="og:description" content="Natural spoken talking points in under 300ms, 1-click code walkthroughs, and native carrier-synced Recruiter Phone Copilot.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://planck-ai.onrender.com/">
   <!-- PWA Manifest & App Meta -->
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <meta name="theme-color" content="#05070e">
   <meta name="color-scheme" content="dark">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <!-- Google Fonts: Inter (Optical Size Variable) & JetBrains Mono (OpenAI & Linear Standard) -->
+  <!-- Pre-compiled Tailwind & Custom Landing Styles (zero runtime JIT overhead) -->
+  <link rel="stylesheet" href="/landing.css?v=1.0">
+  <!-- Non-blocking Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
-            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
-          }
-        }
-      }
-    };
-  </script>
-  <script src="/lucide.min.js"></script>
-  <script>
-    if (!window.lucide) {
-      document.write('<script src="https://unpkg.com/lucide@latest"><\/script>');
-    }
-  </script>
-  <!-- Planck Native Reactive Store Engine -->
-  <script src="/store.js?v=2.0"></script>
-  <!-- Planck Auth & Subscription Manager -->
-  <script src="/auth.js?v=5.5"></script>
-  <style>
-    * {
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-      text-rendering: optimizeLegibility;
-    }
-    body, button, input, textarea, select {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'calt';
-      letter-spacing: -0.011em;
-    }
-    code, kbd, pre, samp {
-      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
-      letter-spacing: -0.02em;
-    }
-    @keyframes pulseGlow {
-      0%, 100% { opacity: 0.6; transform: scale(1); }
-      50% { opacity: 0.9; transform: scale(1.03); }
-    }
-    .glow-bg {
-      animation: pulseGlow 6s ease-in-out infinite;
-    }
-
-    /* Developer Code Syntax Highlighting Tokens */
-    .token-kw { color: #c084fc; font-weight: 600; }
-    .token-fn { color: #38bdf8; }
-    .token-str { color: #34d399; }
-    .token-num { color: #fbbf24; }
-    .token-type { color: #818cf8; font-weight: 500; }
-    .token-com { color: #64748b; font-style: italic; }
-    .token-op { color: #f43f5e; }
-
-    /* Refined Button & Glow Styling (Comfortable on Mobile Eyes) */
-    .btn-sheen {
-      position: relative;
-    }
-    .btn-breathe-glow {
-      display: none;
-    }
-
-    /* Live Equalizer Wave Animation */
-    @keyframes soundwaveBounce {
-      0%, 100% { height: 4px; opacity: 0.4; }
-      50% { height: 20px; opacity: 1; }
-    }
-    .wave-bar {
-      width: 3px;
-      border-radius: 9999px;
-      background: linear-gradient(to top, #06b6d4, #818cf8);
-      animation: soundwaveBounce 1.2s ease-in-out infinite alternate;
-    }
-
-    /* Glassmorphic Bento & Developer Cards */
-    .dev-card, .bento-card {
-      position: relative;
-      background: linear-gradient(180deg, rgba(17, 24, 39, 0.72) 0%, rgba(9, 13, 24, 0.90) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.65);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
-    }
-    .dev-card:hover, .bento-card:hover {
-      border-color: rgba(129, 140, 248, 0.38);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 22px 44px -16px rgba(79, 70, 229, 0.22);
-      transform: translateY(-2px);
-    }
-
-    /* Subtle Architectural Dot Grid Texture */
-    .bg-grid-subtle {
-      background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
-      background-size: 28px 28px;
-    }
-
-    /* Pure Deep Obsidian Background Guarantee for Mobile & Web */
-    html, body {
-      background-color: #05070e !important;
-      color-scheme: dark;
-    }
-
-    /* Custom scrollbars (Dark Theme) */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    ::-webkit-scrollbar-track {
-      background: #05070e;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #273247;
-      border-radius: 9999px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #475569;
-    }
-  </style>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
+  <!-- Deferred Slim Icons (9KB vs 487KB lucide.min.js), Store & Auth -->
+  <script defer src="/landing-icons.js?v=1.0"></script>
+  <script defer src="/store.js?v=2.0"></script>
+  <script defer src="/auth.js?v=5.5"></script>
 </head>
 <body class="bg-[#05070e] text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500 selection:text-white flex flex-col overflow-x-hidden">
 
@@ -161,7 +56,7 @@
       </a>
 
       <!-- Desktop Nav Links -->
-      <nav class="hidden lg:flex items-center gap-6 text-xs font-medium text-slate-400">
+      <nav aria-label="Primary navigation" class="hidden lg:flex items-center gap-6 text-xs font-medium text-slate-400">
         <a href="#developer-console" onclick="switchDevTab('recruiter')" class="hover:text-white transition flex items-center gap-1.5">
           <i data-lucide="phone-call" class="w-3.5 h-3.5 text-indigo-400"></i>
           <span>Recruiter Copilot</span>
@@ -435,9 +330,9 @@
                 <span class="px-2 py-0.5 rounded bg-indigo-950 border border-indigo-700/60 text-indigo-300 font-mono font-bold text-[10px] uppercase tracking-wider">
                   Native Mobile Screen Copilot
                 </span>
-                <h3 class="text-lg sm:text-2xl font-bold text-white tracking-tight mt-1 mb-1.5">
+                <h2 class="text-lg sm:text-2xl font-bold text-white tracking-tight mt-1 mb-1.5">
                   How the Recruiter Phone Copilot Works
-                </h3>
+                </h2>
                 <p class="hidden sm:block text-xs sm:text-sm text-slate-400 leading-relaxed">
                   Talk on your phone normally while Planck gives you instant technical answers, salary negotiation leverage, and STAR talking points directly on your phone screen.
                 </p>
@@ -575,7 +470,7 @@
                     <span class="text-amber-400 font-bold">2.</span>
                     <span>Add Two Numbers</span>
                   </span>
-                  <span class="text-slate-500 px-1">+</span>
+                  <span class="text-slate-400 px-1">+</span>
                 </div>
                 
                 <!-- URL Bar in Middle -->
@@ -585,7 +480,7 @@
                 </div>
 
                 <!-- Window Controls -->
-                <div class="flex items-center gap-1.5 text-[10px] text-slate-500 font-mono shrink-0">
+                <div class="flex items-center gap-1.5 text-[10px] text-slate-400 font-mono shrink-0">
                   <span>&minus;</span>
                   <span>&square;</span>
                   <span>&times;</span>
@@ -614,16 +509,16 @@
                     <div class="p-2 rounded bg-slate-950/90 border border-slate-800 space-y-1.5 font-mono text-[9px]">
                       <div class="flex items-center gap-1.5 text-slate-300">
                         <span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center font-bold">2</span>
-                        <span class="text-slate-500">&rarr;</span>
+                        <span class="text-slate-400">&rarr;</span>
                         <span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center font-bold">4</span>
-                        <span class="text-slate-500">&rarr;</span>
+                        <span class="text-slate-400">&rarr;</span>
                         <span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center font-bold">3</span>
                       </div>
                       <div class="flex items-center gap-1.5 text-slate-300">
                         <span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center font-bold">5</span>
-                        <span class="text-slate-500">&rarr;</span>
+                        <span class="text-slate-400">&rarr;</span>
                         <span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center font-bold">6</span>
-                        <span class="text-slate-500">&rarr;</span>
+                        <span class="text-slate-400">&rarr;</span>
                         <span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center font-bold">4</span>
                       </div>
                       <div class="border-t border-slate-800 pt-1 flex items-center gap-1.5 text-emerald-400">
@@ -652,10 +547,10 @@
                       </span>
                     </div>
                     <div class="mt-2 text-[8px] text-slate-400 space-y-1">
-                      <p class="text-slate-500">// Definition for singly-linked list.</p>
+                      <p class="text-slate-400">// Definition for singly-linked list.</p>
                       <p><span class="text-purple-400">class</span> <span class="text-amber-300">Solution</span> {</p>
                       <p class="pl-2"><span class="text-purple-400">public</span> ListNode <span class="text-blue-300">addTwoNumbers</span>(ListNode l1, ListNode l2) {</p>
-                      <p class="pl-4 text-slate-500">// Waiting for candidate solution...</p>
+                      <p class="pl-4 text-slate-400">// Waiting for candidate solution...</p>
                       <p class="pl-2">}</p>
                       <p>}</p>
                     </div>
@@ -731,7 +626,7 @@
                         <span id="interviewSpeechDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
                         <span id="interviewAudioTelemetry">Inbound &bull; -100dB</span>
                       </span>
-                      <span class="text-slate-500">&bull;</span>
+                      <span class="text-slate-400">&bull;</span>
                       <span id="stealthQuestionPill" class="px-1 rounded bg-indigo-950 text-indigo-300 border border-indigo-800/40 text-[7px] font-bold">Live Stream</span>
                     </div>
                   </div>
@@ -784,7 +679,7 @@
                   <span class="bg-slate-950 px-2 py-0.5 rounded text-[8px] border border-slate-800 text-slate-400">Search</span>
                   <span class="text-[10px]">&#128193;</span>
                   <span class="text-[10px]">&#127760;</span>
-                  <span class="text-[8px] text-slate-500 font-mono hidden sm:inline">&bull; Planck Interview Copilot Active</span>
+                  <span class="text-[8px] text-slate-400 font-mono hidden sm:inline">&bull; Planck Interview Copilot Active</span>
                 </div>
                 <div class="flex items-center gap-2 text-[8px] font-mono text-slate-400">
                   <span class="text-emerald-400">&lt;120ms</span>
@@ -809,9 +704,9 @@
                 <span class="px-2 py-0.5 rounded bg-cyan-950 border border-cyan-700/60 text-cyan-300 font-mono font-bold text-[10px] uppercase tracking-wider">
                   Low Latency &bull; Instant Reference Speed
                 </span>
-                <h3 class="text-lg sm:text-2xl font-bold text-white tracking-tight mt-1">
+                <h2 class="text-lg sm:text-2xl font-bold text-white tracking-tight mt-1">
                   How the Interview Copilot Works
-                </h3>
+                </h2>
               </div>
               <p class="hidden sm:block text-xs sm:text-sm text-slate-400 max-w-md">
                 Get real-time speech reference and live code solutions the moment technical questions are discussed. Runs inside a floating desktop copilot pinned at your webcam line.
@@ -1128,7 +1023,7 @@
             </div>
             <div class="mt-2 mb-1 flex items-baseline gap-2">
               <span class="text-4xl font-black text-white">$19.99</span>
-              <span class="text-lg font-semibold text-slate-500 line-through">$59.99</span>
+              <span class="text-lg font-semibold text-slate-400 line-through">$59.99</span>
               <span class="text-xs font-medium text-slate-400">/ mo</span>
             </div>
             <div class="inline-flex items-center gap-1 text-xs font-bold text-indigo-400 mb-4">
@@ -1182,7 +1077,7 @@
             </div>
             <div class="mt-2 mb-1 flex items-baseline gap-2">
               <span class="text-4xl font-black text-white">$29.99</span>
-              <span class="text-lg font-semibold text-slate-500 line-through">$89.99</span>
+              <span class="text-lg font-semibold text-slate-400 line-through">$89.99</span>
               <span class="text-xs font-medium text-slate-400">/ mo</span>
             </div>
             <div class="inline-flex items-center gap-1 text-xs font-bold text-indigo-300 mb-4">
@@ -1236,7 +1131,7 @@
             </div>
             <div class="mt-2 mb-1 flex items-baseline gap-2">
               <span class="text-4xl font-black text-white">$39.99</span>
-              <span class="text-lg font-semibold text-slate-500 line-through">$119.99</span>
+              <span class="text-lg font-semibold text-slate-400 line-through">$119.99</span>
               <span class="text-xs font-medium text-slate-400">/ mo</span>
             </div>
             <div class="inline-flex items-center gap-1 text-xs font-bold text-purple-300 mb-4">
@@ -1297,7 +1192,7 @@
             <span id="modalSubtitle" class="text-xs text-slate-400">How to use this feature</span>
           </div>
         </div>
-        <button onclick="closeDetailedGuideModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+        <button type="button" onclick="closeDetailedGuideModal()" aria-label="Close guide modal" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
@@ -1330,7 +1225,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <div class="w-5 h-5 rounded-md bg-indigo-600 flex items-center justify-center text-white text-[10px] font-black shrink-0 shadow-xs">P</div>
           <span class="font-bold text-white text-xs truncate">planck<span class="text-indigo-400">.ai</span></span>
-          <span class="text-slate-500 text-[11px] hidden sm:inline">&copy; 2026 Planck Technologies, Inc.</span>
+          <span class="text-slate-400 text-[11px] hidden sm:inline">&copy; 2026 Planck Technologies, Inc.</span>
         </div>
 
         <button id="footerToggleBtn" onclick="toggleFooterCollapse()" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 text-[11px] font-medium transition cursor-pointer shrink-0">
@@ -1367,7 +1262,7 @@
         </div>
 
         <!-- Legal Disclaimer & Compliance Badges -->
-        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-500 text-center sm:text-left">
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400 text-center sm:text-left">
           <div>
             &copy; 2026 Planck Technologies, Inc. All rights reserved. Registered address: 548 Market St, Suite 89201, San Francisco, CA 94104.
           </div>
@@ -1385,9 +1280,6 @@
   </footer>
 
   <script>
-    // Lucide Icons Initialization
-    lucide.createIcons();
-
     // Toggle Collapsible Compliance & Legal Footer
     function toggleFooterCollapse() {
       const content = document.getElementById('footerExpandedContent');
@@ -1537,7 +1429,7 @@
       iconBox.className = `w-9 h-9 rounded-xl border flex items-center justify-center ${data.bgClass} ${data.colorClass}`;
       document.getElementById('modalIcon').setAttribute('data-lucide', data.icon);
 
-      lucide.createIcons();
+      if (window.lucide) window.lucide.createIcons();
       document.getElementById('detailedGuideModal').classList.remove('hidden');
     }
 
@@ -2140,8 +2032,8 @@
               <p><span class="text-purple-400">class</span> <span class="text-amber-300">LRUCache</span> {</p>
               <p class="pl-2">Map&lt;<span class="text-cyan-300">Integer</span>, Node&gt; map = <span class="text-purple-400">new</span> ConcurrentHashMap&lt;&gt;();</p>
               <p class="pl-2">Node head = <span class="text-purple-400">new</span> Node(), tail = <span class="text-purple-400">new</span> Node(); <span class="text-purple-400">int</span> cap;</p>
-              <p class="pl-2"><span class="text-purple-400">public int</span> <span class="text-blue-300">get</span>(<span class="text-purple-400">int</span> key) { <span class="text-slate-500">/* O(1) moveToHead */</span> }</p>
-              <p class="pl-2"><span class="text-purple-400">public void</span> <span class="text-blue-300">put</span>(<span class="text-purple-400">int</span> key, <span class="text-purple-400">int</span> val) { <span class="text-slate-500">/* O(1) evict tail.prev if full */</span> }</p>
+              <p class="pl-2"><span class="text-purple-400">public int</span> <span class="text-blue-300">get</span>(<span class="text-purple-400">int</span> key) { <span class="text-slate-400">/* O(1) moveToHead */</span> }</p>
+              <p class="pl-2"><span class="text-purple-400">public void</span> <span class="text-blue-300">put</span>(<span class="text-purple-400">int</span> key, <span class="text-purple-400">int</span> val) { <span class="text-slate-400">/* O(1) evict tail.prev if full */</span> }</p>
               <p>}</p>
             </div>
           </div>
@@ -2232,6 +2124,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) window.lucide.createIcons();
       initPhoneCallTimer();
       initRandomRecruiterRoom();
       initRecruiterLiveSimulation();

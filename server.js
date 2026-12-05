@@ -57,6 +57,7 @@ if (isClusteringEnabled && isClusterPrimary && targetWorkers > 1) {
 }
 
 const express = require('express');
+const compression = require('compression');
 const http = require('http');
 const path = require('path');
 const url = require('url');
@@ -446,6 +447,7 @@ server.on('upgrade', (request, socket, head) => {
 
 // Trust reverse proxy (Render / Cloudflare) so secure cookies & HTTPS protocols work properly
 app.set('trust proxy', 1);
+app.use(compression());
 
 // 1. Comprehensive HTTP Security Headers (OWASP Hardening)
 app.use((req, res, next) => {
@@ -453,9 +455,15 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  res.setHeader('Pragma', 'no-cache');
-  res.setHeader('Expires', '0');
+  const isPublicStatic = /\.(?:css|js|svg|png|jpe?g|webp|woff2?|ico|wav|json|txt)$/i.test(req.path) && !req.path.startsWith('/api/');
+  const isPublicLanding = req.path === '/' || req.path === '/landing' || req.path === '/privacy' || req.path === '/terms' || req.path === '/refund';
+  if (isPublicLanding) {
+    res.setHeader('Cache-Control', 'no-cache');
+  } else if (!isPublicStatic) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  }
   next();
 });
 
@@ -1243,8 +1251,17 @@ exit
 
 // Serve static assets from public (HTML routes above have priority and are auth-gated)
 app.use(express.static(path.join(__dirname, 'public'), {
-  etag: false,
-  maxAge: 0
+  etag: true,
+  setHeaders: (res, filePath) => {
+    const base = path.basename(filePath).toLowerCase();
+    if (base === 'sw.js' || base.endsWith('.html')) {
+      res.setHeader('Cache-Control', 'no-cache');
+    } else if (base === 'robots.txt' || base === 'manifest.json') {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    } else if (/\.(?:css|js|svg|png|jpe?g|webp|woff2?|ico|wav)$/i.test(base)) {
+      res.setHeader('Cache-Control', 'public, max-age=2592000');
+    }
+  }
 }));
 
 // Real-Time Live Session Rooms Network
