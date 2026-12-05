@@ -139,6 +139,9 @@ test('Dodo Payments (Merchant of Record) Integration Tests', async (t) => {
 test('Dodo Checkout & Webhook API Endpoints', async (t) => {
   let serverInstance;
   let testPort;
+  const prevWebhookSecret = process.env.DODO_WEBHOOK_SECRET;
+  const TEST_ENDPOINT_SECRET = 'whsec_' + Buffer.from('planck_unit_test_webhook_secret_32b!').toString('base64');
+  process.env.DODO_WEBHOOK_SECRET = TEST_ENDPOINT_SECRET;
 
   await new Promise((resolve) => {
     serverInstance = http.createServer(app);
@@ -149,6 +152,8 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
   });
 
   t.after(async () => {
+    if (prevWebhookSecret === undefined) delete process.env.DODO_WEBHOOK_SECRET;
+    else process.env.DODO_WEBHOOK_SECRET = prevWebhookSecret;
     if (serverInstance) {
       await new Promise((resolve) => serverInstance.close(resolve));
     }
@@ -200,8 +205,37 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
     assert.match(data.error, /invalid.*signature/i);
   });
 
+  await t.test('POST /api/dodo/webhook fails closed when DODO_WEBHOOK_SECRET is missing', async () => {
+    const saved = process.env.DODO_WEBHOOK_SECRET;
+    delete process.env.DODO_WEBHOOK_SECRET;
+    try {
+      const res = await fetch(`http://127.0.0.1:${testPort}/api/dodo/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'payment.succeeded' })
+      });
+      assert.equal(res.status, 500);
+      const data = await res.json();
+      assert.match(data.error, /not configured/i);
+    } finally {
+      process.env.DODO_WEBHOOK_SECRET = saved;
+    }
+  });
+
+  await t.test('POST /api/dodo/webhook is exempt from browser CSRF Origin check and reaches signature check', async () => {
+    const res = await fetch(`http://127.0.0.1:${testPort}/api/dodo/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Origin': 'https://live.dodopayments.com'
+      },
+      body: JSON.stringify({ type: 'payment.succeeded' })
+    });
+    assert.equal(res.status, 401, 'Should reach signature validation (401), not fail CSRF (403)');
+  });
+
   await t.test('POST /api/dodo/webhook accepts properly signed payload', async () => {
-    const webhookSecret = process.env.DODO_WEBHOOK_SECRET || 'whsec_xdeolj1TS+75NQ3XkRgz+KHLHrb2NSbn';
+    const webhookSecret = TEST_ENDPOINT_SECRET;
     const cleanSecret = webhookSecret.replace(/^whsec_/, '');
     const secretKey = Buffer.from(cleanSecret, 'base64');
 
@@ -244,7 +278,7 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
   });
 
   await t.test('POST /api/dodo/webhook processes refund.succeeded cleanly', async () => {
-    const webhookSecret = process.env.DODO_WEBHOOK_SECRET || 'whsec_xdeolj1TS+75NQ3XkRgz+KHLHrb2NSbn';
+    const webhookSecret = TEST_ENDPOINT_SECRET;
     const cleanSecret = webhookSecret.replace(/^whsec_/, '');
     const secretKey = Buffer.from(cleanSecret, 'base64');
 
@@ -310,20 +344,53 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
     assert.ok(res.status === 401 || res.status === 400);
   });
 
-  await t.test('applyDodoCredit enforces strict cross-key deduplication (payment_id and subscription_id)', async () => {
-    const dummyUserId = 'u_idempotent_test_' + Date.now();
-    const testPayId = 'pay_dedup_' + Date.now();
-    const testSubId = 'sub_dedup_' + Date.now();
+  await t.test('applyDodoCredit serializes concurrent calls to prevent double-crediting and allows Month-2 renewals', async () => {
+    const testUuid = '00000000-0000-4000-8000-000000000099';
+    const payMonth1 = 'pay_race_' + Date.now();
+    const payMonth2 = 'pay_renew_' + Date.now();
+    const sharedSubId = 'sub_shared_' + Date.now();
 
-    // If user does not exist in DB, returns clean resolution error rather than crashing
-    const res1 = await applyDodoCredit({
-      userId: dummyUserId,
+    // 1. Fire 5 concurrent credit attempts for the exact same payment (race-condition attack)
+    const results = await Promise.all(
+      Array.from({ length: 5 }, (_, i) =>
+        applyDodoCredit({
+          userId: testUuid,
+          planTier: 'pro',
+          minutesToGrant: 500,
+          dodoPayId: payMonth1,
+          dodoSubId: sharedSubId,
+          source: `concurrent_verify_${i}`
+        })
+      )
+    );
+    const newlyCredited = results.filter(r => r.ok && r.alreadyCredited === false);
+    const deduped = results.filter(r => r.ok && r.alreadyCredited === true);
+    assert.equal(newlyCredited.length, 1, 'Exactly 1 concurrent call must credit the payment');
+    assert.equal(deduped.length, 4, 'All other 4 concurrent calls must be deduplicated');
+
+    // 2. Month-2 renewal reuses the same dodoSubId with a new dodoPayId and MUST credit
+    const renewalRes = await applyDodoCredit({
+      userId: testUuid,
       planTier: 'pro',
       minutesToGrant: 500,
-      dodoPayId: testPayId,
-      dodoSubId: testSubId,
-      source: 'test_payment'
+      dodoPayId: payMonth2,
+      dodoSubId: sharedSubId,
+      webhookId: 'msg_renew_' + Date.now(),
+      source: 'dodo_webhook_subscription.renewed'
     });
-    assert.equal(typeof res1, 'object');
+    assert.equal(renewalRes.ok, true);
+    assert.equal(renewalRes.alreadyCredited, false, 'Month-2 renewal with new payment_id must NOT be skipped');
+
+    // 3. Replaying Month-2 renewal with same payMonth2 MUST be deduplicated
+    const replayRenewalRes = await applyDodoCredit({
+      userId: testUuid,
+      planTier: 'pro',
+      minutesToGrant: 500,
+      dodoPayId: payMonth2,
+      dodoSubId: sharedSubId,
+      source: 'dodo_webhook_subscription.renewed'
+    });
+    assert.equal(replayRenewalRes.ok, true);
+    assert.equal(replayRenewalRes.alreadyCredited, true, 'Duplicate Month-2 renewal payment must be deduplicated');
   });
 });

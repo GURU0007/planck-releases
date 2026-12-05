@@ -474,9 +474,10 @@ app.use((req, res, next) => {
     return next();
   }
 
-  // Exempt external carrier webhook callbacks (Twilio) and health endpoints
+  // Exempt external webhook callbacks (Twilio, Dodo Payments) and health endpoints
   const webhookPrefixes = [
     '/api/twilio',
+    '/api/dodo/webhook',
     '/healthz',
     '/health',
     '/ping'
@@ -4033,6 +4034,39 @@ const DODO_PRODUCTS = {
 };
 
 const processedDodoWebhookIds = new Set();
+const dodoCreditInFlightLocks = new Map();
+const completedDodoCreditKeys = new Set();
+const DODO_ID_SAFE_REGEX = /^[A-Za-z0-9_-]{3,128}$/;
+
+function getDodoWebhookSecret() {
+  return (process.env.DODO_WEBHOOK_SECRET || '').trim();
+}
+
+function getDodoApiKey() {
+  return (process.env.DODO_PAYMENTS_API_KEY || '').trim();
+}
+
+function recordCompletedDodoCreditKey(key) {
+  if (!key) return;
+  completedDodoCreditKeys.add(key);
+  if (completedDodoCreditKeys.size > 10000) {
+    const first = completedDodoCreditKeys.values().next().value;
+    completedDodoCreditKeys.delete(first);
+  }
+}
+
+if (process.env.DODO_PAYMENTS_ENV === 'live') {
+  const missingLiveVars = [
+    'DODO_PAYMENTS_API_KEY',
+    'DODO_WEBHOOK_SECRET',
+    'DODO_PRODUCT_STARTER',
+    'DODO_PRODUCT_PRO',
+    'DODO_PRODUCT_ELITE'
+  ].filter(k => !process.env[k]);
+  if (missingLiveVars.length > 0) {
+    console.error(`[Dodo Live Config Warning] DODO_PAYMENTS_ENV=live but missing env vars: ${missingLiveVars.join(', ')}`);
+  }
+}
 
 function verifyDodoWebhookSignature(rawBody, headers, secret) {
   if (!secret) return false;
@@ -4072,7 +4106,7 @@ function verifyDodoWebhookSignature(rawBody, headers, secret) {
   return false;
 }
 
-// Reusable, idempotent subscription credit helper for Dodo Payments
+// Reusable, idempotent, race-safe subscription credit helper for Dodo Payments
 async function applyDodoCredit({
   userId,
   userEmail,
@@ -4081,6 +4115,7 @@ async function applyDodoCredit({
   dodoCustId = null,
   dodoSubId = null,
   dodoPayId = null,
+  webhookId = null,
   source = 'webhook'
 }) {
   if (!supabase) {
@@ -4101,20 +4136,31 @@ async function applyDodoCredit({
     return { ok: false, error: `Valid user UUID could not be resolved for email: ${userEmail || 'unknown'}` };
   }
 
-  // 1. Persistent Idempotency Check across both payment_id and subscription_id
-  const keysToCheck = [dodoPayId, dodoSubId].filter(Boolean);
-  if (keysToCheck.length > 0) {
-    try {
-      const { data: existingTx } = await supabase
-        .from('credit_transactions')
-        .select('id, session_id, amount_minutes, balance_after')
-        .eq('user_id', subUserId)
-        .in('session_id', keysToCheck)
-        .limit(1)
-        .maybeSingle();
+  // Serialize concurrent crediting attempts for the same user to prevent double-credit races
+  // (e.g. concurrent verify-checkout calls or simultaneous payment.succeeded + subscription.active webhooks).
+  const prevLock = dodoCreditInFlightLocks.get(subUserId) || Promise.resolve();
+  let releaseLock;
+  const currentLock = new Promise(resolve => { releaseLock = resolve; });
+  const chainedLock = prevLock.then(() => currentLock);
+  dodoCreditInFlightLocks.set(subUserId, chainedLock);
 
-      if (existingTx) {
-        console.log(`[Dodo Credit Idempotent] Transaction for ${existingTx.session_id} already credited for user ${subUserId}.`);
+  await prevLock;
+  try {
+    const isRenewal = source === 'dodo_webhook_subscription.renewed';
+    // Renewal events reuse the same dodoSubId across billing cycles, so NEVER deduplicate renewals by dodoSubId alone.
+    // Dedup keys:
+    //  - When dodoPayId is present: deduplicate by dodoPayId (unique per charge/renewal).
+    //  - When dodoPayId is absent on a renewal: deduplicate by webhookId.
+    //  - When dodoPayId is absent on initial activation (e.g. subscription.active): deduplicate by dodoSubId.
+    const keysToCheck = [];
+    if (dodoPayId) keysToCheck.push(dodoPayId);
+    if (!dodoPayId && isRenewal && webhookId) keysToCheck.push(webhookId);
+    if (!dodoPayId && !isRenewal && dodoSubId) keysToCheck.push(dodoSubId);
+
+    // 0. Fast in-memory completed key guard (defense-in-depth alongside DB ledger)
+    for (const k of keysToCheck) {
+      if (completedDodoCreditKeys.has(`${subUserId}:${k}`)) {
+        console.log(`[Dodo Credit Idempotent] In-memory key ${k} already credited for user ${subUserId}.`);
         const { data: curSub } = await supabase
           .from('user_subscriptions')
           .select('*')
@@ -4122,124 +4168,176 @@ async function applyDodoCredit({
           .maybeSingle();
         return { ok: true, alreadyCredited: true, subscription: curSub };
       }
-    } catch (txCheckErr) {
-      console.warn('[Dodo Credit Idempotency Check Error]:', txCheckErr.message);
     }
-  }
 
-  // 2. Fetch current subscription
-  const { data: currentSub } = await supabase
-    .from('user_subscriptions')
-    .select('*')
-    .eq('user_id', subUserId)
-    .maybeSingle();
+    // 1. Persistent Idempotency Check against credit_transactions ledger
+    if (keysToCheck.length > 0) {
+      try {
+        const { data: existingTx } = await supabase
+          .from('credit_transactions')
+          .select('id, session_id, amount_minutes, balance_after')
+          .eq('user_id', subUserId)
+          .in('session_id', keysToCheck)
+          .limit(1)
+          .maybeSingle();
 
-  // Guard against re-crediting if current subscription already matches this payment ID or active subscription ID
-  if (currentSub && currentSub.plan_tier === planTier) {
-    if (dodoPayId && currentSub.dodo_payment_id === dodoPayId) {
-      console.log(`[Dodo Credit Idempotent] user_subscriptions already has dodo_payment_id=${dodoPayId} for user ${subUserId}.`);
-      return { ok: true, alreadyCredited: true, subscription: currentSub };
+        if (existingTx) {
+          recordCompletedDodoCreditKey(`${subUserId}:${existingTx.session_id}`);
+          console.log(`[Dodo Credit Idempotent] Transaction for ${existingTx.session_id} already credited for user ${subUserId}.`);
+          const { data: curSub } = await supabase
+            .from('user_subscriptions')
+            .select('*')
+            .eq('user_id', subUserId)
+            .maybeSingle();
+          return { ok: true, alreadyCredited: true, subscription: curSub };
+        }
+      } catch (txCheckErr) {
+        console.warn('[Dodo Credit Idempotency Check Error]:', txCheckErr.message);
+      }
     }
-    if (dodoSubId && currentSub.dodo_subscription_id === dodoSubId) {
-      console.log(`[Dodo Credit Idempotent] Subscription ${dodoSubId} is already active on ${planTier} tier for user ${subUserId}.`);
-      return { ok: true, alreadyCredited: true, subscription: currentSub };
-    }
-  }
 
-  const prevMinutes = currentSub?.minutes_balance || 0;
-  const newMinutes = prevMinutes + minutesToGrant;
-  const newTotalGranted = (currentSub?.total_minutes_granted || 0) + minutesToGrant;
-  const newExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-
-  const updatedSubData = {
-    plan_tier: planTier,
-    minutes_balance: newMinutes,
-    minutes_interview: (currentSub?.minutes_interview || 0) + minutesToGrant,
-    minutes_recruiter: (currentSub?.minutes_recruiter || 0) + minutesToGrant,
-    total_minutes_granted: newTotalGranted,
-    is_active: true,
-    expires_at: newExpiresAt,
-    updated_at: new Date().toISOString()
-  };
-
-  if (dodoCustId) {
-    updatedSubData.dodo_customer_id = dodoCustId;
-    updatedSubData.stripe_customer_id = dodoCustId;
-  }
-  if (dodoSubId || dodoPayId) {
-    updatedSubData.dodo_subscription_id = dodoSubId || dodoPayId;
-    updatedSubData.dodo_payment_id = dodoPayId;
-    updatedSubData.stripe_subscription_id = dodoSubId || dodoPayId;
-  }
-
-  let updateErr = null;
-  let finalSub = null;
-  if (currentSub) {
-    let res = await supabase
+    // 2. Fetch current subscription
+    const { data: currentSub } = await supabase
       .from('user_subscriptions')
-      .update(updatedSubData)
+      .select('*')
       .eq('user_id', subUserId)
-      .select();
+      .maybeSingle();
 
-    if (res.error && res.error.code === '42703') {
-      const { dodo_customer_id, dodo_subscription_id, dodo_payment_id, ...fallbackData } = updatedSubData;
-      res = await supabase
+    // Guard against re-crediting the same payment or initial subscription activation
+    if (currentSub) {
+      if (dodoPayId && currentSub.dodo_payment_id === dodoPayId) {
+        recordCompletedDodoCreditKey(`${subUserId}:${dodoPayId}`);
+        console.log(`[Dodo Credit Idempotent] user_subscriptions already has dodo_payment_id=${dodoPayId} for user ${subUserId}.`);
+        return { ok: true, alreadyCredited: true, subscription: currentSub };
+      }
+      if (!isRenewal && dodoSubId && currentSub.dodo_subscription_id === dodoSubId) {
+        // Case A: Initial subscription.active (no dodoPayId) arriving after payment.succeeded already credited this sub
+        if (!dodoPayId && currentSub.plan_tier === planTier) {
+          recordCompletedDodoCreditKey(`${subUserId}:${dodoSubId}`);
+          console.log(`[Dodo Credit Idempotent] Subscription ${dodoSubId} is already active on ${planTier} tier for user ${subUserId}.`);
+          return { ok: true, alreadyCredited: true, subscription: currentSub };
+        }
+        // Case B: Initial payment.succeeded arriving right after subscription.active credited without a payment_id (within 10m)
+        const updatedMs = currentSub.updated_at ? Date.parse(currentSub.updated_at) : 0;
+        const withinInitialWindow = updatedMs > 0 && (Date.now() - updatedMs) < 10 * 60 * 1000;
+        if (dodoPayId && !currentSub.dodo_payment_id && currentSub.plan_tier === planTier && withinInitialWindow) {
+          try {
+            await supabase
+              .from('user_subscriptions')
+              .update({ dodo_payment_id: dodoPayId, updated_at: new Date().toISOString() })
+              .eq('user_id', subUserId);
+          } catch (bfErr) {}
+          recordCompletedDodoCreditKey(`${subUserId}:${dodoPayId}`);
+          console.log(`[Dodo Credit Idempotent] Backfilled dodo_payment_id=${dodoPayId} onto recently activated subscription ${dodoSubId} for user ${subUserId}.`);
+          return { ok: true, alreadyCredited: true, subscription: { ...currentSub, dodo_payment_id: dodoPayId } };
+        }
+      }
+    }
+
+    const prevMinutes = currentSub?.minutes_balance || 0;
+    const newMinutes = prevMinutes + minutesToGrant;
+    const newTotalGranted = (currentSub?.total_minutes_granted || 0) + minutesToGrant;
+    const newExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+    const updatedSubData = {
+      plan_tier: planTier,
+      minutes_balance: newMinutes,
+      minutes_interview: (currentSub?.minutes_interview || 0) + minutesToGrant,
+      minutes_recruiter: (currentSub?.minutes_recruiter || 0) + minutesToGrant,
+      total_minutes_granted: newTotalGranted,
+      is_active: true,
+      expires_at: newExpiresAt,
+      updated_at: new Date().toISOString()
+    };
+
+    if (dodoCustId) {
+      updatedSubData.dodo_customer_id = dodoCustId;
+      updatedSubData.stripe_customer_id = dodoCustId;
+    }
+    if (dodoSubId || dodoPayId) {
+      updatedSubData.dodo_subscription_id = dodoSubId || dodoPayId;
+      updatedSubData.dodo_payment_id = dodoPayId;
+      updatedSubData.stripe_subscription_id = dodoSubId || dodoPayId;
+    }
+
+    let updateErr = null;
+    let finalSub = null;
+    if (currentSub) {
+      let res = await supabase
         .from('user_subscriptions')
-        .update(fallbackData)
+        .update(updatedSubData)
         .eq('user_id', subUserId)
         .select();
-    }
-    updateErr = res.error;
-    finalSub = res.data?.[0];
-  } else {
-    let res = await supabase
-      .from('user_subscriptions')
-      .insert({
-        user_id: subUserId,
-        ...updatedSubData
-      })
-      .select();
 
-    if (res.error && res.error.code === '42703') {
-      const { dodo_customer_id, dodo_subscription_id, dodo_payment_id, ...fallbackData } = updatedSubData;
-      res = await supabase
+      if (res.error && res.error.code === '42703') {
+        const { dodo_customer_id, dodo_subscription_id, dodo_payment_id, ...fallbackData } = updatedSubData;
+        res = await supabase
+          .from('user_subscriptions')
+          .update(fallbackData)
+          .eq('user_id', subUserId)
+          .select();
+      }
+      updateErr = res.error;
+      finalSub = res.data?.[0];
+    } else {
+      let res = await supabase
         .from('user_subscriptions')
         .insert({
           user_id: subUserId,
-          ...fallbackData
+          ...updatedSubData
         })
         .select();
+
+      if (res.error && res.error.code === '42703') {
+        const { dodo_customer_id, dodo_subscription_id, dodo_payment_id, ...fallbackData } = updatedSubData;
+        res = await supabase
+          .from('user_subscriptions')
+          .insert({
+            user_id: subUserId,
+            ...fallbackData
+          })
+          .select();
+      }
+      updateErr = res.error;
+      finalSub = res.data?.[0];
     }
-    updateErr = res.error;
-    finalSub = res.data?.[0];
-  }
 
-  if (updateErr) {
-    console.error(`[Dodo Credit Supabase Error]:`, updateErr.message);
-    return { ok: false, error: updateErr.message };
-  }
+    if (updateErr) {
+      console.error(`[Dodo Credit Supabase Error]:`, updateErr.message);
+      return { ok: false, error: updateErr.message };
+    }
 
-  // 3. Log persistent audit ledger row
-  try {
-    const txKey = dodoPayId || dodoSubId || `dodo_${Date.now()}`;
-    await supabase
-      .from('credit_transactions')
-      .insert({
-        user_id: subUserId,
-        amount_minutes: minutesToGrant,
-        balance_after: newMinutes,
-        transaction_type: 'subscription_purchase',
-        session_id: txKey,
-        description: `${planTier.toUpperCase()} Plan Subscription (${minutesToGrant}m added via ${source})`
-      });
-  } catch (txErr) {
-    console.warn('[Dodo Credit Transaction Insert Error]:', txErr.message);
-  }
+    // 3. Log persistent audit ledger row
+    const txKey = dodoPayId || (isRenewal && webhookId ? webhookId : null) || dodoSubId || `dodo_${Date.now()}`;
+    recordCompletedDodoCreditKey(`${subUserId}:${txKey}`);
+    if (dodoPayId) recordCompletedDodoCreditKey(`${subUserId}:${dodoPayId}`);
+    if (!isRenewal && dodoSubId) recordCompletedDodoCreditKey(`${subUserId}:${dodoSubId}`);
 
-  pendingSubscriptionUpdates.delete(subUserId);
-  userSubscriptionCache.set(subUserId, { sub: { ...(finalSub || updatedSubData) }, timestamp: Date.now() });
-  console.log(`[Dodo Credit Success via ${source}] Credited ${minutesToGrant}m to user ${subUserId} (New Total: ${newMinutes}m, Plan: ${planTier})`);
-  return { ok: true, alreadyCredited: false, subscription: finalSub || updatedSubData };
+    try {
+      await supabase
+        .from('credit_transactions')
+        .insert({
+          user_id: subUserId,
+          amount_minutes: minutesToGrant,
+          balance_after: newMinutes,
+          transaction_type: 'subscription_purchase',
+          session_id: txKey,
+          description: `${planTier.toUpperCase()} Plan Subscription (${minutesToGrant}m added via ${source})`
+        });
+    } catch (txErr) {
+      console.warn('[Dodo Credit Transaction Insert Error]:', txErr.message);
+    }
+
+    pendingSubscriptionUpdates.delete(subUserId);
+    userSubscriptionCache.set(subUserId, { sub: { ...(finalSub || updatedSubData) }, timestamp: Date.now() });
+    console.log(`[Dodo Credit Success via ${source}] Credited ${minutesToGrant}m to user ${subUserId} (New Total: ${newMinutes}m, Plan: ${planTier})`);
+    return { ok: true, alreadyCredited: false, subscription: finalSub || updatedSubData };
+  } finally {
+    releaseLock();
+    if (dodoCreditInFlightLocks.get(subUserId) === chainedLock) {
+      dodoCreditInFlightLocks.delete(subUserId);
+    }
+  }
 }
 
 // POST /api/subscription/upgrade and /api/subscription/checkout
@@ -4267,7 +4365,7 @@ app.post(['/api/subscription/upgrade', '/api/subscription/checkout'], async (req
       });
     }
 
-    const apiKey = process.env.DODO_PAYMENTS_API_KEY || 'dodo_test_r5lRTyzPM_lYH5zG.fcgSpm-Nj5wkQRf4KdhfvVpb0WL2_zm5T2daS1DzVXX_xI1S';
+    const apiKey = getDodoApiKey();
     if (!apiKey) {
       console.error('[Dodo Payments] DODO_PAYMENTS_API_KEY is missing from environment.');
       return res.status(500).json({
@@ -4368,13 +4466,13 @@ app.post(['/api/subscription/cancel-auto-renewal', '/api/subscription/cancel'], 
     }
 
     const subId = currentSub.dodo_subscription_id || currentSub.stripe_subscription_id;
-    const apiKey = process.env.DODO_PAYMENTS_API_KEY || 'dodo_test_r5lRTyzPM_lYH5zG.fcgSpm-Nj5wkQRf4KdhfvVpb0WL2_zm5T2daS1DzVXX_xI1S';
+    const apiKey = getDodoApiKey();
     const dodoEnv = process.env.DODO_PAYMENTS_ENV || 'test';
     const baseUrl = dodoEnv === 'live' ? 'https://live.dodopayments.com' : 'https://test.dodopayments.com';
 
     let dodoNotified = false;
 
-    if (subId && subId.startsWith('sub_')) {
+    if (apiKey && subId && subId.startsWith('sub_')) {
       try {
         const patchRes = await fetch(`${baseUrl}/subscriptions/${subId}`, {
           method: 'PATCH',
@@ -4454,8 +4552,15 @@ app.post('/api/subscription/verify-checkout', async (req, res) => {
     if (!paymentId && !subscriptionId) {
       return res.status(400).json({ ok: false, error: 'paymentId or subscriptionId is required' });
     }
+    if ((paymentId && !DODO_ID_SAFE_REGEX.test(String(paymentId))) || (subscriptionId && !DODO_ID_SAFE_REGEX.test(String(subscriptionId)))) {
+      return res.status(400).json({ ok: false, error: 'Invalid paymentId or subscriptionId format' });
+    }
 
-    const apiKey = process.env.DODO_PAYMENTS_API_KEY || 'dodo_test_r5lRTyzPM_lYH5zG.fcgSpm-Nj5wkQRf4KdhfvVpb0WL2_zm5T2daS1DzVXX_xI1S';
+    const apiKey = getDodoApiKey();
+    if (!apiKey) {
+      console.error('[Verify Checkout] DODO_PAYMENTS_API_KEY is missing from environment.');
+      return res.status(500).json({ ok: false, error: 'Payment gateway is not currently configured.' });
+    }
     const dodoEnv = process.env.DODO_PAYMENTS_ENV || 'test';
     const baseUrl = dodoEnv === 'live' ? 'https://live.dodopayments.com' : 'https://test.dodopayments.com';
 
@@ -4497,6 +4602,9 @@ app.post('/api/subscription/verify-checkout', async (req, res) => {
     const isSucceeded = status === 'succeeded' || status === 'active';
     if (!isSucceeded) {
       return res.status(400).json({ ok: false, error: `Transaction status is '${status}', not completed.` });
+    }
+    if ((record.refund_status || '').toLowerCase() === 'full' || (paymentRecord?.refund_status || '').toLowerCase() === 'full') {
+      return res.status(400).json({ ok: false, error: 'This payment has been refunded and cannot be credited.' });
     }
 
     // Verify ownership: metadata user_id or customer email
@@ -4572,7 +4680,10 @@ app.post('/api/subscription/sync', async (req, res) => {
     }
 
     const userId = authData.user.id;
-    const apiKey = process.env.DODO_PAYMENTS_API_KEY || 'dodo_test_r5lRTyzPM_lYH5zG.fcgSpm-Nj5wkQRf4KdhfvVpb0WL2_zm5T2daS1DzVXX_xI1S';
+    const apiKey = getDodoApiKey();
+    if (!apiKey) {
+      return res.status(500).json({ ok: false, error: 'Payment gateway is not currently configured.' });
+    }
     const dodoEnv = process.env.DODO_PAYMENTS_ENV || 'test';
     const baseUrl = dodoEnv === 'live' ? 'https://live.dodopayments.com' : 'https://test.dodopayments.com';
 
@@ -4709,7 +4820,11 @@ app.post('/api/subscription/sync', async (req, res) => {
 app.post('/api/dodo/webhook', async (req, res) => {
   try {
     const rawBody = req.rawBody ? req.rawBody.toString('utf8') : JSON.stringify(req.body);
-    const secret = process.env.DODO_WEBHOOK_SECRET || 'whsec_xdeolj1TS+75NQ3XkRgz+KHLHrb2NSbn';
+    const secret = getDodoWebhookSecret();
+    if (!secret) {
+      console.error('[Dodo Webhook] DODO_WEBHOOK_SECRET is not configured — rejecting request (fail-closed).');
+      return res.status(500).json({ error: 'Webhook secret not configured' });
+    }
 
     if (!verifyDodoWebhookSignature(rawBody, req.headers, secret)) {
       console.warn('[Dodo Webhook] Unauthorized - invalid signature or missing headers');
@@ -4771,6 +4886,7 @@ app.post('/api/dodo/webhook', async (req, res) => {
         dodoCustId,
         dodoSubId,
         dodoPayId,
+        webhookId,
         source: `dodo_webhook_${eventType}`
       });
 
@@ -4786,25 +4902,27 @@ app.post('/api/dodo/webhook', async (req, res) => {
       let originalTotalAmount = null;
 
       // If metadata is empty (e.g. refund initiated from Dodo Dashboard), look up original payment
-      if ((!targetUserId || isNaN(planMinutes) || planMinutes <= 0) && eventData.payment_id) {
+      if ((!targetUserId || isNaN(planMinutes) || planMinutes <= 0) && eventData.payment_id && DODO_ID_SAFE_REGEX.test(String(eventData.payment_id))) {
         try {
-          const apiKey = process.env.DODO_PAYMENTS_API_KEY || 'dodo_test_r5lRTyzPM_lYH5zG.fcgSpm-Nj5wkQRf4KdhfvVpb0WL2_zm5T2daS1DzVXX_xI1S';
+          const apiKey = getDodoApiKey();
           const dodoEnv = process.env.DODO_PAYMENTS_ENV || 'test';
           const baseUrl = dodoEnv === 'live' ? 'https://live.dodopayments.com' : 'https://test.dodopayments.com';
-          const payRes = await fetch(`${baseUrl}/payments/${eventData.payment_id}`, {
-            headers: { 'Authorization': `Bearer ${apiKey}` }
-          });
-          if (payRes.ok) {
-            const payData = await payRes.json();
-            originalTotalAmount = payData.total_amount;
-            if (payData.metadata) {
-              metadata = { ...payData.metadata, ...metadata };
-              if (!targetUserId) targetUserId = payData.metadata.user_id;
-              if (isNaN(planMinutes) || planMinutes <= 0) planMinutes = parseInt(payData.metadata.minutes, 10);
-              if (!planTier) planTier = (payData.metadata.plan_id || payData.metadata.plan_tier || '').toLowerCase();
-            }
-            if (!targetEmail && payData.customer?.email) {
-              targetEmail = payData.customer.email;
+          if (apiKey) {
+            const payRes = await fetch(`${baseUrl}/payments/${eventData.payment_id}`, {
+              headers: { 'Authorization': `Bearer ${apiKey}` }
+            });
+            if (payRes.ok) {
+              const payData = await payRes.json();
+              originalTotalAmount = payData.total_amount;
+              if (payData.metadata) {
+                metadata = { ...payData.metadata, ...metadata };
+                if (!targetUserId) targetUserId = payData.metadata.user_id;
+                if (isNaN(planMinutes) || planMinutes <= 0) planMinutes = parseInt(payData.metadata.minutes, 10);
+                if (!planTier) planTier = (payData.metadata.plan_id || payData.metadata.plan_tier || '').toLowerCase();
+              }
+              if (!targetEmail && payData.customer?.email) {
+                targetEmail = payData.customer.email;
+              }
             }
           }
         } catch (fetchErr) {
@@ -4854,6 +4972,27 @@ app.post('/api/dodo/webhook', async (req, res) => {
           }
 
           if (subUserId && isValidUuid(subUserId)) {
+            // Persistent refund idempotency guard across server restarts
+            const refundDedupKeys = [eventData.refund_id, webhookId].filter(Boolean);
+            let refundAlreadyProcessed = false;
+            if (refundDedupKeys.length > 0) {
+              try {
+                const { data: existingRefundTx } = await supabase
+                  .from('credit_transactions')
+                  .select('id, session_id')
+                  .eq('user_id', subUserId)
+                  .eq('transaction_type', 'subscription_refund')
+                  .in('session_id', refundDedupKeys)
+                  .limit(1)
+                  .maybeSingle();
+                if (existingRefundTx) {
+                  refundAlreadyProcessed = true;
+                  console.log(`[Dodo Webhook Refund Idempotent] Refund ${existingRefundTx.session_id} already deducted for user ${subUserId}.`);
+                }
+              } catch (refCheckErr) {}
+            }
+
+            if (!refundAlreadyProcessed) {
             const { data: currentSub } = await supabase
               .from('user_subscriptions')
               .select('*')
@@ -4908,12 +5047,13 @@ app.post('/api/dodo/webhook', async (req, res) => {
                 amount_minutes: -minutesToDeduct,
                 balance_after: newBalance,
                 transaction_type: 'subscription_refund',
-                session_id: eventData.refund_id || eventData.payment_id || `refund_${Date.now()}`,
+                session_id: eventData.refund_id || webhookId || eventData.payment_id || `refund_${Date.now()}`,
                 description: `Refund processed: ${minutesToDeduct}m deducted (Plan: ${remainingTier})`
               });
             } catch (tErr) {}
 
             console.log(`[Dodo Webhook Refund] Deducted ${minutesToDeduct}m from user ${subUserId} (Balance: ${prevBalance}m -> ${newBalance}m, Plan: ${remainingTier})`);
+            }
           } else {
             console.warn(`[Dodo Webhook Refund] Could not resolve user_id for refund: email=${targetEmail}`);
           }
