@@ -892,11 +892,32 @@
         </p>
       </div>
 
+      <!-- Mobile Bento Feature Switcher Tabs (Only visible on mobile/tablet < lg, matching Pricing switcher) -->
+      <div class="lg:hidden flex items-center justify-center mb-5">
+        <div class="inline-flex p-1 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-xl w-full max-w-md gap-0.5">
+          <button type="button" onclick="switchBentoMobileFeature('voice')" id="bentoTab_voice" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30 whitespace-nowrap cursor-pointer">
+            Voice
+          </button>
+          <button type="button" onclick="switchBentoMobileFeature('hud')" id="bentoTab_hud" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
+            HUD
+          </button>
+          <button type="button" onclick="switchBentoMobileFeature('snap')" id="bentoTab_snap" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
+            Snap
+          </button>
+          <button type="button" onclick="switchBentoMobileFeature('stacks')" id="bentoTab_stacks" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
+            Stacks
+          </button>
+          <button type="button" onclick="switchBentoMobileFeature('phone')" id="bentoTab_phone" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
+            Phone
+          </button>
+        </div>
+      </div>
+
       <!-- 12-Column Structured Bento Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
         <!-- BENTO 1 (7 Cols): Real-Time Spoken Reasoning + Live Cadence Preview -->
-        <div class="bento-card lg:col-span-7 rounded-3xl p-6 sm:p-8 flex flex-col justify-between overflow-hidden">
+        <div id="bentoCard_voice" class="bento-card lg:col-span-7 rounded-3xl p-6 sm:p-8 flex flex-col justify-between overflow-hidden">
           <div class="absolute -top-24 -right-24 w-64 h-64 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none"></div>
           <div class="relative z-10 mb-6">
             <div class="flex items-center justify-between gap-2 mb-4">
@@ -937,7 +958,7 @@
         </div>
 
         <!-- BENTO 2 (5 Cols): Native OS Capture-Excluded Stealth HUD -->
-        <div class="bento-card lg:col-span-5 rounded-3xl p-6 sm:p-8 flex flex-col justify-between overflow-hidden">
+        <div id="bentoCard_hud" class="bento-card hidden lg:flex lg:col-span-5 rounded-3xl p-6 sm:p-8 flex-col justify-between overflow-hidden">
           <div class="absolute -bottom-24 -right-24 w-56 h-56 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none"></div>
           <div class="relative z-10 mb-6">
             <div class="flex items-center justify-between gap-2 mb-4">
@@ -974,7 +995,7 @@
         </div>
 
         <!-- BENTO 3 (4 Cols): 1-Click Code Snapper -->
-        <div class="bento-card lg:col-span-4 rounded-3xl p-6 flex flex-col justify-between overflow-hidden">
+        <div id="bentoCard_snap" class="bento-card hidden lg:flex lg:col-span-4 rounded-3xl p-6 flex-col justify-between overflow-hidden">
           <div class="relative z-10 mb-5">
             <div class="flex items-center justify-between mb-3.5">
               <div class="w-9 h-9 rounded-xl bg-purple-500/15 border border-purple-400/25 flex items-center justify-center text-purple-300">
@@ -998,7 +1019,7 @@
         </div>
 
         <!-- BENTO 4 (4 Cols): Universal Stack & Resume Grounding -->
-        <div class="bento-card lg:col-span-4 rounded-3xl p-6 flex flex-col justify-between overflow-hidden">
+        <div id="bentoCard_stacks" class="bento-card hidden lg:flex lg:col-span-4 rounded-3xl p-6 flex-col justify-between overflow-hidden">
           <div class="relative z-10 mb-5">
             <div class="flex items-center justify-between mb-3.5">
               <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center text-emerald-300">
@@ -1024,7 +1045,7 @@
         </div>
 
         <!-- BENTO 5 (4 Cols): Recruiter Phone Copilot -->
-        <div class="bento-card lg:col-span-4 rounded-3xl p-6 flex flex-col justify-between overflow-hidden">
+        <div id="bentoCard_phone" class="bento-card hidden lg:flex lg:col-span-4 rounded-3xl p-6 flex-col justify-between overflow-hidden">
           <div class="relative z-10 mb-5">
             <div class="flex items-center justify-between mb-3.5">
               <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/25 flex items-center justify-center text-amber-300">
@@ -1718,6 +1739,24 @@
         }
       });
       if (window.lucide) window.lucide.createIcons();
+    }
+
+    function switchBentoMobileFeature(feature) {
+      const features = ['voice', 'hud', 'snap', 'stacks', 'phone'];
+      features.forEach(f => {
+        const card = document.getElementById(`bentoCard_${f}`);
+        const tab = document.getElementById(`bentoTab_${f}`);
+        if (!card || !tab) return;
+        if (f === feature) {
+          card.classList.remove('hidden');
+          card.classList.add('flex');
+          tab.className = 'flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30 whitespace-nowrap cursor-pointer';
+        } else {
+          card.classList.add('hidden');
+          card.classList.remove('flex');
+          tab.className = 'flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-slate-400 hover:text-white whitespace-nowrap cursor-pointer';
+        }
+      });
     }
 
     function switchLandingMobilePlan(plan) {
