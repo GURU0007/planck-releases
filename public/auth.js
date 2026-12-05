@@ -1529,7 +1529,7 @@
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                  <span>1-Click Code Snapper &amp; LeetCode Solver</span>
+                  <span>1-Click Code &amp; Diagram Assistant</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
@@ -1587,7 +1587,7 @@
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                  <span>Unlimited LeetCode Code Snapper Snaps</span>
+                  <span>Unlimited Code &amp; Diagram Analysis Snaps</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>

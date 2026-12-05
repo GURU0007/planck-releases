@@ -88,7 +88,7 @@
       </p>
       <ul class="list-disc pl-5 space-y-1.5 text-slate-300">
         <li><strong>Account Identifiers:</strong> Your email address and authenticated user ID (managed securely via Supabase Auth).</li>
-        <li><strong>Billing Data:</strong> Payment card details, billing address, and transaction tokens are collected and processed directly by our PCI-DSS Level 1 compliant payment processor (Stripe, Inc.). Planck.ai never stores full credit card numbers on our servers.</li>
+        <li><strong>Billing Data:</strong> Payment card details, billing address, and transaction tokens are collected and processed directly by our PCI-DSS Level 1 compliant payment processors (Dodo Payments as Merchant of Record, and Stripe, Inc.). Planck.ai never stores full credit card numbers on our servers.</li>
         <li><strong>Usage Metrics:</strong> Live session duration (minutes spent in recruiter phone screening or interview HUD modes) to meter account balance.</li>
         <li><strong>User-Supplied Context:</strong> Optional text provided in your private session prompt (e.g., target job role, past projects, or salary expectations) stored within your isolated account room.</li>
       </ul>
@@ -105,8 +105,8 @@
       </p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
         <div class="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs">
-          <div class="font-bold text-white mb-0.5">Stripe, Inc.</div>
-          <div class="text-slate-400">Payment processing, PCI-DSS compliance, and subscription management.</div>
+          <div class="font-bold text-white mb-0.5">Dodo Payments &amp; Stripe, Inc.</div>
+          <div class="text-slate-400">Payment processing, Merchant of Record tax compliance, PCI-DSS compliant checkout, and subscription management.</div>
         </div>
         <div class="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs">
           <div class="font-bold text-white mb-0.5">Twilio, Inc.</div>
