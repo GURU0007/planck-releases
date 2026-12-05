@@ -124,6 +124,16 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
     const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     assert.ok(serverSrc.includes("parsed.type === 'telecom_outbound_audio'"), 'server.js must relay telecom_outbound_audio back to Twilio');
     assert.ok(serverSrc.includes('targetRoom.sendTelecomAudio = sendOutboundMulawToTwilio'), 'server.js must attach return stream writer to room');
+    assert.ok(serverSrc.includes('bufferedAmount < 32768') && serverSrc.includes('ws.bufferedAmount > 32768'), 'server.js must enforce real-time WebSocket backpressure caps for audio frames');
+
+    // 4. Verify Telephony DSP Pipeline: AudioWorklet jitter buffer + 3.4kHz anti-aliasing LPF + shared AEC AudioContext
+    const workletSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'telecom-audio-worklet.js'), 'utf8');
+    assert.ok(workletSrc.includes("registerProcessor('telecom-playback-processor'"), 'AudioWorklet must register jitter-buffered playback processor');
+    assert.ok(workletSrc.includes("registerProcessor('telecom-mic-processor'"), 'AudioWorklet must register off-main-thread mic mulaw encoder');
+    assert.ok(workletSrc.includes('PREBUFFER_SAMPLES = 480'), 'Playback worklet must use a 60ms jitter pre-buffer');
+    assert.ok(recruiterHtml.includes('/telecom-audio-worklet.js'), 'recruiter.html must load telecom-audio-worklet.js');
+    assert.ok(recruiterHtml.includes('browserCallMicLpf1.frequency.value = 3400'), 'Mic chain must apply 3.4kHz anti-aliasing low-pass filter before 8kHz downsampling');
+    assert.ok(recruiterHtml.includes('telecomPlaybackFilter.frequency.value = 3500'), 'Playback chain must apply 3.5kHz anti-imaging filter');
   });
 
   await t.test('Active Call State Persistence Across Browser Refresh (Mobile & Web)', () => {

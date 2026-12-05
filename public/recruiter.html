@@ -1874,9 +1874,15 @@
       }
     }
 
-    // G.711 Mu-law to Float32 audio playback for earphones / laptop speakers (8kHz to hardware output)
+    // =========================================================================
+    // TELEPHONY-GRADE SHARED AUDIO ENGINE (Single AudioContext for Hardware AEC,
+    // Off-Main-Thread AudioWorklet Jitter Buffer + 3.4kHz Anti-Aliasing Filters)
+    // =========================================================================
     let livePlaybackAudioCtx = null;
-    let nextAudioPlaybackTime = 0;
+    let telecomWorkletReadyPromise = null;
+    let telecomPlaybackNode = null;
+    let telecomPlaybackFilter = null;
+    let nextAudioPlaybackTime = 0; // Fallback scheduler only if AudioWorklet unavailable
     const muLawTable = new Float32Array(256);
     for (let i = 0; i < 256; i++) {
       let mu = ~i;
@@ -1888,10 +1894,53 @@
       muLawTable[i] = (sign * sample) / 32768.0;
     }
 
+    function ensureTelecomAudioWorklet() {
+      if (!livePlaybackAudioCtx || !livePlaybackAudioCtx.audioWorklet) {
+        return Promise.resolve(false);
+      }
+      if (!telecomWorkletReadyPromise) {
+        telecomWorkletReadyPromise = livePlaybackAudioCtx.audioWorklet
+          .addModule('/telecom-audio-worklet.js?v=1')
+          .then(() => {
+            if (!telecomPlaybackNode && livePlaybackAudioCtx) {
+              telecomPlaybackNode = new AudioWorkletNode(livePlaybackAudioCtx, 'telecom-playback-processor', {
+                numberOfInputs: 0,
+                numberOfOutputs: 1,
+                outputChannelCount: [1]
+              });
+              // Smooth 3.5kHz anti-imaging low-pass filter removes metallic 8kHz stairstep harshness
+              telecomPlaybackFilter = livePlaybackAudioCtx.createBiquadFilter();
+              telecomPlaybackFilter.type = 'lowpass';
+              telecomPlaybackFilter.frequency.value = 3500;
+              telecomPlaybackFilter.Q.value = 0.707;
+              telecomPlaybackNode.connect(telecomPlaybackFilter);
+              telecomPlaybackFilter.connect(livePlaybackAudioCtx.destination);
+            }
+            return true;
+          })
+          .catch((err) => {
+            console.warn('[Telecom AudioWorklet Load Warning, using fallback]:', err?.message || err);
+            telecomWorkletReadyPromise = null;
+            return false;
+          });
+      }
+      return telecomWorkletReadyPromise;
+    }
+
+    function resetTelecomPlaybackBuffer() {
+      nextAudioPlaybackTime = 0;
+      if (telecomPlaybackNode && telecomPlaybackNode.port) {
+        try { telecomPlaybackNode.port.postMessage({ type: 'reset' }); } catch (e) {}
+      }
+    }
+
     function initAudioContext() {
       try {
         if (!livePlaybackAudioCtx) {
-          livePlaybackAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          livePlaybackAudioCtx = new (window.AudioContext || window.webkitAudioContext)({
+            latencyHint: 'interactive'
+          });
+          ensureTelecomAudioWorklet();
         }
         if (livePlaybackAudioCtx.state === 'suspended') {
           livePlaybackAudioCtx.resume();
@@ -1934,6 +1983,13 @@
           float32[i] = muLawTable[binaryString.charCodeAt(i)];
         }
 
+        // Primary path: continuous jitter-buffered AudioWorklet (zero 20ms boundary clicks/pops)
+        if (telecomPlaybackNode && telecomPlaybackNode.port) {
+          telecomPlaybackNode.port.postMessage(float32, [float32.buffer]);
+          return;
+        }
+
+        // Fallback path if AudioWorklet is still loading or unsupported
         const audioBuffer = livePlaybackAudioCtx.createBuffer(1, len, 8000);
         audioBuffer.copyToChannel(float32, 0);
 
@@ -1942,8 +1998,10 @@
         source.connect(livePlaybackAudioCtx.destination);
 
         const now = livePlaybackAudioCtx.currentTime;
-        if (nextAudioPlaybackTime < now || nextAudioPlaybackTime > now + 0.3) {
-          nextAudioPlaybackTime = now;
+        if (nextAudioPlaybackTime < now) {
+          nextAudioPlaybackTime = now + 0.06; // 60ms jitter cushion instead of 0ms underrun pops
+        } else if (nextAudioPlaybackTime > now + 0.35) {
+          return; // Drop excess delayed burst instead of overlapping audio
         }
         source.start(nextAudioPlaybackTime);
         nextAudioPlaybackTime += audioBuffer.duration;
@@ -1953,18 +2011,43 @@
     }
 
     // =========================================================================
-    // 2-WAY BROWSER VOICE RETURN (Browser Mic -> 8kHz G.711 Mu-Law -> Twilio)
-    // Runs strictly on Twilio's existing <Connect><Stream> ($0.00 extra cost).
-    // Candidate voice bypasses Deepgram so ONLY the recruiter's voice is transcribed.
+    // 2-WAY BROWSER VOICE RETURN (Browser Mic -> 120Hz HPF + 4th-Order 3.4kHz LPF
+    // -> Off-Main-Thread AudioWorklet 8kHz G.711 Mu-Law -> Twilio)
+    // Shares livePlaybackAudioCtx so browser Hardware AEC cancels speaker echo cleanly.
     // =========================================================================
     let browserCallMicStream = null;
-    let browserCallMicCtx = null;
     let browserCallMicSource = null;
+    let browserCallMicHpf = null;
+    let browserCallMicLpf1 = null;
+    let browserCallMicLpf2 = null;
+    let browserCallMicWorklet = null;
     let browserCallMicProcessor = null;
     let browserCallMicMuteGain = null;
     let isBrowserCallMicActive = false;
+    let isBrowserCallMicStarting = false;
     let isBrowserCallMicMuted = false;
     let isOutboundCellBridgeCall = false;
+
+    function encodeUint8ToBase64(bytes) {
+      let binStr = '';
+      for (let i = 0; i < bytes.length; i++) {
+        binStr += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binStr);
+    }
+
+    function sendBrowserMulawPacket(bytes) {
+      if (!isBrowserCallMicActive || isBrowserCallMicMuted) return;
+      if (!socket || socket.readyState !== WebSocket.OPEN) return;
+      // Backpressure guard: drop stale uplink frames if mobile network stalls (>32KB queued)
+      if (socket.bufferedAmount > 32768) return;
+      try {
+        socket.send(JSON.stringify({
+          type: 'telecom_outbound_audio',
+          payload: encodeUint8ToBase64(bytes)
+        }));
+      } catch (sendErr) {}
+    }
 
     function linearPcm16ToMulaw(sample) {
       const BIAS = 0x84;
@@ -1980,7 +2063,7 @@
     }
 
     async function startBrowserVoiceReturn() {
-      if (isBrowserCallMicActive || isOutboundCellBridgeCall) return;
+      if (isBrowserCallMicActive || isBrowserCallMicStarting || isOutboundCellBridgeCall) return;
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         if (typeof window.showStealthToast === 'function') {
           window.showStealthToast('Browser mic unavailable over non-HTTPS connection — recruiter cannot hear you.', 'warn', 4500);
@@ -1988,7 +2071,15 @@
         return;
       }
 
+      isBrowserCallMicStarting = true;
       try {
+        initAudioContext();
+        if (!livePlaybackAudioCtx) return;
+        if (livePlaybackAudioCtx.state === 'suspended') {
+          await livePlaybackAudioCtx.resume();
+        }
+        const workletLoaded = await ensureTelecomAudioWorklet();
+
         browserCallMicStream = await navigator.mediaDevices.getUserMedia({
           audio: {
             channelCount: 1,
@@ -1997,78 +2088,126 @@
             autoGainControl: true
           }
         });
-        browserCallMicCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (browserCallMicCtx.state === 'suspended') {
-          await browserCallMicCtx.resume();
-        }
 
-        const inputRate = browserCallMicCtx.sampleRate || 48000;
-        const ratio = inputRate / 8000;
-        let phase = 0;
-        const mulawQueue = [];
+        const ctx = livePlaybackAudioCtx;
+        browserCallMicSource = ctx.createMediaStreamSource(browserCallMicStream);
 
-        browserCallMicSource = browserCallMicCtx.createMediaStreamSource(browserCallMicStream);
-        browserCallMicProcessor = browserCallMicCtx.createScriptProcessor(2048, 1, 1);
-        browserCallMicMuteGain = browserCallMicCtx.createGain();
+        // Telephony Voice Conditioning Chain:
+        // 120Hz High-Pass removes rumble/breathing + cascaded 4th-order 3400Hz Butterworth Low-Pass
+        // eliminates 4kHz-24kHz Nyquist aliasing distortion BEFORE 8kHz downsampling!
+        browserCallMicHpf = ctx.createBiquadFilter();
+        browserCallMicHpf.type = 'highpass';
+        browserCallMicHpf.frequency.value = 120;
+        browserCallMicHpf.Q.value = 0.707;
+
+        browserCallMicLpf1 = ctx.createBiquadFilter();
+        browserCallMicLpf1.type = 'lowpass';
+        browserCallMicLpf1.frequency.value = 3400;
+        browserCallMicLpf1.Q.value = 0.5412;
+
+        browserCallMicLpf2 = ctx.createBiquadFilter();
+        browserCallMicLpf2.type = 'lowpass';
+        browserCallMicLpf2.frequency.value = 3400;
+        browserCallMicLpf2.Q.value = 1.3066;
+
+        browserCallMicMuteGain = ctx.createGain();
         browserCallMicMuteGain.gain.value = 0;
 
-        browserCallMicProcessor.onaudioprocess = (e) => {
-          if (!isBrowserCallMicActive || isBrowserCallMicMuted) return;
-          if (!socket || socket.readyState !== WebSocket.OPEN) return;
+        browserCallMicSource.connect(browserCallMicHpf);
+        browserCallMicHpf.connect(browserCallMicLpf1);
+        browserCallMicLpf1.connect(browserCallMicLpf2);
 
-          const input = e.inputBuffer.getChannelData(0);
-          while (phase < input.length) {
-            const idx = Math.floor(phase);
-            const frac = phase - idx;
-            const s0 = input[idx] || 0;
-            const s1 = (idx + 1 < input.length) ? input[idx + 1] : s0;
-            const interpolated = s0 + (s1 - s0) * frac;
-            const clamped = Math.max(-1, Math.min(1, interpolated));
-            const pcm16 = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
-            mulawQueue.push(linearPcm16ToMulaw(pcm16));
-            phase += ratio;
-          }
-          phase -= input.length;
-
-          // Flush exact 160-byte (20ms @ 8kHz) G.711 mulaw packets for Twilio Media Streams
-          while (mulawQueue.length >= 160) {
-            let binStr = '';
-            for (let i = 0; i < 160; i++) {
-              binStr += String.fromCharCode(mulawQueue[i]);
+        if (workletLoaded && typeof AudioWorkletNode !== 'undefined') {
+          browserCallMicWorklet = new AudioWorkletNode(ctx, 'telecom-mic-processor', {
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            channelCount: 1
+          });
+          browserCallMicWorklet.port.onmessage = (e) => {
+            if (e.data instanceof Uint8Array) {
+              sendBrowserMulawPacket(e.data);
             }
-            mulawQueue.splice(0, 160);
-            try {
-              socket.send(JSON.stringify({
-                type: 'telecom_outbound_audio',
-                payload: btoa(binStr)
-              }));
-            } catch (sendErr) {}
-          }
-        };
+          };
+          browserCallMicLpf2.connect(browserCallMicWorklet);
+          browserCallMicWorklet.connect(browserCallMicMuteGain);
+          browserCallMicMuteGain.connect(ctx.destination);
+          console.log(`[2-Way Browser Voice] AudioWorklet active (input ${ctx.sampleRate}Hz -> 3.4kHz LPF -> 8kHz mulaw, shared AEC AudioContext)`);
+        } else {
+          // Fallback: filtered ScriptProcessorNode(1024)
+          const inputRate = ctx.sampleRate || 48000;
+          const ratio = inputRate / 8000;
+          let phase = 0;
+          let prevSample = 0;
+          const frame = new Uint8Array(160);
+          let frameIdx = 0;
 
-        browserCallMicSource.connect(browserCallMicProcessor);
-        browserCallMicProcessor.connect(browserCallMicMuteGain);
-        browserCallMicMuteGain.connect(browserCallMicCtx.destination);
+          browserCallMicProcessor = ctx.createScriptProcessor(1024, 1, 1);
+          browserCallMicProcessor.onaudioprocess = (e) => {
+            if (!isBrowserCallMicActive || isBrowserCallMicMuted) return;
+            const input = e.inputBuffer.getChannelData(0);
+            while (phase < input.length) {
+              const idx = Math.floor(phase);
+              const frac = phase - idx;
+              const s0 = idx >= 0 ? input[idx] : prevSample;
+              const s1 = (idx + 1 < input.length) ? input[idx + 1] : s0;
+              const interpolated = s0 + (s1 - s0) * frac;
+              const clamped = Math.max(-1, Math.min(1, interpolated));
+              const pcm16 = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
+              frame[frameIdx++] = linearPcm16ToMulaw(pcm16);
+              if (frameIdx === 160) {
+                sendBrowserMulawPacket(frame);
+                frameIdx = 0;
+              }
+              phase += ratio;
+            }
+            prevSample = input[input.length - 1] || 0;
+            phase -= input.length;
+          };
+          browserCallMicLpf2.connect(browserCallMicProcessor);
+          browserCallMicProcessor.connect(browserCallMicMuteGain);
+          browserCallMicMuteGain.connect(ctx.destination);
+          console.log(`[2-Way Browser Voice] Fallback filtered processor active (${inputRate}Hz -> 3.4kHz LPF -> 8kHz mulaw)`);
+        }
 
         isBrowserCallMicActive = true;
         isBrowserCallMicMuted = false;
-        console.log(`[2-Way Browser Voice] Mic streaming 8kHz mulaw to recruiter (input ${inputRate}Hz, echoCancellation: ON)`);
       } catch (err) {
         console.warn('[2-Way Browser Voice Error]:', err?.message || err);
         stopBrowserVoiceReturn();
         if (typeof window.showStealthToast === 'function') {
           window.showStealthToast('Allow browser microphone permission so the recruiter can hear you.', 'warn', 4500);
         }
+      } finally {
+        isBrowserCallMicStarting = false;
       }
     }
 
     function stopBrowserVoiceReturn() {
       isBrowserCallMicActive = false;
+      isBrowserCallMicStarting = false;
       isBrowserCallMicMuted = false;
+      resetTelecomPlaybackBuffer();
+      if (browserCallMicWorklet) {
+        try { browserCallMicWorklet.port.onmessage = null; } catch (e) {}
+        try { browserCallMicWorklet.disconnect(); } catch (e) {}
+        browserCallMicWorklet = null;
+      }
       if (browserCallMicProcessor) {
         try { browserCallMicProcessor.disconnect(); } catch (e) {}
         browserCallMicProcessor.onaudioprocess = null;
         browserCallMicProcessor = null;
+      }
+      if (browserCallMicLpf2) {
+        try { browserCallMicLpf2.disconnect(); } catch (e) {}
+        browserCallMicLpf2 = null;
+      }
+      if (browserCallMicLpf1) {
+        try { browserCallMicLpf1.disconnect(); } catch (e) {}
+        browserCallMicLpf1 = null;
+      }
+      if (browserCallMicHpf) {
+        try { browserCallMicHpf.disconnect(); } catch (e) {}
+        browserCallMicHpf = null;
       }
       if (browserCallMicSource) {
         try { browserCallMicSource.disconnect(); } catch (e) {}
@@ -2077,10 +2216,6 @@
       if (browserCallMicMuteGain) {
         try { browserCallMicMuteGain.disconnect(); } catch (e) {}
         browserCallMicMuteGain = null;
-      }
-      if (browserCallMicCtx) {
-        try { browserCallMicCtx.close(); } catch (e) {}
-        browserCallMicCtx = null;
       }
       if (browserCallMicStream) {
         browserCallMicStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });

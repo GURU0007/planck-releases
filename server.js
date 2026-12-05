@@ -4871,13 +4871,18 @@ function isRoomSessionActive(targetRoomId) {
 function deliverPayloadToLocalRoom(roomId, payload, senderId = null) {
   const room = liveRooms.get(roomId);
   if (!room) return;
+  const isRealTimeAudio = payload && payload.type === 'audio_stream_chunk';
   const msg = JSON.stringify(payload);
   if (room.hostWs && room.hostWs.readyState === WebSocket.OPEN && (!senderId || room.hostWs.__socketId !== senderId)) {
-    try { room.hostWs.send(msg); } catch (e) {}
+    if (!isRealTimeAudio || room.hostWs.bufferedAmount < 32768) {
+      try { room.hostWs.send(msg); } catch (e) {}
+    }
   }
   room.spectators.forEach(s => {
     if (s.readyState === WebSocket.OPEN && (!senderId || s.__socketId !== senderId)) {
-      try { s.send(msg); } catch (e) {}
+      if (!isRealTimeAudio || s.bufferedAmount < 32768) {
+        try { s.send(msg); } catch (e) {}
+      }
     }
   });
 }
@@ -5782,6 +5787,8 @@ telecomWss.on('connection', (ws, req) => {
 
   function sendOutboundMulawToTwilio(base64Payload) {
     if (!streamSid || hasCallCleanedUp || ws.readyState !== WebSocket.OPEN) return false;
+    // Backpressure guard: drop stale outbound frames if Twilio TCP socket is congested (>32KB queued)
+    if (ws.bufferedAmount > 32768) return false;
     const frame = buildTwilioMediaFrame(streamSid, base64Payload);
     if (!frame) return false;
     try {
