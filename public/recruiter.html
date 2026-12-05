@@ -41,6 +41,8 @@
   </script>
   <!-- Planck Native Reactive Store Engine -->
   <script src="/store.js?v=2.0"></script>
+  <!-- Persistent Past Questions Archive & Downloader -->
+  <script defer src="/qa_history.js?v=1.0"></script>
   <!-- Planck Auth & Subscription Manager -->
   <script src="/auth.js?v=5.5"></script>
   <!-- Mobile Pull-To-Refresh -->
@@ -154,6 +156,12 @@
         <span id="phoneStatusText" class="hidden sm:inline">Carrier Bridge Ready</span>
         <span class="inline sm:hidden text-[11px]">Ready</span>
       </div>
+
+      <!-- Past Questions & Download Trigger (Visible on Mobile & Desktop) -->
+      <button type="button" onclick="window.PlanckQAHistory && window.PlanckQAHistory.openModal({ defaultMode: 'recruiter', currentTurns: pastTurns })" class="flex bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 hover:text-white px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-bold items-center gap-1.5 transition cursor-pointer" title="View & Download Past Questions">
+        <i data-lucide="history" class="w-3.5 h-3.5 text-purple-400"></i>
+        <span class="hidden sm:inline">Past Q&amp;A</span>
+      </button>
 
       <!-- Upload Resume Button (Hidden on Mobile because Mobile has bottom action bar) -->
       <button id="openResumeModalBtn" class="hidden sm:flex bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 hover:text-white sm:px-3 sm:py-1.5 rounded-xl text-xs font-bold items-center gap-1.5 transition" title="Upload Resume Context">
@@ -533,12 +541,20 @@
 
       <!-- PAST QUESTIONS & TALKING POINTS HISTORY (Hidden on mobile phones; visible on large screens) -->
       <div class="hidden lg:flex flex-1 min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-4 sm:p-5 backdrop-blur-md shadow-lg shadow-black/20 flex-col overflow-hidden">
-        <div class="flex items-center justify-between mb-2.5 pb-2 border-b border-slate-800/80 shrink-0">
+        <div class="flex items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-800/80 shrink-0">
           <h3 class="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
             <i data-lucide="history" class="w-4 h-4 text-purple-400"></i>
             <span>Call Q&amp;A History</span>
           </h3>
-          <span id="historyCountBadge" class="text-[11px] font-mono text-slate-400">0 questions</span>
+          <div class="flex items-center gap-1.5">
+            <span id="historyCountBadge" class="text-[11px] font-mono text-slate-400">0 questions</span>
+            <button type="button" onclick="window.PlanckQAHistory && window.PlanckQAHistory.downloadMarkdown(pastTurns.length ? pastTurns.map(t => ({ ...t, mode: 'recruiter' })) : window.PlanckQAHistory.filterItems(window.PlanckQAHistory.loadArchive(), { mode: 'recruiter' }), 'Planck-Recruiter-QA')" class="px-2 py-0.5 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white text-[10px] font-bold transition cursor-pointer" title="Download Recruiter Q&A (.md)">
+              .md
+            </button>
+            <button type="button" onclick="window.PlanckQAHistory && window.PlanckQAHistory.openModal({ defaultMode: 'recruiter', currentTurns: pastTurns })" class="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[10px] font-semibold transition cursor-pointer" title="Browse & Download All Saved Questions">
+              All
+            </button>
+          </div>
         </div>
 
         <div id="historyListContainer" class="flex-1 overflow-y-auto space-y-2.5 pr-1 text-xs">
@@ -2558,6 +2574,14 @@
           style: finishedStyle,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         });
+        if (window.PlanckQAHistory) {
+          window.PlanckQAHistory.recordTurn({
+            mode: 'recruiter',
+            question: q,
+            answer: activeAnswerTokens,
+            style: finishedStyle
+          });
+        }
         renderHistory();
         saveRecruiterStateSnapshot();
         const answerContainer = document.getElementById('recruiterAnswerContainer');
