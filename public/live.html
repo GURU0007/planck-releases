@@ -1782,6 +1782,22 @@
           }
           renderPastHistory();
         }
+
+        if (data.activeCall && data.activeCall.callControlId) {
+          currentCallControlId = data.activeCall.callControlId;
+          isCurrentCallDemo = Boolean(data.activeCall.isDemo);
+          if (data.activeCall.status === 'ringing') {
+            incomingCallerName.textContent = data.activeCall.callerName || 'Recruiter Call';
+            incomingCallerNumber.textContent = data.activeCall.from || 'Incoming Line';
+            incomingCallModal.classList.remove('hidden');
+          } else {
+            incomingCallModal.classList.add('hidden');
+            if (hostStatusBadge) hostStatusBadge.className = 'flex items-center gap-1.5 bg-emerald-950/80 border border-emerald-600 text-emerald-300 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold shrink-0 animate-pulse';
+            if (hostStatusDot) { hostStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0'; hostStatusDot.title = 'Phone Copilot Active'; }
+            if (hostStatusText) hostStatusText.textContent = '📞 Phone Copilot Active';
+            if (questionCardLabel) questionCardLabel.textContent = '📞 Recruiter Speaking via Phone';
+          }
+        }
       }
 
       if (data.type === 'answer_style_updated' && data.style) {

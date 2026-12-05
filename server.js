@@ -4787,8 +4787,63 @@ app.post('/api/dodo/webhook', async (req, res) => {
 // TELECOM SILENT FORKING & PHONE INTERVIEW ENGINE
 // ========================================================
 const activeTelecomCalls = new Map();
-const activeCallMeters = new Map(); // callControlId -> { stop, ws }
+const activeCallMeters = new Map(); // callControlId -> { stop, ws, roomId, sendTelecomAudio }
 const pendingTwilioWebhookResponses = new Map(); // callSid -> Express res (Answer-on-Click Zero Cost Architecture)
+const RECRUITER_DISCONNECT_GRACE_MS = Math.max(5000, parseInt(process.env.RECRUITER_DISCONNECT_GRACE_MS || '45000', 10));
+const ROOM_EVICT_GRACE_MS = Math.max(10000, parseInt(process.env.ROOM_EVICT_GRACE_MS || '60000', 10));
+
+function getRoomSendTelecomAudio(targetRoomId) {
+  if (!targetRoomId) return null;
+  const room = liveRooms.get(targetRoomId);
+  if (room && typeof room.sendTelecomAudio === 'function') return room.sendTelecomAudio;
+  for (const [, meter] of activeCallMeters.entries()) {
+    if ((meter.roomId === targetRoomId || meter.ws?.roomId === targetRoomId) && typeof meter.sendTelecomAudio === 'function') {
+      return meter.sendTelecomAudio;
+    }
+  }
+  return null;
+}
+
+function getActiveTelecomCallForRoom(targetRoomId) {
+  if (!targetRoomId) return null;
+  const room = liveRooms.get(targetRoomId);
+  let matchedCall = null;
+  for (const [, call] of activeTelecomCalls.entries()) {
+    if (call.roomId === targetRoomId && (call.status === 'in-progress' || call.status === 'answered' || call.status === 'ringing')) {
+      matchedCall = call;
+      break;
+    }
+  }
+  let matchedMeter = null;
+  let matchedMeterId = null;
+  for (const [callId, meter] of activeCallMeters.entries()) {
+    if (meter.roomId === targetRoomId || meter.ws?.roomId === targetRoomId) {
+      matchedMeter = meter;
+      matchedMeterId = callId;
+      break;
+    }
+  }
+  if (!matchedCall && !matchedMeter) return null;
+
+  const callControlId = matchedCall?.callControlId || matchedMeterId || room?.activeCallControlId || null;
+  const mode = matchedCall?.mode || (matchedCall?.isDemo ? 'demo' : 'inbound');
+  const status = matchedCall?.status || (matchedMeter ? 'in-progress' : 'answered');
+  const startTime = matchedCall?.startTime || Date.now();
+  const answeredAt = matchedCall?.answeredAt || (status !== 'ringing' ? startTime : null);
+  return {
+    callControlId,
+    status,
+    mode,
+    from: matchedCall?.from || 'Recruiter Call',
+    callerName: matchedCall?.callerName || 'Recruiter Call',
+    to: matchedCall?.to || '',
+    isDemo: Boolean(matchedCall?.isDemo),
+    startTime,
+    answeredAt,
+    isOutboundBridge: mode === 'bridge',
+    bidirectional: Boolean(room?.telecomStreamSid || matchedMeter?.sendTelecomAudio || matchedCall?.bidirectional)
+  };
+}
 
 function hasActiveTelecomCall(targetRoomId) {
   if (!targetRoomId) return false;
@@ -5253,6 +5308,7 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) =>
       userId: matchedAccount.userId,
       roomId: targetRoomId,
       status: 'ringing',
+      mode: 'inbound',
       startTime: Date.now(),
       ringTimeoutTimer
     });
@@ -5301,6 +5357,15 @@ app.post(['/api/twilio/status', '/api/telecom/twilio/status'], (req, res) => {
     const callData = activeTelecomCalls.get(callSid);
     if (callData) {
       if (callData.ringTimeoutTimer) clearTimeout(callData.ringTimeoutTimer);
+      const r = liveRooms.get(callData.roomId);
+      if (r) {
+        r.hasActiveCall = false;
+        if (r.activeCallControlId === callSid) r.activeCallControlId = null;
+        if (r.disconnectGraceTimer) {
+          clearTimeout(r.disconnectGraceTimer);
+          r.disconnectGraceTimer = null;
+        }
+      }
       broadcastToRoom(callData.roomId, { type: 'telecom_call_ended', callControlId: callSid });
       activeTelecomCalls.delete(callSid);
     }
@@ -5322,6 +5387,13 @@ app.post('/api/telecom/answer', async (req, res) => {
   if (callData) {
     callData.roomId = targetRoomId;
     callData.status = 'answered';
+    callData.mode = callData.mode || (callData.isDemo ? 'demo' : 'inbound');
+    callData.answeredAt = callData.answeredAt || Date.now();
+  }
+  const ansRoom = liveRooms.get(targetRoomId);
+  if (ansRoom) {
+    ansRoom.hasActiveCall = true;
+    ansRoom.activeCallControlId = callControlId;
   }
 
   const host = req.headers.host || process.env.RENDER_EXTERNAL_HOSTNAME || 'planck-ai.onrender.com';
@@ -5443,6 +5515,17 @@ app.post('/api/telecom/hangup', async (req, res) => {
   }
 
   const targetRoom = callData?.roomId || roomId || 'main_room';
+  const hangupRoom = liveRooms.get(targetRoom);
+  if (hangupRoom) {
+    hangupRoom.hasActiveCall = false;
+    hangupRoom.activeCallControlId = null;
+    hangupRoom.sendTelecomAudio = null;
+    hangupRoom.telecomStreamSid = null;
+    if (hangupRoom.disconnectGraceTimer) {
+      clearTimeout(hangupRoom.disconnectGraceTimer);
+      hangupRoom.disconnectGraceTimer = null;
+    }
+  }
   broadcastToRoom(targetRoom, { type: 'telecom_call_ended', callControlId: callControlId || 'call_ended' });
   if (callControlId) {
     activeTelecomCalls.delete(callControlId);
@@ -5571,14 +5654,23 @@ app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
     const twilioData = await twilioRes.json();
     if (twilioRes.ok) {
       if (twilioData.sid) {
+        const nowMs = Date.now();
         activeTelecomCalls.set(twilioData.sid, {
           callControlId: twilioData.sid,
           userId: uId,
           roomId: targetRoomId,
           from: normalizedCandidate || TWILIO_MASTER_DID,
           to: normalizedTo,
-          status: 'in-progress'
+          mode: normalizedCandidate ? 'bridge' : 'direct',
+          status: 'in-progress',
+          startTime: nowMs,
+          answeredAt: nowMs
         });
+        const outRoom = liveRooms.get(targetRoomId);
+        if (outRoom) {
+          outRoom.hasActiveCall = true;
+          outRoom.activeCallControlId = twilioData.sid;
+        }
       }
       return res.json({ ok: true, data: twilioData, provider: 'twilio', mode: normalizedCandidate ? 'bridge' : 'direct' });
     }
@@ -5603,6 +5695,7 @@ app.post('/api/telecom/simulate', async (req, res) => {
     to: '+1 (408) 555-0123',
     roomId: targetRoomId,
     status: 'ringing',
+    mode: 'demo',
     isDemo: true,
     startTime: Date.now()
   });
@@ -5713,6 +5806,26 @@ telecomWss.on('connection', (ws, req) => {
       meterInterval = null;
     }
     activeCallMeters.delete(callControlId);
+    const hadActiveCallRecord = activeTelecomCalls.has(callControlId);
+    if (hadActiveCallRecord) {
+      const cRec = activeTelecomCalls.get(callControlId);
+      if (cRec && cRec.ringTimeoutTimer) clearTimeout(cRec.ringTimeoutTimer);
+      activeTelecomCalls.delete(callControlId);
+    }
+    const currentRoomObj = liveRooms.get(roomId) || targetRoom;
+    if (currentRoomObj) {
+      currentRoomObj.hasActiveCall = false;
+      if (currentRoomObj.activeCallControlId === callControlId) currentRoomObj.activeCallControlId = null;
+      currentRoomObj.sendTelecomAudio = null;
+      currentRoomObj.telecomStreamSid = null;
+      if (currentRoomObj.disconnectGraceTimer) {
+        clearTimeout(currentRoomObj.disconnectGraceTimer);
+        currentRoomObj.disconnectGraceTimer = null;
+      }
+    }
+    if (hadActiveCallRecord) {
+      broadcastToRoom(roomId, { type: 'telecom_call_ended', callControlId });
+    }
 
     // Synchronously persist final balance to Supabase
     if (supabase && callUserId && targetRoom?.userSub) {
@@ -5939,6 +6052,28 @@ telecomWss.on('connection', (ws, req) => {
         targetRoom.telecomUtterances = recruiterTurnUtterances;
         targetRoom.sendTelecomAudio = sendOutboundMulawToTwilio;
         targetRoom.telecomStreamSid = streamSid;
+        targetRoom.hasActiveCall = true;
+        targetRoom.activeCallControlId = callControlId;
+        if (activeTelecomCalls.has(callControlId)) {
+          const existingCall = activeTelecomCalls.get(callControlId);
+          existingCall.status = 'in-progress';
+          existingCall.roomId = roomId;
+          existingCall.answeredAt = existingCall.answeredAt || Date.now();
+          existingCall.bidirectional = Boolean(streamSid);
+        } else {
+          const nowMs = Date.now();
+          activeTelecomCalls.set(callControlId, {
+            callControlId,
+            roomId,
+            userId: targetRoom.userId || roomToUserIdMap.get(roomId) || null,
+            from: 'Recruiter Call',
+            status: 'in-progress',
+            mode: 'inbound',
+            startTime: nowMs,
+            answeredAt: nowMs,
+            bidirectional: Boolean(streamSid)
+          });
+        }
         if (streamSid) {
           broadcastToRoom(roomId, {
             type: 'telecom_stream_ready',
@@ -6322,6 +6457,20 @@ wss.on('connection', async (ws, req) => {
 
     ws.spectatorId = 'spec_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 5);
     room.spectators.add(ws);
+    // Cancel any pending refresh/reconnect grace timers when spectator rejoins
+    if (room.disconnectGraceTimer) {
+      clearTimeout(room.disconnectGraceTimer);
+      room.disconnectGraceTimer = null;
+      console.log(`[Recruiter Reconnect] Cancelled disconnect grace timer for room "${roomId}"`);
+    }
+    if (room.roomEvictionTimer) {
+      clearTimeout(room.roomEvictionTimer);
+      room.roomEvictionTimer = null;
+    }
+    if (typeof room.sendTelecomAudio !== 'function') {
+      const activeSender = getRoomSendTelecomAudio(roomId);
+      if (activeSender) room.sendTelecomAudio = activeSender;
+    }
     markRoomPresence(roomId, true);
 
     const activeSub = room.userSub || check.subscription;
@@ -6330,13 +6479,20 @@ wss.on('connection', async (ws, req) => {
     const specCategory = isRecruiter ? 'recruiter' : 'interview';
     const catBal = isFree ? (isRecruiter ? (activeSub?.minutes_recruiter ?? 10) : (activeSub?.minutes_interview ?? 10)) : (activeSub?.minutes_balance || 0);
     const totBal = activeSub?.minutes_balance ?? (isFree ? 20 : 0);
+    const resolvedRoomId = room.hostWs ? (Array.from(liveRooms.entries()).find(([_, r]) => r === room)?.[0] || roomId) : roomId;
+    const activeCall = getActiveTelecomCallForRoom(resolvedRoomId) || getActiveTelecomCallForRoom(roomId);
+    const currentTranscript = (Array.isArray(room.telecomUtterances) && room.telecomUtterances.length > 0)
+      ? deduplicatePhrases(room.telecomUtterances.join(' ').trim())
+      : '';
 
-    // Send session init catch-up state
+    // Send session init catch-up state (including live active call + transcript for seamless refresh persistence)
     ws.send(JSON.stringify({
       type: 'session_init',
       spectatorId: ws.spectatorId,
-      roomId: room.hostWs ? (Array.from(liveRooms.entries()).find(([_, r]) => r === room)?.[0] || roomId) : roomId,
+      roomId: resolvedRoomId,
       hostActive: Boolean(room.hostWs && room.hostWs.readyState === WebSocket.OPEN),
+      activeCall,
+      currentTranscript,
       history: room.history,
       currentQuestion: room.currentQuestion,
       currentAnswer: room.currentAnswer,
@@ -6582,8 +6738,9 @@ wss.on('connection', async (ws, req) => {
         if (parsed.type === 'telecom_outbound_audio' && room && typeof parsed.payload === 'string') {
           // Bidirectional browser-to-recruiter voice: strictly owner-only, bypasses Deepgram completely ($0 extra Twilio cost)
           const isOwner = !room.userId || (check.user && check.user.id === room.userId);
-          if (isOwner && typeof room.sendTelecomAudio === 'function') {
-            room.sendTelecomAudio(parsed.payload);
+          const sendAudio = (typeof room.sendTelecomAudio === 'function') ? room.sendTelecomAudio : getRoomSendTelecomAudio(roomId);
+          if (isOwner && typeof sendAudio === 'function') {
+            sendAudio(parsed.payload);
           }
           return;
         }
@@ -6659,10 +6816,23 @@ wss.on('connection', async (ws, req) => {
 
     ws.on('close', () => {
       room.spectators.delete(ws);
+      const hasLiveCall = hasActiveTelecomCall(roomId);
+
       if (room.spectators.size === 0 && (!room.hostWs || room.hostWs.readyState !== WebSocket.OPEN)) {
         markRoomPresence(roomId, false);
-        if (roomId !== 'main_room' && roomId !== 'session_default') {
-          liveRooms.delete(roomId);
+        // Never wipe room state immediately on browser refresh; preserve history, answer & live call bindings during grace window
+        if (roomId !== 'main_room' && roomId !== 'session_default' && !hasLiveCall) {
+          if (room.roomEvictionTimer) clearTimeout(room.roomEvictionTimer);
+          room.roomEvictionTimer = setTimeout(() => {
+            room.roomEvictionTimer = null;
+            const latestRoom = liveRooms.get(roomId);
+            if (!latestRoom) return;
+            const stillEmpty = latestRoom.spectators.size === 0 && (!latestRoom.hostWs || latestRoom.hostWs.readyState !== WebSocket.OPEN);
+            if (stillEmpty && !hasActiveTelecomCall(roomId)) {
+              liveRooms.delete(roomId);
+            }
+          }, ROOM_EVICT_GRACE_MS);
+          if (room.roomEvictionTimer.unref) room.roomEvictionTimer.unref();
         }
       }
       const discPayload = JSON.stringify({
@@ -6679,24 +6849,35 @@ wss.on('connection', async (ws, req) => {
         }
       });
 
-      // If user closed their recruiter dashboard tab while a call was ringing or active, immediately terminate the carrier call!
+      // Refresh-Safe Disconnect Grace Window:
+      // NEVER drop a call immediately on WS close (browser refresh / mobile network handoff).
+      // - Ringing calls are already bounded by ringTimeoutTimer (<12.5s).
+      // - Outbound 2-way cell bridge calls run natively on the user's cellular phone and MUST stay alive even if browser closes.
+      // - Browser-audio inbound calls get a 45s reconnect grace window before cleaning up truly abandoned tabs.
       if (roomId.startsWith('recruiter_') && room.spectators.size === 0) {
-        for (const [cSid, cData] of activeTelecomCalls.entries()) {
-          if (cData.roomId === roomId) {
-            console.log(`[Twilio Tab Closed] Dropping call ${cSid} because candidate closed recruiter prompter tab.`);
-            if (cData.ringTimeoutTimer) clearTimeout(cData.ringTimeoutTimer);
-            const pRes = pendingTwilioWebhookResponses.get(cSid);
-            if (pRes) {
-              pendingTwilioWebhookResponses.delete(cSid);
-              try {
-                pRes.setHeader('Content-Type', 'text/xml');
-                pRes.send('<Response><Reject reason="busy"/></Response>');
-              } catch (e) {}
-            } else {
-              hangupTwilioCall(cSid);
-            }
-            activeTelecomCalls.delete(cSid);
+        let hasBrowserAudioCall = false;
+        for (const [, cData] of activeTelecomCalls.entries()) {
+          if (cData.roomId === roomId && cData.status !== 'ringing' && cData.mode !== 'bridge') {
+            hasBrowserAudioCall = true;
+            break;
           }
+        }
+        if (hasBrowserAudioCall && !room.disconnectGraceTimer) {
+          console.log(`[Recruiter Refresh Grace] Room "${roomId}" disconnected during active browser-audio call; holding call open for ${Math.round(RECRUITER_DISCONNECT_GRACE_MS / 1000)}s for reconnect.`);
+          room.disconnectGraceTimer = setTimeout(() => {
+            room.disconnectGraceTimer = null;
+            const latestRoom = liveRooms.get(roomId);
+            if (latestRoom && latestRoom.spectators.size > 0) return; // User refreshed & reconnected!
+            for (const [cSid, cData] of activeTelecomCalls.entries()) {
+              if (cData.roomId === roomId && cData.status !== 'ringing' && cData.mode !== 'bridge') {
+                console.log(`[Twilio Abandoned Tab Cleanup] Ending call ${cSid} after ${Math.round(RECRUITER_DISCONNECT_GRACE_MS / 1000)}s with zero connected tabs.`);
+                if (cData.ringTimeoutTimer) clearTimeout(cData.ringTimeoutTimer);
+                hangupTwilioCall(cSid);
+                activeTelecomCalls.delete(cSid);
+              }
+            }
+          }, RECRUITER_DISCONNECT_GRACE_MS);
+          if (room.disconnectGraceTimer.unref) room.disconnectGraceTimer.unref();
         }
       }
     });
@@ -8418,6 +8599,8 @@ module.exports = {
   activeTelecomCalls,
   isRoomSessionActive,
   hasActiveTelecomCall,
+  getActiveTelecomCallForRoom,
+  RECRUITER_DISCONNECT_GRACE_MS,
   roomToUserIdMap,
   pendingSubscriptionUpdates,
   pendingTransactionInserts,

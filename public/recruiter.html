@@ -184,6 +184,15 @@
     <!-- LEFT / MAIN PANE: LIVE RECRUITER SPEECH & INSTANT TALKING POINTS (EXPANDED TO MAXIMUM CANVAS) -->
     <section id="recruiterMainPane" class="flex-1 min-h-0 flex flex-col gap-1.5 sm:gap-3 overflow-hidden">
 
+      <!-- 1-TAP RESUME CALL AUDIO BANNER (Only shown after browser refresh during a live browser-voice call if autoplay policy paused audio/mic) -->
+      <button id="resumeCallAudioBanner" type="button" onclick="resumeRehydratedCallAudio()" class="hidden w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-amber-500/20 via-emerald-500/20 to-indigo-500/20 hover:from-amber-500/30 hover:to-indigo-500/30 border border-amber-400/60 text-amber-200 text-xs sm:text-sm font-bold flex items-center justify-between gap-2 shadow-lg cursor-pointer transition active:scale-[0.99] shrink-0">
+        <span class="flex items-center gap-2 min-w-0">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping shrink-0"></span>
+          <span class="truncate">Call Still Live &mdash; Tap to Resume Speaker &amp; Mic</span>
+        </span>
+        <span class="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-extrabold text-[11px] shrink-0">Resume Audio</span>
+      </button>
+
       <!-- CARD 1: RECRUITER'S LIVE SPEECH (Roomy on mobile h-40; compact on web lg:h-32 to maximize answer area) -->
       <div class="h-40 sm:h-44 lg:h-32 lg:flex-none min-h-0 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-2.5 sm:p-3.5 backdrop-blur-md shadow-lg shadow-black/20 flex flex-col overflow-hidden shrink-0">
         <!-- Header -->
@@ -1630,7 +1639,15 @@
     window.switchAnswerStyle = switchAnswerStyle;
 
     // Connect to WebSocket Server (Account-Specific Channel)
+    let wsReconnectTimer = null;
     function connectSocket() {
+      if (wsReconnectTimer) {
+        clearTimeout(wsReconnectTimer);
+        wsReconnectTimer = null;
+      }
+      if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
       if (!roomId) {
         const u = window.PlanckAuth ? window.PlanckAuth.getUser() : null;
         if (u) {
@@ -1655,8 +1672,11 @@
             socket.send(JSON.stringify({ type: 'auth_token', token, refreshToken }));
           } catch (e) {}
         }
-        phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
-        phoneStatusText.textContent = 'Carrier Bridge Ready';
+        // Preserve active call badge across WS reconnects instead of resetting to idle
+        if (!activeCallControlId) {
+          phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+          phoneStatusText.textContent = 'Carrier Bridge Ready';
+        }
         // Register current answer style with server (default: short / concise)
         socket.send(JSON.stringify({ type: 'set_answer_style', style: currentStyle || 'short', roomId }));
       };
@@ -1669,31 +1689,153 @@
       };
 
       socket.onclose = () => {
-        phoneStatusDot.className = 'w-2 h-2 rounded-full bg-slate-500';
-        phoneStatusText.textContent = 'Reconnecting...';
-        setTimeout(connectSocket, 3000);
+        if (!activeCallControlId) {
+          phoneStatusDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+          phoneStatusText.textContent = 'Reconnecting...';
+        }
+        wsReconnectTimer = setTimeout(connectSocket, 1500);
       };
     }
 
-    // Page Visibility Hook (Safeguards against runaway charges ONLY when call is actively connected & billing)
-    let backgroundCallTimer = null;
+    // Page Visibility & Online Reconnect Hook (Never drop active calls on tab switch; auto-heal mobile WS when returning to foreground)
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && callTimerInterval && activeCallControlId) {
-        // If an answered call is running and tab has been hidden for 90s, auto-hangup to prevent billing leaks
-        if (!backgroundCallTimer) {
-          backgroundCallTimer = setTimeout(() => {
-            if (document.hidden && callTimerInterval && declineCallBtn) {
-              declineCallBtn.click();
-            }
-          }, 90000);
+      if (!document.hidden) {
+        if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
+          connectSocket();
         }
-      } else {
-        if (backgroundCallTimer) {
-          clearTimeout(backgroundCallTimer);
-          backgroundCallTimer = null;
+        if (activeCallControlId && !isOutboundCellBridgeCall && livePlaybackAudioCtx && livePlaybackAudioCtx.state === 'suspended') {
+          livePlaybackAudioCtx.resume().catch(() => {});
         }
       }
     });
+    window.addEventListener('online', () => {
+      if (!socket || socket.readyState !== WebSocket.OPEN) connectSocket();
+    });
+
+    // =========================================================================
+    // REFRESH-SAFE CALL & PROMPTER STATE PERSISTENCE (sessionStorage + Server Sync)
+    // =========================================================================
+    function getRecruiterStateStorageKey() {
+      return `planck_recruiter_state_${roomId || 'default'}`;
+    }
+
+    function saveRecruiterStateSnapshot() {
+      try {
+        const speechBox = document.getElementById('recruiterSpeechBox');
+        const payload = {
+          savedAt: Date.now(),
+          roomId,
+          activeCallControlId: activeCallControlId || null,
+          callTimerStartTime: callTimerStartTime || 0,
+          isOutboundCellBridgeCall: Boolean(isOutboundCellBridgeCall),
+          currentStyle: currentStyle || 'short',
+          speechText: speechBox ? speechBox.value : '',
+          currentQuestionText: currentQuestionText || '',
+          currentTurnAnswers: currentTurnAnswers || { question: '', short: '', deep: '' },
+          pastTurns: Array.isArray(pastTurns) ? pastTurns.slice(0, 25) : []
+        };
+        sessionStorage.setItem(getRecruiterStateStorageKey(), JSON.stringify(payload));
+      } catch (e) {}
+    }
+
+    function clearActiveCallSnapshot() {
+      try {
+        const raw = sessionStorage.getItem(getRecruiterStateStorageKey());
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        parsed.activeCallControlId = null;
+        parsed.callTimerStartTime = 0;
+        parsed.isOutboundCellBridgeCall = false;
+        sessionStorage.setItem(getRecruiterStateStorageKey(), JSON.stringify(parsed));
+      } catch (e) {}
+    }
+
+    function restoreRecruiterStateSnapshot() {
+      try {
+        const raw = sessionStorage.getItem(getRecruiterStateStorageKey());
+        if (!raw) return;
+        const snap = JSON.parse(raw);
+        // Expire stale snapshots older than 2 hours
+        if (!snap || (Date.now() - (snap.savedAt || 0) > 2 * 60 * 60 * 1000)) return;
+
+        if (snap.currentStyle === 'short' || snap.currentStyle === 'deep') {
+          currentStyle = snap.currentStyle;
+          updateAnswerStyleBtnClasses(currentStyle);
+        }
+        if (snap.speechText) {
+          const speechBox = document.getElementById('recruiterSpeechBox');
+          if (speechBox && !speechBox.value.trim()) {
+            speechBox.value = snap.speechText;
+            updateSpeechWordBadge(snap.speechText);
+          }
+        }
+        if (snap.currentTurnAnswers && (snap.currentTurnAnswers.short || snap.currentTurnAnswers.deep)) {
+          currentTurnAnswers = snap.currentTurnAnswers;
+          currentQuestionText = snap.currentQuestionText || snap.currentTurnAnswers.question || '';
+          const activeAns = currentTurnAnswers[currentStyle] || currentTurnAnswers.short || currentTurnAnswers.deep;
+          if (activeAns) {
+            answerEmptyState.classList.add('hidden');
+            recruiterAnswerContent.classList.remove('hidden');
+            renderAnswer(activeAns);
+          }
+        }
+        if (Array.isArray(snap.pastTurns) && snap.pastTurns.length > 0 && pastTurns.length === 0) {
+          pastTurns = snap.pastTurns;
+          renderHistory();
+        }
+        // Optimistically restore active call UI immediately while WS reconnects (authoritatively reconciled by session_init)
+        if (snap.activeCallControlId) {
+          activeCallControlId = snap.activeCallControlId;
+          isOutboundCellBridgeCall = Boolean(snap.isOutboundCellBridgeCall);
+          setCallActiveUI(true);
+          startCallTimer(snap.callTimerStartTime || Date.now());
+        }
+      } catch (e) {}
+    }
+
+    function updateSpeechWordBadge(text) {
+      const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+      const badge = document.getElementById('speechWordCountBadge');
+      if (!badge) return;
+      if (words >= 45) {
+        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 font-semibold border border-emerald-700/60 animate-pulse';
+        badge.textContent = `${words} words • Full Context Captured`;
+      } else if (words > 0) {
+        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-950 text-indigo-300 font-semibold border border-indigo-700/60';
+        badge.textContent = `${words} words`;
+      } else {
+        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold border border-slate-700/50';
+        badge.textContent = `0 words`;
+      }
+    }
+
+    function updateResumeAudioBannerVisibility() {
+      const banner = document.getElementById('resumeCallAudioBanner');
+      if (!banner) return;
+      if (!activeCallControlId || isOutboundCellBridgeCall) {
+        banner.classList.add('hidden');
+        return;
+      }
+      const audioBlocked = !livePlaybackAudioCtx || livePlaybackAudioCtx.state === 'suspended';
+      const micBlocked = !isBrowserCallMicActive;
+      banner.classList.toggle('hidden', !(audioBlocked || micBlocked));
+    }
+
+    async function resumeRehydratedCallAudio() {
+      if (!activeCallControlId || isOutboundCellBridgeCall) {
+        updateResumeAudioBannerVisibility();
+        return;
+      }
+      initAudioContext();
+      if (livePlaybackAudioCtx && livePlaybackAudioCtx.state === 'suspended') {
+        try { await livePlaybackAudioCtx.resume(); } catch (e) {}
+      }
+      if (!isBrowserCallMicActive) {
+        await startBrowserVoiceReturn();
+      }
+      updateResumeAudioBannerVisibility();
+    }
+    window.resumeRehydratedCallAudio = resumeRehydratedCallAudio;
 
     // Audible Phone Ringing Engine (Web Audio API Synthesized US Carrier Ringer)
     let ringtoneInterval = null;
@@ -1764,8 +1906,22 @@
         console.warn('[AudioContext Init Warning]:', e);
       }
     }
-    window.addEventListener('click', initAudioContext, { passive: true });
-    window.addEventListener('touchstart', initAudioContext, { passive: true });
+    window.addEventListener('click', () => {
+      initAudioContext();
+      if (activeCallControlId && !isOutboundCellBridgeCall && !isBrowserCallMicActive) {
+        resumeRehydratedCallAudio();
+      } else {
+        updateResumeAudioBannerVisibility();
+      }
+    }, { passive: true });
+    window.addEventListener('touchstart', () => {
+      initAudioContext();
+      if (activeCallControlId && !isOutboundCellBridgeCall && !isBrowserCallMicActive) {
+        resumeRehydratedCallAudio();
+      } else {
+        updateResumeAudioBannerVisibility();
+      }
+    }, { passive: true });
 
     function playTelecomAudioChunk(base64Payload) {
       try {
@@ -1998,6 +2154,84 @@
         }
       }
 
+      // Authoritative Server Rehydration on Page Refresh / Reconnect
+      if (data.type === 'session_init') {
+        if (data.answerStyle === 'short' || data.answerStyle === 'deep') {
+          currentStyle = data.answerStyle;
+          updateAnswerStyleBtnClasses(currentStyle);
+        }
+
+        if (data.currentTranscript) {
+          const speechBox = document.getElementById('recruiterSpeechBox');
+          if (speechBox) {
+            const cleaned = cleanSpeech(data.currentTranscript);
+            speechBox.value = cleaned;
+            speechBox.scrollTop = speechBox.scrollHeight;
+            updateSpeechWordBadge(cleaned);
+          }
+        }
+
+        if (Array.isArray(data.history) && data.history.length > 0) {
+          pastTurns = data.history.map(item => ({
+            question: item.question || '',
+            answer: item.answer || '',
+            style: item.style || currentStyle || 'short',
+            time: item.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          }));
+          renderHistory();
+        }
+
+        if (data.currentAnswer) {
+          currentQuestionText = data.currentQuestion || currentQuestionText || '';
+          currentTurnAnswers.question = currentQuestionText;
+          currentTurnAnswers[currentStyle] = data.currentAnswer;
+          answerEmptyState.classList.add('hidden');
+          recruiterAnswerContent.classList.remove('hidden');
+          renderAnswer(data.currentAnswer);
+        }
+
+        // Rehydrate live telecom call state authoritatively from server
+        if (data.activeCall && data.activeCall.callControlId) {
+          const ac = data.activeCall;
+          activeCallControlId = ac.callControlId;
+          isOutboundCellBridgeCall = Boolean(ac.isOutboundBridge);
+
+          if (ac.status === 'ringing') {
+            incomingCallerName.textContent = ac.callerName || 'Recruiter Call';
+            incomingCallerNumber.textContent = ac.from || 'Incoming Line';
+            incomingCallModal.classList.remove('hidden');
+            startRingtoneLoop();
+          } else {
+            stopRingtoneLoop();
+            incomingCallModal.classList.add('hidden');
+            setCallActiveUI(true);
+            startCallTimer(ac.answeredAt || ac.startTime || Date.now());
+            if (!isOutboundCellBridgeCall) {
+              // Attempt seamless auto-resume; if browser autoplay policy requires a tap, display 1-tap Resume banner
+              initAudioContext();
+              startBrowserVoiceReturn().finally(() => {
+                updateResumeAudioBannerVisibility();
+              });
+              setTimeout(updateResumeAudioBannerVisibility, 350);
+            } else {
+              updateResumeAudioBannerVisibility();
+            }
+          }
+          saveRecruiterStateSnapshot();
+        } else if (activeCallControlId) {
+          // Server confirmed no call is active anymore (call ended while user refreshed)
+          stopRingtoneLoop();
+          stopBrowserVoiceReturn();
+          isOutboundCellBridgeCall = false;
+          incomingCallModal.classList.add('hidden');
+          activeCallControlId = null;
+          setCallActiveUI(false);
+          stopCallTimer();
+          clearActiveCallSnapshot();
+          updateResumeAudioBannerVisibility();
+        }
+      }
+
       if (data.type === 'concurrent_session_kicked') {
         if (typeof window.showStealthToast === 'function') {
           window.showStealthToast(data.message || 'Session disconnected: your account was opened on another device.', 'warn', 4500);
@@ -2043,8 +2277,9 @@
         setCallActiveUI(true);
         startCallTimer();
         if (!isOutboundCellBridgeCall && !isBrowserCallMicActive) {
-          startBrowserVoiceReturn();
+          startBrowserVoiceReturn().finally(() => updateResumeAudioBannerVisibility());
         }
+        saveRecruiterStateSnapshot();
       }
 
       // 3. Call Ended
@@ -2065,6 +2300,8 @@
         activeCallControlId = null;
         setCallActiveUI(false);
         stopCallTimer();
+        clearActiveCallSnapshot();
+        updateResumeAudioBannerVisibility();
         if (window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
           setTimeout(() => window.PlanckAuth.checkSession(), 500);
         }
@@ -2108,22 +2345,8 @@
           const cleanedText = cleanSpeech(rawText);
           speechBox.value = cleanedText;
           speechBox.scrollTop = speechBox.scrollHeight;
-
-          // Real-time Context Depth & Word Counter
-          const words = cleanedText ? cleanedText.split(/\s+/).filter(Boolean).length : 0;
-          const badge = document.getElementById('speechWordCountBadge');
-          if (badge) {
-            if (words >= 45) {
-              badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 font-semibold border border-emerald-700/60 animate-pulse';
-              badge.textContent = `${words} words • Full Context Captured`;
-            } else if (words > 0) {
-              badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-950 text-indigo-300 font-semibold border border-indigo-700/60';
-              badge.textContent = `${words} words`;
-            } else {
-              badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold border border-slate-700/50';
-              badge.textContent = `0 words`;
-            }
-          }
+          updateSpeechWordBadge(cleanedText);
+          saveRecruiterStateSnapshot();
         }
       }
 
@@ -2218,6 +2441,7 @@
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         });
         renderHistory();
+        saveRecruiterStateSnapshot();
         const answerContainer = document.getElementById('recruiterAnswerContainer');
         if (answerContainer) answerContainer.scrollTop = 0;
       }
@@ -2254,6 +2478,7 @@
           socket.send(JSON.stringify({ type: 'clear_speech', roomId }));
         }
       }
+      saveRecruiterStateSnapshot();
     }
 
     // --- MICROPHONE LISTEN ENGINE (Listens to computer speaker / room audio via Deepgram Nova-3) ---
@@ -2913,6 +3138,8 @@
       isOutboundCellBridgeCall = false;
       stopCallTimer();
       setCallActiveUI(false);
+      clearActiveCallSnapshot();
+      updateResumeAudioBannerVisibility();
       if (!skipSessionCheck && window.PlanckAuth && typeof window.PlanckAuth.checkSession === 'function') {
         setTimeout(() => window.PlanckAuth.checkSession(), 500);
       }
@@ -2920,37 +3147,40 @@
     window.hangupActiveCall = hangupActiveCall;
 
     let callTimerStartTime = 0;
-    function startCallTimer() {
+    function renderCallTimerTick() {
+      if (!activeCallControlId) {
+        stopCallTimer();
+        return;
+      }
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - callTimerStartTime) / 1000));
+      const m = Math.floor(elapsedSec / 60);
+      const s = elapsedSec % 60;
+      const timeStr = `${m}:${s < 10 ? '0' : ''}${s}`;
+
+      const phoneStatusText = document.getElementById('phoneStatusText');
+      if (phoneStatusText) phoneStatusText.textContent = `📞 In Call (${timeStr})`;
+
+      const mobileBtn = document.getElementById('mobileBottomHangupBtn');
+      if (mobileBtn && !mobileBtn.disabled) {
+        mobileBtn.innerHTML = `<i data-lucide="phone-off" class="w-4 h-4 shrink-0"></i><span>End (${timeStr})</span>`;
+      }
+
+      // Live 1-second audio tick to server (matching Interview Copilot)
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({
+          type: 'audio_active_tick',
+          elapsedSec,
+          category: 'recruiter',
+          roomId
+        }));
+      }
+    }
+
+    function startCallTimer(existingStartMs = null) {
       stopCallTimer();
-      callTimerStartTime = Date.now();
-      callTimerInterval = setInterval(() => {
-        if (!activeCallControlId) {
-          stopCallTimer();
-          return;
-        }
-        const elapsedSec = Math.floor((Date.now() - callTimerStartTime) / 1000);
-        const m = Math.floor(elapsedSec / 60);
-        const s = elapsedSec % 60;
-        const timeStr = `${m}:${s < 10 ? '0' : ''}${s}`;
-
-        const phoneStatusText = document.getElementById('phoneStatusText');
-        if (phoneStatusText) phoneStatusText.textContent = `📞 In Call (${timeStr})`;
-
-        const mobileBtn = document.getElementById('mobileBottomHangupBtn');
-        if (mobileBtn && !mobileBtn.disabled) {
-          mobileBtn.innerHTML = `<i data-lucide="phone-off" class="w-4 h-4 shrink-0"></i><span>End (${timeStr})</span>`;
-        }
-
-        // Live 1-second audio tick to server (matching Interview Copilot)
-        if (socket && socket.readyState === WebSocket.OPEN) {
-          socket.send(JSON.stringify({
-            type: 'audio_active_tick',
-            elapsedSec,
-            category: 'recruiter',
-            roomId
-          }));
-        }
-      }, 1000);
+      callTimerStartTime = (existingStartMs && Number.isFinite(existingStartMs) && existingStartMs > 0) ? existingStartMs : Date.now();
+      renderCallTimerTick();
+      callTimerInterval = setInterval(renderCallTimerTick, 1000);
     }
 
     function stopCallTimer() {
@@ -2969,7 +3199,8 @@
         incomingCallModal.classList.add('hidden');
         setCallActiveUI(true);
         startCallTimer();
-        startBrowserVoiceReturn();
+        startBrowserVoiceReturn().finally(() => updateResumeAudioBannerVisibility());
+        saveRecruiterStateSnapshot();
         if (activeCallControlId) {
           try {
             await fetch('/api/telecom/answer', {
@@ -3000,6 +3231,8 @@
         }
         setCallActiveUI(false);
         stopCallTimer();
+        clearActiveCallSnapshot();
+        updateResumeAudioBannerVisibility();
         if (activeCallControlId) {
           try {
             await fetch('/api/telecom/hangup', {
@@ -3054,10 +3287,11 @@
           const d = await res.json();
           if (d.ok) {
             if (d.data?.sid) activeCallControlId = d.data.sid;
+            isOutboundCellBridgeCall = (d.mode === 'bridge');
             setCallActiveUI(true);
             startCallTimer();
+            saveRecruiterStateSnapshot();
             if (d.mode === 'bridge') {
-              isOutboundCellBridgeCall = true;
               phoneStatusText.textContent = `📞 Ringing ${candidatePhone}... Answer your phone!`;
               if (typeof window.showStealthToast === 'function') {
                 window.showStealthToast(`Ringing your cell (${candidatePhone}) — pick up to bridge directly to the recruiter.`, 'success', 5500);
@@ -3154,6 +3388,7 @@
         }
       }
       updateAccountRoomUI();
+      restoreRecruiterStateSnapshot();
       await loadTelecomConfig();
       connectSocket();
     })();

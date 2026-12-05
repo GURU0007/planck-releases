@@ -125,4 +125,83 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
     assert.ok(serverSrc.includes("parsed.type === 'telecom_outbound_audio'"), 'server.js must relay telecom_outbound_audio back to Twilio');
     assert.ok(serverSrc.includes('targetRoom.sendTelecomAudio = sendOutboundMulawToTwilio'), 'server.js must attach return stream writer to room');
   });
+
+  await t.test('Active Call State Persistence Across Browser Refresh (Mobile & Web)', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const {
+      activeTelecomCalls,
+      activeCallMeters,
+      liveRooms,
+      getActiveTelecomCallForRoom,
+      RECRUITER_DISCONNECT_GRACE_MS
+    } = require('../server.js');
+
+    assert.ok(RECRUITER_DISCONNECT_GRACE_MS >= 30000, 'Reconnect grace window must allow >=30s for mobile/web refresh');
+
+    const testRoomId = 'recruiter_refresh_persist_test';
+    const testCallId = 'CA_refresh_test_001';
+    const startTs = Date.now() - 42000;
+
+    try {
+      // 1. Outbound 2-way cell bridge call state snapshot
+      activeTelecomCalls.set(testCallId, {
+        callControlId: testCallId,
+        roomId: testRoomId,
+        from: '+14155550100',
+        to: '+14155550200',
+        mode: 'bridge',
+        status: 'in-progress',
+        startTime: startTs,
+        answeredAt: startTs + 3000
+      });
+      const bridgeState = getActiveTelecomCallForRoom(testRoomId);
+      assert.ok(bridgeState, 'Must resolve active bridge call for room');
+      assert.equal(bridgeState.callControlId, testCallId);
+      assert.equal(bridgeState.isOutboundBridge, true);
+      assert.equal(bridgeState.status, 'in-progress');
+      assert.equal(bridgeState.answeredAt, startTs + 3000);
+
+      // 2. Inbound browser-voice call with active media stream
+      const inboundCallId = 'CA_refresh_inbound_002';
+      activeTelecomCalls.delete(testCallId);
+      activeTelecomCalls.set(inboundCallId, {
+        callControlId: inboundCallId,
+        roomId: testRoomId,
+        from: '+14155550300',
+        mode: 'inbound',
+        status: 'answered',
+        startTime: startTs,
+        answeredAt: startTs + 2000
+      });
+      activeCallMeters.set(inboundCallId, {
+        roomId: testRoomId,
+        stop: () => {},
+        sendTelecomAudio: () => {}
+      });
+      const inboundState = getActiveTelecomCallForRoom(testRoomId);
+      assert.ok(inboundState, 'Must resolve active inbound call');
+      assert.equal(inboundState.isOutboundBridge, false);
+      assert.equal(inboundState.bidirectional, true);
+
+      // 3. Verify server.js does NOT immediately hang up calls on WS close and sends activeCall in session_init
+      const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+      assert.ok(serverSrc.includes('activeCall,') && serverSrc.includes('currentTranscript,'), 'session_init must send activeCall and currentTranscript');
+      assert.ok(serverSrc.includes('room.disconnectGraceTimer = setTimeout'), 'WS close must use reconnect grace timer instead of immediate hangup');
+      assert.ok(serverSrc.includes("cData.mode !== 'bridge'"), 'Cell-bridge calls must never be auto-hung up on browser close/refresh');
+
+      // 4. Verify recruiter.html persists & rehydrates active call + audio resume banner without 90s tab-switch hangup
+      const recruiterHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'recruiter.html'), 'utf8');
+      assert.ok(recruiterHtml.includes('function saveRecruiterStateSnapshot'), 'recruiter.html must persist call snapshot in sessionStorage');
+      assert.ok(recruiterHtml.includes('function restoreRecruiterStateSnapshot'), 'recruiter.html must restore call snapshot on reload');
+      assert.ok(recruiterHtml.includes('id="resumeCallAudioBanner"'), 'recruiter.html must expose 1-tap audio/mic resume banner after refresh');
+      assert.ok(recruiterHtml.includes('data.activeCall && data.activeCall.callControlId'), 'recruiter.html must rehydrate authoritative server activeCall from session_init');
+      assert.ok(!recruiterHtml.includes('declineCallBtn.click()'), 'visibilitychange must NOT auto-hangup active calls when switching tabs/apps on mobile');
+    } finally {
+      activeTelecomCalls.delete(testCallId);
+      activeTelecomCalls.delete('CA_refresh_inbound_002');
+      activeCallMeters.delete('CA_refresh_inbound_002');
+      liveRooms.delete(testRoomId);
+    }
+  });
 });
