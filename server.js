@@ -5408,39 +5408,46 @@ app.post('/api/telecom/answer', async (req, res) => {
   </Connect>
 </Response>`;
 
-  // 1. Resolve pending webhook immediately if still open
+  // 1. Resolve pending webhook immediately if still open on this worker
+  let resolvedViaPendingWebhook = false;
   const pendingWebhookRes = pendingTwilioWebhookResponses.get(callControlId);
-  if (pendingWebhookRes) {
+  if (pendingWebhookRes && !pendingWebhookRes.headersSent && !pendingWebhookRes.writableEnded) {
     pendingTwilioWebhookResponses.delete(callControlId);
     console.log(`[Twilio Answer-On-Click] Resolving webhook for call ${callControlId}!`);
     try {
       pendingWebhookRes.setHeader('Content-Type', 'text/xml');
       pendingWebhookRes.send(twiml);
+      resolvedViaPendingWebhook = true;
     } catch (e) {
       console.warn('[Pending Webhook Send Error]', e);
     }
+  } else if (pendingWebhookRes) {
+    pendingTwilioWebhookResponses.delete(callControlId);
   }
 
-  // 2. ALWAYS also execute Twilio REST API to GUARANTEE live call transitions to media stream
-  try {
-    if (TWILIO_SID && TWILIO_AUTH && !callControlId.startsWith('demo_')) {
-      const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
-      const params = new URLSearchParams();
-      params.append('Twiml', twiml);
+  // 2. Fallback to Twilio REST API only if pending webhook wasn't resolved on this worker
+  // (Prevents replacing an already-starting Media Stream with a duplicate stream for the same CallSid)
+  if (!resolvedViaPendingWebhook) {
+    try {
+      if (TWILIO_SID && TWILIO_AUTH && !callControlId.startsWith('demo_')) {
+        const authHeader = 'Basic ' + Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH}`).toString('base64');
+        const params = new URLSearchParams();
+        params.append('Twiml', twiml);
 
-      const twilioRes = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${callControlId}.json`, {
-        method: 'POST',
-        headers: {
-          'Authorization': authHeader,
-          'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        body: params.toString()
-      });
+        const twilioRes = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${callControlId}.json`, {
+          method: 'POST',
+          headers: {
+            'Authorization': authHeader,
+            'Content-Type': 'application/x-www-form-urlencoded'
+          },
+          body: params.toString()
+        });
 
-      console.log(`[Twilio Answer via REST] Call ${callControlId} transitioned to media stream. Status: ${twilioRes.status}`);
+        console.log(`[Twilio Answer via REST] Call ${callControlId} transitioned to media stream. Status: ${twilioRes.status}`);
+      }
+    } catch (twErr) {
+      console.warn('[Twilio Answer REST Error]:', twErr.message);
     }
-  } catch (twErr) {
-    console.warn('[Twilio Answer REST Error]:', twErr.message);
   }
 
   broadcastToRoom(targetRoomId, {
@@ -5805,6 +5812,16 @@ telecomWss.on('connection', (ws, req) => {
       clearInterval(meterInterval);
       meterInterval = null;
     }
+
+    // Stream Ownership Guard: if a newer Twilio Media Stream WS already superseded this socket for the same CallSid,
+    // DO NOT wipe activeCallMeters / activeTelecomCalls or emit a false telecom_call_ended!
+    const currentMeterEntry = activeCallMeters.get(callControlId);
+    const isSupersededByNewerStream = Boolean(currentMeterEntry && currentMeterEntry.ws && currentMeterEntry.ws !== ws);
+    if (isSupersededByNewerStream) {
+      console.log(`[Telecom Stream Superseded] Ignoring cleanup for old stream socket on active call ${callControlId}.`);
+      return;
+    }
+
     activeCallMeters.delete(callControlId);
     const hadActiveCallRecord = activeTelecomCalls.has(callControlId);
     if (hadActiveCallRecord) {
@@ -5997,22 +6014,30 @@ telecomWss.on('connection', (ws, req) => {
           console.log(`[Phone Recruiter STT] "${corrected}" (Full turn so far: ${accumulatedSpeech.length} chars)`);
 
           // Broadcast full cumulative speech to recruiter dashboard in real-time (holds 2-3+ minutes continuously!)
+          const callMeta = activeTelecomCalls.get(callControlId);
           const tPayload = {
             type: 'transcript',
             text: corrected,
             cumulativeText: accumulatedSpeech,
             isFinal,
-            isPhoneCall: true
+            isPhoneCall: true,
+            callControlId,
+            callStartTime: callMeta?.answeredAt || callMeta?.startTime || null,
+            isOutboundBridge: callMeta?.mode === 'bridge'
           };
           broadcastToRoom(roomId, tPayload);
         } else {
           // Send interim words without wiping accumulator
+          const callMeta = activeTelecomCalls.get(callControlId);
           const interimPayload = {
             type: 'transcript',
             text: corrected,
             cumulativeText: (activeUtterances.join(' ') + ' ' + corrected).trim(),
             isFinal: false,
-            isPhoneCall: true
+            isPhoneCall: true,
+            callControlId,
+            callStartTime: callMeta?.answeredAt || callMeta?.startTime || null,
+            isOutboundBridge: callMeta?.mode === 'bridge'
           };
           broadcastToRoom(roomId, interimPayload);
         }
@@ -6075,11 +6100,14 @@ telecomWss.on('connection', (ws, req) => {
           });
         }
         if (streamSid) {
+          const callMeta = activeTelecomCalls.get(callControlId);
           broadcastToRoom(roomId, {
             type: 'telecom_stream_ready',
             callControlId,
             streamSid,
-            bidirectional: true
+            bidirectional: true,
+            callStartTime: callMeta?.answeredAt || callMeta?.startTime || Date.now(),
+            isOutboundBridge: callMeta?.mode === 'bridge'
           });
         }
 

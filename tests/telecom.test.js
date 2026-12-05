@@ -189,13 +189,17 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
       assert.ok(serverSrc.includes('activeCall,') && serverSrc.includes('currentTranscript,'), 'session_init must send activeCall and currentTranscript');
       assert.ok(serverSrc.includes('room.disconnectGraceTimer = setTimeout'), 'WS close must use reconnect grace timer instead of immediate hangup');
       assert.ok(serverSrc.includes("cData.mode !== 'bridge'"), 'Cell-bridge calls must never be auto-hung up on browser close/refresh');
+      assert.ok(serverSrc.includes('isSupersededByNewerStream'), 'Old Twilio stream close must never wipe a superseded stream or emit false telecom_call_ended');
+      assert.ok(serverSrc.includes('if (!resolvedViaPendingWebhook)'), '/api/telecom/answer must not fire a duplicate REST TwiML update when pending webhook already answered');
 
-      // 4. Verify recruiter.html persists & rehydrates active call + audio resume banner without 90s tab-switch hangup
+      // 4. Verify recruiter.html persists & rehydrates active call + self-heals on live phone transcripts/stream_ready
       const recruiterHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'recruiter.html'), 'utf8');
       assert.ok(recruiterHtml.includes('function saveRecruiterStateSnapshot'), 'recruiter.html must persist call snapshot in sessionStorage');
       assert.ok(recruiterHtml.includes('function restoreRecruiterStateSnapshot'), 'recruiter.html must restore call snapshot on reload');
       assert.ok(recruiterHtml.includes('id="resumeCallAudioBanner"'), 'recruiter.html must expose 1-tap audio/mic resume banner after refresh');
       assert.ok(recruiterHtml.includes('data.activeCall && data.activeCall.callControlId'), 'recruiter.html must rehydrate authoritative server activeCall from session_init');
+      assert.ok(recruiterHtml.includes("data.type === 'telecom_stream_ready'"), 'recruiter.html must self-heal active call UI on telecom_stream_ready');
+      assert.ok(recruiterHtml.includes('if (data.isPhoneCall && !activeCallControlId)'), 'recruiter.html must self-heal active call UI when live phone speech arrives');
       assert.ok(!recruiterHtml.includes('declineCallBtn.click()'), 'visibilitychange must NOT auto-hangup active calls when switching tabs/apps on mobile');
     } finally {
       activeTelecomCalls.delete(testCallId);

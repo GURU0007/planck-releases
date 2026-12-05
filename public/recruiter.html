@@ -2233,13 +2233,18 @@
         startRingtoneLoop();
       }
 
-      // 2. Call Answered
-      if (data.type === 'telecom_call_answered') {
+      // 2. Call Answered / Stream Ready (Self-heals active call UI if telecom_call_answered was missed)
+      if (data.type === 'telecom_call_answered' || data.type === 'telecom_stream_ready') {
         stopRingtoneLoop();
         incomingCallModal.classList.add('hidden');
         if (data.callControlId) activeCallControlId = data.callControlId;
+        if (data.isOutboundBridge !== undefined) {
+          isOutboundCellBridgeCall = Boolean(data.isOutboundBridge);
+        }
         setCallActiveUI(true);
-        startCallTimer();
+        if (!callTimerInterval) {
+          startCallTimer(data.callStartTime || Date.now());
+        }
         if (!isOutboundCellBridgeCall && !isBrowserCallMicActive) {
           startBrowserVoiceReturn().finally(() => updateResumeAudioBannerVisibility());
         }
@@ -2278,6 +2283,20 @@
 
       // 4. Live Speech / Transcript
       if (data.type === 'transcript') {
+        // Self-heal active call UI if live phone audio is arriving but UI lost call state
+        if (data.isPhoneCall && !activeCallControlId) {
+          activeCallControlId = data.callControlId || 'active_phone_call';
+          if (data.isOutboundBridge !== undefined) {
+            isOutboundCellBridgeCall = Boolean(data.isOutboundBridge);
+          }
+          setCallActiveUI(true);
+          if (!callTimerInterval) {
+            startCallTimer(data.callStartTime || Date.now());
+          }
+          if (!isOutboundCellBridgeCall && !isBrowserCallMicActive) {
+            startBrowserVoiceReturn().finally(() => updateResumeAudioBannerVisibility());
+          }
+        }
         const speechBox = document.getElementById('recruiterSpeechBox');
         if (speechBox) {
           // If previous question was answered, clear it as soon as the recruiter begins speaking the next question
