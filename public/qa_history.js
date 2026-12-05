@@ -6,7 +6,7 @@
     root.PlanckQAHistory = factory();
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
-  const MAX_ITEMS = 250;
+  const MAX_ITEMS = 50;
   const STORAGE_PREFIX = 'planck_qa_archive_v1_';
   const AMENDMENT_WINDOW_MS = 2 * 60 * 1000;
 

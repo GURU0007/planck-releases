@@ -92,6 +92,23 @@ test('PlanckQAHistory Persistent Past Questions & Export Suite', async (t) => {
     assert.ok(!txt.includes('<p>'), 'Plain text export must strip HTML tags');
   });
 
+  await t.test('Caps persisted archive strictly at 50 most recent questions (FIFO)', () => {
+    const storage = createMockStorage();
+    assert.equal(QAHistory.MAX_ITEMS, 50);
+    for (let i = 1; i <= 65; i++) {
+      QAHistory.recordTurn({
+        mode: 'interview',
+        question: `Question number ${i} about distributed systems`,
+        answer: `Answer ${i}`,
+        timestamp: 100000 + i * 200000
+      }, storage);
+    }
+    const saved = QAHistory.loadArchive(storage);
+    assert.equal(saved.length, 50, 'Archive must cap at 50 questions');
+    assert.match(saved[0].question, /Question number 65/);
+    assert.match(saved[49].question, /Question number 16/);
+  });
+
   await t.test('Zero native browser dialogs (alert/confirm/prompt) in qa_history.js', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'qa_history.js'), 'utf8');
     assert.ok(!/\b(?:window\.)?(?:alert|confirm|prompt)\s*\(/.test(src), 'qa_history.js must never call native browser dialogs');
