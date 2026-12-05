@@ -1671,7 +1671,7 @@
       if (mElite) mElite.innerHTML = `<span>Choose Elite ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
 
       if (lStarter) lStarter.innerHTML = `<span>Get Starter Plan ($19.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
-      if (lPro) lPro.innerHTML = `<span>Upgrade to Pro ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Upgrade to Pro ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
       if (lElite) lElite.innerHTML = `<span>Get Elite Plan ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
     } else if (rawTier === 'starter') {
       if (mStarter) mStarter.innerHTML = `<span>Current Plan • Add 300 Mins ($19.99)</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
@@ -1679,7 +1679,7 @@
       if (mElite) mElite.innerHTML = `<span>Upgrade to Elite ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
 
       if (lStarter) lStarter.innerHTML = `<span>Current Plan • Add 300 Mins</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
-      if (lPro) lPro.innerHTML = `<span>Upgrade to Pro ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Upgrade to Pro ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
       if (lElite) lElite.innerHTML = `<span>Upgrade to Elite ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
     } else if (rawTier === 'pro') {
       if (mStarter) mStarter.innerHTML = `<span>Top Up 300 Mins ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
@@ -1688,7 +1688,7 @@
 
       if (lStarter) lStarter.innerHTML = `<span>Top Up 300 Mins ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
       if (lPro) lPro.innerHTML = `<span>Current Plan • Add 500 Mins</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
-      if (lElite) lElite.innerHTML = `<span>Upgrade to Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
+      if (lElite) lElite.innerHTML = `<span>Upgrade to Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
     } else if (rawTier === 'elite') {
       if (mStarter) mStarter.innerHTML = `<span>Top Up 300 Mins ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
       if (mPro) mPro.innerHTML = `<span>Top Up 500 Mins ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
