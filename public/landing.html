@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="overflow-x-hidden bg-slate-950" style="background-color: #020617; color-scheme: dark;">
+<html lang="en" class="overflow-x-hidden bg-[#05070e]" style="background-color: #05070e; color-scheme: dark;">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,7 +7,7 @@
   <!-- PWA Manifest & App Meta -->
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <meta name="theme-color" content="#020617">
+  <meta name="theme-color" content="#05070e">
   <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -91,22 +91,31 @@
       animation: soundwaveBounce 1.2s ease-in-out infinite alternate;
     }
 
-    /* Glassmorphic Developer Cards */
-    .dev-card {
-      background: rgba(15, 23, 42, 0.78);
+    /* Glassmorphic Bento & Developer Cards */
+    .dev-card, .bento-card {
+      position: relative;
+      background: linear-gradient(180deg, rgba(17, 24, 39, 0.72) 0%, rgba(9, 13, 24, 0.90) 100%);
       border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.65);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
-      transition: all 0.25s ease;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
     }
-    .dev-card:hover {
-      border-color: rgba(99, 102, 241, 0.45);
-      box-shadow: 0 20px 40px -15px rgba(99, 102, 241, 0.15);
+    .dev-card:hover, .bento-card:hover {
+      border-color: rgba(129, 140, 248, 0.38);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 22px 44px -16px rgba(79, 70, 229, 0.22);
+      transform: translateY(-2px);
     }
 
-    /* Pure Dark Background Guarantee for Mobile & Web */
+    /* Subtle Architectural Dot Grid Texture */
+    .bg-grid-subtle {
+      background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+
+    /* Pure Deep Obsidian Background Guarantee for Mobile & Web */
     html, body {
-      background-color: #020617 !important;
+      background-color: #05070e !important;
       color-scheme: dark;
     }
 
@@ -116,10 +125,10 @@
       height: 6px;
     }
     ::-webkit-scrollbar-track {
-      background: #020617;
+      background: #05070e;
     }
     ::-webkit-scrollbar-thumb {
-      background: #334155;
+      background: #273247;
       border-radius: 9999px;
     }
     ::-webkit-scrollbar-thumb:hover {
@@ -127,39 +136,42 @@
     }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500 selection:text-white flex flex-col overflow-x-hidden">
+<body class="bg-[#05070e] text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500 selection:text-white flex flex-col overflow-x-hidden">
 
-  <!-- Ambient Glow Gradients (Desktop only to keep mobile background pure dark #020617) -->
-  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0 hidden sm:block">
-    <div class="absolute -top-40 -left-40 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl glow-bg"></div>
-    <div class="absolute top-1/3 -right-40 w-96 h-96 bg-purple-600/20 rounded-full blur-3xl glow-bg" style="animation-delay: 2s;"></div>
-    <div class="absolute -bottom-40 left-1/3 w-96 h-96 bg-emerald-600/15 rounded-full blur-3xl glow-bg" style="animation-delay: 4s;"></div>
+  <!-- Subtle Ambient Gradient Glows + Hairline Grid (Polished Depth, Zero Clutter) -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+    <div class="absolute inset-0 bg-grid-subtle opacity-50 [mask-image:radial-gradient(ellipse_75%_55%_at_50%_15%,#000_25%,transparent_100%)]"></div>
+    <div class="absolute -top-36 left-1/2 -translate-x-1/2 w-[760px] h-[340px] bg-gradient-to-r from-indigo-600/20 via-cyan-500/15 to-purple-600/20 rounded-full blur-[110px]"></div>
+    <div class="hidden sm:block absolute top-[46%] -left-48 w-[420px] h-[420px] bg-indigo-600/10 rounded-full blur-[120px]"></div>
+    <div class="hidden sm:block absolute top-[62%] -right-48 w-[420px] h-[420px] bg-cyan-500/10 rounded-full blur-[120px]"></div>
   </div>
 
   <!-- TOP NAVIGATION BAR -->
-  <header class="relative z-20 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md sticky top-0 px-4 sm:px-8 py-3.5 flex items-center justify-between">
-    <div class="flex items-center gap-6">
+  <header class="relative z-20 border-b border-white/[0.07] bg-[#05070e]/80 backdrop-blur-xl sticky top-0 px-4 sm:px-8 py-3.5 flex items-center justify-between">
+    <div class="flex items-center gap-7">
       <a href="/" class="flex items-center gap-2.5 group">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 via-indigo-600 to-purple-600 flex items-center justify-center shadow-lg shadow-cyan-500/25 group-hover:scale-105 transition-transform">
-          <i data-lucide="zap" class="w-5 h-5 text-white fill-white"></i>
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 via-indigo-600 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/25 ring-1 ring-white/15 group-hover:scale-105 transition-transform">
+          <i data-lucide="zap" class="w-4 h-4 text-white fill-white"></i>
         </div>
         <div class="flex items-center">
-          <span class="text-lg font-black tracking-tight text-white">
+          <span class="text-lg font-extrabold tracking-tight text-white">
             planck<span class="text-cyan-400">.ai</span>
           </span>
         </div>
       </a>
 
       <!-- Desktop Nav Links -->
-      <nav class="hidden lg:flex items-center gap-6 text-xs font-semibold text-slate-300">
-        <a href="#developer-console" onclick="switchDevTab('recruiter')" class="text-indigo-400 hover:text-indigo-300 transition flex items-center gap-1.5 font-bold">
-          <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
-          <span>Recruiter Phone Copilot</span>
+      <nav class="hidden lg:flex items-center gap-6 text-xs font-medium text-slate-400">
+        <a href="#developer-console" onclick="switchDevTab('recruiter')" class="hover:text-white transition flex items-center gap-1.5">
+          <i data-lucide="phone-call" class="w-3.5 h-3.5 text-indigo-400"></i>
+          <span>Recruiter Copilot</span>
         </a>
-        <a href="#developer-console" onclick="switchDevTab('interview')" class="text-cyan-400 hover:text-cyan-300 transition flex items-center gap-1.5 font-bold">
-          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
-          <span>Interview Copilot</span>
+        <a href="#developer-console" onclick="switchDevTab('interview')" class="hover:text-white transition flex items-center gap-1.5">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5 text-cyan-400"></i>
+          <span>Interview HUD</span>
         </a>
+        <a href="#features" class="hover:text-white transition">Capabilities</a>
+        <a href="#pricing" class="hover:text-white transition">Pricing</a>
       </nav>
     </div>
 
@@ -168,57 +180,85 @@
   </header>
 
   <!-- MAIN HERO SECTION -->
-  <main class="relative z-10 flex-1 w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-12 py-8 sm:py-14 flex flex-col justify-center items-center">
+  <main class="relative z-10 flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-12 sm:py-20 flex flex-col justify-center items-center">
 
-<!-- HERO HEADER: DEVELOPER & CANDIDATE PRODUCT FOCUS -->
-    <div class="text-center max-w-4xl mx-auto mb-8 sm:mb-12 flex flex-col items-center">
+<!-- HERO HEADER: REFINED TYPOGRAPHY & BREATHABLE WHITESPACE -->
+    <div class="text-center max-w-4xl mx-auto mb-12 sm:mb-16 flex flex-col items-center">
       
-      <!-- FREE TRIAL ACTIVE BANNER (PLACED AT TOP ABOVE HEADLINE) -->
-      <div class="w-full max-w-3xl mx-auto p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-slate-900/90 border border-indigo-500/40 shadow-lg shadow-indigo-950/40 flex items-center justify-between gap-3 text-left mb-6 sm:mb-8">
-        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+      <!-- FREE TRIAL ACTIVE BANNER (Sleek Glassmorphic Pill) -->
+      <div class="w-full sm:w-auto max-w-2xl mx-auto px-3.5 sm:px-4 py-2 rounded-full bg-white/[0.04] border border-white/[0.10] backdrop-blur-xl shadow-[0_8px_30px_rgba(0,0,0,0.4)] flex items-center justify-between sm:justify-center gap-3 text-left mb-7 sm:mb-9">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
           <div class="min-w-0">
-            <div id="heroBannerHeading" class="text-xs sm:text-sm font-bold text-white truncate">
-              Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">20 Mins Free Trial</span><span class="hidden sm:inline"> &mdash; Instant Activation</span>
+            <div id="heroBannerHeading" class="text-xs sm:text-[13px] font-semibold text-slate-100 truncate">
+              Get <span class="bg-gradient-to-r from-emerald-300 via-cyan-200 to-indigo-300 bg-clip-text text-transparent font-bold">20 Mins Free Trial</span><span class="hidden sm:inline text-slate-400 font-normal"> &mdash; Instant Activation</span>
             </div>
-            <p id="heroBannerDesc" class="text-[10px] sm:text-xs text-slate-300 hidden sm:block truncate">
+            <p id="heroBannerDesc" class="hidden">
               Experience real-time AI spoken reference, low-distraction desktop HUD, and 1-click coding problem solving with zero commitment.
             </p>
           </div>
         </div>
-        <span id="heroBannerSubBadge" class="text-[9px] sm:text-xs font-bold text-emerald-400 uppercase tracking-wider px-2.5 py-1 bg-emerald-950/90 border border-emerald-700/60 rounded-lg shrink-0">
-          Launch Offer <span class="hidden sm:inline">&bull; No Credit Card Required</span>
+        <span id="heroBannerSubBadge" class="text-[10px] font-semibold text-emerald-300 uppercase tracking-wider px-2.5 py-0.5 bg-emerald-500/10 border border-emerald-400/25 rounded-full shrink-0">
+          No Card Required
         </span>
       </div>
 
-      <!-- Main Headline (Responsive font sizing for mobile screens) -->
-      <h1 class="text-2xl sm:text-5xl lg:text-7xl font-black tracking-tight text-white leading-[1.15] sm:leading-[1.08] mb-4 sm:mb-5">
-        The Real-Time AI Copilot for <span class="bg-gradient-to-r from-indigo-400 via-cyan-300 to-purple-400 bg-clip-text text-transparent">Recruiter Screens &amp; Technical Interviews</span>
+      <!-- Main Headline (High-Contrast Refined Typography) -->
+      <h1 class="text-3xl sm:text-5xl lg:text-[62px] font-extrabold tracking-[-0.03em] text-white leading-[1.1] sm:leading-[1.06] mb-5 sm:mb-6">
+        Real-Time AI Copilot for <span class="bg-gradient-to-r from-cyan-300 via-indigo-300 to-purple-300 bg-clip-text text-transparent">High-Stakes Tech Interviews</span>
       </h1>
 
-      <!-- Subtitle (Short, High-Impact Copy, Max 3 Lines on Mobile) -->
-      <p class="text-xs sm:text-base lg:text-lg text-slate-400 max-w-2xl mx-auto leading-relaxed mb-6 sm:mb-8 px-2 sm:px-0">
-        Real-time spoken reference and live code solutions during recruiter phone screens and technical interviews. 100% private, distraction-free desktop HUD, zero setup.
+      <!-- Subtitle (Breathable, High-Contrast Secondary Copy) -->
+      <p class="text-sm sm:text-lg text-slate-400 max-w-2xl mx-auto leading-relaxed mb-8 sm:mb-10 px-2 sm:px-0">
+        Natural spoken talking points in under 300ms and 1-click live code solutions—grounded in your resume inside a private, screen-share-excluded desktop HUD.
       </p>
 
-      <!-- Hero Action CTA (Single High-Converting Primary Action) -->
-      <div class="flex items-center justify-center w-full max-w-md mx-auto px-4 sm:px-0">
+      <!-- Hero Action CTAs -->
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-lg mx-auto px-4 sm:px-0 mb-10 sm:mb-12">
         <!-- Primary Claim / Launch Button -->
-        <button id="heroTrialCtaBtn" onclick="handleHeroTrialClick()" class="group relative w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 sm:px-9 h-12 rounded-xl bg-gradient-to-r from-indigo-500 via-indigo-600 to-violet-600 hover:from-indigo-400 hover:via-indigo-500 hover:to-violet-500 text-white font-semibold text-xs sm:text-sm tracking-wide shadow-lg shadow-indigo-600/30 hover:shadow-indigo-500/50 border border-indigo-400/40 hover:border-indigo-300/70 transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap">
-          <i id="heroBannerIcon" data-lucide="zap" class="w-4 h-4 text-indigo-200 group-hover:scale-110 transition-transform"></i>
+        <button id="heroTrialCtaBtn" onclick="handleHeroTrialClick()" class="group relative w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 h-12 rounded-full bg-gradient-to-r from-indigo-500 via-indigo-600 to-cyan-600 hover:from-indigo-400 hover:via-indigo-500 hover:to-cyan-500 text-white font-semibold text-sm tracking-tight shadow-[0_8px_30px_rgba(79,70,229,0.4)] hover:shadow-[0_12px_36px_rgba(79,70,229,0.55)] border border-white/15 transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap">
+          <i id="heroBannerIcon" data-lucide="zap" class="w-4 h-4 text-white fill-white group-hover:scale-110 transition-transform"></i>
           <span id="heroBannerBtnText" class="whitespace-nowrap font-semibold">Claim 20 Free Minutes</span>
           <span id="heroBannerBtnTextMobile" class="hidden"></span>
-          <i data-lucide="arrow-right" class="w-4 h-4 text-indigo-200 group-hover:translate-x-1 transition-transform"></i>
+          <i data-lucide="arrow-right" class="w-4 h-4 text-white/90 group-hover:translate-x-0.5 transition-transform"></i>
         </button>
+
+        <a href="#features" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-12 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.10] text-slate-200 hover:text-white font-medium text-sm transition">
+          <span>See How It Works</span>
+          <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+        </a>
+      </div>
+
+      <!-- Compact High-Contrast Metrics Ribbon -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-0 w-full max-w-3xl rounded-2xl bg-white/[0.03] border border-white/[0.07] backdrop-blur-md px-4 py-3.5 sm:divide-x sm:divide-white/[0.07]">
+        <div class="text-center px-2">
+          <div class="text-sm sm:text-base font-bold text-white font-mono">~290ms</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">First Spoken Token</div>
+        </div>
+        <div class="text-center px-2">
+          <div class="text-sm sm:text-base font-bold text-white font-mono">100% Private</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">OS Capture-Excluded</div>
+        </div>
+        <div class="text-center px-2">
+          <div class="text-sm sm:text-base font-bold text-white font-mono">Any Stack</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Java, Python, JS, Go+</div>
+        </div>
+        <div class="text-center px-2">
+          <div class="text-sm sm:text-base font-bold text-white font-mono">Zero Storage</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Ephemeral Audio Stream</div>
+        </div>
       </div>
 
     </div>
 
     <!-- THE CENTERPIECE: DUAL-TAB COPILOT CONSOLE (TAB 1: RECRUITER PHONE COPILOT | TAB 2: INTERVIEW COPILOT) -->
-    <div id="developer-console" class="w-full max-w-5xl mx-auto mb-16 relative scroll-mt-24">
+    <div id="developer-console" class="w-full max-w-5xl mx-auto mb-24 relative scroll-mt-24">
       
+      <!-- Subtle Halo Behind Console Frame -->
+      <div class="absolute -inset-px rounded-[26px] bg-gradient-to-b from-indigo-500/25 via-white/[0.06] to-transparent pointer-events-none"></div>
+
       <!-- The Window Frame -->
-      <div class="relative z-10 w-full rounded-2xl bg-slate-950/95 border border-slate-800 shadow-2xl shadow-indigo-950/30 backdrop-blur-2xl overflow-hidden">
+      <div class="relative z-10 w-full rounded-3xl bg-[#090d18]/92 border border-white/[0.09] shadow-[0_30px_90px_-24px_rgba(0,0,0,0.9)] backdrop-blur-2xl overflow-hidden">
         
         <!-- Window Top Header with Dual Tabs (Sleek Modern Segmented Bar) -->
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 border-b border-slate-800/80 bg-slate-900/90 gap-2.5 sm:gap-4">
@@ -857,17 +897,194 @@
 
     </div>
 
-    <!-- PRICING SECTION -->
-    <section id="pricing" class="mb-14">
-      <div class="text-center max-w-3xl mx-auto mb-8 sm:mb-12">
-        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-950/80 border border-indigo-500/30 text-indigo-300 text-xs font-bold tracking-wide uppercase mb-3">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i>
-          <span>Launch Promo • Save 67% Today</span>
+    <!-- STRUCTURED GLASSMORPHIC BENTO GRID: CORE CAPABILITIES -->
+    <section id="features" class="w-full max-w-6xl mx-auto mb-24 scroll-mt-24">
+      <div class="text-center max-w-3xl mx-auto mb-10 sm:mb-14">
+        <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.10] text-cyan-300 text-xs font-semibold tracking-wide mb-3.5">
+          <i data-lucide="layers" class="w-3.5 h-3.5 text-cyan-400"></i>
+          <span>Built for Speed, Depth &amp; Discretion</span>
         </div>
-        <h2 class="text-2xl sm:text-4xl font-black text-white tracking-tight">
+        <h2 class="text-2xl sm:text-4xl lg:text-[42px] font-extrabold text-white tracking-[-0.025em] leading-[1.12]">
+          Every interview signal, organized in <span class="bg-gradient-to-r from-cyan-300 to-indigo-300 bg-clip-text text-transparent">one calm workspace</span>
+        </h2>
+        <p class="text-sm sm:text-base text-slate-400 mt-3 max-w-xl mx-auto leading-relaxed">
+          Engineered around sub-second wafer-scale inference, natural spoken brevity, and zero visual distraction.
+        </p>
+      </div>
+
+      <!-- 12-Column Structured Bento Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+        <!-- BENTO 1 (7 Cols): Real-Time Spoken Reasoning + Live Cadence Preview -->
+        <div class="bento-card lg:col-span-7 rounded-3xl p-6 sm:p-8 flex flex-col justify-between overflow-hidden">
+          <div class="absolute -top-24 -right-24 w-64 h-64 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none"></div>
+          <div class="relative z-10 mb-6">
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <div class="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center text-indigo-300">
+                <i data-lucide="zap" class="w-5 h-5"></i>
+              </div>
+              <span class="px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-emerald-300 font-mono text-[11px] font-semibold">
+                ~290ms TTFT
+              </span>
+            </div>
+            <h3 class="text-xl sm:text-2xl font-bold text-white tracking-tight mb-2">
+              Natural Spoken Answers, Never Essay Walls
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-xl">
+              Streams concise, human-sounding talking points capped strictly to 50–70 words in Short mode (or 120–140w in Deep mode), with zero AI clichés and instant multi-turn memory.
+            </p>
+          </div>
+
+          <!-- UI-Rich Mini Preview Inside Card -->
+          <div class="relative z-10 rounded-2xl bg-[#060913]/90 border border-white/[0.08] p-4 space-y-3">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="inline-flex items-center gap-1.5 text-cyan-300 font-mono font-semibold">
+                <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                INTERVIEWER QUESTION
+              </span>
+              <div class="inline-flex items-center gap-1 p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.07] text-[10px]">
+                <span class="px-2 py-0.5 rounded-md bg-indigo-600 text-white font-semibold">Short &le;70w</span>
+                <span class="px-2 py-0.5 text-slate-400">Deep &le;140w</span>
+              </div>
+            </div>
+            <p class="text-xs text-slate-300 italic border-l-2 border-indigo-500/60 pl-3">
+              &ldquo;How do you prevent split brain during network partitions with distributed locks?&rdquo;
+            </p>
+            <div class="rounded-xl bg-white/[0.03] border border-white/[0.06] p-3 text-xs text-slate-100 leading-relaxed">
+              &ldquo;I rely on quorum-based leases in etcd rather than simple Redis locks. When a partition hits, the minority loses its lease and can&rsquo;t renew, while monotonic fencing tokens let storage reject stale writes cleanly.&rdquo;
+            </div>
+          </div>
+        </div>
+
+        <!-- BENTO 2 (5 Cols): Native OS Capture-Excluded Stealth HUD -->
+        <div class="bento-card lg:col-span-5 rounded-3xl p-6 sm:p-8 flex flex-col justify-between overflow-hidden">
+          <div class="absolute -bottom-24 -right-24 w-56 h-56 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none"></div>
+          <div class="relative z-10 mb-6">
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <div class="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/25 flex items-center justify-center text-cyan-300">
+                <i data-lucide="shield-check" class="w-5 h-5"></i>
+              </div>
+              <span class="px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/[0.08] text-slate-300 font-mono text-[11px]">
+                Win &bull; macOS
+              </span>
+            </div>
+            <h3 class="text-xl sm:text-2xl font-bold text-white tracking-tight mb-2">
+              Private Camera-Line HUD
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+              Pinned directly beneath your webcam lens, hidden from taskbar &amp; Alt+Tab, and excluded at the OS display layer from Zoom, Meet, and Teams screen shares.
+            </p>
+          </div>
+
+          <!-- UI-Rich Visibility Matrix -->
+          <div class="relative z-10 space-y-2.5">
+            <div class="flex items-center justify-between rounded-xl bg-[#060913]/90 border border-white/[0.07] px-3.5 py-2.5 text-xs">
+              <span class="text-slate-300 flex items-center gap-2"><i data-lucide="eye" class="w-3.5 h-3.5 text-emerald-400"></i> Your Physical Display</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-mono text-[10px] font-semibold">VISIBLE</span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-[#060913]/90 border border-white/[0.07] px-3.5 py-2.5 text-xs">
+              <span class="text-slate-300 flex items-center gap-2"><i data-lucide="video-off" class="w-3.5 h-3.5 text-cyan-400"></i> Zoom / Meet / Teams Share</span>
+              <span class="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 font-mono text-[10px] font-semibold">EXCLUDED</span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-[#060913]/90 border border-white/[0.07] px-3.5 py-2.5 text-xs">
+              <span class="text-slate-300 flex items-center gap-2"><i data-lucide="keyboard" class="w-3.5 h-3.5 text-indigo-400"></i> Instant Panic Toggle</span>
+              <kbd class="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/[0.12] text-slate-200 font-mono text-[10px]">Ctrl+Shift+H</kbd>
+            </div>
+          </div>
+        </div>
+
+        <!-- BENTO 3 (4 Cols): 1-Click Code Snapper -->
+        <div class="bento-card lg:col-span-4 rounded-3xl p-6 flex flex-col justify-between overflow-hidden">
+          <div class="relative z-10 mb-5">
+            <div class="flex items-center justify-between mb-3.5">
+              <div class="w-9 h-9 rounded-xl bg-purple-500/15 border border-purple-400/25 flex items-center justify-center text-purple-300">
+                <i data-lucide="camera" class="w-4 h-4"></i>
+              </div>
+              <kbd class="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/[0.10] text-slate-300 font-mono text-[10px]">Ctrl+Shift+S</kbd>
+            </div>
+            <h3 class="text-lg font-bold text-white tracking-tight mb-1.5">1-Click Code Snapper</h3>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Capture any LeetCode prompt, SQL schema, or system diagram without moving focus—get clean code plus time &amp; space complexity in ~1.2s.
+            </p>
+          </div>
+          <div class="relative z-10 rounded-xl bg-[#060913]/90 border border-white/[0.07] p-3 font-mono text-[11px] space-y-1.5">
+            <div class="flex items-center justify-between text-[10px] text-slate-400 border-b border-white/[0.06] pb-1.5">
+              <span>Optimal Solution</span>
+              <span class="text-emerald-400 font-semibold">O(n) Time &bull; O(1) Space</span>
+            </div>
+            <div class="text-slate-300 truncate"><span class="token-kw">while</span> (right &lt; nums.length) {</div>
+            <div class="text-slate-400 truncate pl-3">best = Math.<span class="token-fn">max</span>(best, cur);</div>
+          </div>
+        </div>
+
+        <!-- BENTO 4 (4 Cols): Universal Stack & Resume Grounding -->
+        <div class="bento-card lg:col-span-4 rounded-3xl p-6 flex flex-col justify-between overflow-hidden">
+          <div class="relative z-10 mb-5">
+            <div class="flex items-center justify-between mb-3.5">
+              <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center text-emerald-300">
+                <i data-lucide="file-check-2" class="w-4 h-4"></i>
+              </div>
+              <span class="text-[10px] font-mono text-emerald-300 font-semibold">ZERO FAKE SKILLS</span>
+            </div>
+            <h3 class="text-lg font-bold text-white tracking-tight mb-1.5">Universal Tech &amp; Resume Grounding</h3>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Upload a PDF/DOCX once or use Quick Fill. Adapts automatically to your exact ecosystem with honest gap pivots and experience-gated Job Descriptions.
+            </p>
+          </div>
+          <div class="relative z-10 flex flex-wrap gap-1.5">
+            <span class="px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[11px] font-mono text-slate-200">Java 21</span>
+            <span class="px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[11px] font-mono text-slate-200">Python</span>
+            <span class="px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[11px] font-mono text-slate-200">React</span>
+            <span class="px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[11px] font-mono text-slate-200">Angular</span>
+            <span class="px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[11px] font-mono text-slate-200">Node / TS</span>
+            <span class="px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[11px] font-mono text-slate-200">Go &bull; Rust</span>
+            <span class="px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[11px] font-mono text-slate-200">.NET</span>
+            <span class="px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[11px] font-mono text-slate-200">AWS &bull; K8s</span>
+          </div>
+        </div>
+
+        <!-- BENTO 5 (4 Cols): Recruiter Phone Copilot -->
+        <div class="bento-card lg:col-span-4 rounded-3xl p-6 flex flex-col justify-between overflow-hidden">
+          <div class="relative z-10 mb-5">
+            <div class="flex items-center justify-between mb-3.5">
+              <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/25 flex items-center justify-center text-amber-300">
+                <i data-lucide="phone-call" class="w-4 h-4"></i>
+              </div>
+              <span class="text-[10px] font-mono text-amber-300 font-semibold">ZERO MOBILE APPS</span>
+            </div>
+            <h3 class="text-lg font-bold text-white tracking-tight mb-1.5">Recruiter Phone Copilot</h3>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Take normal phone calls on iPhone or Android while Planck captures recruiter audio in real time and gives 15–35w answers for screening &amp; rate checks.
+            </p>
+          </div>
+          <div class="relative z-10 rounded-xl bg-[#060913]/90 border border-white/[0.07] px-3.5 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="flex items-end gap-0.5 h-4">
+                <span class="wave-bar" style="animation-delay:0s"></span>
+                <span class="wave-bar" style="animation-delay:0.2s"></span>
+                <span class="wave-bar" style="animation-delay:0.4s"></span>
+                <span class="wave-bar" style="animation-delay:0.15s"></span>
+              </div>
+              <span class="text-[11px] text-slate-200 font-medium">Carrier Bridge Active</span>
+            </div>
+            <span class="text-[10px] font-mono text-emerald-400 font-semibold">HD VOICE</span>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- PRICING SECTION -->
+    <section id="pricing" class="mb-20 w-full">
+      <div class="text-center max-w-3xl mx-auto mb-10 sm:mb-14">
+        <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-indigo-500/10 border border-indigo-400/25 text-indigo-300 text-xs font-semibold tracking-wide mb-3.5">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i>
+          <span>Launch Promo &bull; Save 67% Today</span>
+        </div>
+        <h2 class="text-2xl sm:text-4xl lg:text-[42px] font-extrabold text-white tracking-[-0.025em]">
           Transparent, Predictable Monthly Plans
         </h2>
-        <p class="text-xs sm:text-sm text-slate-400 mt-2 max-w-xl mx-auto">
+        <p class="text-sm sm:text-base text-slate-400 mt-3 max-w-xl mx-auto">
           Start with <strong class="text-emerald-400 font-semibold">20 minutes free</strong> on sign up. Upgrade anytime for extended minutes, dedicated inference, and priority support.
         </p>
       </div>
@@ -902,7 +1119,7 @@
 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 items-stretch max-w-6xl mx-auto">
         <!-- STARTER CARD -->
-        <div id="landingCard_starter" class="hidden md:flex bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-3xl p-6 sm:p-7 flex-col justify-between transition hover:shadow-xl hover:shadow-indigo-500/5">
+        <div id="landingCard_starter" class="hidden md:flex bento-card rounded-3xl p-7 flex-col justify-between">
           <div>
             <div class="flex items-center justify-between mb-3">
               <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Starter Sprint</span>
@@ -952,7 +1169,7 @@
         </div>
 
         <!-- PRO CARD (FEATURED) -->
-        <div id="landingCard_pro" class="flex bg-gradient-to-b from-indigo-950/70 to-slate-900/90 border-2 border-indigo-500 shadow-2xl shadow-indigo-600/25 rounded-3xl p-6 sm:p-7 flex-col justify-between relative transform md:-translate-y-2 transition">
+        <div id="landingCard_pro" class="flex bg-gradient-to-b from-indigo-950/65 via-[#0f1629]/95 to-[#090d18]/95 border border-indigo-400/50 shadow-[0_24px_64px_-16px_rgba(79,70,229,0.35)] rounded-3xl p-7 flex-col justify-between relative transform md:-translate-y-2 transition backdrop-blur-xl">
           <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-[11px] font-black uppercase tracking-wider px-3.5 py-0.5 rounded-full shadow-lg">
             🔥 Most Popular • 67% Off
           </div>
@@ -1010,7 +1227,7 @@
         </div>
 
         <!-- ELITE CARD -->
-        <div id="landingCard_elite" class="hidden md:flex bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-3xl p-6 sm:p-7 flex-col justify-between transition hover:shadow-xl hover:shadow-purple-500/5">
+        <div id="landingCard_elite" class="hidden md:flex bento-card rounded-3xl p-7 flex-col justify-between">
           <div>
             <div class="flex items-center justify-between mb-3">
               <span class="text-xs font-extrabold uppercase tracking-wider text-purple-400">Elite Career Pass</span>
