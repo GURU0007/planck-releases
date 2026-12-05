@@ -1341,6 +1341,93 @@ const CS_TECH_KEYTERMS = [
   'REST API', 'GraphQL', 'gRPC', 'JWT', 'OAuth', 'WebSockets', 'WebRTC', 'Protobuf'
 ];
 
+// Recruiter-Focused High-Priority Software, Cloud & Screening Terms for Deepgram Nova-3 8kHz Telephony
+const RECRUITER_BASE_KEYTERMS = [
+  // Core Languages, Frameworks & Web
+  'Java', 'Spring Boot', 'Spring Security', 'Spring Cloud', 'Spring Data JPA', 'JPA', 'Hibernate', 'WebFlux',
+  'JavaScript', 'TypeScript', 'Node.js', 'React', 'Next.js', 'Angular', 'RxJS', 'NgRx', 'Vue.js', 'Redux', 'NestJS',
+  'Python', 'FastAPI', 'Django', 'Flask', 'Golang', 'Goroutines', 'Rust', 'C#', '.NET Core', 'ASP.NET', 'C++',
+  // Architecture, Concurrency & Messaging
+  'Microservices', 'Micro-frontends', 'Distributed Systems', 'Event-Driven', 'Kafka', 'RabbitMQ', 'Pub/Sub',
+  'SQS', 'SNS', 'Redis', 'Memcached', 'Caching', 'Idempotency', 'Circuit Breaker', 'Rate Limiting', 'CQRS',
+  'Saga Pattern', 'Multithreading', 'Concurrency', 'Thread Pool', 'Deadlock', 'Race Condition', 'Event Loop',
+  // Databases & Data Engineering
+  'PostgreSQL', 'MySQL', 'Oracle', 'SQL Server', 'MongoDB', 'NoSQL', 'SQL', 'DynamoDB', 'Cassandra',
+  'Elasticsearch', 'Snowflake', 'Databricks', 'PySpark', 'Spark', 'Airflow', 'BigQuery',
+  // Cloud, DevOps & Observability
+  'AWS', 'EC2', 'EKS', 'ECS', 'S3', 'Lambda', 'CloudWatch', 'Azure', 'GCP', 'Kubernetes', 'K8s', 'Docker',
+  'Terraform', 'Helm', 'ArgoCD', 'Jenkins', 'GitHub Actions', 'CI/CD', 'Datadog', 'Prometheus', 'Grafana',
+  'Splunk', 'OpenTelemetry', 'Maven', 'Gradle', 'JUnit', 'Mockito',
+  // APIs, Auth, AI & Recruiter Screening Terms
+  'REST API', 'GraphQL', 'gRPC', 'Protobuf', 'WebSockets', 'WebRTC', 'JSON', 'JWT', 'OAuth2', 'SAML', 'Okta', 'SSO',
+  'LangChain', 'RAG', 'PyTorch', 'W2', 'C2C', 'Corp-to-Corp', '1099', 'H1B', 'OPT', 'Green Card'
+];
+
+// Curated technical dictionary for extracting candidate-specific stack terms from uploaded resume / JD
+const RESUME_TECH_CATALOG = [
+  'Java', 'Java 17', 'Java 21', 'Spring Boot', 'Spring Cloud', 'Spring Security', 'Spring WebFlux', 'Spring Batch',
+  'Spring Data JPA', 'Hibernate', 'JPA', 'Maven', 'Gradle', 'JUnit', 'Mockito', 'Lombok', 'Liquibase', 'Flyway',
+  'Kafka', 'RabbitMQ', 'ActiveMQ', 'Debezium', 'Redis', 'Memcached', 'Caffeine', 'Hazelcast', 'Elasticsearch', 'OpenSearch',
+  'PostgreSQL', 'MySQL', 'MariaDB', 'Oracle', 'SQL Server', 'DynamoDB', 'MongoDB', 'Cassandra', 'Couchbase', 'Neo4j',
+  'Snowflake', 'Databricks', 'PySpark', 'Apache Spark', 'Hadoop', 'Airflow', 'dbt', 'BigQuery', 'Redshift', 'Flink',
+  'Python', 'FastAPI', 'Django', 'Flask', 'Celery', 'Pandas', 'NumPy', 'PyTorch', 'TensorFlow', 'Scikit-learn', 'LangChain', 'LangGraph', 'RAG',
+  'JavaScript', 'TypeScript', 'Node.js', 'Express', 'NestJS', 'React', 'Next.js', 'Angular', 'RxJS', 'NgRx', 'Vue.js', 'Nuxt', 'Svelte', 'Redux', 'Tailwind', 'Webpack', 'Vite', 'Playwright', 'Cypress', 'Jest',
+  'Golang', 'Goroutines', 'Gin', 'Rust', 'Tokio', 'C++', 'C#', '.NET', '.NET Core', 'ASP.NET', 'Entity Framework', 'Kotlin', 'Scala', 'Swift', 'Flutter', 'React Native', 'Ruby on Rails', 'PHP', 'Laravel',
+  'AWS', 'EC2', 'EKS', 'ECS', 'Fargate', 'Lambda', 'S3', 'SQS', 'SNS', 'API Gateway', 'CloudFront', 'CloudWatch', 'IAM', 'RDS', 'Aurora', 'Step Functions', 'Kinesis', 'EventBridge',
+  'Azure', 'AKS', 'Azure Functions', 'Cosmos DB', 'GCP', 'GKE', 'Cloud Run', 'Pub/Sub',
+  'Kubernetes', 'K8s', 'Docker', 'Terraform', 'Pulumi', 'Ansible', 'Helm', 'ArgoCD', 'Istio', 'Envoy', 'Nginx', 'Kong', 'Jenkins', 'GitHub Actions', 'GitLab CI', 'CircleCI',
+  'Datadog', 'Prometheus', 'Grafana', 'Splunk', 'New Relic', 'OpenTelemetry', 'Dynatrace', 'ELK', 'Kibana', 'Logstash', 'SonarQube',
+  'REST API', 'GraphQL', 'gRPC', 'Protobuf', 'WebSockets', 'WebRTC', 'OAuth2', 'OIDC', 'SAML', 'Okta', 'Auth0', 'Keycloak', 'JWT',
+  'Microservices', 'Micro-frontends', 'CQRS', 'Event Sourcing', 'Saga Pattern', 'Stripe', 'Twilio', 'Salesforce', 'SAP', 'ServiceNow'
+];
+
+function extractResumeKeyterms(resumeText) {
+  if (!resumeText || typeof resumeText !== 'string') return [];
+  const found = [];
+  const seen = new Set();
+  const sample = resumeText.slice(0, 12000);
+  for (const term of RESUME_TECH_CATALOG) {
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rx = new RegExp(`(?:^|[^a-zA-Z0-9+#.])${escaped}(?:$|[^a-zA-Z0-9+#.])`, 'i');
+    if (rx.test(sample)) {
+      const key = term.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        found.push(term);
+      }
+    }
+  }
+  return found;
+}
+
+// Builds a deduplicated Deepgram Nova-3 keyterm list (strictly <= 350 tokens, well under Nova-3's 500-token hard limit)
+function buildDeepgramKeyterms({ mode = 'recruiter', resumeText = '' } = {}) {
+  const MAX_TOKENS = 340;
+  const MAX_TERMS = 140;
+  const resumeTerms = extractResumeKeyterms(resumeText);
+  const baseList = mode === 'recruiter' ? RECRUITER_BASE_KEYTERMS : CS_TECH_KEYTERMS;
+  const merged = [];
+  const seen = new Set();
+  let tokenCount = 0;
+
+  const tryAdd = (term) => {
+    const clean = String(term || '').trim();
+    if (!clean) return;
+    const norm = clean.toLowerCase();
+    if (seen.has(norm)) return;
+    const estTokens = clean.split(/[\s/.-]+/).filter(Boolean).length || 1;
+    if (merged.length >= MAX_TERMS || tokenCount + estTokens > MAX_TOKENS) return;
+    seen.add(norm);
+    merged.push(clean);
+    tokenCount += estTokens;
+  };
+
+  // Prioritize the candidate's actual resume/JD stack first, then fill with high-value base terms
+  for (const t of resumeTerms) tryAdd(t);
+  for (const t of baseList) tryAdd(t);
+  return merged;
+}
+
 // High-Accuracy Phonetic & Software Terminology Corrector
 function autocorrectTechTerms(text) {
   if (!text) return '';
@@ -1449,10 +1536,73 @@ function autocorrectTechTerms(text) {
     { pattern: /\b(next\s*js)\b/gi, replacement: 'Next.js' },
     { pattern: /\b(reddish|red\s*is)\b/gi, replacement: 'Redis' },
     { pattern: /\b(go\s*routine|go\s*routines)\b/gi, replacement: 'goroutines' },
+
+    // 8kHz Narrowband Telephony Phonetic Corrections (Frameworks, Cloud, DevOps & Recruiter Screening)
+    { pattern: /\b(high\s*bernate|hi\s*bernate)\b/gi, replacement: 'Hibernate' },
+    { pattern: /\b(my\s*crow\s*services?|macro\s*services?)\b/gi, replacement: 'microservices' },
+    { pattern: /\b(graph\s*cool|graph\s*kill)\b/gi, replacement: 'GraphQL' },
+    { pattern: /\b(terror\s*form)\b/gi, replacement: 'Terraform' },
+    { pattern: /\b(junkins|jen\s*kins)\b/gi, replacement: 'Jenkins' },
+    { pattern: /\b(argo\s*c\s*d|argo\s*see\s*dee)\b/gi, replacement: 'ArgoCD' },
+    { pattern: /\b(pie\s*spark|pi\s*spark)\b/gi, replacement: 'PySpark' },
+    { pattern: /\b(pie\s*torch|pi\s*torch)\b/gi, replacement: 'PyTorch' },
+    { pattern: /\b(lang\s*chain)\b/gi, replacement: 'LangChain' },
+    { pattern: /\b(data\s*dog)\b/gi, replacement: 'Datadog' },
+    { pattern: /\b(data\s*bricks)\b/gi, replacement: 'Databricks' },
+    { pattern: /\b(snow\s*flake)\b/gi, replacement: 'Snowflake' },
+    { pattern: /\b(spring\s*web\s*flux)\b/gi, replacement: 'Spring WebFlux' },
+    { pattern: /\b(web\s*flux)\b/gi, replacement: 'WebFlux' },
+    { pattern: /\b(spring\s*security)\b/gi, replacement: 'Spring Security' },
+    { pattern: /\b(spring\s*cloud)\b/gi, replacement: 'Spring Cloud' },
+    { pattern: /\b(see\s+to\s+see|sea\s+to\s+sea|c\s+to\s+c)\b/gi, replacement: 'C2C' },
+    { pattern: /\b(corp\s+to\s+corp)\b/gi, replacement: 'Corp-to-Corp' },
+    { pattern: /\b(double\s*you\s*two|w\s*two)\b/gi, replacement: 'W2' },
+    { pattern: /\b(h\s*one\s*b|h\s*1\s*b)\b/gi, replacement: 'H1B' },
+    { pattern: /\b(o\s*auth\s*2|o\s*auth\s*two)\b/gi, replacement: 'OAuth2' },
+    { pattern: /\b(oh\s*off)\b/gi, replacement: 'OAuth' },
+    { pattern: /\b(s\s*q\s*s)\b/gi, replacement: 'SQS' },
+    { pattern: /\b(e\s*k\s*s)\b/gi, replacement: 'EKS' },
+    { pattern: /\b(e\s*c\s*s)\b/gi, replacement: 'ECS' },
+    { pattern: /\b(e\s*c\s*2)\b/gi, replacement: 'EC2' },
+    { pattern: /\b(r\s*x\s*j\s*s)\b/gi, replacement: 'RxJS' },
+    { pattern: /\b(n\s*g\s*r\s*x)\b/gi, replacement: 'NgRx' },
+    { pattern: /\b(nest\s*j\s*s)\b/gi, replacement: 'NestJS' },
+    { pattern: /\b(view\s*j\s*s)\b/gi, replacement: 'Vue.js' },
+    { pattern: /\b(fast\s*a\s*p\s*i)\b/gi, replacement: 'FastAPI' },
+    { pattern: /\b(g\s*r\s*p\s*c)\b/gi, replacement: 'gRPC' },
+    { pattern: /\b(open\s*telemetry)\b/gi, replacement: 'OpenTelemetry' },
+    { pattern: /\b(sonar\s*cube)\b/gi, replacement: 'SonarQube' },
+    { pattern: /\b(j\s*unit|jay\s*unit)\b/gi, replacement: 'JUnit' },
+    { pattern: /\b(dot\s*net)\b/gi, replacement: '.NET' },
+    { pattern: /\b(c\s*sharp|see\s*sharp)\b/gi, replacement: 'C#' },
+    { pattern: /\b(type\s*script)\b/gi, replacement: 'TypeScript' },
+    { pattern: /\b(java\s*script)\b/gi, replacement: 'JavaScript' },
+    { pattern: /\b(post\s*gres)\b/gi, replacement: 'PostgreSQL' },
+    { pattern: /\b(mongo\s*d\s*b)\b/gi, replacement: 'MongoDB' },
   ];
 
   for (const { pattern, replacement } of replacements) {
     corrected = corrected.replace(pattern, replacement);
+  }
+
+  // Context-gated 8kHz phone phonetic fixes (only trigger when surrounding technical context confirms intent)
+  if (/\b(spring|java|hibernate|orm|repository|entity|database|backend)\b/i.test(corrected)) {
+    corrected = corrected.replace(/\b(g\s*p\s*a|gpa)\b/gi, 'JPA');
+    corrected = corrected.replace(/\b(mos\s*quito|mock\s*ito)\b/gi, 'Mockito');
+    corrected = corrected.replace(/\b(may\s*ven)\b/gi, 'Maven');
+  }
+  if (/\b(aws|amazon|cloud|instance|instances|server|deploy|eks|ecs|lambda|s3|vpc)\b/i.test(corrected)) {
+    corrected = corrected.replace(/\beasy\s+to\b/gi, 'EC2');
+    corrected = corrected.replace(/\b(s\s*free|s\s*three)\b/gi, 'S3');
+  }
+  if (/\b(api|rest|payload|parse|schema|endpoint|backend|http|request|response)\b/i.test(corrected)) {
+    corrected = corrected.replace(/\b(jay\s*son|jason)\b/gi, 'JSON');
+  }
+  if (/\b(frontend|front\s*end|react|typescript|javascript|component|ui|framework|spa|rxjs)\b/i.test(corrected)) {
+    corrected = corrected.replace(/\bangler\b/gi, 'Angular');
+  }
+  if (/\b(cache|caching|in-memory|session|broker|queue|database|ttl|cluster)\b/i.test(corrected)) {
+    corrected = corrected.replace(/\bread\s+this\b/gi, 'Redis');
   }
 
   // If question mentions component or spring or backend and has the word 'beam', it's 100% 'bean'
@@ -5929,6 +6079,7 @@ telecomWss.on('connection', (ws, req) => {
   activeRoom.telecomUtterances = recruiterTurnUtterances;
 
   const pendingAudioQueue = [];
+  let telecomKeyterms = buildDeepgramKeyterms({ mode: 'recruiter' });
 
   function scheduleTelecomDgReconnect(reason = 'closed') {
     if (hasCallCleanedUp || ws.readyState !== WebSocket.OPEN) return;
@@ -5951,8 +6102,11 @@ telecomWss.on('connection', (ws, req) => {
     }, delayMs);
   }
 
-  function startTelecomDeepgramSession() {
+  function startTelecomDeepgramSession(customKeyterms = null) {
     if (hasCallCleanedUp || ws.readyState !== WebSocket.OPEN || telecomDgIsConnecting) return;
+    if (Array.isArray(customKeyterms) && customKeyterms.length > 0) {
+      telecomKeyterms = customKeyterms;
+    }
     telecomDgIsConnecting = true;
     const myEpoch = ++telecomDgEpoch;
 
@@ -5968,7 +6122,7 @@ telecomWss.on('connection', (ws, req) => {
         encoding: 'mulaw',
         sample_rate: 8000,
         channels: 1,
-        keyterm: CS_TECH_KEYTERMS,
+        keyterm: telecomKeyterms,
       });
       dgConnection = nextDg;
 
@@ -5979,7 +6133,7 @@ telecomWss.on('connection', (ws, req) => {
         }
         telecomDgIsConnecting = false;
         telecomDgReconnectAttempts = 0;
-        console.log(`[Telecom STT] Deepgram Nova-3 active for phone call ${callControlId} (8000Hz mulaw)`);
+        console.log(`[Telecom STT] Deepgram Nova-3 active for phone call ${callControlId} (8000Hz mulaw, ${telecomKeyterms.length} keyterms)`);
         while (pendingAudioQueue.length > 0) {
           const chunk = pendingAudioQueue.shift();
           try { nextDg.send(chunk); } catch (e) {}
@@ -6017,7 +6171,8 @@ telecomWss.on('connection', (ws, req) => {
             activeUtterances.push(corrected);
           }
           const rawAccumulated = activeUtterances.join(' ').trim();
-          const accumulatedSpeech = deduplicatePhrases(rawAccumulated);
+          // Run autocorrectTechTerms on the FULL accumulated sentence so multi-word terms & context-gated rules work across 300ms pauses
+          const accumulatedSpeech = autocorrectTechTerms(deduplicatePhrases(rawAccumulated));
           console.log(`[Phone Recruiter STT] "${corrected}" (Full turn so far: ${accumulatedSpeech.length} chars)`);
 
           // Broadcast full cumulative speech to recruiter dashboard in real-time (holds 2-3+ minutes continuously!)
@@ -6034,12 +6189,13 @@ telecomWss.on('connection', (ws, req) => {
           };
           broadcastToRoom(roomId, tPayload);
         } else {
-          // Send interim words without wiping accumulator
+          // Send interim words with full-sentence autocorrection without wiping accumulator
           const callMeta = activeTelecomCalls.get(callControlId);
+          const interimFull = autocorrectTechTerms(deduplicatePhrases((activeUtterances.join(' ') + ' ' + corrected).trim()));
           const interimPayload = {
             type: 'transcript',
             text: corrected,
-            cumulativeText: (activeUtterances.join(' ') + ' ' + corrected).trim(),
+            cumulativeText: interimFull,
             isFinal: false,
             isPhoneCall: true,
             callControlId,
@@ -6055,8 +6211,6 @@ telecomWss.on('connection', (ws, req) => {
       scheduleTelecomDgReconnect('init_error');
     }
   }
-
-  startTelecomDeepgramSession();
 
   ws.on('message', (msg) => {
     try {
@@ -6148,6 +6302,17 @@ telecomWss.on('connection', (ws, req) => {
           targetRoom.userId = callUserId;
           mapRoomToUser(roomId, callUserId);
         }
+
+        // Initialize Deepgram Nova-3 NOW with candidate's resume/profile tech keyterms + recruiter base terms (0ms latency penalty — start arrives before any media)
+        const userCtx = callUserId ? userContextMap.get(callUserId) : null;
+        const resumeSourceText = [
+          userCtx?.targetRole || '',
+          userCtx?.compressedProfile || '',
+          userCtx?.context || '',
+          userCtx?.jobDescription || ''
+        ].filter(Boolean).join('\n');
+        const dynamicKeyterms = buildDeepgramKeyterms({ mode: 'recruiter', resumeText: resumeSourceText });
+        startTelecomDeepgramSession(dynamicKeyterms);
 
         (async () => {
           if (callUserId && supabase) {
@@ -6323,12 +6488,13 @@ telecomWss.on('connection', (ws, req) => {
       } else if (data.event === 'media' && data.media && data.media.payload) {
         // Base64 mulaw payload from Twilio media stream
         const audioBuffer = Buffer.from(data.media.payload, 'base64');
+        if (!dgConnection && !telecomDgIsConnecting && !hasCallCleanedUp) {
+          startTelecomDeepgramSession();
+        }
         if (dgConnection && dgConnection.getReadyState() === 1) {
           dgConnection.send(audioBuffer);
-        } else if (dgConnection && dgConnection.getReadyState() === 0) {
-          if (pendingAudioQueue.length < 50) {
-            pendingAudioQueue.push(audioBuffer);
-          }
+        } else if (pendingAudioQueue.length < 50) {
+          pendingAudioQueue.push(audioBuffer);
         }
         // Forward audio chunk strictly to candidate's dedicated room
         const chunkPayload = {
@@ -7157,6 +7323,13 @@ wss.on('connection', async (ws, req) => {
     const myEpoch = ++dgSessionEpoch;
 
     try {
+      const hostCtx = authUser?.id ? userContextMap.get(authUser.id) : null;
+      const hostResumeText = [
+        hostCtx?.targetRole || '',
+        hostCtx?.compressedProfile || '',
+        hostCtx?.context || '',
+        hostCtx?.jobDescription || ''
+      ].filter(Boolean).join('\n');
       const dgOptions = {
         model: 'nova-3',
         language: 'en',
@@ -7168,7 +7341,7 @@ wss.on('connection', async (ws, req) => {
         encoding: 'linear16',
         sample_rate: clientSampleRate,
         channels: 1,
-        keyterm: CS_TECH_KEYTERMS,
+        keyterm: buildDeepgramKeyterms({ mode: currentCategory === 'recruiter' ? 'recruiter' : 'interview', resumeText: hostResumeText }),
       };
 
       // Only enable diarization if explicitly requested (?diarize=true)
@@ -8647,6 +8820,9 @@ module.exports = {
   validateAndNormalizeUSPhone,
   normalizePhoneNumber,
   autocorrectTechTerms,
+  buildDeepgramKeyterms,
+  extractResumeKeyterms,
+  RECRUITER_BASE_KEYTERMS,
   isIncompleteThought,
   isAmendmentContinuation,
   isTrailingOverlapOfPrevious,

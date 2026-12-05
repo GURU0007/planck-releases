@@ -218,4 +218,37 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
       liveRooms.delete(testRoomId);
     }
   });
+
+  await t.test('Deepgram Recruiter STT: dynamic resume keyterms (<=500 token cap) & 8kHz phonetic autocorrection', () => {
+    const {
+      buildDeepgramKeyterms,
+      extractResumeKeyterms,
+      autocorrectTechTerms
+    } = require('../server.js');
+
+    // 1. Dynamic resume tech extraction prioritizes candidate stack and stays safely under Nova-3 500-token cap
+    const sampleResume = 'Senior Full Stack Engineer with Angular, RxJS, Spring WebFlux, Snowflake, PySpark, ArgoCD, Datadog, and LangChain on AWS EKS.';
+    const extracted = extractResumeKeyterms(sampleResume);
+    assert.ok(extracted.includes('Angular'), 'Must extract Angular from resume');
+    assert.ok(extracted.includes('Spring WebFlux'), 'Must extract Spring WebFlux from resume');
+    assert.ok(extracted.includes('Snowflake'), 'Must extract Snowflake from resume');
+    assert.ok(extracted.includes('ArgoCD'), 'Must extract ArgoCD from resume');
+    assert.ok(extracted.includes('LangChain'), 'Must extract LangChain from resume');
+
+    const recruiterKeyterms = buildDeepgramKeyterms({ mode: 'recruiter', resumeText: sampleResume });
+    const estTokens = recruiterKeyterms.join(' ').split(/[\s/.-]+/).filter(Boolean).length;
+    assert.ok(estTokens <= 400, `Keyterm token count (${estTokens}) must stay safely under Deepgram Nova-3 500-token hard limit`);
+    assert.ok(recruiterKeyterms.includes('W2') && recruiterKeyterms.includes('C2C'), 'Recruiter keyterms must include screening terms');
+    assert.ok(recruiterKeyterms.indexOf('Snowflake') < recruiterKeyterms.indexOf('W2'), 'Resume stack terms must be prioritized ahead of base list');
+
+    // 2. 8kHz narrowband phone phonetic corrections work with full sentence context without false positives
+    assert.equal(autocorrectTechTerms('Have you used Spring Boot with GPA and high bernate?'), 'Have you used Spring Boot with JPA and Hibernate?');
+    assert.equal(autocorrectTechTerms('Do you deploy AWS easy to instances and S free buckets?'), 'Do you deploy AWS EC2 instances and S3 buckets?');
+    assert.equal(autocorrectTechTerms('Are you open to see to see or double you two?'), 'Are you open to C2C or W2?');
+    assert.equal(autocorrectTechTerms('We use graph cool, terror form, data dog, and my crow services.'), 'We use GraphQL, Terraform, Datadog, and microservices.');
+
+    // Context-gated safety: normal English must NOT be corrupted
+    assert.equal(autocorrectTechTerms('My college GPA was 3.9 and it is easy to learn.'), 'My college GPA was 3.9 and it is easy to learn.');
+    assert.equal(autocorrectTechTerms('Please read this email from Jason.'), 'Please read this email from Jason.');
+  });
 });
