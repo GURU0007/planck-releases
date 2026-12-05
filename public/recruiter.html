@@ -298,13 +298,7 @@
             <span class="text-[9px] font-mono bg-black/40 px-1.5 py-0.5 rounded-full text-emerald-200 border border-white/20 shrink-0 hidden xs:inline">Fast</span>
           </button>
 
-          <!-- 3. Mute/Unmute Mic Button (Visible during active 2-way browser voice calls) -->
-          <button id="callMuteBtn" type="button" onclick="toggleBrowserCallMute()" class="hidden py-3 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-emerald-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer shrink-0 min-h-[48px] border border-emerald-500/40 whitespace-nowrap" title="Mute / Unmute your voice to the recruiter">
-            <i data-lucide="mic" class="w-4 h-4 shrink-0"></i>
-            <span>Mic On</span>
-          </button>
-
-          <!-- 4. Single End Call Button (Active during calls on both Mobile and Web) -->
+          <!-- 3. Single End Call Button (Active during calls on both Mobile and Web) -->
           <button id="mobileBottomHangupBtn" type="button" onclick="hangupActiveCall()" class="hidden py-3 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/30 transition cursor-pointer shrink-0 min-h-[48px] border border-rose-400/40 animate-pulse whitespace-nowrap" title="End Phone Call">
             <i data-lucide="phone-off" class="w-4 h-4 shrink-0"></i>
             <span>End Call</span>
@@ -1985,34 +1979,6 @@
       return (~(sign | (exponent << 4) | mantissa)) & 0xFF;
     }
 
-    function updateBrowserCallMuteUI() {
-      const muteBtn = document.getElementById('callMuteBtn');
-      if (!muteBtn) return;
-      if (!isBrowserCallMicActive) {
-        muteBtn.classList.add('hidden');
-        return;
-      }
-      muteBtn.classList.remove('hidden');
-      if (isBrowserCallMicMuted) {
-        muteBtn.className = 'py-3 px-3.5 rounded-xl bg-amber-950/80 hover:bg-amber-900/80 active:scale-95 text-amber-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer shrink-0 min-h-[48px] border border-amber-500/60 whitespace-nowrap';
-        muteBtn.innerHTML = '<i data-lucide="mic-off" class="w-4 h-4 shrink-0"></i><span>Muted</span>';
-      } else {
-        muteBtn.className = 'py-3 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-emerald-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer shrink-0 min-h-[48px] border border-emerald-500/40 whitespace-nowrap';
-        muteBtn.innerHTML = '<i data-lucide="mic" class="w-4 h-4 shrink-0"></i><span>Mic On</span>';
-      }
-      if (window.lucide) lucide.createIcons();
-    }
-
-    function toggleBrowserCallMute() {
-      if (!isBrowserCallMicActive) return;
-      isBrowserCallMicMuted = !isBrowserCallMicMuted;
-      if (browserCallMicStream) {
-        browserCallMicStream.getAudioTracks().forEach(t => { t.enabled = !isBrowserCallMicMuted; });
-      }
-      updateBrowserCallMuteUI();
-    }
-    window.toggleBrowserCallMute = toggleBrowserCallMute;
-
     async function startBrowserVoiceReturn() {
       if (isBrowserCallMicActive || isOutboundCellBridgeCall) return;
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -2086,7 +2052,6 @@
 
         isBrowserCallMicActive = true;
         isBrowserCallMicMuted = false;
-        updateBrowserCallMuteUI();
         console.log(`[2-Way Browser Voice] Mic streaming 8kHz mulaw to recruiter (input ${inputRate}Hz, echoCancellation: ON)`);
       } catch (err) {
         console.warn('[2-Way Browser Voice Error]:', err?.message || err);
@@ -2121,7 +2086,6 @@
         browserCallMicStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
         browserCallMicStream = null;
       }
-      updateBrowserCallMuteUI();
     }
     window.addEventListener('beforeunload', stopBrowserVoiceReturn);
 

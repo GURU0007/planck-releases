@@ -119,7 +119,7 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
     assert.ok(recruiterHtml.includes('function startBrowserVoiceReturn'), 'recruiter.html must capture browser mic on inbound call answer');
     assert.ok(recruiterHtml.includes('echoCancellation: true'), 'Browser call mic must enable echoCancellation');
     assert.ok(recruiterHtml.includes("type: 'telecom_outbound_audio'"), 'Browser must stream mulaw frames as telecom_outbound_audio');
-    assert.ok(recruiterHtml.includes('id="callMuteBtn"'), 'Active call UI must expose Mute/Unmute button');
+    assert.ok(!recruiterHtml.includes('id="callMuteBtn"'), 'Mic On/Mute UI button must remain removed from recruiter bottom bar');
 
     const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     assert.ok(serverSrc.includes("parsed.type === 'telecom_outbound_audio'"), 'server.js must relay telecom_outbound_audio back to Twilio');
