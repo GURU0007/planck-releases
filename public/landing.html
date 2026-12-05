@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="overflow-x-hidden bg-slate-950" style="background-color: #020617; color-scheme: dark;">
+<html lang="en" class="overflow-x-hidden bg-slate-950" style="background-color: #09090b; color-scheme: dark;">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,7 +7,7 @@
   <!-- PWA Manifest & App Meta -->
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <meta name="theme-color" content="#020617">
+  <meta name="theme-color" content="#09090b">
   <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,9 +18,45 @@
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
+    // Vercel / Linear Monochrome Dark Palette (95% neutral obsidian/zinc/white + muted green strictly for live status)
+    const MONO_ZINC = {
+      50: '#fafafa',
+      100: '#f4f4f5',
+      200: '#e4e4e7',
+      300: '#d4d4d8',
+      400: '#a1a1aa',
+      500: '#71717a',
+      600: '#52525b',
+      700: '#3f3f46',
+      800: '#232327',
+      900: '#111113',
+      950: '#09090b'
+    };
+    const MONO_PLATINUM = {
+      50: '#fafafa',
+      100: '#f4f4f5',
+      200: '#e4e4e7',
+      300: '#e4e4e7',
+      400: '#d4d4d8',
+      500: '#a1a1aa',
+      600: '#27272a',
+      700: '#3f3f46',
+      800: '#232327',
+      900: '#161619',
+      950: '#0e0e11'
+    };
     tailwind.config = {
       theme: {
         extend: {
+          colors: {
+            slate: MONO_ZINC,
+            indigo: MONO_PLATINUM,
+            violet: MONO_PLATINUM,
+            purple: MONO_PLATINUM,
+            cyan: MONO_PLATINUM,
+            blue: MONO_PLATINUM,
+            teal: MONO_PLATINUM
+          },
           fontFamily: {
             sans: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
             mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
@@ -62,16 +98,16 @@
       animation: pulseGlow 6s ease-in-out infinite;
     }
 
-    /* Developer Code Syntax Highlighting Tokens */
-    .token-kw { color: #c084fc; font-weight: 600; }
-    .token-fn { color: #38bdf8; }
+    /* Developer Code Syntax Highlighting Tokens (Clean Monochrome + Soft Accents) */
+    .token-kw { color: #f4f4f5; font-weight: 600; }
+    .token-fn { color: #d4d4d8; }
     .token-str { color: #34d399; }
     .token-num { color: #fbbf24; }
-    .token-type { color: #818cf8; font-weight: 500; }
-    .token-com { color: #64748b; font-style: italic; }
-    .token-op { color: #f43f5e; }
+    .token-type { color: #a1a1aa; font-weight: 500; }
+    .token-com { color: #52525b; font-style: italic; }
+    .token-op { color: #a1a1aa; }
 
-    /* Refined Button & Glow Styling (Comfortable on Mobile Eyes) */
+    /* Refined Button & Glow Styling */
     .btn-sheen {
       position: relative;
     }
@@ -79,73 +115,67 @@
       display: none;
     }
 
-    /* Live Equalizer Wave Animation */
+    /* Live Equalizer Wave Animation (Crisp Silver/White) */
     @keyframes soundwaveBounce {
-      0%, 100% { height: 4px; opacity: 0.4; }
-      50% { height: 20px; opacity: 1; }
+      0%, 100% { height: 4px; opacity: 0.35; }
+      50% { height: 20px; opacity: 0.95; }
     }
     .wave-bar {
       width: 3px;
       border-radius: 9999px;
-      background: linear-gradient(to top, #06b6d4, #818cf8);
+      background: linear-gradient(to top, #52525b, #f4f4f5);
       animation: soundwaveBounce 1.2s ease-in-out infinite alternate;
     }
 
-    /* Glassmorphic Developer Cards */
+    /* Linear / Vercel Matte Carbon Cards */
     .dev-card {
-      background: rgba(15, 23, 42, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      transition: all 0.25s ease;
+      background: #111113;
+      border: 1px solid #232327;
+      transition: border-color 0.2s ease, background-color 0.2s ease;
     }
     .dev-card:hover {
-      border-color: rgba(99, 102, 241, 0.45);
-      box-shadow: 0 20px 40px -15px rgba(99, 102, 241, 0.15);
+      border-color: #3f3f46;
+      background: #141417;
     }
 
-    /* Pure Dark Background Guarantee for Mobile & Web */
+    /* Pure Matte Obsidian Background Guarantee for Mobile & Web */
     html, body {
-      background-color: #020617 !important;
+      background-color: #09090b !important;
       color-scheme: dark;
     }
 
-    /* Custom scrollbars (Dark Theme) */
+    /* Custom scrollbars (Monochrome Dark) */
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px;
     }
     ::-webkit-scrollbar-track {
-      background: #020617;
+      background: #09090b;
     }
     ::-webkit-scrollbar-thumb {
-      background: #334155;
+      background: #27272a;
       border-radius: 9999px;
     }
     ::-webkit-scrollbar-thumb:hover {
-      background: #475569;
+      background: #3f3f46;
     }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500 selection:text-white flex flex-col overflow-x-hidden">
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen selection:bg-white selection:text-black flex flex-col overflow-x-hidden">
 
-  <!-- Ambient Glow Gradients (Desktop only to keep mobile background pure dark #020617) -->
-  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0 hidden sm:block">
-    <div class="absolute -top-40 -left-40 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl glow-bg"></div>
-    <div class="absolute top-1/3 -right-40 w-96 h-96 bg-purple-600/20 rounded-full blur-3xl glow-bg" style="animation-delay: 2s;"></div>
-    <div class="absolute -bottom-40 left-1/3 w-96 h-96 bg-emerald-600/15 rounded-full blur-3xl glow-bg" style="animation-delay: 4s;"></div>
-  </div>
+  <!-- Linear-style subtle monochrome top spotlight & hairline architectural grid -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0" style="background: radial-gradient(ellipse 65% 34% at 50% 0%, rgba(255, 255, 255, 0.055), transparent 70%);"></div>
 
   <!-- TOP NAVIGATION BAR -->
-  <header class="relative z-20 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md sticky top-0 px-4 sm:px-8 py-3.5 flex items-center justify-between">
+  <header class="relative z-20 border-b border-slate-800 bg-slate-950/88 backdrop-blur-md sticky top-0 px-4 sm:px-8 py-3.5 flex items-center justify-between">
     <div class="flex items-center gap-6">
       <a href="/" class="flex items-center gap-2.5 group">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 via-indigo-600 to-purple-600 flex items-center justify-center shadow-lg shadow-cyan-500/25 group-hover:scale-105 transition-transform">
-          <i data-lucide="zap" class="w-5 h-5 text-white fill-white"></i>
+        <div class="w-8 h-8 rounded-lg bg-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+          <i data-lucide="zap" class="w-4 h-4 text-black fill-black"></i>
         </div>
         <div class="flex items-center">
-          <span class="text-lg font-black tracking-tight text-white">
-            planck<span class="text-cyan-400">.ai</span>
+          <span class="text-lg font-bold tracking-tight text-white">
+            planck<span class="text-slate-400 font-medium">.ai</span>
           </span>
         </div>
       </a>
@@ -192,8 +222,8 @@
       </div>
 
       <!-- Main Headline (Responsive font sizing for mobile screens) -->
-      <h1 class="text-2xl sm:text-5xl lg:text-7xl font-black tracking-tight text-white leading-[1.15] sm:leading-[1.08] mb-4 sm:mb-5">
-        The Real-Time AI Copilot for <span class="bg-gradient-to-r from-indigo-400 via-cyan-300 to-purple-400 bg-clip-text text-transparent">Recruiter Screens &amp; Technical Interviews</span>
+      <h1 class="text-2xl sm:text-5xl lg:text-7xl font-black tracking-tight text-white leading-[1.15] sm:leading-[1.06] mb-4 sm:mb-5">
+        The Real-Time AI Copilot for <span class="bg-gradient-to-b from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">Recruiter Screens &amp; Technical Interviews</span>
       </h1>
 
       <!-- Subtitle (Short, High-Impact Copy, Max 3 Lines on Mobile) -->
@@ -201,14 +231,14 @@
         Real-time spoken reference and live code solutions during recruiter phone screens and technical interviews. 100% private, distraction-free desktop HUD, zero setup.
       </p>
 
-      <!-- Hero Action CTA (Single High-Converting Primary Action) -->
+      <!-- Hero Action CTA (Single High-Converting Primary Action — Signature Vercel White Button) -->
       <div class="flex items-center justify-center w-full max-w-md mx-auto px-4 sm:px-0">
         <!-- Primary Claim / Launch Button -->
-        <button id="heroTrialCtaBtn" onclick="handleHeroTrialClick()" class="group relative w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 sm:px-9 h-12 rounded-xl bg-gradient-to-r from-indigo-500 via-indigo-600 to-violet-600 hover:from-indigo-400 hover:via-indigo-500 hover:to-violet-500 text-white font-semibold text-xs sm:text-sm tracking-wide shadow-lg shadow-indigo-600/30 hover:shadow-indigo-500/50 border border-indigo-400/40 hover:border-indigo-300/70 transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap">
-          <i id="heroBannerIcon" data-lucide="zap" class="w-4 h-4 text-indigo-200 group-hover:scale-110 transition-transform"></i>
-          <span id="heroBannerBtnText" class="whitespace-nowrap font-semibold">Claim 20 Free Minutes</span>
+        <button id="heroTrialCtaBtn" onclick="handleHeroTrialClick()" class="group relative w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 sm:px-9 h-12 rounded-xl bg-white hover:bg-slate-200 text-black font-bold text-xs sm:text-sm tracking-tight shadow-[0_0_24px_rgba(255,255,255,0.12)] border border-white transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap">
+          <i id="heroBannerIcon" data-lucide="zap" class="w-4 h-4 text-black fill-black group-hover:scale-110 transition-transform"></i>
+          <span id="heroBannerBtnText" class="whitespace-nowrap font-bold">Claim 20 Free Minutes</span>
           <span id="heroBannerBtnTextMobile" class="hidden"></span>
-          <i data-lucide="arrow-right" class="w-4 h-4 text-indigo-200 group-hover:translate-x-1 transition-transform"></i>
+          <i data-lucide="arrow-right" class="w-4 h-4 text-black group-hover:translate-x-1 transition-transform"></i>
         </button>
       </div>
 
@@ -951,10 +981,10 @@
           </button>
         </div>
 
-        <!-- PRO CARD (FEATURED) -->
-        <div id="landingCard_pro" class="flex bg-gradient-to-b from-indigo-950/70 to-slate-900/90 border-2 border-indigo-500 shadow-2xl shadow-indigo-600/25 rounded-3xl p-6 sm:p-7 flex-col justify-between relative transform md:-translate-y-2 transition">
-          <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-[11px] font-black uppercase tracking-wider px-3.5 py-0.5 rounded-full shadow-lg">
-            🔥 Most Popular • 67% Off
+        <!-- PRO CARD (FEATURED — Crisp White Border & High-Contrast White CTA) -->
+        <div id="landingCard_pro" class="flex bg-slate-900 border border-white/25 shadow-2xl shadow-black/70 rounded-3xl p-6 sm:p-7 flex-col justify-between relative transform md:-translate-y-2 transition">
+          <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-white text-black text-[11px] font-black uppercase tracking-wider px-3.5 py-0.5 rounded-full shadow-md">
+            Most Popular • 67% Off
           </div>
 
           <div>
@@ -1003,9 +1033,9 @@
             </div>
           </div>
 
-          <button id="landingPricingBtn_pro" onclick="window.PlanckAuth.upgradePlan('pro')" class="mt-8 w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 active:scale-95 text-white font-extrabold text-xs transition shadow-lg shadow-indigo-600/35 cursor-pointer flex items-center justify-center gap-2">
+          <button id="landingPricingBtn_pro" onclick="window.PlanckAuth.upgradePlan('pro')" class="mt-8 w-full py-3.5 px-4 rounded-xl bg-white hover:bg-slate-200 active:scale-95 text-black font-extrabold text-xs transition shadow-md cursor-pointer flex items-center justify-center gap-2">
             <span>Upgrade to Pro ($29.99)</span>
-            <i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>
+            <i data-lucide="zap" class="w-3.5 h-3.5 text-black fill-black"></i>
           </button>
         </div>
 
@@ -1053,7 +1083,7 @@
             </div>
           </div>
 
-          <button id="landingPricingBtn_elite" onclick="window.PlanckAuth.upgradePlan('elite')" class="mt-8 w-full py-3 px-4 rounded-xl bg-purple-700 hover:bg-purple-600 active:scale-95 text-white font-bold text-xs transition shadow-md cursor-pointer flex items-center justify-center gap-2">
+          <button id="landingPricingBtn_elite" onclick="window.PlanckAuth.upgradePlan('elite')" class="mt-8 w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 active:scale-95 text-white font-bold text-xs transition shadow-md cursor-pointer flex items-center justify-center gap-2">
             <span>Get Elite Plan ($39.99)</span>
             <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
           </button>
