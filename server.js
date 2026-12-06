@@ -1141,12 +1141,12 @@ app.get(['/app', '/index.html'], (req, res) => {
 // STEP 1: EPHEMERAL DEEPGRAM TOKEN ENDPOINT (Direct Browser Audio Streaming)
 // ========================================================
 app.get('/api/deepgram/token', requirePaidSubscriber, async (req, res) => {
-  const deepgramApiKey = process.env.DEEPGRAM_API_KEY;
+  const deepgramApiKey = (process.env.DEEPGRAM_API_KEY || '').trim();
   if (!deepgramApiKey || deepgramApiKey === 'YOUR_DEEPGRAM_API_KEY') {
     return res.json({ ok: false, direct: false, fallback: true, message: 'Deepgram API key not configured' });
   }
 
-  const projectId = process.env.DEEPGRAM_PROJECT_ID;
+  const projectId = (process.env.DEEPGRAM_PROJECT_ID || '').trim();
   if (!projectId) {
     // If DEEPGRAM_PROJECT_ID is not configured, gracefully use server WebSocket relay
     return res.json({ ok: true, direct: false, fallback: true, message: 'Server relay mode active' });
@@ -1161,7 +1161,7 @@ app.get('/api/deepgram/token', requirePaidSubscriber, async (req, res) => {
     });
 
     if (error || !result?.key) {
-      console.warn('[Deepgram Ephemeral Key] Notice: Master key does not have admin scope to mint child keys. Gracefully using server WS relay:', error?.message || 'No key');
+      console.warn('[Deepgram Ephemeral Key] Falling back to server WS relay:', error?.message || 'No key');
       return res.json({ ok: true, direct: false, fallback: true, message: 'Server relay mode active' });
     }
 
@@ -6409,7 +6409,7 @@ telecomWss.on('connection', (ws, req) => {
     masterCerebras.warmup();
   }
 
-  const deepgramApiKey = process.env.DEEPGRAM_API_KEY;
+  const deepgramApiKey = (process.env.DEEPGRAM_API_KEY || '').trim();
   const groqApiKey = process.env.GROQ_API_KEY;
   if (!deepgramApiKey) {
     console.error('[Telecom Stream] Missing DEEPGRAM_API_KEY');
@@ -7740,7 +7740,7 @@ wss.on('connection', async (ws, req) => {
     count: room.spectators.size
   }));
 
-  const deepgramApiKey = process.env.DEEPGRAM_API_KEY;
+  const deepgramApiKey = (process.env.DEEPGRAM_API_KEY || '').trim();
   const groqApiKey = process.env.GROQ_API_KEY;
 
   if (!deepgramApiKey || deepgramApiKey === 'YOUR_DEEPGRAM_API_KEY') {

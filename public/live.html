@@ -4148,22 +4148,101 @@
 
     let directDgWs = null;
     let isDirectDgReady = false;
+    let directDgPending = false;
+    let pendingDirectPcm = [];
+    let directDgTokenController = null;
+    let directDgConnectTimer = null;
     let lastAudioTickSent = 0;
 
     function setupLiveAudioProcessing(sourceType = 'tab') {
       if (!liveAudioCtx || !liveAudioStream) return;
       const source = liveAudioCtx.createMediaStreamSource(liveAudioStream);
 
-      // Attempt Direct Deepgram Streaming (Zero Server Audio Bandwidth)
-      fetch('/api/deepgram/token')
-        .then(r => r.json())
+      // Hold initial PCM briefly during Direct STT handshake so we don't trigger a duplicate server-side Deepgram socket
+      directDgPending = true;
+      isDirectDgReady = false;
+      pendingDirectPcm = [];
+      if (directDgTokenController) {
+        try { directDgTokenController.abort(); } catch (e) {}
+      }
+      if (directDgConnectTimer) {
+        clearTimeout(directDgConnectTimer);
+        directDgConnectTimer = null;
+      }
+
+      const fallbackToServerRelay = (reason) => {
+        if (!directDgPending) return;
+        directDgPending = false;
+        isDirectDgReady = false;
+        if (directDgConnectTimer) {
+          clearTimeout(directDgConnectTimer);
+          directDgConnectTimer = null;
+        }
+        console.log(`[Live Capture] Server WebSocket relay active${reason ? ` (${reason})` : ''}`);
+        if (isCapturingAudio && liveHostWs && liveHostWs.readyState === WebSocket.OPEN && pendingDirectPcm.length > 0) {
+          for (const buf of pendingDirectPcm) {
+            try { liveHostWs.send(buf); } catch (e) {}
+          }
+        }
+        pendingDirectPcm = [];
+      };
+
+      // Attempt Direct Deepgram Streaming (Zero Server Audio Bandwidth) with strict 3.5s timeout
+      directDgTokenController = new AbortController();
+      const tokenTimeoutId = setTimeout(() => {
+        try { directDgTokenController.abort(); } catch (e) {}
+      }, 3500);
+
+      fetch('/api/deepgram/token', { signal: directDgTokenController.signal })
+        .then(r => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        })
         .then(res => {
+          clearTimeout(tokenTimeoutId);
+          if (!isCapturingAudio || !liveAudioCtx) {
+            directDgPending = false;
+            pendingDirectPcm = [];
+            return;
+          }
           if (res.ok && res.direct && res.token) {
             console.log('[Live Capture] Connecting direct to Deepgram Nova-3 (Low-Latency Interim Streaming)...');
             const dgUrl = `wss://api.deepgram.com/v1/listen?model=nova-3&language=en&smart_format=true&punctuate=true&interim_results=true&endpointing=220&encoding=linear16&sample_rate=${liveAudioCtx.sampleRate}`;
             directDgWs = new WebSocket(dgUrl, ['token', res.token]);
+            directDgConnectTimer = setTimeout(() => {
+              if (directDgPending) {
+                try {
+                  if (directDgWs) {
+                    directDgWs.onopen = null;
+                    directDgWs.onerror = null;
+                    directDgWs.onclose = null;
+                    directDgWs.close();
+                  }
+                } catch (e) {}
+                directDgWs = null;
+                fallbackToServerRelay('direct WS handshake timeout');
+              }
+            }, 3000);
             directDgWs.onopen = () => {
+              if (directDgConnectTimer) {
+                clearTimeout(directDgConnectTimer);
+                directDgConnectTimer = null;
+              }
+              if (!isCapturingAudio) {
+                directDgPending = false;
+                pendingDirectPcm = [];
+                try { directDgWs.close(); } catch (e) {}
+                directDgWs = null;
+                return;
+              }
+              directDgPending = false;
               isDirectDgReady = true;
+              if (pendingDirectPcm.length > 0) {
+                for (const buf of pendingDirectPcm) {
+                  try { directDgWs.send(buf); } catch (e) {}
+                }
+                pendingDirectPcm = [];
+              }
               console.log('[Live Capture] Direct Deepgram Nova-3 WebSocket ready!');
             };
             directDgWs.onmessage = (e) => {
@@ -4189,17 +4268,26 @@
             };
             directDgWs.onerror = (err) => {
               console.warn('[Direct Deepgram Warning] Reverting to server relay:', err);
-              isDirectDgReady = false;
+              if (directDgPending) {
+                fallbackToServerRelay('direct WS error');
+              } else {
+                isDirectDgReady = false;
+              }
             };
             directDgWs.onclose = () => {
-              isDirectDgReady = false;
+              if (directDgPending) {
+                fallbackToServerRelay('direct WS closed before ready');
+              } else {
+                isDirectDgReady = false;
+              }
             };
           } else {
-            console.log('[Live Capture] Server WebSocket relay active');
+            fallbackToServerRelay(res.message || 'direct mode disabled');
           }
         })
-        .catch(() => {
-          console.log('[Live Capture] Server relay active');
+        .catch((err) => {
+          clearTimeout(tokenTimeoutId);
+          fallbackToServerRelay(err?.name === 'AbortError' ? 'token timeout 3.5s' : (err?.message || 'token fetch failed'));
         });
 
       // Show live audio meter in Question Card
@@ -4255,6 +4343,10 @@
             const elapsed = Math.floor((now - (liveCaptureStartTime || now)) / 1000);
             liveHostWs.send(JSON.stringify({ type: 'audio_active_tick', elapsedSec: elapsed }));
           }
+        } else if (directDgPending) {
+          // Buffer briefly while Direct STT handshake completes (~300-500ms, capped at ~3.4s)
+          if (pendingDirectPcm.length >= 160) pendingDirectPcm.shift();
+          pendingDirectPcm.push(pcm16.buffer);
         } else {
           // Graceful fallback to server WebSocket audio relay
           liveHostWs.send(pcm16.buffer);
@@ -4344,6 +4436,16 @@
         try { liveHostWs.close(); } catch (e) {}
         liveHostWs = null;
       }
+      if (directDgTokenController) {
+        try { directDgTokenController.abort(); } catch (e) {}
+        directDgTokenController = null;
+      }
+      if (directDgConnectTimer) {
+        clearTimeout(directDgConnectTimer);
+        directDgConnectTimer = null;
+      }
+      directDgPending = false;
+      pendingDirectPcm = [];
       if (directDgWs) {
         try {
           directDgWs.onopen = null;
