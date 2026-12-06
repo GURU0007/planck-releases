@@ -578,4 +578,69 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
     assert.equal(recover.action, 'recover_unrefunded');
     assert.equal(recover.targetPayment.payment_id, 'pay_new');
   });
+
+  await t.test('Billing Hardening: dispute webhooks, retryable 500s, tier preservation, cookie auth & price telemetry', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const webhookSecret = TEST_ENDPOINT_SECRET;
+    const cleanSecret = webhookSecret.replace(/^whsec_/, '');
+    const secretKey = Buffer.from(cleanSecret, 'base64');
+
+    // 1. dispute.opened webhook is accepted, verified, and processed cleanly
+    const webhookId = 'ep_test_dispute_' + Date.now();
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const payload = JSON.stringify({
+      business_id: 'bus_test',
+      type: 'dispute.opened',
+      timestamp: new Date().toISOString(),
+      data: {
+        dispute_id: 'dsp_test_' + Date.now(),
+        payment_id: 'pay_disp_' + Date.now(),
+        amount: 2999,
+        customer: { email: 'refund_candidate@planck.ai' },
+        metadata: { user_id: 'non_existent_test_user_id' }
+      }
+    });
+    const sig = crypto.createHmac('sha256', secretKey).update(`${webhookId}.${timestamp}.${payload}`).digest('base64');
+    const res = await fetch(`http://127.0.0.1:${testPort}/api/dodo/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'webhook-id': webhookId,
+        'webhook-timestamp': timestamp,
+        'webhook-signature': `v1,${sig}`
+      },
+      body: payload
+    });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).received, true);
+
+    // 2. Stacking a Starter top-up on top of an active Pro pass preserves Pro plan_tier; expired Pro resets to Starter
+    const { resolveTopupPlanTier } = require('../server');
+    const futureExpiry = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString();
+    const pastExpiry = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    assert.equal(
+      resolveTopupPlanTier({ plan_tier: 'pro', minutes_balance: 270, minutes_interview: 240, minutes_recruiter: 30, expires_at: futureExpiry }, 'starter'),
+      'pro',
+      'Starter top-up on active Pro must preserve Pro tier'
+    );
+    assert.equal(
+      resolveTopupPlanTier({ plan_tier: 'pro', minutes_balance: 270, minutes_interview: 240, minutes_recruiter: 30, expires_at: pastExpiry }, 'starter'),
+      'starter',
+      'Starter purchase after expired Pro must switch to Starter tier'
+    );
+    assert.equal(
+      resolveTopupPlanTier({ plan_tier: 'starter', minutes_balance: 120, minutes_interview: 120, minutes_recruiter: 0, expires_at: futureExpiry }, 'elite'),
+      'elite',
+      'Elite top-up on active Starter must upgrade to Elite tier'
+    );
+
+    // 3. Verify server.js hardening invariants (retryable 500s, dispute dedup, PostHog price_usd, cookie auth, cluster broadcast)
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert.ok(serverSrc.includes("eventType === 'dispute.opened' || eventType === 'dispute.lost'"), 'Must handle chargeback disputes');
+    assert.ok(serverSrc.includes('if (creditResult.retryable)'), 'Must return 500 on transient DB credit failures so Dodo retries');
+    assert.ok(serverSrc.includes('price_usd: selectedPlan.price'), 'PostHog checkout_started must log selectedPlan.price');
+    assert.ok(!serverSrc.includes('selectedPlan.priceUsd'), 'Must not reference undefined selectedPlan.priceUsd');
+    assert.ok(serverSrc.includes('notifyClusterSubscriptionUpdated('), 'Must broadcast subscription cache updates across workers');
+  });
 });

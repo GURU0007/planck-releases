@@ -4459,6 +4459,28 @@ function verifyDodoWebhookSignature(rawBody, headers, secret) {
   return false;
 }
 
+const PLAN_TIER_RANK = { free: 0, starter: 1, pro: 2, elite: 3 };
+
+function resolveTopupPlanTier(currentSub, incomingTier) {
+  const nextTier = String(incomingTier || 'pro').toLowerCase();
+  if (!currentSub) return nextTier;
+  const eff = resolveEffectiveBalances(currentSub);
+  const prevTier = String(currentSub.plan_tier || 'free').toLowerCase();
+  if (!eff.isExpired && eff.total > 0 && (PLAN_TIER_RANK[prevTier] || 0) > (PLAN_TIER_RANK[nextTier] || 0)) {
+    return prevTier;
+  }
+  return nextTier;
+}
+
+function notifyClusterSubscriptionUpdated(userId, sub) {
+  if (!userId || !sub) return;
+  if (cluster.isWorker && typeof process.send === 'function') {
+    try {
+      process.send({ type: 'planck:subscription_updated', userId, sub });
+    } catch (e) {}
+  }
+}
+
 // Reusable, idempotent, race-safe subscription credit helper for Dodo Payments
 async function applyDodoCredit({
   userId,
@@ -4608,8 +4630,11 @@ async function applyDodoCredit({
     const newTotalGranted = prevEff.isExpired ? totalGrant : ((currentSub?.total_minutes_granted || 0) + totalGrant);
     const newExpiresAt = new Date(Date.now() + PASS_VALIDITY_MS).toISOString();
 
+    // Preserve highest active tier when stacking a lower-tier top-up (e.g., Starter top-up while on active Pro/Elite)
+    const effectivePlanTier = resolveTopupPlanTier(currentSub, planTier);
+
     const updatedSubData = {
-      plan_tier: planTier,
+      plan_tier: effectivePlanTier,
       minutes_balance: newMinutes,
       minutes_interview: newInterview,
       minutes_recruiter: newRecruiter,
@@ -4673,7 +4698,7 @@ async function applyDodoCredit({
 
     if (updateErr) {
       console.error(`[Dodo Credit Supabase Error]:`, updateErr.message);
-      return { ok: false, error: updateErr.message };
+      return { ok: false, retryable: true, error: updateErr.message };
     }
 
     // 3. Log persistent audit ledger row
@@ -4698,8 +4723,10 @@ async function applyDodoCredit({
     }
 
     pendingSubscriptionUpdates.delete(subUserId);
-    userSubscriptionCache.set(subUserId, { sub: { ...(finalSub || updatedSubData) }, timestamp: Date.now() });
-    console.log(`[Dodo Credit Success via ${source}] Credited ${minutesToGrant}m to user ${subUserId} (New Total: ${newMinutes}m, Plan: ${planTier})`);
+    const cachedSubSnapshot = { ...(finalSub || updatedSubData) };
+    userSubscriptionCache.set(subUserId, { sub: cachedSubSnapshot, timestamp: Date.now() });
+    notifyClusterSubscriptionUpdated(subUserId, cachedSubSnapshot);
+    console.log(`[Dodo Credit Success via ${source}] Credited ${minutesToGrant}m to user ${subUserId} (New Total: ${newMinutes}m, Plan: ${effectivePlanTier})`);
     posthog.capture(subUserId, 'pass_purchased', {
       plan_tier: planTier,
       minutes_granted: minutesToGrant,
@@ -4719,10 +4746,10 @@ async function applyDodoCredit({
 // POST /api/subscription/upgrade and /api/subscription/checkout
 app.post(['/api/subscription/upgrade', '/api/subscription/checkout'], async (req, res) => {
   try {
-    const token = req.cookies?.planck_auth_token ||
+    const token = req.cookies?.auth_token || req.cookies?.planck_auth_token ||
       (req.headers.authorization && req.headers.authorization.startsWith('Bearer ') ? req.headers.authorization.split(' ')[1] : null) ||
       req.body?.token;
-    const refreshToken = req.cookies?.planck_refresh_token || req.headers['x-refresh-token'] || req.body?.refreshToken;
+    const refreshToken = req.cookies?.refresh_token || req.cookies?.planck_refresh_token || req.headers['x-refresh-token'] || req.body?.refreshToken;
 
     const authData = await getAuthenticatedUser(token, refreshToken);
     if (!authData || !authData.user) {
@@ -4808,7 +4835,7 @@ app.post(['/api/subscription/upgrade', '/api/subscription/checkout'], async (req
     console.log(`[Dodo Checkout Created] User ${authData.user.id} (${authData.user.email}) -> ${selectedPlan.name} (${selectedPlan.tier})`);
     posthog.capture(authData.user.id, 'checkout_started', {
       plan_tier: selectedPlan.tier,
-      price_usd: selectedPlan.priceUsd
+      price_usd: selectedPlan.price
     });
     return res.json({
       ok: true,
@@ -4824,13 +4851,13 @@ app.post(['/api/subscription/upgrade', '/api/subscription/checkout'], async (req
   }
 });
 
-// POST /api/subscription/cancel-auto-renewal (Cancels future recurring monthly debits without issuing refunds)
+// POST /api/subscription/cancel-auto-renewal (Legacy endpoint; all current passes are one-time non-renewing 30-day passes)
 app.post(['/api/subscription/cancel-auto-renewal', '/api/subscription/cancel'], async (req, res) => {
   try {
-    const token = req.cookies?.auth_token ||
+    const token = req.cookies?.auth_token || req.cookies?.planck_auth_token ||
       (req.headers.authorization && req.headers.authorization.startsWith('Bearer ') ? req.headers.authorization.split(' ')[1] : null) ||
       req.body?.token;
-    const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'] || req.body?.refreshToken;
+    const refreshToken = req.cookies?.refresh_token || req.cookies?.planck_refresh_token || req.headers['x-refresh-token'] || req.body?.refreshToken;
 
     const authData = await getAuthenticatedUser(token, refreshToken);
     if (!authData || !authData.user) {
@@ -5112,15 +5139,17 @@ app.post('/api/subscription/sync', async (req, res) => {
         .update(repointedData)
         .eq('user_id', userId);
 
+      const repointedSub = { ...currentSub, ...repointedData };
       userSubscriptionCache.set(userId, {
-        sub: { ...currentSub, ...repointedData },
+        sub: repointedSub,
         timestamp: Date.now()
       });
+      notifyClusterSubscriptionUpdated(userId, repointedSub);
 
       return res.json({
         ok: true,
         reconciled: false,
-        subscription: { ...currentSub, ...repointedData }
+        subscription: repointedSub
       });
     }
 
@@ -5157,16 +5186,18 @@ app.post('/api/subscription/sync', async (req, res) => {
         });
       } catch (tErr) {}
 
+      const revertedSub = { ...currentSub, ...updatedData };
       userSubscriptionCache.set(userId, {
-        sub: { ...currentSub, ...updatedData },
+        sub: revertedSub,
         timestamp: Date.now()
       });
+      notifyClusterSubscriptionUpdated(userId, revertedSub);
 
       return res.json({
         ok: true,
         reconciled: true,
         message: 'Account synchronized with refund status: Reverted to 0 minutes',
-        subscription: { ...currentSub, ...updatedData }
+        subscription: revertedSub
       });
     }
 
@@ -5300,8 +5331,13 @@ app.post('/api/dodo/webhook', async (req, res) => {
 
       if (!creditResult.ok) {
         console.error(`[Dodo Webhook Credit Failure]:`, creditResult.error);
+        if (creditResult.retryable) {
+          // Return 500 without marking webhookId processed so Dodo automatically retries after transient DB failure
+          return res.status(500).json({ error: 'Transient credit persistence failure; please retry' });
+        }
       }
-    } else if (eventType === 'refund.succeeded') {
+    } else if (eventType === 'refund.succeeded' || eventType === 'dispute.opened' || eventType === 'dispute.lost') {
+      const isDisputeEvent = eventType === 'dispute.opened' || eventType === 'dispute.lost';
       let metadata = eventData.metadata || {};
       let targetUserId = metadata.user_id;
       let targetEmail = eventData.customer?.email || metadata.user_email;
@@ -5309,7 +5345,7 @@ app.post('/api/dodo/webhook', async (req, res) => {
       let originalTotalAmount = null;
 
       // Always fetch original payment when payment_id is present so we get authoritative total_amount + bucket metadata
-      // (Prevents partial refunds from being misclassified as full refunds when refund webhook carries metadata)
+      // (Prevents partial refunds/disputes from being misclassified as full refunds when webhook carries metadata)
       if (eventData.payment_id && DODO_ID_SAFE_REGEX.test(String(eventData.payment_id))) {
         try {
           const apiKey = getDodoApiKey();
@@ -5333,7 +5369,7 @@ app.post('/api/dodo/webhook', async (req, res) => {
             }
           }
         } catch (fetchErr) {
-          console.warn('[Dodo Webhook] Could not fetch original payment for refund:', fetchErr.message);
+          console.warn(`[Dodo Webhook] Could not fetch original payment for ${eventType}:`, fetchErr.message);
         }
       }
 
@@ -5362,32 +5398,34 @@ app.post('/api/dodo/webhook', async (req, res) => {
           }
 
           if (subUserId && isValidUuid(subUserId)) {
-            // Persistent refund idempotency guard across server restarts
-            const refundDedupKeys = [eventData.refund_id, webhookId].filter(Boolean);
-            let refundAlreadyProcessed = false;
-            if (refundDedupKeys.length > 0) {
+            // Persistent refund/dispute idempotency guard across server restarts
+            // Deduplicating on dispute_id across dispute.opened + dispute.lost guarantees a single deduction per chargeback
+            const reversalDedupKeys = [eventData.dispute_id, eventData.refund_id, webhookId].filter(Boolean);
+            let reversalAlreadyProcessed = false;
+            if (reversalDedupKeys.length > 0) {
               try {
-                const { data: existingRefundTx } = await supabase
+                const { data: existingReversalTx } = await supabase
                   .from('credit_transactions')
                   .select('id, session_id')
                   .eq('user_id', subUserId)
-                  .eq('transaction_type', 'subscription_refund')
-                  .in('session_id', refundDedupKeys)
+                  .in('transaction_type', ['subscription_refund', 'subscription_dispute'])
+                  .in('session_id', reversalDedupKeys)
                   .limit(1)
                   .maybeSingle();
-                if (existingRefundTx) {
-                  refundAlreadyProcessed = true;
-                  console.log(`[Dodo Webhook Refund Idempotent] Refund ${existingRefundTx.session_id} already deducted for user ${subUserId}.`);
+                if (existingReversalTx) {
+                  reversalAlreadyProcessed = true;
+                  console.log(`[Dodo Webhook ${eventType} Idempotent] Reversal ${existingReversalTx.session_id} already deducted for user ${subUserId}.`);
                 }
               } catch (refCheckErr) {}
             }
 
-            if (!refundAlreadyProcessed) {
-              const { data: currentSub } = await supabase
+            if (!reversalAlreadyProcessed) {
+              const { data: currentSub, error: subReadErr } = await supabase
                 .from('user_subscriptions')
                 .select('*')
                 .eq('user_id', subUserId)
                 .maybeSingle();
+              if (subReadErr) throw new Error(`Supabase subscription read failed: ${subReadErr.message}`);
 
               const refundCalc = computeDodoRefundDeduction({
                 currentSub,
@@ -5423,7 +5461,7 @@ app.post('/api/dodo/webhook', async (req, res) => {
                 updatedData.dodo_payment_id = null;
                 updatedData.stripe_subscription_id = null;
               } else if (refundCalc.isFullRefund && eventData.payment_id && currentSub?.dodo_payment_id === eventData.payment_id) {
-                // Never leave dodo_payment_id pointing at a fully refunded top-up while earlier paid passes remain active
+                // Never leave dodo_payment_id pointing at a fully refunded/disputed top-up while earlier paid passes remain active
                 updatedData.dodo_payment_id = null;
                 if (currentSub.dodo_subscription_id === eventData.payment_id) {
                   updatedData.dodo_subscription_id = null;
@@ -5433,35 +5471,54 @@ app.post('/api/dodo/webhook', async (req, res) => {
                 }
               }
 
-              await supabase
+              const { error: subUpdateErr } = await supabase
                 .from('user_subscriptions')
                 .update(updatedData)
                 .eq('user_id', subUserId);
+              if (subUpdateErr) throw new Error(`Supabase subscription update failed: ${subUpdateErr.message}`);
 
               pendingSubscriptionUpdates.delete(subUserId);
+              const updatedSubSnap = { ...(currentSub || {}), ...updatedData };
               userSubscriptionCache.set(subUserId, {
-                sub: { ...(currentSub || {}), ...updatedData },
+                sub: updatedSubSnap,
                 timestamp: Date.now()
               });
+              notifyClusterSubscriptionUpdated(subUserId, updatedSubSnap);
+
+              const txType = isDisputeEvent ? 'subscription_dispute' : 'subscription_refund';
+              const txSessionId = (isDisputeEvent ? eventData.dispute_id : eventData.refund_id) ||
+                webhookId || eventData.payment_id || `${isDisputeEvent ? 'dispute' : 'refund'}_${Date.now()}`;
+              const txLabel = isDisputeEvent ? `Chargeback (${eventType})` : 'Refund processed';
 
               try {
                 await supabase.from('credit_transactions').insert({
                   user_id: subUserId,
                   amount_minutes: -minutesToDeduct,
                   balance_after: finalBalance,
-                  transaction_type: 'subscription_refund',
-                  session_id: eventData.refund_id || webhookId || eventData.payment_id || `refund_${Date.now()}`,
-                  description: `Refund processed: ${minutesToDeduct}m deducted (${deductInterview}m interview, ${deductRecruiter}m recruiter; Plan: ${remainingTier})`
+                  transaction_type: txType,
+                  session_id: txSessionId,
+                  description: `${txLabel}: ${minutesToDeduct}m deducted (${deductInterview}m interview, ${deductRecruiter}m recruiter; Plan: ${remainingTier})`
                 });
               } catch (tErr) {}
 
-              console.log(`[Dodo Webhook Refund] Deducted ${minutesToDeduct}m (${deductInterview}i + ${deductRecruiter}r) from user ${subUserId} (Balance: ${prevBalance}m -> ${finalBalance}m [${finalInterview}i + ${finalRecruiter}r], Plan: ${remainingTier})`);
+              posthog.capture(subUserId, isDisputeEvent ? 'chargeback_processed' : 'refund_processed', {
+                event_type: eventType,
+                minutes_deducted: minutesToDeduct,
+                interview_deducted: deductInterview,
+                recruiter_deducted: deductRecruiter,
+                remaining_balance: finalBalance,
+                remaining_tier: remainingTier
+              });
+
+              console.log(`[Dodo Webhook ${eventType}] Deducted ${minutesToDeduct}m (${deductInterview}i + ${deductRecruiter}r) from user ${subUserId} (Balance: ${prevBalance}m -> ${finalBalance}m [${finalInterview}i + ${finalRecruiter}r], Plan: ${remainingTier})`);
             }
           } else {
-            console.warn(`[Dodo Webhook Refund] Could not resolve user_id for refund: email=${targetEmail}`);
+            console.warn(`[Dodo Webhook ${eventType}] Could not resolve user_id: email=${targetEmail}`);
           }
         } catch (rErr) {
-          console.error('[Dodo Webhook Refund Exception]:', rErr);
+          console.error(`[Dodo Webhook ${eventType} Exception]:`, rErr);
+          // Return 500 without marking webhookId processed so Dodo automatically retries after transient DB failure
+          return res.status(500).json({ error: `Transient ${eventType} persistence failure; please retry` });
         }
       }
     } else if (eventType === 'subscription.cancelled' || eventType === 'subscription.expired') {
@@ -10248,6 +10305,7 @@ module.exports = {
   createTwilioOutboundPacer,
   computeDodoRefundDeduction,
   evaluateSubscriptionSyncState,
+  resolveTopupPlanTier,
   listAllSupabaseUsers,
   findSupabaseUserByEmail,
   verifySubscriberEligibility,
