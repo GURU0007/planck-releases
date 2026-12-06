@@ -4312,7 +4312,7 @@ app.get('/api/subscription/plans', (req, res) => {
 // ========================================================
 const DODO_PRODUCTS = {
   starter: {
-    productId: process.env.DODO_PRODUCT_STARTER || 'pdt_0NsaHPk6SrRxyCSglkFtE',
+    productId: process.env.DODO_PRODUCT_STARTER || 'pdt_0NtTaVddOgSllKB1nhg1J',
     minutes: 120,
     interviewMinutes: 120,
     recruiterMinutes: 0,
@@ -4322,7 +4322,7 @@ const DODO_PRODUCTS = {
     name: 'Starter Pass'
   },
   pro: {
-    productId: process.env.DODO_PRODUCT_PRO || 'pdt_0NsaHUy7y45VmyzHbcERG',
+    productId: process.env.DODO_PRODUCT_PRO || 'pdt_0NtTaViAS2WDeXHOs46W7',
     minutes: 270,
     interviewMinutes: 240,
     recruiterMinutes: 30,
@@ -4332,7 +4332,7 @@ const DODO_PRODUCTS = {
     name: 'Pro Pass'
   },
   elite: {
-    productId: process.env.DODO_PRODUCT_ELITE || 'pdt_0NsaHV4QWSpRTleJPksCX',
+    productId: process.env.DODO_PRODUCT_ELITE || 'pdt_0NtTaVn8gcoLZTIp0qhjm',
     minutes: 420,
     interviewMinutes: 360,
     recruiterMinutes: 60,
