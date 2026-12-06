@@ -49,17 +49,22 @@
   }
 
   function stripHtml(str) {
-    return String(str || '')
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/p>/gi, '\n\n')
-      .replace(/<[^>]*>/g, '')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
+    const raw = String(str || '');
+    // Preserve fenced code blocks verbatim so Java/C++/TS generics (<TreeNode>) and `<` comparisons are never stripped as HTML tags!
+    const parts = raw.split(/(```[\s\S]*?```)/g);
+    const cleaned = parts.map((part, idx) => {
+      if (idx % 2 === 1) return part; // Inside ```...``` code block — keep intact
+      return part
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/p>/gi, '\n\n')
+        .replace(/<\/?(?:p|div|span|strong|em|b|i|u|ul|ol|li|pre|code|h[1-6]|hr|table|thead|tbody|tr|th|td|svg|path|a|blockquote)\b[^>]*>/gi, '')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'");
+    }).join('');
+    return cleaned.replace(/\n{3,}/g, '\n\n').trim();
   }
 
   function escapeHtml(str) {
@@ -540,6 +545,7 @@
     clearTurns,
     formatMarkdown,
     formatPlainText,
+    stripHtml,
     downloadMarkdown,
     downloadText,
     openModal,

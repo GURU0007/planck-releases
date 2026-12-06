@@ -137,9 +137,17 @@ test('Phase 2: LLM Multi-Tier Failover & Context Unit Tests', async (t) => {
     assert.equal(isSpokenCodingRequest('To keep the momentum going, try writing the implementation for an LRU cache. Can you implement the get and put methods with O(1) time complexity?'), true);
     assert.equal(isSpokenCodingRequest('Write a code to check if a string is a palindrome.'), true);
     assert.equal(isSpokenCodingRequest('Go ahead and sketch out the class structure for the cache.'), true);
+    assert.equal(isSpokenCodingRequest('How about crafting a function to find the intersection of two arrays?'), true);
+    assert.equal(isSpokenCodingRequest('To switch things up, could you design an algorithm to detect a cycle in a directed graph?'), true);
+    assert.equal(isSpokenCodingRequest('Could you design an algorithm to find the shortest path in an unweighted graph using breadth first search?'), true);
+    assert.equal(isSpokenCodingRequest('Write an algo to reverse a linked list.'), true);
+    assert.equal(isSpokenCodingRequest('Design an algo for two sum.'), true);
+    assert.equal(isSpokenCodingRequest('Can you implement an LRU cache?'), true);
 
-    // Conceptual questions must NOT trigger code mode
+    // Conceptual & System Design questions must NOT trigger code mode
     assert.equal(isSpokenCodingRequest('How would you detect a cycle on a singly linked list using O(1) extra space?'), false);
+    assert.equal(isSpokenCodingRequest('How would you design a distributed rate limiter at scale?'), false);
+    assert.equal(isSpokenCodingRequest('Design a scalable URL shortener architecture.'), false);
     assert.equal(isSpokenCodingRequest('Explain how Kafka guarantees message ordering across partitions.'), false);
     assert.equal(isSpokenCodingRequest('What is the difference between a monolith and microservices?'), false);
 

@@ -1657,13 +1657,21 @@ function autocorrectTechTerms(text) {
   return corrected;
 }
 
-// Detect explicit spoken requests asking the candidate to write/implement code (vs conceptual explanations)
+// Detect explicit spoken requests asking the candidate to write/implement code (vs conceptual/system-design explanations)
 function isSpokenCodingRequest(text) {
   if (!text || typeof text !== 'string') return false;
   const s = text.trim();
   if (s.length < 8) return false;
-  // Direct coding / program / function / method / class / implementation / SQL commands (singular or plural, base or -ing)
-  if (/\b(?:write|writing|implement|implementing|code|coding|build|create|sketch\s+out|show\s+me\s+(?:the\s+)?code|give\s+me\s+(?:the\s+)?code|write\s+out|code\s+out|code\s+up)\s+(?:a\s+|an\s+|the\s+|some\s+|that\s+|this\s+|your\s+)?(?:[\w+#-]+\s+){0,5}(?:functions?|methods?|programs?|code|class(?:es)?|class\s+structure|implementations?|scripts?|algorithms?|solutions?|sql\s+quer(?:y|ies)|quer(?:y|ies)|regex|endpoints?|handlers?|components?|snippets?|loops?|recursions?)\b/i.test(s)) {
+  // Direct coding / program / function / method / class / algorithm / implementation / SQL commands (singular or plural, base or -ing)
+  if (/\b(?:write|writing|implement|implementing|code|coding|build|create|craft|crafting|draft|drafting|develop|developing|construct|constructing|sketch\s+out|show\s+me\s+(?:the\s+)?code|give\s+me\s+(?:the\s+)?code|write\s+out|code\s+out|code\s+up)\s+(?:a\s+|an\s+|the\s+|some\s+|that\s+|this\s+|your\s+)?(?:[\w+#-]+\s+){0,5}(?:functions?|methods?|programs?|code|class(?:es)?|class\s+structure|implementations?|scripts?|algos?|algorithms?|solutions?|data\s+structures?|sql\s+quer(?:y|ies)|quer(?:y|ies)|regex|endpoints?|handlers?|components?|snippets?|loops?|recursions?)\b/i.test(s)) {
+    return true;
+  }
+  // "design an algorithm / algo / function / data structure" (strictly coding nouns so System Design like "design a distributed cache" stays in Answers)
+  if (/\b(?:design|designing|come\s+up\s+with)\s+(?:a\s+|an\s+|the\s+|some\s+|your\s+)?(?:[\w+#-]+\s+){0,4}(?:algos?|algorithms?|functions?|methods?|programs?|code|class(?:es)?|data\s+structures?|sql\s+quer(?:y|ies)|regex)\b/i.test(s)) {
+    return true;
+  }
+  // Explicit coding verb + classic named DSA target without saying "function/algorithm"
+  if (/\b(?:write|writing|implement|implementing|code|coding)\s+(?:a\s+|an\s+|the\s+)?(?:lru\s+cache|lfu\s+cache|binary\s+search|merge\s+sort|quick\s*sort|heap\s*sort|linked\s+list|binary\s+tree|trie|min\s+heap|max\s+heap|hash\s*map|hash\s*table|dijkstra|topological\s+sort|union\s+find|fibonacci|fizz\s*buzz)\b/i.test(s)) {
     return true;
   }
   if (/\b(?:write|writing|implement|implementing|code)\s+(?:it|this|that)\s+(?:out|up|in\s+(?:java|python|javascript|typescript|c\+\+|cpp|go|golang|sql|c#|rust|kotlin|swift))\b/i.test(s)) {
@@ -1672,7 +1680,7 @@ function isSpokenCodingRequest(text) {
   if (/\b(?:can\s+you\s+|could\s+you\s+|please\s+|try\s+)?(?:write|writing|code|implement)\s+(?:a\s+|an\s+)?(?:java|python|javascript|typescript|c\+\+|go|sql|react|node|c#|rust|kotlin|swift)\b/i.test(s)) {
     return true;
   }
-  if (/\bwrite\s+(?:a\s+|some\s+|the\s+)?(?:code|program)\b/i.test(s)) {
+  if (/\b(?:write|design)\s+(?:a\s+|an\s+|some\s+|the\s+)?(?:code|program|algo|algorithm)\b/i.test(s)) {
     return true;
   }
   return false;

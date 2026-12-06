@@ -53,7 +53,7 @@
   <!-- Planck Native Reactive Store Engine -->
   <script src="/store.js?v=2.0"></script>
   <!-- Persistent Past Questions Archive & Downloader -->
-  <script defer src="/qa_history.js?v=1.0"></script>
+  <script defer src="/qa_history.js?v=1.1"></script>
   <!-- Planck Auth & Subscription Manager -->
   <script src="/auth.js?v=5.5"></script>
   <!-- Mobile Pull-To-Refresh -->
@@ -3215,7 +3215,10 @@
         if (item.summary) {
           content += `KEY ARCHITECTURAL ANCHOR:\n⚡ ${item.summary}\n\n`;
         }
-        content += `FULL AI TALKING POINTS & SOLUTION:\n${item.answer.replace(/<[^>]*>/g, '')}\n`;
+        const cleanExportAns = (window.PlanckQaHistory && typeof window.PlanckQaHistory.stripHtml === 'function')
+          ? window.PlanckQaHistory.stripHtml(item.answer)
+          : String(item.answer || '');
+        content += `FULL AI TALKING POINTS & SOLUTION:\n${cleanExportAns}\n`;
         content += `--------------------------------------------------------\n\n`;
       });
 

@@ -109,6 +109,23 @@ test('PlanckQAHistory Persistent Past Questions & Export Suite', async (t) => {
     assert.match(saved[49].question, /Question number 16/);
   });
 
+  await t.test('stripHtml preserves Java/C++/TS generics and < comparisons inside fenced code blocks', () => {
+    const javaAnswer = [
+      '### BRUTE FORCE CODE',
+      '```java',
+      'List<TreeNode> pathP = new ArrayList<>();',
+      'while (i < pathP.size() && i < pathQ.size()) {',
+      '  if (pathP.get(i) == pathQ.get(i)) last = i;',
+      '}',
+      'private boolean findPath(TreeNode n, List<TreeNode> path) { return true; }',
+      '```'
+    ].join('\n');
+    const cleaned = QAHistory.stripHtml(javaAnswer);
+    assert.ok(cleaned.includes('List<TreeNode> pathP = new ArrayList<>();'), 'Must preserve Java generics');
+    assert.ok(cleaned.includes('while (i < pathP.size() && i < pathQ.size())'), 'Must preserve < loop condition');
+    assert.ok(cleaned.includes('private boolean findPath(TreeNode n, List<TreeNode> path)'), 'Must not eat code between < and >');
+  });
+
   await t.test('Zero native browser dialogs (alert/confirm/prompt) in qa_history.js', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'qa_history.js'), 'utf8');
     assert.ok(!/\b(?:window\.)?(?:alert|confirm|prompt)\s*\(/.test(src), 'qa_history.js must never call native browser dialogs');
