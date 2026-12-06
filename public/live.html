@@ -172,7 +172,9 @@
     html:not(.is-stealth-app) #snapCameraBtn,
     html:not(.is-stealth-app) #mobilePinBtn,
     html:not(.is-stealth-app) #snapCodeBtn,
-    html:not(.is-stealth-app) #mobileSnapBtn {
+    html:not(.is-stealth-app) #mobileSnapBtn,
+    html:not(.is-stealth-app) #stealthOpacityControl,
+    html:not(.is-stealth-app) #mobileStealthOpacityBar {
       display: none !important;
     }
     /* Stealth App Isolation: Explicitly show Start, Pin & Snap buttons in Stealth App */
@@ -286,6 +288,13 @@
         <span>Pin</span>
       </button>
 
+      <!-- 👁️ Manual Stealth Window Opacity Bar (Stealth App Only) -->
+      <div id="stealthOpacityControl" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900/90 border border-slate-800 text-slate-300 shrink-0" title="Adjust See-Through Window Opacity (20%–100%) • Double-click % to reset">
+        <svg class="w-3.5 h-3.5 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        <input id="stealthOpacitySlider" type="range" min="20" max="100" step="2" value="76" oninput="applyOpacity(this.value)" aria-label="Stealth window opacity" class="w-16 md:w-20 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-400" />
+        <span id="stealthOpacityValue" ondblclick="resetStealthOpacity()" class="text-[11px] font-bold font-mono text-white w-8 text-right select-none cursor-pointer">76%</span>
+      </div>
+
       <!-- 🔗 Copy Spectator / Companion Link -->
       <button id="copySpectatorBtn" onclick="copySpectatorLink()" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-cyan-400 transition shrink-0 cursor-pointer flex items-center gap-1 text-xs font-semibold" title="Copy Companion / Spectator Link to Watch Screen Live">
         <span class="text-xs">🔗</span>
@@ -385,6 +394,14 @@
         </a>
       </div>
     </div>
+  </div>
+
+  <!-- COMPACT STEALTH OPACITY BAR (Narrow Stealth Windows < 640px) -->
+  <div id="mobileStealthOpacityBar" class="flex sm:hidden items-center gap-2 bg-slate-950/90 border-b border-slate-800/70 px-3 py-1 z-10 shrink-0 backdrop-blur-md">
+    <svg class="w-3.5 h-3.5 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">Opacity</span>
+    <input id="mobileStealthOpacitySlider" type="range" min="20" max="100" step="2" value="76" oninput="applyOpacity(this.value)" aria-label="Stealth window opacity" class="flex-1 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-400" />
+    <span id="mobileStealthOpacityValue" ondblclick="resetStealthOpacity()" class="text-[11px] font-bold font-mono text-white w-8 text-right select-none cursor-pointer">76%</span>
   </div>
 
   <!-- PRACTICE NOTICE & STEALTH APP PROMPT BANNER (Hidden automatically in Stealth App or when dismissed) -->
@@ -1551,36 +1568,91 @@
     }
 
     // ========================================================
-    // STEALTH DEFAULT SEE-THROUGH WINDOW OPACITY (NO SLIDER)
+    // STEALTH MANUAL SEE-THROUGH WINDOW OPACITY CONTROLLER
     // ========================================================
     const DEFAULT_STEALTH_WINDOW_OPACITY = 0.76;
-    function applyDefaultStealthSeeThrough() {
-      const inElectron = Boolean(
+    const STEALTH_OPACITY_STORAGE_KEY = 'planck_stealth_opacity';
+
+    function isElectronStealthRuntime() {
+      return Boolean(
         window._isElectronStealthApp ||
         typeof window._electronSetWindowOpacity === 'function' ||
         (navigator.userAgent && navigator.userAgent.toLowerCase().includes('electron'))
       );
-      if (!inElectron) return;
-      try {
-        if (typeof window._electronSetWindowOpacity === 'function') {
-          window._electronSetWindowOpacity(DEFAULT_STEALTH_WINDOW_OPACITY);
-        } else {
-          document.title = '__OPACITY__:' + DEFAULT_STEALTH_WINDOW_OPACITY;
-        }
-      } catch (e) {}
     }
+
+    function normalizeOpacityValue(rawVal) {
+      let n = parseFloat(rawVal);
+      if (Number.isNaN(n)) return DEFAULT_STEALTH_WINDOW_OPACITY;
+      if (n > 1) n = n / 100; // Convert slider percentage (20–100) to 0.20–1.00
+      return Math.min(1.0, Math.max(0.20, Math.round(n * 100) / 100));
+    }
+
+    function syncStealthOpacityControls(opacityFloat) {
+      const pct = Math.round(opacityFloat * 100);
+      const desktopSlider = document.getElementById('stealthOpacitySlider');
+      const mobileSlider = document.getElementById('mobileStealthOpacitySlider');
+      const desktopVal = document.getElementById('stealthOpacityValue');
+      const mobileVal = document.getElementById('mobileStealthOpacityValue');
+      if (desktopSlider && String(desktopSlider.value) !== String(pct)) desktopSlider.value = String(pct);
+      if (mobileSlider && String(mobileSlider.value) !== String(pct)) mobileSlider.value = String(pct);
+      if (desktopVal) desktopVal.textContent = `${pct}%`;
+      if (mobileVal) mobileVal.textContent = `${pct}%`;
+    }
+
+    function getSavedStealthOpacity() {
+      try {
+        const saved = localStorage.getItem(STEALTH_OPACITY_STORAGE_KEY);
+        if (saved !== null && saved !== '') return normalizeOpacityValue(saved);
+      } catch (e) {}
+      return DEFAULT_STEALTH_WINDOW_OPACITY;
+    }
+
+    function applyOpacity(rawVal, opts = {}) {
+      const clamped = normalizeOpacityValue(rawVal !== undefined ? rawVal : getSavedStealthOpacity());
+      syncStealthOpacityControls(clamped);
+      if (!opts.skipSave) {
+        try { localStorage.setItem(STEALTH_OPACITY_STORAGE_KEY, String(clamped)); } catch (e) {}
+      }
+      if (isElectronStealthRuntime()) {
+        document.body.style.opacity = '1.0'; // Avoid double-dimming when Electron native OS opacity is active
+        if (!opts.skipNativePush) {
+          try {
+            if (typeof window._electronSetWindowOpacity === 'function') {
+              window._electronSetWindowOpacity(clamped);
+            } else {
+              document.title = '__OPACITY__:' + clamped;
+            }
+          } catch (e) {}
+        }
+      } else if (document.documentElement.classList.contains('is-stealth-app')) {
+        // Preview fallback when ?stealth=true is opened in a regular browser
+        document.body.style.opacity = String(clamped);
+      }
+      return clamped;
+    }
+
+    function resetStealthOpacity() {
+      return applyOpacity(DEFAULT_STEALTH_WINDOW_OPACITY);
+    }
+
+    // Called by Electron Ctrl+Shift+Up/Down global hotkeys to keep UI sliders in sync
+    window._syncStealthOpacitySlider = function(val) {
+      applyOpacity(val, { skipNativePush: true });
+    };
+    window.applyOpacity = applyOpacity;
+    window.resetStealthOpacity = resetStealthOpacity;
+
     try {
-      localStorage.removeItem('planck_live_opacity');
       localStorage.removeItem('planck_live_glass');
-      document.body.style.opacity = '1.0';
       document.body.classList.remove('glass-hud-mode');
     } catch (e) {}
-    applyDefaultStealthSeeThrough();
-    setTimeout(applyDefaultStealthSeeThrough, 150);
-    setTimeout(applyDefaultStealthSeeThrough, 750);
+    const initialStealthOpacity = getSavedStealthOpacity();
+    applyOpacity(initialStealthOpacity, { skipSave: true });
+    setTimeout(() => applyOpacity(getSavedStealthOpacity(), { skipSave: true }), 150);
+    setTimeout(() => applyOpacity(getSavedStealthOpacity(), { skipSave: true }), 750);
 
     // Safe fallback handlers
-    function applyOpacity() {}
     function toggleTransparencyBar() {}
     function toggleGlassBackground() {}
     function toggleDesktopMirror() {}

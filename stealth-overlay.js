@@ -46,11 +46,13 @@ function createStealthWindow() {
   });
 
   // Dynamic Window Opacity Controller & Proctor Title Camouflage
+  let currentStealthOpacity = 0.76;
   mainWindow.on('page-title-updated', (event, title) => {
     event.preventDefault();
     if (title && title.startsWith('__OPACITY__:')) {
       const opacity = parseFloat(title.replace('__OPACITY__:', ''));
       if (!isNaN(opacity) && opacity >= 0.15 && opacity <= 1.0) {
+        currentStealthOpacity = opacity;
         mainWindow.setOpacity(opacity);
       }
     }
@@ -202,13 +204,13 @@ function createStealthWindow() {
   });
 
   // Dynamic Opacity Cycle Hotkeys: Ctrl+Shift+Up (Brighter) / Ctrl+Shift+Down (More Transparent)
-  let currentStealthOpacity = 1.0;
   globalShortcut.register('CommandOrControl+Shift+Up', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      currentStealthOpacity = Math.min(1.0, Math.round((currentStealthOpacity + 0.15) * 100) / 100);
+      currentStealthOpacity = Math.min(1.0, Math.round((currentStealthOpacity + 0.10) * 100) / 100);
       mainWindow.setOpacity(currentStealthOpacity);
       console.log(`[Stealth] Opacity increased to: ${Math.round(currentStealthOpacity * 100)}%`);
       mainWindow.webContents.executeJavaScript(`
+        if (typeof window._syncStealthOpacitySlider === 'function') window._syncStealthOpacitySlider(${currentStealthOpacity});
         if (typeof window.showStealthToast === 'function') {
           window.showStealthToast('👁️ Overlay Opacity: ${Math.round(currentStealthOpacity * 100)}%');
         }
@@ -218,10 +220,11 @@ function createStealthWindow() {
 
   globalShortcut.register('CommandOrControl+Shift+Down', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      currentStealthOpacity = Math.max(0.20, Math.round((currentStealthOpacity - 0.15) * 100) / 100);
+      currentStealthOpacity = Math.max(0.20, Math.round((currentStealthOpacity - 0.10) * 100) / 100);
       mainWindow.setOpacity(currentStealthOpacity);
       console.log(`[Stealth] Opacity decreased to: ${Math.round(currentStealthOpacity * 100)}%`);
       mainWindow.webContents.executeJavaScript(`
+        if (typeof window._syncStealthOpacitySlider === 'function') window._syncStealthOpacitySlider(${currentStealthOpacity});
         if (typeof window.showStealthToast === 'function') {
           window.showStealthToast('👁️ Overlay Opacity: ${Math.round(currentStealthOpacity * 100)}%');
         }
