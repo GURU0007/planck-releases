@@ -186,6 +186,16 @@
     html.is-stealth-app #mobileSnapBtn {
       display: flex !important;
     }
+    /* Stealth App Layout: Answers upside (top, flex-1), Question downside (bottom, shrink-0) — exact same heights/ratios */
+    html.is-stealth-app #qaAnswerCard {
+      order: 1;
+    }
+    html.is-stealth-app #interviewerQuestionCard {
+      order: 2;
+    }
+    html.is-stealth-app #qaHistoryBar {
+      order: 3;
+    }
     /* Permanently hide status badge to keep prompter buttons from shifting */
     #qaAnswerStatusBadge {
       display: none !important;
@@ -999,7 +1009,7 @@
     </div>
 
     <!-- MAIN CARD: SPACIOUS, HIGH-LEGIBILITY INTERVIEW PROMPTER -->
-    <div class="flex-1 min-h-0 bg-slate-900/40 border border-slate-800/50 rounded-xl p-2.5 sm:p-4 backdrop-blur-md shadow-sm flex flex-col overflow-hidden relative">
+    <div id="qaAnswerCard" class="flex-1 min-h-0 bg-slate-900/40 border border-slate-800/50 rounded-xl p-2.5 sm:p-4 backdrop-blur-md shadow-sm flex flex-col overflow-hidden relative">
       <!-- Prompter Header (Responsive Wrap on Mobile, Single Compact Row on Desktop) -->
       <div class="flex flex-wrap sm:flex-nowrap items-center justify-between mb-2 border-b border-slate-800/40 pb-2 shrink-0 gap-1.5">
         <!-- Hidden status badge for script state compatibility -->
@@ -1467,15 +1477,33 @@
     }
 
     // ========================================================
-    // STEALTH TRANSPARENCY SLIDER BAR & GLASS HUD CONTROLLER
+    // STEALTH DEFAULT SEE-THROUGH WINDOW OPACITY (NO SLIDER)
     // ========================================================
-    // Clear any previous transparency or glass overrides
+    const DEFAULT_STEALTH_WINDOW_OPACITY = 0.76;
+    function applyDefaultStealthSeeThrough() {
+      const inElectron = Boolean(
+        window._isElectronStealthApp ||
+        typeof window._electronSetWindowOpacity === 'function' ||
+        (navigator.userAgent && navigator.userAgent.toLowerCase().includes('electron'))
+      );
+      if (!inElectron) return;
+      try {
+        if (typeof window._electronSetWindowOpacity === 'function') {
+          window._electronSetWindowOpacity(DEFAULT_STEALTH_WINDOW_OPACITY);
+        } else {
+          document.title = '__OPACITY__:' + DEFAULT_STEALTH_WINDOW_OPACITY;
+        }
+      } catch (e) {}
+    }
     try {
       localStorage.removeItem('planck_live_opacity');
       localStorage.removeItem('planck_live_glass');
       document.body.style.opacity = '1.0';
       document.body.classList.remove('glass-hud-mode');
     } catch (e) {}
+    applyDefaultStealthSeeThrough();
+    setTimeout(applyDefaultStealthSeeThrough, 150);
+    setTimeout(applyDefaultStealthSeeThrough, 750);
 
     // Safe fallback handlers
     function applyOpacity() {}

@@ -27,7 +27,7 @@ function createStealthWindow() {
     y: 0,
     alwaysOnTop: true,
     transparent: false,
-    opacity: 1.0, // Solid opaque stealth window
+    opacity: 0.76, // Default see-through stealth overlay so windows behind remain visible
     frame: true,
     title: 'Planck',
     // Win32 WS_EX_TOOLWINDOW: OS-level exclusion from Windows Taskbar & Alt+Tab
@@ -99,9 +99,10 @@ function createStealthWindow() {
     `);
   });
 
-  // Explicitly enforce taskbar invisibility on Windows
+  // Explicitly enforce taskbar invisibility & default see-through opacity on Windows
   mainWindow.once('ready-to-show', () => {
     mainWindow.setSkipTaskbar(true);
+    mainWindow.setOpacity(0.76);
     mainWindow.show();
   });
 
