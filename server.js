@@ -2998,9 +2998,9 @@ ${langRule}
   4. Never fabricate a fake test-pass table; focus your tokens on 100% correct, complete, compilable production code.
 - Exact Signature: Preserve the EXACT class name, method name, parameter types, and return type from the starter code/editor. NEVER alter the method name.
 - Code Style: Emit clean, idiomatic, compilable code WITHOUT verbose Javadoc/docblock walls (use brief inline comments only for non-obvious steps).
-- Output Format (emit OPTIMAL first so the candidate sees it immediately, followed by BRUTE FORCE so they can walk through naive -> optimal naturally):
-### APPROACH (SPOKEN SCRIPT)
-2 concise spoken sentences: briefly mention the naive brute-force baseline and its bottleneck, then state the optimal approach so the candidate sounds natural rather than memorized.
+- Output Format (emit OPTIMAL first so the candidate sees it immediately, followed by BRUTE FORCE; omit any separate Edge Cases section):
+### OPTIMAL APPROACH
+50 to 60 words of natural spoken English (3 to 4 conversational sentences, single paragraph, no quotes or bullet points) that the candidate can read aloud to explain the optimal algorithm, why it beats brute force, and any critical edge case it handles.
 
 ### OPTIMAL CODE
 \`\`\`${isAutoDetect ? '<language>' : selectedLang.toLowerCase()}
@@ -3011,6 +3011,9 @@ ${langRule}
 - Time Complexity: O(...) – brief justification.
 - Space Complexity: O(...) – brief justification.
 
+### BRUTE FORCE APPROACH
+50 to 60 words of natural spoken English (3 to 4 conversational sentences, single paragraph, no quotes or bullet points) that the candidate can read aloud to walk through the straightforward naive baseline step-by-step and call out its time/space bottleneck before optimizing.
+
 ### BRUTE FORCE CODE
 \`\`\`${isAutoDetect ? '<language>' : selectedLang.toLowerCase()}
 // Short, clean, compilable naive brute-force baseline
@@ -3019,9 +3022,6 @@ ${langRule}
 ### BRUTE FORCE COMPLEXITY
 - Time Complexity: O(...) – brief justification.
 - Space Complexity: O(...) – brief justification.
-
-### KEY EDGE CASES
-List 2 to 3 critical edge cases (e.g., empty input, N=1, duplicates, overflow, disconnected graphs) handled by your optimal code.
 
 TYPE 2: IF THIS IS A CONCEPTUAL / MULTIPLE CHOICE / SYSTEM DESIGN / SQL / BEHAVIORAL QUESTION:
 - Output Format:
@@ -8810,10 +8810,10 @@ RULES:
 - Follow-up accuracy: Check ESTABLISHED INTERVIEW TURNS below and match the EXACT return type and requirement the interviewer just asked for (e.g. boolean true/false vs returning a node).
 - Think through null/empty inputs, single element, cycles, integer overflow, and optimal complexity BEFORE emitting code.
 - Emit OPTIMAL first (for instant display) and BRUTE FORCE second (so the candidate can naturally mention or start with the naive baseline).
-- Output ONLY these sections (never fabricate a fake test-pass table):
+- Output ONLY these 6 sections (never add a Key Edge Cases section or fake test-pass table):
 
-### APPROACH (SPOKEN SCRIPT)
-2 concise spoken sentences: briefly state the naive brute-force baseline & its bottleneck, then explain how the optimal approach improves it.
+### OPTIMAL APPROACH
+50 to 60 words of natural spoken English (3 to 4 conversational sentences, single paragraph, no quotes or bullet points) explaining the optimal algorithm, how it improves on brute force, and any critical edge case handled.
 
 ### OPTIMAL CODE
 \`\`\`${(spokenCodeLang || 'java').toLowerCase()}
@@ -8824,6 +8824,9 @@ RULES:
 - Time Complexity: O(...) – brief justification.
 - Space Complexity: O(...) – brief justification.
 
+### BRUTE FORCE APPROACH
+50 to 60 words of natural spoken English (3 to 4 conversational sentences, single paragraph, no quotes or bullet points) explaining the straightforward naive baseline step-by-step and why its time/space bottleneck motivates optimizing.
+
 ### BRUTE FORCE CODE
 \`\`\`${(spokenCodeLang || 'java').toLowerCase()}
 // Short, clean naive brute-force baseline
@@ -8832,9 +8835,6 @@ RULES:
 ### BRUTE FORCE COMPLEXITY
 - Time Complexity: O(...) – brief justification.
 - Space Complexity: O(...) – brief justification.
-
-### KEY EDGE CASES
-- 2 to 3 concise edge cases handled by the optimal code.
 ${narrativeContext}${steeringPrompt}`;
 
   const messages = [

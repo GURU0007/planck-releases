@@ -39,6 +39,8 @@
   let activeApproachMode = 'optimal'; // 'brute' vs 'optimal'
   let currentOptimalCode = '';
   let currentBruteForceCode = '';
+  let currentOptimalSpoken = '';
+  let currentBruteForceSpoken = '';
   let currentOptimalComplexityHtml = '';
   let currentBruteForceComplexityHtml = '';
 
@@ -843,12 +845,12 @@
   function parseCodeSolutionMarkdown(rawText, lang) {
     if (!rawText) return '<div class="text-slate-400 italic">No solution available</div>';
 
-    let spokenScript = '';
+    let optimalSpokenRaw = '';
+    let bruteForceSpokenRaw = '';
     let optimalCode = '';
     let bruteForceCode = '';
     let optimalComplexityRaw = '';
     let bruteForceComplexityRaw = '';
-    let edgeCases = '';
     let testCases = '';
 
     const extractFencedCode = (sectionText) => {
@@ -857,23 +859,47 @@
       return m && m[1] ? beautifyCode(m[1], lang) : '';
     };
 
+    const cleanSpokenParagraph = (raw) => {
+      if (!raw) return '';
+      return raw
+        .split(/\r?\n/)
+        .map(line => line.replace(/\*\*/g, '').replace(/^\s*[-*•]\s*/, '').replace(/^["'“”]+|["'“”]+$/g, '').trim())
+        .filter(Boolean)
+        .join(' ');
+    };
+
     // 1. Extract Optimal & Brute Force Code Blocks (with legacy ### PRODUCTION CODE fallback)
     const optimalSecMatch = rawText.match(/###\s*(?:OPTIMAL CODE|PRODUCTION CODE)[^\n]*([\s\S]*?)(?:###\s*OPTIMAL COMPLEXITY|###\s*BRUTE FORCE|###\s*COMPLEXITY|###\s*KEY EDGE CASES|###\s*(?:🧪\s*)?TEST CASES|$)/i);
     if (optimalSecMatch && optimalSecMatch[1]) {
       optimalCode = extractFencedCode(optimalSecMatch[1]);
     }
-    const bruteSecMatch = rawText.match(/###\s*BRUTE FORCE(?: CODE)?[^\n]*([\s\S]*?)(?:###\s*BRUTE FORCE COMPLEXITY|###\s*OPTIMAL|###\s*COMPLEXITY|###\s*KEY EDGE CASES|###\s*(?:🧪\s*)?TEST CASES|$)/i);
+    const bruteSecMatch = rawText.match(/###\s*BRUTE FORCE CODE[^\n]*([\s\S]*?)(?:###\s*BRUTE FORCE COMPLEXITY|###\s*OPTIMAL|###\s*COMPLEXITY|###\s*KEY EDGE CASES|###\s*(?:🧪\s*)?TEST CASES|$)/i);
     if (bruteSecMatch && bruteSecMatch[1]) {
       bruteForceCode = extractFencedCode(bruteSecMatch[1]);
+    } else {
+      const legacyBruteMatch = rawText.match(/###\s*BRUTE FORCE(?!\s*(?:APPROACH|COMPLEXITY))[^\n]*([\s\S]*?)(?:###\s*BRUTE FORCE COMPLEXITY|###\s*OPTIMAL|###\s*COMPLEXITY|###\s*KEY EDGE CASES|$)/i);
+      if (legacyBruteMatch && legacyBruteMatch[1]) {
+        bruteForceCode = extractFencedCode(legacyBruteMatch[1]);
+      }
     }
     if (!optimalCode) {
       optimalCode = extractFencedCode(rawText);
     }
 
-    // 2. Extract Spoken Script / Approach
-    const approachMatch = rawText.match(/(?:###\s*APPROACH[^\n]*|Spoken Script[^\n]*)([\s\S]*?)(?:###\s*OPTIMAL CODE|###\s*BRUTE FORCE|###\s*OPTIMAL COMPLEXITY|###\s*COMPLEXITY|###\s*PRODUCTION CODE|###\s*(?:🧪\s*)?TEST CASES|Optimal Solution|```|$)/i);
-    if (approachMatch && approachMatch[1]) {
-      spokenScript = approachMatch[1].trim();
+    // 2. Extract Optimal & Brute Force Spoken Talking Points (with legacy ### APPROACH fallback)
+    const optApproachMatch = rawText.match(/###\s*OPTIMAL APPROACH[^\n]*([\s\S]*?)(?:###\s*OPTIMAL CODE|###\s*OPTIMAL COMPLEXITY|###\s*BRUTE FORCE|###\s*COMPLEXITY|###\s*PRODUCTION CODE|```|$)/i);
+    if (optApproachMatch && optApproachMatch[1]) {
+      optimalSpokenRaw = optApproachMatch[1].trim();
+    } else {
+      const legacyApproachMatch = rawText.match(/(?:###\s*APPROACH[^\n]*|Spoken Script[^\n]*)([\s\S]*?)(?:###\s*OPTIMAL CODE|###\s*BRUTE FORCE|###\s*OPTIMAL COMPLEXITY|###\s*COMPLEXITY|###\s*PRODUCTION CODE|###\s*(?:🧪\s*)?TEST CASES|Optimal Solution|```|$)/i);
+      if (legacyApproachMatch && legacyApproachMatch[1]) {
+        optimalSpokenRaw = legacyApproachMatch[1].trim();
+      }
+    }
+
+    const bruteApproachMatch = rawText.match(/###\s*BRUTE FORCE APPROACH[^\n]*([\s\S]*?)(?:###\s*BRUTE FORCE CODE|###\s*BRUTE FORCE COMPLEXITY|###\s*OPTIMAL|###\s*COMPLEXITY|###\s*KEY EDGE CASES|```|$)/i);
+    if (bruteApproachMatch && bruteApproachMatch[1]) {
+      bruteForceSpokenRaw = bruteApproachMatch[1].trim();
     }
 
     // 3. Extract Test Cases & Dry-Run Simulation (legacy support)
@@ -929,16 +955,16 @@
       return `
         ${pair.time.bigO ? `
           <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-950/60 border border-amber-500/40 max-w-full" title="${escapeHtml(pair.time.note ? pair.time.bigO + ' — ' + pair.time.note : pair.time.bigO)}">
-            <span class="text-amber-400 font-bold text-[10px] uppercase tracking-wide shrink-0">Time</span>
-            <span class="font-mono font-bold text-amber-200 shrink-0">${escapeHtml(pair.time.bigO)}</span>
-            ${pair.time.note ? `<span class="text-amber-200/75 truncate max-w-[200px] sm:max-w-[280px]">· ${escapeHtml(pair.time.note)}</span>` : ''}
+            <span class="text-amber-300 font-bold text-[10px] uppercase tracking-wide shrink-0">Time</span>
+            <span class="font-mono font-bold text-white shrink-0">${escapeHtml(pair.time.bigO)}</span>
+            ${pair.time.note ? `<span class="text-white font-semibold truncate max-w-[200px] sm:max-w-[280px]">· ${escapeHtml(pair.time.note)}</span>` : ''}
           </div>
         ` : ''}
         ${pair.space.bigO ? `
           <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-950/60 border border-emerald-500/40 max-w-full" title="${escapeHtml(pair.space.note ? pair.space.bigO + ' — ' + pair.space.note : pair.space.bigO)}">
-            <span class="text-emerald-400 font-bold text-[10px] uppercase tracking-wide shrink-0">Space</span>
-            <span class="font-mono font-bold text-emerald-200 shrink-0">${escapeHtml(pair.space.bigO)}</span>
-            ${pair.space.note ? `<span class="text-emerald-200/75 truncate max-w-[200px] sm:max-w-[280px]">· ${escapeHtml(pair.space.note)}</span>` : ''}
+            <span class="text-emerald-300 font-bold text-[10px] uppercase tracking-wide shrink-0">Space</span>
+            <span class="font-mono font-bold text-white shrink-0">${escapeHtml(pair.space.bigO)}</span>
+            ${pair.space.note ? `<span class="text-white font-semibold truncate max-w-[200px] sm:max-w-[280px]">· ${escapeHtml(pair.space.note)}</span>` : ''}
           </div>
         ` : ''}
       `;
@@ -949,42 +975,35 @@
     currentOptimalComplexityHtml = buildComplexityPillsInnerHtml(optCompPair);
     currentBruteForceComplexityHtml = buildComplexityPillsInnerHtml(bruteCompPair) || currentOptimalComplexityHtml;
 
-    // 5. Extract Edge Cases
-    const edgeMatch = rawText.match(/(?:###\s*KEY EDGE CASES[^\n]*|Edge Cases[^\n]*)([\s\S]*?)$/i);
-    if (edgeMatch && edgeMatch[1]) {
-      edgeCases = edgeMatch[1].trim();
-    }
+    currentOptimalSpoken = cleanSpokenParagraph(optimalSpokenRaw);
+    currentBruteForceSpoken = cleanSpokenParagraph(bruteForceSpokenRaw) || currentOptimalSpoken;
 
     // Fallback if no markdown sections matched
-    if (!optimalCode && !bruteForceCode && !spokenScript) {
-      return `<pre class="p-4 bg-slate-950 font-mono text-xs text-emerald-300 rounded-xl whitespace-pre-wrap leading-relaxed select-text">${escapeHtml(rawText)}</pre>`;
-    }
-
-    let html = '';
-
-    // Compact Spoken Script Banner (strips per-line curly/straight quotes & markdown bold)
-    if (spokenScript) {
-      const cleanSpoken = spokenScript
-        .split(/\r?\n/)
-        .map(line => line.replace(/\*\*/g, '').replace(/^\s*[-*•]\s*/, '').replace(/^["'“”]+|["'“”]+$/g, '').trim())
-        .filter(Boolean)
-        .join(' ');
-      html += `
-        <div class="px-3 py-2 bg-indigo-950/50 border border-indigo-500/35 rounded-xl">
-          <div class="flex items-center gap-1.5 text-[10px] font-bold text-indigo-300 uppercase tracking-wider mb-0.5">
-            <svg class="w-3 h-3 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-            <span>Say Aloud</span>
-          </div>
-          <p class="text-xs text-slate-100 font-normal leading-snug">${escapeHtml(cleanSpoken)}</p>
-        </div>
-      `;
+    if (!optimalCode && !bruteForceCode && !currentOptimalSpoken && !currentBruteForceSpoken) {
+      return `<pre class="p-4 bg-slate-950 font-mono text-xs text-white font-bold rounded-xl whitespace-pre-wrap leading-relaxed select-text">${escapeHtml(rawText)}</pre>`;
     }
 
     // Resolve active approach (default Optimal; falls back safely while Brute Force streams in)
     currentOptimalCode = optimalCode;
     currentBruteForceCode = bruteForceCode;
     const effectiveMode = (activeApproachMode === 'brute' && currentBruteForceCode) ? 'brute' : 'optimal';
+    const activeSpoken = effectiveMode === 'brute' ? currentBruteForceSpoken : currentOptimalSpoken;
     const activeComplexityHtml = effectiveMode === 'brute' ? currentBruteForceComplexityHtml : currentOptimalComplexityHtml;
+
+    let html = '';
+
+    // Dynamic Spoken Talking Points Banner (50-60w; swaps live between Optimal & Brute Force)
+    if (currentOptimalSpoken || currentBruteForceSpoken) {
+      html += `
+        <div class="px-3 py-2 bg-indigo-950/50 border border-indigo-500/35 rounded-xl">
+          <div class="flex items-center gap-1.5 text-[10px] font-bold text-indigo-300 uppercase tracking-wider mb-0.5">
+            <svg class="w-3 h-3 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            <span data-code-spoken-label>Say Aloud · ${effectiveMode === 'brute' ? 'Brute Force' : 'Optimal'}</span>
+          </div>
+          <p data-code-spoken-text class="text-xs sm:text-sm text-white font-bold leading-snug">${escapeHtml(activeSpoken)}</p>
+        </div>
+      `;
+    }
 
     // Ultra-Compact Inline Time & Space Complexity Bar (dynamically syncs with Brute Force / Optimal tab)
     if (currentOptimalComplexityHtml || currentBruteForceComplexityHtml) {
@@ -1033,7 +1052,7 @@
               </button>
             </div>
           </div>
-          <pre id="codeSnippetBox" class="p-3 font-mono text-[11px] sm:text-xs text-emerald-300 overflow-x-auto whitespace-pre leading-relaxed select-text font-normal"><code id="codeSnippetCode" data-code-snippet-code data-code-lang="${escapeHtml(lang)}">${escapeHtml(displayedCode)}</code></pre>
+          <pre id="codeSnippetBox" class="p-3 font-mono text-[11px] sm:text-xs text-white font-bold overflow-x-auto whitespace-pre leading-relaxed select-text"><code id="codeSnippetCode" data-code-snippet-code data-code-lang="${escapeHtml(lang)}">${escapeHtml(displayedCode)}</code></pre>
         </div>
       `;
     }
@@ -1126,24 +1145,6 @@
       `;
     }
 
-    // Edge Cases Section
-    if (edgeCases) {
-      const edgeLines = edgeCases.split('\n').filter(l => l.trim()).map(line => {
-        const cleanLine = line.replace(/^[-*•]\s*/, '').trim();
-        return `<li class="flex items-start gap-2 text-xs text-slate-300"><span class="text-indigo-400 font-bold shrink-0">✓</span><span>${escapeHtml(cleanLine)}</span></li>`;
-      }).join('');
-
-      html += `
-        <div class="p-3.5 bg-slate-950/80 border border-slate-800 rounded-xl">
-          <div class="text-xs font-bold text-indigo-300 uppercase tracking-wide mb-2 flex items-center gap-1.5">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-            <span>Key Edge Cases Addressed</span>
-          </div>
-          <ul class="space-y-1.5">${edgeLines}</ul>
-        </div>
-      `;
-    }
-
     return html;
   }
 
@@ -1223,6 +1224,14 @@
       if (titleEl) {
         titleEl.textContent = `${targetMode === 'brute' ? 'Brute Force' : 'Optimal'} (${langLabel})`;
       }
+    });
+
+    const targetSpoken = targetMode === 'brute' ? currentBruteForceSpoken : currentOptimalSpoken;
+    document.querySelectorAll('[data-code-spoken-text]').forEach((el) => {
+      el.textContent = targetSpoken || '';
+    });
+    document.querySelectorAll('[data-code-spoken-label]').forEach((el) => {
+      el.textContent = `Say Aloud · ${targetMode === 'brute' ? 'Brute Force' : 'Optimal'}`;
     });
 
     const targetComplexityHtml = targetMode === 'brute' ? currentBruteForceComplexityHtml : currentOptimalComplexityHtml;
