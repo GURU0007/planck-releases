@@ -957,11 +957,12 @@ function resolveEffectiveBalances(sub, nowMs = Date.now()) {
   let recruiter = hasExplicitRecruiter ? Math.max(0, sub.minutes_recruiter) : 0;
   // Backwards compatibility for legacy rows where both buckets mirrored old shared minutes_balance
   if (hasExplicitInterview && hasExplicitRecruiter && (interview + recruiter) > rawTotal) {
-    if (tier === 'starter') {
+    const planRecruiterCap = DODO_PRODUCTS[tier]?.recruiterMinutes ?? 0;
+    if (tier === 'starter' || planRecruiterCap <= 0) {
       interview = rawTotal;
       recruiter = 0;
     } else {
-      recruiter = Math.min(recruiter, rawTotal);
+      recruiter = Math.min(recruiter, planRecruiterCap, rawTotal);
       interview = Math.max(0, rawTotal - recruiter);
     }
   }

@@ -113,6 +113,30 @@ test('Billing & Quota Management Unit Tests', async (t) => {
     assert.equal(proEff.recruiter, 30);
     assert.equal(proEff.total, 270);
 
+    // Legacy Pro/Elite rows where both minutes_interview and minutes_recruiter mirrored shared minutes_balance
+    // must cap Phone at the plan's Phone allowance (30m Pro / 60m Elite) and preserve the rest for Live Interview
+    const legacyProEff = resolveEffectiveBalances({
+      plan_tier: 'pro',
+      minutes_balance: 331,
+      minutes_interview: 331,
+      minutes_recruiter: 331,
+      expires_at: futureExp
+    });
+    assert.equal(legacyProEff.interview, 301, 'Legacy Pro row must NOT zero out Live Interview minutes');
+    assert.equal(legacyProEff.recruiter, 30, 'Legacy Pro row should cap Phone at 30m');
+    assert.equal(legacyProEff.total, 331);
+
+    const legacyEliteEff = resolveEffectiveBalances({
+      plan_tier: 'elite',
+      minutes_balance: 420,
+      minutes_interview: 420,
+      minutes_recruiter: 420,
+      expires_at: futureExp
+    });
+    assert.equal(legacyEliteEff.interview, 360);
+    assert.equal(legacyEliteEff.recruiter, 60);
+    assert.equal(legacyEliteEff.total, 420);
+
     // Expired paid pass drops usable balance to 0
     const expiredSub = {
       plan_tier: 'elite',
