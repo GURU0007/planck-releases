@@ -7805,6 +7805,187 @@ wss.on('connection', async (ws, req) => {
     }, delayMs);
   }
 
+  let pendingContinuationMerge = false;
+
+  async function triggerAutoAnswer(triggerSource, isForced = false) {
+    if (clientGenerationMode !== 'auto') return;
+    const isContinuationRegen = pendingContinuationMerge;
+    if (isGenerating) {
+      if (isContinuationRegen && roomId) {
+        const activeGen = activeRoomGenerations.get(roomId);
+        if (activeGen && activeGen.controller) {
+          console.log(`[Copilot Continuation] Aborting premature in-flight stream to regenerate full merged question.`);
+          try { activeGen.controller.abort(new Error('CONTINUATION_MERGE')); } catch (e) {}
+        }
+        isGenerating = false;
+      } else {
+        return;
+      }
+    }
+    const accumulatedText = currentTurnPhrases.join(' ').trim();
+    if (!accumulatedText || accumulatedText.length < 8) return;
+
+    // If the thought ends in a dangling connector without a question mark, wait before forcing it (max 980ms + 220ms endpointing = 1.2s)
+    if (!isForced && isIncompleteThought(accumulatedText)) {
+      console.log(`[Turn Hold] Incomplete thought ("${accumulatedText}"). Scheduling 980ms fallback...`);
+      if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
+      turnDebounceTimer = setTimeout(() => {
+        triggerAutoAnswer('Silence Timeout Fallback (980ms)', true);
+      }, 980);
+      return;
+    }
+
+    const now = Date.now();
+    if (!isContinuationRegen && now - lastAnswerGeneratedTime < 800) return;
+
+    if (turnDebounceTimer) {
+      clearTimeout(turnDebounceTimer);
+      turnDebounceTimer = null;
+    }
+
+    // Clean any trailing hanging connectors; skip prefix stripping when we intentionally merged a continuation!
+    let questionToAnswer = deduplicatePhrases(accumulatedText).replace(/[\s,.:;—-]+(?:and|or|but|like|so|with|then|also)[\s,.:;—-]*$/i, '').trim();
+    if (!isContinuationRegen) {
+      questionToAnswer = stripStalePrefixQuestion(questionToAnswer, lastActiveQuestion);
+    }
+    if (!questionToAnswer || questionToAnswer.length < 6) {
+      questionToAnswer = accumulatedText;
+    }
+
+    lastActiveQuestion = questionToAnswer;
+    lastAnswerGeneratedTime = Date.now();
+    currentTurnPhrases = [];
+    pendingContinuationMerge = false;
+    lastFinalPhraseAt = 0;
+    const activeStyle = room ? (room.answerStyle || 'short') : 'short';
+    console.log(`[Copilot Auto-Trigger] ${triggerSource}${isContinuationRegen ? ' [MERGED CONTINUATION]' : ''} Confirmed (style: ${activeStyle}): "${questionToAnswer}"`);
+
+    try {
+      isGenerating = true;
+      await generateInstantAnswer(questionToAnswer, ws, groq, roomId, null, activeStyle);
+    } catch (err) {
+      console.error('[Copilot Auto-Trigger Error]:', err);
+    } finally {
+      isGenerating = false;
+    }
+  }
+
+  async function handleIncomingTranscriptTurn(rawText, isFinal, isSpeechFinal, speakerId = null, fromDirectDg = false) {
+    if (!rawText || !rawText.trim()) return;
+
+    // Apply software terminology auto-correction
+    const correctedText = autocorrectTechTerms(rawText);
+
+    if (isFinal) {
+      const now = Date.now();
+      const timeSinceLastAnswer = now - lastAnswerGeneratedTime;
+      const cleanChunk = correctedText.trim();
+
+      // Deduplicate: If this chunk is identical to the last one or already at the end of the buffer, ignore it
+      const lastAdded = currentTurnPhrases[currentTurnPhrases.length - 1];
+      const isDuplicate = lastAdded && lastAdded.toLowerCase().trim() === cleanChunk.toLowerCase();
+
+      if (!isDuplicate) {
+        // Drop pure late-arriving Deepgram echoes (<=1 new word), BUT if the interviewer paused and repeated
+        // 2-3 words before adding >=2 genuinely new continuation words within 4.5s, stitch the new suffix onto lastActiveQuestion!
+        if ((isGenerating || timeSinceLastAnswer <= 4500) && lastActiveQuestion && isTrailingOverlapOfPrevious(cleanChunk, lastActiveQuestion)) {
+          const newSuffix = extractNewContinuationAfterOverlap(cleanChunk, lastActiveQuestion);
+          if (newSuffix && !isLogisticalOrSmallTalk(newSuffix)) {
+            console.log(`[Turn Overlap Stitch] Speaker resumed with overlap; stitching new suffix onto previous question: "${newSuffix}"`);
+            currentTurnPhrases = [lastActiveQuestion, newSuffix];
+            pendingContinuationMerge = true;
+            lastFinalPhraseAt = now;
+          } else {
+            console.log(`[Turn Filter] Dropping late trailing tail of previous question: "${cleanChunk}"`);
+            return;
+          }
+        } else {
+        // Expire stale un-fired buffer fragments after > 6s of silence (candidate finished speaking, new turn starting)
+        if (currentTurnPhrases.length > 0 && lastFinalPhraseAt > 0 && (now - lastFinalPhraseAt) > 6000) {
+          console.log(`[Turn Reset] Clearing stale buffered fragment after ${Math.round((now - lastFinalPhraseAt) / 1000)}s gap.`);
+          currentTurnPhrases = [];
+        }
+
+        // Seamless Continuation Merge: if the interviewer paused mid-question and resumes within 3.8s-6.5s
+        // (without opening a new topic/acknowledgment), attach onto lastActiveQuestion and regenerate cleanly!
+        const isContinuation = shouldMergeAsContinuation(cleanChunk, lastActiveQuestion, timeSinceLastAnswer);
+
+        if (isContinuation) {
+          console.log(`[Turn Continuation Merge] Attaching continuation onto previous question within ${timeSinceLastAnswer}ms: "${cleanChunk}"`);
+          if (currentTurnPhrases.length === 0) {
+            currentTurnPhrases = [lastActiveQuestion, cleanChunk];
+          } else {
+            const alreadyInBuffer = currentTurnPhrases.some(p => p.toLowerCase().trim() === cleanChunk.toLowerCase());
+            if (!alreadyInBuffer) currentTurnPhrases.push(cleanChunk);
+          }
+          pendingContinuationMerge = true;
+          lastFinalPhraseAt = now;
+        } else {
+          // Fresh turn: clear previous answered question so stale text never bleeds into the next question
+          lastActiveQuestion = '';
+          pendingContinuationMerge = false;
+          const alreadyInBuffer = currentTurnPhrases.some(p => p.toLowerCase().trim() === cleanChunk.toLowerCase());
+          if (!alreadyInBuffer) {
+            currentTurnPhrases.push(cleanChunk);
+            lastFinalPhraseAt = now;
+          }
+        }
+        }
+      }
+
+      // Clean duplicate loops across the accumulated phrases
+      const rawJoined = currentTurnPhrases.join(' ').trim();
+      const currentTurn = deduplicatePhrases(rawJoined);
+
+      // Balanced breath-safe latency (Deepgram endpointing 220ms + debounce <= 980ms => hard ceiling <= 1.2s):
+      //  - Explicit '?' question: 320ms (~540ms total)
+      //  - Imperative '.' prompt ("Write a function...", "Tell me..."): 550ms (~770ms total)
+      //  - Other complete speech_final statement: 650ms (~870ms total)
+      //  - Non-speech_final final chunk: 900ms (~1.12s total)
+      const endsWithQuestionMark = /[?]\s*$/.test(currentTurn);
+      const isClearCompletePrompt = /[.!?]\s*$/.test(currentTurn) && /\b(?:write|implement|code|tell me|walk me through|explain|describe|how would you|how do you|what is|what are|why would|can you|could you|design)\b/i.test(currentTurn);
+      const isComplete = !isIncompleteThought(currentTurn);
+      let silenceMs = 900;
+      if (isSpeechFinal && isComplete) {
+        if (endsWithQuestionMark) silenceMs = 320;
+        else if (isClearCompletePrompt) silenceMs = 550;
+        else silenceMs = 650;
+      }
+
+      console.log(`[Nova-3 Speech Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, timeout: ${silenceMs}ms)`);
+
+      // Start or reset the silence debounce timer
+      if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
+      turnDebounceTimer = setTimeout(() => {
+        triggerAutoAnswer(`Silence Timer (${silenceMs}ms)`);
+      }, silenceMs);
+    } else if (rawText.trim().length > 3) {
+      // While speaker is actively uttering interim words, keep extending the silence timer
+      if (turnDebounceTimer) {
+        clearTimeout(turnDebounceTimer);
+        turnDebounceTimer = setTimeout(() => {
+          triggerAutoAnswer('Interim Pause (950ms)');
+        }, 950);
+      }
+    }
+
+    const transcriptPayload = {
+      type: 'transcript',
+      text: correctedText,
+      isFinal: isFinal,
+      isSpeechFinal: isSpeechFinal,
+      speaker: speakerId,
+    };
+
+    // Immediately push live words to host browser (skip echo when direct Deepgram already rendered locally in 0ms)
+    if (!fromDirectDg && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(transcriptPayload));
+    }
+
+    // Mirror to spectators in real-time (~100ms)
+    broadcastToSpectators(transcriptPayload);
+  }
+
   function startDeepgramSession() {
     if (ws.readyState !== WebSocket.OPEN) return;
     if (dgIsConnecting) return;
@@ -7880,187 +8061,6 @@ wss.on('connection', async (ws, req) => {
           }
         }, 3000);
       });
-
-      let pendingContinuationMerge = false;
-
-      async function triggerAutoAnswer(triggerSource, isForced = false) {
-        if (clientGenerationMode !== 'auto') return;
-        const isContinuationRegen = pendingContinuationMerge;
-        if (isGenerating) {
-          if (isContinuationRegen && roomId) {
-            const activeGen = activeRoomGenerations.get(roomId);
-            if (activeGen && activeGen.controller) {
-              console.log(`[Copilot Continuation] Aborting premature in-flight stream to regenerate full merged question.`);
-              try { activeGen.controller.abort(new Error('CONTINUATION_MERGE')); } catch (e) {}
-            }
-            isGenerating = false;
-          } else {
-            return;
-          }
-        }
-        const accumulatedText = currentTurnPhrases.join(' ').trim();
-        if (!accumulatedText || accumulatedText.length < 8) return;
-
-        // If the thought ends in a dangling connector without a question mark, wait before forcing it (max 980ms + 220ms endpointing = 1.2s)
-        if (!isForced && isIncompleteThought(accumulatedText)) {
-          console.log(`[Turn Hold] Incomplete thought ("${accumulatedText}"). Scheduling 980ms fallback...`);
-          if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
-          turnDebounceTimer = setTimeout(() => {
-            triggerAutoAnswer('Silence Timeout Fallback (980ms)', true);
-          }, 980);
-          return;
-        }
-
-        const now = Date.now();
-        if (!isContinuationRegen && now - lastAnswerGeneratedTime < 800) return;
-
-        if (turnDebounceTimer) {
-          clearTimeout(turnDebounceTimer);
-          turnDebounceTimer = null;
-        }
-
-        // Clean any trailing hanging connectors; skip prefix stripping when we intentionally merged a continuation!
-        let questionToAnswer = deduplicatePhrases(accumulatedText).replace(/[\s,.:;—-]+(?:and|or|but|like|so|with|then|also)[\s,.:;—-]*$/i, '').trim();
-        if (!isContinuationRegen) {
-          questionToAnswer = stripStalePrefixQuestion(questionToAnswer, lastActiveQuestion);
-        }
-        if (!questionToAnswer || questionToAnswer.length < 6) {
-          questionToAnswer = accumulatedText;
-        }
-
-        lastActiveQuestion = questionToAnswer;
-        lastAnswerGeneratedTime = Date.now();
-        currentTurnPhrases = [];
-        pendingContinuationMerge = false;
-        lastFinalPhraseAt = 0;
-        const activeStyle = room ? (room.answerStyle || 'short') : 'short';
-        console.log(`[Copilot Auto-Trigger] ${triggerSource}${isContinuationRegen ? ' [MERGED CONTINUATION]' : ''} Confirmed (style: ${activeStyle}): "${questionToAnswer}"`);
-
-        try {
-          isGenerating = true;
-          await generateInstantAnswer(questionToAnswer, ws, groq, roomId, null, activeStyle);
-        } catch (err) {
-          console.error('[Copilot Auto-Trigger Error]:', err);
-        } finally {
-          isGenerating = false;
-        }
-      }
-
-      async function handleIncomingTranscriptTurn(rawText, isFinal, isSpeechFinal, speakerId = null, fromDirectDg = false) {
-        if (!rawText || !rawText.trim()) return;
-
-        // Apply software terminology auto-correction
-        const correctedText = autocorrectTechTerms(rawText);
-
-        if (isFinal) {
-          const now = Date.now();
-          const timeSinceLastAnswer = now - lastAnswerGeneratedTime;
-          const cleanChunk = correctedText.trim();
-
-          // Deduplicate: If this chunk is identical to the last one or already at the end of the buffer, ignore it
-          const lastAdded = currentTurnPhrases[currentTurnPhrases.length - 1];
-          const isDuplicate = lastAdded && lastAdded.toLowerCase().trim() === cleanChunk.toLowerCase();
-
-          if (!isDuplicate) {
-            // Drop pure late-arriving Deepgram echoes (<=1 new word), BUT if the interviewer paused and repeated
-            // 2-3 words before adding >=2 genuinely new continuation words within 4.5s, stitch the new suffix onto lastActiveQuestion!
-            if ((isGenerating || timeSinceLastAnswer <= 4500) && lastActiveQuestion && isTrailingOverlapOfPrevious(cleanChunk, lastActiveQuestion)) {
-              const newSuffix = extractNewContinuationAfterOverlap(cleanChunk, lastActiveQuestion);
-              if (newSuffix && !isLogisticalOrSmallTalk(newSuffix)) {
-                console.log(`[Turn Overlap Stitch] Speaker resumed with overlap; stitching new suffix onto previous question: "${newSuffix}"`);
-                currentTurnPhrases = [lastActiveQuestion, newSuffix];
-                pendingContinuationMerge = true;
-                lastFinalPhraseAt = now;
-              } else {
-                console.log(`[Turn Filter] Dropping late trailing tail of previous question: "${cleanChunk}"`);
-                return;
-              }
-            } else {
-            // Expire stale un-fired buffer fragments after > 6s of silence (candidate finished speaking, new turn starting)
-            if (currentTurnPhrases.length > 0 && lastFinalPhraseAt > 0 && (now - lastFinalPhraseAt) > 6000) {
-              console.log(`[Turn Reset] Clearing stale buffered fragment after ${Math.round((now - lastFinalPhraseAt) / 1000)}s gap.`);
-              currentTurnPhrases = [];
-            }
-
-            // Seamless Continuation Merge: if the interviewer paused mid-question and resumes within 3.8s-6.5s
-            // (without opening a new topic/acknowledgment), attach onto lastActiveQuestion and regenerate cleanly!
-            const isContinuation = shouldMergeAsContinuation(cleanChunk, lastActiveQuestion, timeSinceLastAnswer);
-
-            if (isContinuation) {
-              console.log(`[Turn Continuation Merge] Attaching continuation onto previous question within ${timeSinceLastAnswer}ms: "${cleanChunk}"`);
-              if (currentTurnPhrases.length === 0) {
-                currentTurnPhrases = [lastActiveQuestion, cleanChunk];
-              } else {
-                const alreadyInBuffer = currentTurnPhrases.some(p => p.toLowerCase().trim() === cleanChunk.toLowerCase());
-                if (!alreadyInBuffer) currentTurnPhrases.push(cleanChunk);
-              }
-              pendingContinuationMerge = true;
-              lastFinalPhraseAt = now;
-            } else {
-              // Fresh turn: clear previous answered question so stale text never bleeds into the next question
-              lastActiveQuestion = '';
-              pendingContinuationMerge = false;
-              const alreadyInBuffer = currentTurnPhrases.some(p => p.toLowerCase().trim() === cleanChunk.toLowerCase());
-              if (!alreadyInBuffer) {
-                currentTurnPhrases.push(cleanChunk);
-                lastFinalPhraseAt = now;
-              }
-            }
-            }
-          }
-
-          // Clean duplicate loops across the accumulated phrases
-          const rawJoined = currentTurnPhrases.join(' ').trim();
-          const currentTurn = deduplicatePhrases(rawJoined);
-
-          // Balanced breath-safe latency (Deepgram endpointing 220ms + debounce <= 980ms => hard ceiling <= 1.2s):
-          //  - Explicit '?' question: 320ms (~540ms total)
-          //  - Imperative '.' prompt ("Write a function...", "Tell me..."): 550ms (~770ms total)
-          //  - Other complete speech_final statement: 650ms (~870ms total)
-          //  - Non-speech_final final chunk: 900ms (~1.12s total)
-          const endsWithQuestionMark = /[?]\s*$/.test(currentTurn);
-          const isClearCompletePrompt = /[.!?]\s*$/.test(currentTurn) && /\b(?:write|implement|code|tell me|walk me through|explain|describe|how would you|how do you|what is|what are|why would|can you|could you|design)\b/i.test(currentTurn);
-          const isComplete = !isIncompleteThought(currentTurn);
-          let silenceMs = 900;
-          if (isSpeechFinal && isComplete) {
-            if (endsWithQuestionMark) silenceMs = 320;
-            else if (isClearCompletePrompt) silenceMs = 550;
-            else silenceMs = 650;
-          }
-
-          console.log(`[Nova-3 Speech Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, timeout: ${silenceMs}ms)`);
-
-          // Start or reset the silence debounce timer
-          if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
-          turnDebounceTimer = setTimeout(() => {
-            triggerAutoAnswer(`Silence Timer (${silenceMs}ms)`);
-          }, silenceMs);
-        } else if (rawText.trim().length > 3) {
-          // While speaker is actively uttering interim words, keep extending the silence timer
-          if (turnDebounceTimer) {
-            clearTimeout(turnDebounceTimer);
-            turnDebounceTimer = setTimeout(() => {
-              triggerAutoAnswer('Interim Pause (950ms)');
-            }, 950);
-          }
-        }
-
-        const transcriptPayload = {
-          type: 'transcript',
-          text: correctedText,
-          isFinal: isFinal,
-          isSpeechFinal: isSpeechFinal,
-          speaker: speakerId,
-        };
-
-        // Immediately push live words to host browser (skip echo when direct Deepgram already rendered locally in 0ms)
-        if (!fromDirectDg && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify(transcriptPayload));
-        }
-
-        // Mirror to spectators in real-time (~100ms)
-        broadcastToSpectators(transcriptPayload);
-      }
 
       nextDgConn.on(LiveTranscriptionEvents.Transcript, async (data) => {
         if (myEpoch !== dgSessionEpoch) return;
