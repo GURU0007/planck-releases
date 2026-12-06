@@ -174,18 +174,20 @@
     html:not(.is-stealth-app) #snapCodeBtn,
     html:not(.is-stealth-app) #mobileSnapBtn,
     html:not(.is-stealth-app) #stealthOpacityControl,
-    html:not(.is-stealth-app) #mobileStealthOpacityBar {
+    html:not(.is-stealth-app) #mobileOpacityContainer {
       display: none !important;
     }
-    /* Stealth App Isolation: Explicitly show Start, Pin & Snap buttons in Stealth App */
+    /* Stealth App Isolation: Explicitly show Start, Pin, Snap & Opacity buttons in Stealth App */
     html.is-stealth-app #snapCameraBtn,
     html.is-stealth-app #liveCaptureMeetBtn,
-    html.is-stealth-app #snapCodeBtn {
+    html.is-stealth-app #snapCodeBtn,
+    html.is-stealth-app #stealthOpacityControl {
       display: inline-flex !important;
     }
     html.is-stealth-app #mobilePinBtn,
     html.is-stealth-app #mobileLiveCaptureBtn,
-    html.is-stealth-app #mobileSnapBtn {
+    html.is-stealth-app #mobileSnapBtn,
+    html.is-stealth-app #mobileOpacityContainer {
       display: flex !important;
     }
     /* Stealth App Layout: Answers upside (top, flex-1), Question downside (bottom, shrink-0) — exact same heights/ratios */
@@ -288,11 +290,11 @@
         <span>Pin</span>
       </button>
 
-      <!-- 👁️ Manual Stealth Window Opacity Bar (Stealth App Only) -->
-      <div id="stealthOpacityControl" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900/90 border border-slate-800 text-slate-300 shrink-0" title="Adjust See-Through Window Opacity (20%–100%) • Double-click % to reset">
-        <svg class="w-3.5 h-3.5 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-        <input id="stealthOpacitySlider" type="range" min="20" max="100" step="2" value="76" oninput="applyOpacity(this.value)" aria-label="Stealth window opacity" class="w-16 md:w-20 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-400" />
-        <span id="stealthOpacityValue" ondblclick="resetStealthOpacity()" class="text-[11px] font-bold font-mono text-white w-8 text-right select-none cursor-pointer">76%</span>
+      <!-- 👁️ Compact Stealth Opacity Stepper (Stealth App Only, >= 640px) -->
+      <div id="stealthOpacityControl" class="inline-flex items-center rounded-lg bg-slate-900 border border-slate-800 text-slate-200 shrink-0 overflow-hidden" title="Adjust See-Through Window Opacity (20%–100%) • Double-click % to reset">
+        <button type="button" onclick="stepStealthOpacity(-0.10)" class="px-1.5 py-1 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-white font-bold text-xs cursor-pointer" title="More See-Through (−10%)">−</button>
+        <span id="stealthOpacityValue" ondblclick="resetStealthOpacity()" class="px-1 text-[11px] font-mono font-bold text-white select-none cursor-pointer">76%</span>
+        <button type="button" onclick="stepStealthOpacity(0.10)" class="px-1.5 py-1 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-white font-bold text-xs cursor-pointer" title="More Opaque (+10%)">+</button>
       </div>
 
       <!-- 🔗 Copy Spectator / Companion Link -->
@@ -337,8 +339,8 @@
     </div>
   </header>
 
-  <!-- MOBILE ACTION PILL BAR (Items: [Pin/Watch] [Resume] [Snap] [Start] [More Tools Dropdown]) -->
-  <div class="flex sm:hidden items-center justify-between bg-slate-950/95 border-b border-slate-800/80 px-2 py-1.5 gap-1 z-10 shrink-0 backdrop-blur-md">
+  <!-- MOBILE / STEALTH ACTION PILL BAR (Stealth 5 tabs: [Pin] [Resume] [Snap] [Start] [Opacity]) -->
+  <div class="flex sm:hidden items-center justify-between bg-slate-950/95 border-b border-slate-800/80 px-2 py-1.5 gap-1 z-20 shrink-0 backdrop-blur-md">
     <!-- 1. Watch Screen (Mobile Companion) / Pin Window (Desktop Stealth App) -->
     <button id="mobileWatchScreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen();" class="flex-1 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Watch Candidate Screen Live">
       <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
@@ -367,6 +369,13 @@
       <span id="mobileLiveCaptureText">Start</span>
     </button>
 
+    <!-- 5. Compact Opacity − / + Stepper (Stealth App Only — 5th tab in bar) -->
+    <div id="mobileOpacityContainer" class="flex-1 flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xs" title="Adjust See-Through Window Opacity (20%–100%) • Double-click % to reset">
+      <button type="button" onclick="stepStealthOpacity(-0.10)" class="px-2 py-1.5 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-white font-bold text-xs cursor-pointer" title="More See-Through (−10%)">−</button>
+      <span id="mobileStealthOpacityValue" ondblclick="resetStealthOpacity()" class="text-[11px] font-mono font-bold text-white select-none cursor-pointer">76%</span>
+      <button type="button" onclick="stepStealthOpacity(0.10)" class="px-2 py-1.5 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-white font-bold text-xs cursor-pointer" title="More Opaque (+10%)">+</button>
+    </div>
+
     <!-- 4. More Tools Dropdown -->
     <div id="mobileToolsContainer" class="relative shrink-0">
       <button id="mobileToolsBtn" onclick="window.toggleMobileToolsPopover()" type="button" class="p-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition cursor-pointer flex items-center justify-center shadow-xs" title="More Tools">
@@ -394,14 +403,6 @@
         </a>
       </div>
     </div>
-  </div>
-
-  <!-- COMPACT STEALTH OPACITY BAR (Narrow Stealth Windows < 640px) -->
-  <div id="mobileStealthOpacityBar" class="flex sm:hidden items-center gap-2 bg-slate-950/90 border-b border-slate-800/70 px-3 py-1 z-10 shrink-0 backdrop-blur-md">
-    <svg class="w-3.5 h-3.5 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">Opacity</span>
-    <input id="mobileStealthOpacitySlider" type="range" min="20" max="100" step="2" value="76" oninput="applyOpacity(this.value)" aria-label="Stealth window opacity" class="flex-1 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-400" />
-    <span id="mobileStealthOpacityValue" ondblclick="resetStealthOpacity()" class="text-[11px] font-bold font-mono text-white w-8 text-right select-none cursor-pointer">76%</span>
   </div>
 
   <!-- PRACTICE NOTICE & STEALTH APP PROMPT BANNER (Hidden automatically in Stealth App or when dismissed) -->
@@ -1588,16 +1589,19 @@
       return Math.min(1.0, Math.max(0.20, Math.round(n * 100) / 100));
     }
 
+    let currentStealthOpacityVal = DEFAULT_STEALTH_WINDOW_OPACITY;
+
     function syncStealthOpacityControls(opacityFloat) {
+      currentStealthOpacityVal = opacityFloat;
       const pct = Math.round(opacityFloat * 100);
-      const desktopSlider = document.getElementById('stealthOpacitySlider');
-      const mobileSlider = document.getElementById('mobileStealthOpacitySlider');
       const desktopVal = document.getElementById('stealthOpacityValue');
       const mobileVal = document.getElementById('mobileStealthOpacityValue');
-      if (desktopSlider && String(desktopSlider.value) !== String(pct)) desktopSlider.value = String(pct);
-      if (mobileSlider && String(mobileSlider.value) !== String(pct)) mobileSlider.value = String(pct);
       if (desktopVal) desktopVal.textContent = `${pct}%`;
       if (mobileVal) mobileVal.textContent = `${pct}%`;
+    }
+
+    function stepStealthOpacity(delta) {
+      return applyOpacity(Math.round((currentStealthOpacityVal + delta) * 100) / 100);
     }
 
     function getSavedStealthOpacity() {
@@ -1641,6 +1645,7 @@
       applyOpacity(val, { skipNativePush: true });
     };
     window.applyOpacity = applyOpacity;
+    window.stepStealthOpacity = stepStealthOpacity;
     window.resetStealthOpacity = resetStealthOpacity;
 
     try {
