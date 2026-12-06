@@ -112,15 +112,15 @@ test('Brevity & Question Filtering Unit Tests', async (t) => {
       stripStalePrefixQuestion
     } = require('../server.js');
 
-    // Mid-question continuation after imperative pause within 3.5s
+    // Mid-question continuation after imperative pause within 4.5s
     assert.equal(
       shouldMergeAsContinuation(
         'returns true if a cycle exists or false otherwise.',
         'Write a function that takes the head of a linked list.',
-        2800
+        3800
       ),
       true,
-      'Must merge continuation clause onto previous imperative within 3.5s'
+      'Must merge continuation clause onto previous imperative within 4.5s'
     );
 
     // Constraint continuation after '?' pause within 3.8s
@@ -161,11 +161,11 @@ test('Brevity & Question Filtering Unit Tests', async (t) => {
       'Must not truncate legitimate two-part questions joined by And how'
     );
 
-    // Beyond 3.5s window must NOT merge
+    // Beyond 4.5s window must NOT merge
     assert.equal(
-      shouldMergeAsContinuation('without using extra memory?', 'How would you detect a cycle?', 4000),
+      shouldMergeAsContinuation('without using extra memory?', 'How would you detect a cycle?', 5000),
       false,
-      'Must not merge past 3.5s continuation window'
+      'Must not merge past 4.5s continuation window'
     );
 
     // Interviewer acknowledgment or new topic must NOT merge

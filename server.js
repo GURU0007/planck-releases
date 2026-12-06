@@ -1888,8 +1888,8 @@ function shouldMergeAsContinuation(cleanChunk, prevQuestion, timeSinceLastAnswer
   const prevEndedWithQuestion = /[?]\s*$/.test(prevQuestion.trim());
   const startsFreshStandaloneQuestion = /^(?:what\s+(?:is|are|was|were|do|does|did|would)|how\s+(?:do|does|did|would|can|could)|why\s+(?:do|does|did|would)|tell\s+me\s+about|walk\s+me\s+through|could\s+you\s+(?:describe|explain|tell)|can\s+you\s+(?:describe|explain|tell))\b/i.test(s);
 
-  // Bounded 3.5s continuation window for resuming an unfinished thought or dependent clause
-  const maxWindowMs = 3500;
+  // Bounded 4.5s continuation window for resuming an unfinished thought or dependent clause
+  const maxWindowMs = 4500;
   if (timeSinceLastAnswerMs > maxWindowMs) return false;
 
   if (isAmendmentContinuation(s)) return true;
@@ -7783,8 +7783,8 @@ wss.on('connection', async (ws, req) => {
 
           if (!isDuplicate) {
             // Drop pure late-arriving Deepgram echoes (<=1 new word), BUT if the interviewer paused and repeated
-            // 2-3 words before adding >=2 genuinely new continuation words within 3.5s, stitch the new suffix onto lastActiveQuestion!
-            if ((isGenerating || timeSinceLastAnswer <= 3500) && lastActiveQuestion && isTrailingOverlapOfPrevious(cleanChunk, lastActiveQuestion)) {
+            // 2-3 words before adding >=2 genuinely new continuation words within 4.5s, stitch the new suffix onto lastActiveQuestion!
+            if ((isGenerating || timeSinceLastAnswer <= 4500) && lastActiveQuestion && isTrailingOverlapOfPrevious(cleanChunk, lastActiveQuestion)) {
               const newSuffix = extractNewContinuationAfterOverlap(cleanChunk, lastActiveQuestion);
               if (newSuffix && !isLogisticalOrSmallTalk(newSuffix)) {
                 console.log(`[Turn Overlap Stitch] Speaker resumed with overlap; stitching new suffix onto previous question: "${newSuffix}"`);
