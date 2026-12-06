@@ -1647,9 +1647,10 @@ function autocorrectTechTerms(text) {
 
   // Algorithm & distributed systems phonetic fixes observed in live transcripts
   corrected = corrected.replace(/\b(using|in|with)\s+one\s+extra\s+space\b/gi, '$1 O(1) extra space');
+  corrected = corrected.replace(/\b(with|in|using|ensure)\s+one\s+(time\s+complexity|time|space|lookups?|operations?)\b/gi, '$1 O(1) $2');
   corrected = corrected.replace(/\b(?:o|oh)\s+of\s+one\b/gi, 'O(1)');
   corrected = corrected.replace(/\b(?:o|oh)\s+of\s+n\b/gi, 'O(N)');
-  corrected = corrected.replace(/\b(starting|entry|cycle|head|tail|next|prev|previous)\s+note\b/gi, '$1 node');
+  corrected = corrected.replace(/\b(starting|entry|cycle|head|tail|next|prev|previous|final)\s+note\b/gi, '$1 node');
   corrected = corrected.replace(/\bidempotent\s+rights\b/gi, 'idempotent writes');
   corrected = corrected.replace(/\bshared\s+databases?\s+with\s+read\s+replicas\b/gi, 'sharded database with read replicas');
 
@@ -1660,40 +1661,85 @@ function autocorrectTechTerms(text) {
 function isSpokenCodingRequest(text) {
   if (!text || typeof text !== 'string') return false;
   const s = text.trim();
-  if (s.length < 10) return false;
-  // Direct coding / program / function / SQL / algorithm implementation commands
-  if (/\b(?:write|implement|code(?:\s+out|\s+up)?|show\s+me\s+(?:the\s+)?code\s+(?:for|to)|give\s+me\s+(?:the\s+)?code\s+(?:for|to)|write\s+out)\s+(?:a\s+|an\s+|the\s+|some\s+|that\s+|this\s+)?(?:[\w+#-]+\s+){0,4}(?:function|method|program|code|class|script|algorithm|solution|sql\s+query|query|regex|endpoint|handler|component|snippet|loop|recursion)\b/i.test(s)) {
+  if (s.length < 8) return false;
+  // Direct coding / program / function / method / class / implementation / SQL commands (singular or plural, base or -ing)
+  if (/\b(?:write|writing|implement|implementing|code|coding|build|create|sketch\s+out|show\s+me\s+(?:the\s+)?code|give\s+me\s+(?:the\s+)?code|write\s+out|code\s+out|code\s+up)\s+(?:a\s+|an\s+|the\s+|some\s+|that\s+|this\s+|your\s+)?(?:[\w+#-]+\s+){0,5}(?:functions?|methods?|programs?|code|class(?:es)?|class\s+structure|implementations?|scripts?|algorithms?|solutions?|sql\s+quer(?:y|ies)|quer(?:y|ies)|regex|endpoints?|handlers?|components?|snippets?|loops?|recursions?)\b/i.test(s)) {
     return true;
   }
-  if (/\b(?:write|implement|code)\s+(?:it|this|that)\s+(?:out|up|in\s+(?:java|python|javascript|typescript|c\+\+|cpp|go|golang|sql|c#))\b/i.test(s)) {
+  if (/\b(?:write|writing|implement|implementing|code)\s+(?:it|this|that)\s+(?:out|up|in\s+(?:java|python|javascript|typescript|c\+\+|cpp|go|golang|sql|c#|rust|kotlin|swift))\b/i.test(s)) {
     return true;
   }
-  if (/\b(?:can\s+you\s+|could\s+you\s+|please\s+)?(?:write|code)\s+(?:a\s+|an\s+)?(?:java|python|javascript|typescript|c\+\+|go|sql|react|node)\b/i.test(s)) {
+  if (/\b(?:can\s+you\s+|could\s+you\s+|please\s+|try\s+)?(?:write|writing|code|implement)\s+(?:a\s+|an\s+)?(?:java|python|javascript|typescript|c\+\+|go|sql|react|node|c#|rust|kotlin|swift)\b/i.test(s)) {
+    return true;
+  }
+  if (/\bwrite\s+(?:a\s+|some\s+|the\s+)?(?:code|program)\b/i.test(s)) {
     return true;
   }
   return false;
 }
 
-// Resolve programming language for spoken coding requests (question mention > candidate profile > Java default)
-function detectSpokenCodingLanguage(question, profileText = '') {
+// Resolve programming language for spoken coding requests:
+// 1. Explicit language mentioned in the question always wins.
+// 2. Otherwise pick the candidate's MAJOR skill by weighted scoring across targetRole (5x), headline (3x), and resume mentions (1x) — zero bias toward Java.
+function detectSpokenCodingLanguage(question, profileText = '', targetRole = '') {
   const q = String(question || '');
   if (/\b(?:sql|postgres|postgresql|mysql|select\s+statement)\b/i.test(q)) return 'SQL';
   if (/\bpython\b/i.test(q)) return 'Python';
   if (/\btypescript\b/i.test(q)) return 'TypeScript';
   if (/\b(?:javascript|node\.?js|react)\b/i.test(q)) return 'JavaScript';
   if (/\b(?:c\+\+|cpp)\b/i.test(q)) return 'C++';
-  if (/\b(?:golang|\bgo\s+(?:function|program|code|method))\b/i.test(q)) return 'Go';
+  if (/\b(?:golang|\bgo\s+(?:function|program|code|method|class|implementation))\b/i.test(q)) return 'Go';
   if (/\b(?:c#|csharp)\b/i.test(q)) return 'C#';
+  if (/\brust\b/i.test(q)) return 'Rust';
+  if (/\bkotlin\b/i.test(q)) return 'Kotlin';
+  if (/\bswift\b/i.test(q)) return 'Swift';
   if (/\bjava\b/i.test(q)) return 'Java';
 
-  const prof = String(profileText || '');
-  if (/\b(?:java|spring\s*boot)\b/i.test(prof)) return 'Java';
-  if (/\b(?:python|django|fastapi)\b/i.test(prof)) return 'Python';
-  if (/\b(?:typescript|angular)\b/i.test(prof)) return 'TypeScript';
-  if (/\b(?:javascript|node\.?js|react)\b/i.test(prof)) return 'JavaScript';
-  if (/\bgolang\b/i.test(prof)) return 'Go';
-  if (/\b(?:c\+\+|cpp)\b/i.test(prof)) return 'C++';
-  return 'Java';
+  const roleStr = String(targetRole || '');
+  const fullProf = String(profileText || '');
+  const headlineStr = fullProf.split(/\s+/).slice(0, 45).join(' ');
+
+  const langDetectors = [
+    { name: 'Python', re: /\b(?:python|django|fastapi|flask|pytorch|tensorflow|pandas|numpy|pytest|celery)\b/gi },
+    { name: 'Java', re: /\b(?:java|spring\s*boot|spring\s*mvc|hibernate|jpa|jvm|maven|gradle)\b/gi },
+    { name: 'TypeScript', re: /\b(?:typescript|nest\.?js|angular|next\.?js|tsx)\b/gi },
+    { name: 'JavaScript', re: /\b(?:javascript|node\.?js|express\.?js|react(?:\.?js)?|vue(?:\.?js)?|jsx)\b/gi },
+    { name: 'Go', re: /\b(?:golang|goroutines?|gin\s+framework|\bgo\s+(?:microservices|backend|services|developer|engineer))\b/gi },
+    { name: 'C++', re: /(?:^|[\s,(/])(?:c\+\+|cpp|cmake|stl)(?=[\s,)./]|$)/gi },
+    { name: 'C#', re: /(?:^|[\s,(/])(?:c#|csharp|\.net|asp\.net|dotnet|entity\s*framework)(?=[\s,)./]|$)/gi },
+    { name: 'Rust', re: /\b(?:rust|tokio|cargo)\b/gi },
+    { name: 'Kotlin', re: /\b(?:kotlin|ktor|android\s+developer)\b/gi },
+    { name: 'Swift', re: /\b(?:swift|swiftui|ios\s+developer)\b/gi }
+  ];
+
+  const countMatches = (str, re) => {
+    if (!str) return 0;
+    const m = str.match(re);
+    return m ? m.length : 0;
+  };
+
+  let bestLang = null;
+  let bestScore = 0;
+  const scores = {};
+
+  for (const { name, re } of langDetectors) {
+    const score =
+      countMatches(roleStr, re) * 5 +
+      countMatches(headlineStr, re) * 3 +
+      countMatches(fullProf, re);
+    scores[name] = score;
+    if (score > bestScore) {
+      bestScore = score;
+      bestLang = name;
+    }
+  }
+
+  // If TypeScript and JavaScript are closely tied on a modern TS+React/Node resume, prefer TypeScript
+  if (bestLang === 'JavaScript' && scores.TypeScript >= 3 && scores.TypeScript >= bestScore * 0.6) {
+    return 'TypeScript';
+  }
+
+  return bestLang || 'Python';
 }
 
 // Clean and normalize question text for LLM generation (strip STT counting numbers, filler tokens, repetitions)
@@ -8611,8 +8657,9 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     const effectiveStyle = explicitStyle || (room ? room.answerStyle : 'short');
     // Default to concise (50–65w target, strict max 70w; Yes/No 15–35w; Deep 115–140w max, 2 paragraphs max)
     const isConcise = (effectiveStyle !== 'deep' && effectiveStyle !== 'detailed');
-    const isYesNo = isYesNoQuestion(question);
-    const isSpokenCode = !isYesNo && isSpokenCodingRequest(question);
+    // Spoken coding takes precedence over Yes/No so "Can you write a program...?" or "Can you implement...?" ALWAYS generates code!
+    const isSpokenCode = isSpokenCodingRequest(question);
+    const isYesNo = !isSpokenCode && isYesNoQuestion(question);
     const maxWords = isSpokenCode ? 600 : (isConcise ? (isYesNo ? 35 : 70) : 140);
     const maxTokensToGenerate = isSpokenCode ? 1600 : (isConcise ? (isYesNo ? 75 : 145) : 215);
 
@@ -8685,7 +8732,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
   }
 
   const spokenCodeLang = isSpokenCode
-    ? detectSpokenCodingLanguage(question, `${activeTargetRole}\n${activeCompressedProfile}\n${activeContext}`)
+    ? detectSpokenCodingLanguage(question, `${activeCompressedProfile}\n${activeContext}`, activeTargetRole)
     : null;
 
   broadcast({

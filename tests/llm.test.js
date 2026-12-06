@@ -128,27 +128,34 @@ test('Phase 2: LLM Multi-Tier Failover & Context Unit Tests', async (t) => {
       isIncompleteThought
     } = require('../server.js');
 
-    // Positive spoken coding requests
+    // Positive spoken coding requests (including "Can you..." phrasing, plural methods, "writing", and "write a code")
     assert.equal(isSpokenCodingRequest('Write a function that takes the head of a linked list and returns true if a cycle exists.'), true);
     assert.equal(isSpokenCodingRequest('Can you write a Python program to merge two sorted intervals?'), true);
     assert.equal(isSpokenCodingRequest('Please write a SQL query to find the second highest salary.'), true);
     assert.equal(isSpokenCodingRequest('Let me know when you are ready to write out that linked list cycle function.'), true);
     assert.equal(isSpokenCodingRequest('Implement an LRU cache class with O(1) get and put.'), true);
+    assert.equal(isSpokenCodingRequest('To keep the momentum going, try writing the implementation for an LRU cache. Can you implement the get and put methods with O(1) time complexity?'), true);
+    assert.equal(isSpokenCodingRequest('Write a code to check if a string is a palindrome.'), true);
+    assert.equal(isSpokenCodingRequest('Go ahead and sketch out the class structure for the cache.'), true);
 
     // Conceptual questions must NOT trigger code mode
     assert.equal(isSpokenCodingRequest('How would you detect a cycle on a singly linked list using O(1) extra space?'), false);
     assert.equal(isSpokenCodingRequest('Explain how Kafka guarantees message ordering across partitions.'), false);
     assert.equal(isSpokenCodingRequest('What is the difference between a monolith and microservices?'), false);
 
-    // Language resolution
+    // Major-skill language resolution (zero Java bias: picks candidate's primary resume skill unless question specifies)
     assert.equal(detectSpokenCodingLanguage('Write a Python function to reverse a linked list', 'Senior Java Engineer'), 'Python');
     assert.equal(detectSpokenCodingLanguage('Write a SQL query to group orders by customer', 'Senior Java Engineer'), 'SQL');
-    assert.equal(detectSpokenCodingLanguage('Write a function to detect a cycle in a linked list', 'Senior Java Spring Boot Engineer'), 'Java');
-    assert.equal(detectSpokenCodingLanguage('Write a function to debounce clicks', 'Senior TypeScript Angular Engineer'), 'TypeScript');
+    assert.equal(detectSpokenCodingLanguage('Write a function to detect a cycle in a linked list', 'Senior Java Spring Boot Engineer using Java and Hibernate', 'Senior Java Developer'), 'Java');
+    assert.equal(detectSpokenCodingLanguage('Write a program to merge intervals', 'Python ML Engineer using Python, FastAPI, PyTorch, pandas. Familiar with Java from college.', 'Senior Python Engineer'), 'Python');
+    assert.equal(detectSpokenCodingLanguage('Write a function to debounce clicks', 'TypeScript Angular Next.js engineer. Previously touched Java once.', 'Staff TypeScript Engineer'), 'TypeScript');
+    assert.equal(detectSpokenCodingLanguage('Implement a rate limiter class', 'Golang backend engineer building Go microservices with goroutines and Gin.', 'Senior Go Backend Engineer'), 'Go');
+    assert.equal(detectSpokenCodingLanguage('Write a program for Dijkstra', 'C++ low-latency trading engineer using C++ STL and CMake.', 'C++ Systems Engineer'), 'C++');
 
     // Live STT phonetic corrections
     assert.match(autocorrectTechTerms('detect a cycle using one extra space'), /using O\(1\) extra space/);
-    assert.match(autocorrectTechTerms('find the exact starting note of the cycle'), /starting node/);
+    assert.match(autocorrectTechTerms('implement get and put with one time complexity and ensure one lookups'), /with O\(1\) time complexity and ensure O\(1\) lookups/);
+    assert.match(autocorrectTechTerms('find the exact starting note and final note of the cycle'), /starting node and final node/);
     assert.match(autocorrectTechTerms('use shared database with read replicas and idempotent rights'), /sharded database with read replicas and idempotent writes/);
 
     // Dangling fragment guard
