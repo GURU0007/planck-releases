@@ -5292,12 +5292,12 @@ app.post('/api/dodo/webhook', async (req, res) => {
       let metadata = eventData.metadata || {};
       let targetUserId = metadata.user_id;
       let targetEmail = eventData.customer?.email || metadata.user_email;
-      let planMinutes = parseInt(metadata.minutes, 10);
       let planTier = (metadata.plan_id || metadata.plan_tier || '').toLowerCase();
       let originalTotalAmount = null;
 
-      // If metadata is empty (e.g. refund initiated from Dodo Dashboard), look up original payment
-      if ((!targetUserId || isNaN(planMinutes) || planMinutes <= 0) && eventData.payment_id && DODO_ID_SAFE_REGEX.test(String(eventData.payment_id))) {
+      // Always fetch original payment when payment_id is present so we get authoritative total_amount + bucket metadata
+      // (Prevents partial refunds from being misclassified as full refunds when refund webhook carries metadata)
+      if (eventData.payment_id && DODO_ID_SAFE_REGEX.test(String(eventData.payment_id))) {
         try {
           const apiKey = getDodoApiKey();
           const dodoEnv = process.env.DODO_PAYMENTS_ENV || 'test';
@@ -5312,7 +5312,6 @@ app.post('/api/dodo/webhook', async (req, res) => {
               if (payData.metadata) {
                 metadata = { ...payData.metadata, ...metadata };
                 if (!targetUserId) targetUserId = payData.metadata.user_id;
-                if (isNaN(planMinutes) || planMinutes <= 0) planMinutes = parseInt(payData.metadata.minutes, 10);
                 if (!planTier) planTier = (payData.metadata.plan_id || payData.metadata.plan_tier || '').toLowerCase();
               }
               if (!targetEmail && payData.customer?.email) {
@@ -5322,23 +5321,6 @@ app.post('/api/dodo/webhook', async (req, res) => {
           }
         } catch (fetchErr) {
           console.warn('[Dodo Webhook] Could not fetch original payment for refund:', fetchErr.message);
-        }
-      }
-
-      // Calculate minutes to deduct (proportional if partial refund, else full plan minutes)
-      let minutesToDeduct = planMinutes;
-      if (originalTotalAmount && eventData.amount && eventData.amount < originalTotalAmount && !isNaN(planMinutes) && planMinutes > 0) {
-        minutesToDeduct = Math.round((eventData.amount / originalTotalAmount) * planMinutes);
-      } else if (isNaN(minutesToDeduct) || minutesToDeduct <= 0) {
-        if (DODO_PRODUCTS[planTier]) {
-          minutesToDeduct = DODO_PRODUCTS[planTier].minutes;
-        } else if (eventData.amount) {
-          if (eventData.amount >= 3900) minutesToDeduct = 700;
-          else if (eventData.amount >= 2900) minutesToDeduct = 500;
-          else if (eventData.amount >= 1900) minutesToDeduct = 300;
-          else minutesToDeduct = 500;
-        } else {
-          minutesToDeduct = 500;
         }
       }
 
@@ -5388,66 +5370,70 @@ app.post('/api/dodo/webhook', async (req, res) => {
             }
 
             if (!refundAlreadyProcessed) {
-            const { data: currentSub } = await supabase
-              .from('user_subscriptions')
-              .select('*')
-              .eq('user_id', subUserId)
-              .maybeSingle();
+              const { data: currentSub } = await supabase
+                .from('user_subscriptions')
+                .select('*')
+                .eq('user_id', subUserId)
+                .maybeSingle();
 
-            const prevBalance = currentSub?.minutes_balance || 0;
-            const newBalance = Math.max(0, prevBalance - minutesToDeduct);
-            const isFullRefund = !originalTotalAmount || !eventData.amount || (eventData.amount >= originalTotalAmount);
-            let finalBalance = newBalance;
-            let finalInterview = Math.max(0, (currentSub?.minutes_interview || 0) - minutesToDeduct);
-            let finalRecruiter = Math.max(0, (currentSub?.minutes_recruiter || 0) - minutesToDeduct);
-            let remainingTier = currentSub?.plan_tier || 'pro';
-
-            if (isFullRefund || newBalance <= 20) {
-              remainingTier = 'free';
-              finalBalance = 0;
-              finalInterview = 0;
-              finalRecruiter = 0;
-            }
-
-            const newTotalGranted = remainingTier === 'free' ? 0 : Math.max(0, (currentSub?.total_minutes_granted || 0) - minutesToDeduct);
-
-            const updatedData = {
-              plan_tier: remainingTier,
-              minutes_balance: finalBalance,
-              minutes_interview: finalInterview,
-              minutes_recruiter: finalRecruiter,
-              total_minutes_granted: newTotalGranted,
-              updated_at: new Date().toISOString()
-            };
-            if (remainingTier === 'free') {
-              updatedData.dodo_subscription_id = null;
-              updatedData.dodo_payment_id = null;
-              updatedData.stripe_subscription_id = null;
-            }
-
-            await supabase
-              .from('user_subscriptions')
-              .update(updatedData)
-              .eq('user_id', subUserId);
-
-            pendingSubscriptionUpdates.delete(subUserId);
-            userSubscriptionCache.set(subUserId, {
-              sub: { ...(currentSub || {}), ...updatedData },
-              timestamp: Date.now()
-            });
-
-            try {
-              await supabase.from('credit_transactions').insert({
-                user_id: subUserId,
-                amount_minutes: -minutesToDeduct,
-                balance_after: newBalance,
-                transaction_type: 'subscription_refund',
-                session_id: eventData.refund_id || webhookId || eventData.payment_id || `refund_${Date.now()}`,
-                description: `Refund processed: ${minutesToDeduct}m deducted (Plan: ${remainingTier})`
+              const refundCalc = computeDodoRefundDeduction({
+                currentSub,
+                planTier,
+                metadata,
+                refundAmountCents: eventData.amount,
+                originalTotalAmountCents: originalTotalAmount,
+                paymentId: eventData.payment_id || null
               });
-            } catch (tErr) {}
 
-            console.log(`[Dodo Webhook Refund] Deducted ${minutesToDeduct}m from user ${subUserId} (Balance: ${prevBalance}m -> ${newBalance}m, Plan: ${remainingTier})`);
+              const {
+                prevBalance,
+                minutesToDeduct,
+                deductInterview,
+                deductRecruiter,
+                finalBalance,
+                finalInterview,
+                finalRecruiter,
+                remainingTier,
+                newTotalGranted
+              } = refundCalc;
+
+              const updatedData = {
+                plan_tier: remainingTier,
+                minutes_balance: finalBalance,
+                minutes_interview: finalInterview,
+                minutes_recruiter: finalRecruiter,
+                total_minutes_granted: newTotalGranted,
+                updated_at: new Date().toISOString()
+              };
+              if (remainingTier === 'free') {
+                updatedData.dodo_subscription_id = null;
+                updatedData.dodo_payment_id = null;
+                updatedData.stripe_subscription_id = null;
+              }
+
+              await supabase
+                .from('user_subscriptions')
+                .update(updatedData)
+                .eq('user_id', subUserId);
+
+              pendingSubscriptionUpdates.delete(subUserId);
+              userSubscriptionCache.set(subUserId, {
+                sub: { ...(currentSub || {}), ...updatedData },
+                timestamp: Date.now()
+              });
+
+              try {
+                await supabase.from('credit_transactions').insert({
+                  user_id: subUserId,
+                  amount_minutes: -minutesToDeduct,
+                  balance_after: finalBalance,
+                  transaction_type: 'subscription_refund',
+                  session_id: eventData.refund_id || webhookId || eventData.payment_id || `refund_${Date.now()}`,
+                  description: `Refund processed: ${minutesToDeduct}m deducted (${deductInterview}m interview, ${deductRecruiter}m recruiter; Plan: ${remainingTier})`
+                });
+              } catch (tErr) {}
+
+              console.log(`[Dodo Webhook Refund] Deducted ${minutesToDeduct}m (${deductInterview}i + ${deductRecruiter}r) from user ${subUserId} (Balance: ${prevBalance}m -> ${finalBalance}m [${finalInterview}i + ${finalRecruiter}r], Plan: ${remainingTier})`);
             }
           } else {
             console.warn(`[Dodo Webhook Refund] Could not resolve user_id for refund: email=${targetEmail}`);
@@ -10091,6 +10077,103 @@ function createTwilioOutboundPacer({
   return { enqueue, tick, available, reset, consumeWindowStats };
 }
 
+/**
+ * Compute per-bucket minute deductions for Dodo full & partial refunds without double-deducting
+ * across Interview/Recruiter buckets or wiping previously paid top-up balances.
+ */
+function computeDodoRefundDeduction({
+  currentSub = null,
+  planTier = '',
+  metadata = {},
+  refundAmountCents = null,
+  originalTotalAmountCents = null,
+  paymentId = null
+}) {
+  const tier = String(planTier || metadata?.plan_id || metadata?.plan_tier || '').toLowerCase();
+  const planCfg = DODO_PRODUCTS[tier] || null;
+
+  const hasExplicitBuckets = metadata && (
+    metadata.interview_minutes !== undefined ||
+    metadata.recruiter_minutes !== undefined
+  );
+
+  let planInterview = 0;
+  let planRecruiter = 0;
+  if (hasExplicitBuckets) {
+    planInterview = Math.max(0, parseInt(metadata.interview_minutes, 10) || 0);
+    planRecruiter = Math.max(0, parseInt(metadata.recruiter_minutes, 10) || 0);
+  } else if (planCfg) {
+    planInterview = planCfg.interviewMinutes;
+    planRecruiter = planCfg.recruiterMinutes;
+  } else {
+    const metaMins = parseInt(metadata?.minutes, 10);
+    if (!isNaN(metaMins) && metaMins > 0) {
+      planInterview = metaMins;
+      planRecruiter = 0;
+    } else {
+      const refAmt = Number(originalTotalAmountCents || refundAmountCents || 0);
+      const fallbackCfg = refAmt >= 3900
+        ? DODO_PRODUCTS.elite
+        : (refAmt >= 2900 ? DODO_PRODUCTS.pro : DODO_PRODUCTS.starter);
+      planInterview = fallbackCfg.interviewMinutes;
+      planRecruiter = fallbackCfg.recruiterMinutes;
+    }
+  }
+
+  const effectiveOriginalCents = (Number(originalTotalAmountCents) > 0)
+    ? Number(originalTotalAmountCents)
+    : (planCfg ? Math.round(planCfg.price * 100) : 0);
+  const effectiveRefundCents = Number(refundAmountCents) > 0 ? Number(refundAmountCents) : 0;
+
+  let ratio = 1;
+  let isFullRefund = true;
+  if (effectiveOriginalCents > 0 && effectiveRefundCents > 0 && effectiveRefundCents < effectiveOriginalCents) {
+    ratio = effectiveRefundCents / effectiveOriginalCents;
+    isFullRefund = false;
+  }
+
+  const deductInterview = Math.round(planInterview * ratio);
+  const deductRecruiter = Math.round(planRecruiter * ratio);
+  const minutesToDeduct = deductInterview + deductRecruiter;
+
+  const eff = resolveEffectiveBalances(currentSub);
+  const prevInterview = eff.interview;
+  const prevRecruiter = eff.recruiter;
+  const prevBalance = eff.total;
+
+  const finalInterview = Math.max(0, prevInterview - deductInterview);
+  const finalRecruiter = Math.max(0, prevRecruiter - deductRecruiter);
+  const finalBalance = finalInterview + finalRecruiter;
+
+  let remainingTier = currentSub?.plan_tier || (tier || 'pro');
+  const matchesCurrentPayment = Boolean(paymentId && currentSub?.dodo_payment_id && currentSub.dodo_payment_id === paymentId);
+  if (finalBalance <= 0) {
+    remainingTier = 'free';
+  } else if (isFullRefund && matchesCurrentPayment && finalBalance <= FREE_TRIAL_TOTAL_MINUTES) {
+    remainingTier = 'free';
+  }
+
+  const newTotalGranted = remainingTier === 'free'
+    ? 0
+    : Math.max(0, (currentSub?.total_minutes_granted || 0) - minutesToDeduct);
+
+  return {
+    isFullRefund,
+    ratio,
+    prevBalance,
+    prevInterview,
+    prevRecruiter,
+    deductInterview,
+    deductRecruiter,
+    minutesToDeduct,
+    finalInterview,
+    finalRecruiter,
+    finalBalance,
+    remainingTier,
+    newTotalGranted
+  };
+}
+
 module.exports = {
   app,
   server,
@@ -10100,6 +10183,7 @@ module.exports = {
   buildTwilioMediaFrame,
   canSocketSendTelecomAudio,
   createTwilioOutboundPacer,
+  computeDodoRefundDeduction,
   listAllSupabaseUsers,
   findSupabaseUserByEmail,
   verifySubscriberEligibility,

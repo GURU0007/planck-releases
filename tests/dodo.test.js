@@ -410,4 +410,128 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
     assert.equal(replayRenewalRes.ok, true);
     assert.equal(replayRenewalRes.alreadyCredited, true, 'Duplicate Month-2 renewal payment must be deduplicated');
   });
+
+  await t.test('computeDodoRefundDeduction: proportional per-bucket math, partial refund fallback, and prior-balance preservation', () => {
+    const { computeDodoRefundDeduction } = require('../server');
+    const fs = require('node:fs');
+    const path = require('node:path');
+
+    // 1. Partial refund on Starter ($17.00 / $19.99) deducts ONLY from Interview bucket and leaves Recruiter untouched
+    const starterPartial = computeDodoRefundDeduction({
+      currentSub: {
+        plan_tier: 'starter',
+        minutes_balance: 620,
+        minutes_interview: 592,
+        minutes_recruiter: 28,
+        total_minutes_granted: 640,
+        dodo_payment_id: 'pay_starter_partial'
+      },
+      planTier: 'starter',
+      metadata: { interview_minutes: '120', recruiter_minutes: '0', minutes: '120', plan_tier: 'starter' },
+      refundAmountCents: 1700,
+      originalTotalAmountCents: 1999,
+      paymentId: 'pay_starter_partial'
+    });
+    assert.equal(starterPartial.isFullRefund, false);
+    assert.equal(starterPartial.deductInterview, 102);
+    assert.equal(starterPartial.deductRecruiter, 0, 'Starter refund must NEVER deduct from existing Recruiter minutes');
+    assert.equal(starterPartial.finalInterview, 490);
+    assert.equal(starterPartial.finalRecruiter, 28);
+    assert.equal(starterPartial.finalBalance, 518);
+    assert.equal(starterPartial.remainingTier, 'starter');
+
+    // 2. Partial refund on Pro ($15.00 / $29.99) splits proportionally across Interview (240) and Recruiter (30),
+    //    even if originalTotalAmountCents was not returned by API (falls back to DODO_PRODUCTS.pro.price)
+    const proPartialFallback = computeDodoRefundDeduction({
+      currentSub: {
+        plan_tier: 'pro',
+        minutes_balance: 270,
+        minutes_interview: 240,
+        minutes_recruiter: 30,
+        total_minutes_granted: 270,
+        dodo_payment_id: 'pay_pro_partial'
+      },
+      planTier: 'pro',
+      metadata: { minutes: '270', plan_tier: 'pro' },
+      refundAmountCents: 1500,
+      originalTotalAmountCents: null,
+      paymentId: 'pay_pro_partial'
+    });
+    assert.equal(proPartialFallback.isFullRefund, false, 'Must infer partial refund from DODO_PRODUCTS price when originalTotalAmount is null');
+    assert.equal(proPartialFallback.deductInterview, 120);
+    assert.equal(proPartialFallback.deductRecruiter, 15);
+    assert.equal(proPartialFallback.finalInterview, 120);
+    assert.equal(proPartialFallback.finalRecruiter, 15);
+    assert.equal(proPartialFallback.finalBalance, 135);
+    assert.equal(proPartialFallback.remainingTier, 'pro');
+
+    // 3. Full refund of a Starter top-up preserves previously paid 500m balance instead of wiping to 0m / free
+    const fullTopupRefund = computeDodoRefundDeduction({
+      currentSub: {
+        plan_tier: 'starter',
+        minutes_balance: 620,
+        minutes_interview: 592,
+        minutes_recruiter: 28,
+        total_minutes_granted: 640,
+        dodo_payment_id: 'pay_topup_full'
+      },
+      planTier: 'starter',
+      metadata: { interview_minutes: '120', recruiter_minutes: '0', plan_tier: 'starter' },
+      refundAmountCents: 1999,
+      originalTotalAmountCents: 1999,
+      paymentId: 'pay_topup_full'
+    });
+    assert.equal(fullTopupRefund.isFullRefund, true);
+    assert.equal(fullTopupRefund.finalInterview, 472);
+    assert.equal(fullTopupRefund.finalRecruiter, 28);
+    assert.equal(fullTopupRefund.finalBalance, 500, 'Full refund of a top-up must NOT wipe earlier paid minutes');
+    assert.equal(fullTopupRefund.remainingTier, 'starter');
+
+    // 4. Full refund of a user's only Starter purchase cleanly zeroes out and reverts to free
+    const fullOnlyPurchase = computeDodoRefundDeduction({
+      currentSub: {
+        plan_tier: 'starter',
+        minutes_balance: 120,
+        minutes_interview: 120,
+        minutes_recruiter: 0,
+        total_minutes_granted: 120,
+        dodo_payment_id: 'pay_only_one'
+      },
+      planTier: 'starter',
+      metadata: { interview_minutes: '120', recruiter_minutes: '0', plan_tier: 'starter' },
+      refundAmountCents: 1999,
+      originalTotalAmountCents: 1999,
+      paymentId: 'pay_only_one'
+    });
+    assert.equal(fullOnlyPurchase.finalBalance, 0);
+    assert.equal(fullOnlyPurchase.remainingTier, 'free');
+
+    // 5. Partial refund leaving small paid remainder (e.g. 8m <= 20m) must NOT wipe remaining paid minutes
+    const smallRemainder = computeDodoRefundDeduction({
+      currentSub: {
+        plan_tier: 'starter',
+        minutes_balance: 20,
+        minutes_interview: 20,
+        minutes_recruiter: 0,
+        total_minutes_granted: 120,
+        dodo_payment_id: 'pay_small_rem'
+      },
+      planTier: 'starter',
+      metadata: { interview_minutes: '120', recruiter_minutes: '0', plan_tier: 'starter' },
+      refundAmountCents: 200,
+      originalTotalAmountCents: 1999,
+      paymentId: 'pay_small_rem'
+    });
+    assert.equal(smallRemainder.isFullRefund, false);
+    assert.equal(smallRemainder.deductInterview, 12);
+    assert.equal(smallRemainder.finalBalance, 8, 'Partial refund leaving <=20m must preserve remaining paid minutes');
+    assert.equal(smallRemainder.remainingTier, 'starter');
+
+    // 6. Verify webhook always fetches original payment when payment_id is present (not gated on empty metadata)
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert.ok(
+      serverSrc.includes('if (eventData.payment_id && DODO_ID_SAFE_REGEX.test(String(eventData.payment_id)))'),
+      'refund.succeeded must always fetch original payment for authoritative total_amount + bucket split'
+    );
+  });
 });
