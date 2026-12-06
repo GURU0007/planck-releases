@@ -27,7 +27,7 @@ function createStealthWindow() {
     y: 0,
     alwaysOnTop: true,
     transparent: false,
-    opacity: 0.76, // Default see-through stealth overlay so windows behind remain visible
+    opacity: 0.75, // Default see-through stealth overlay so windows behind remain visible
     frame: true,
     title: 'Planck',
     // Win32 WS_EX_TOOLWINDOW: OS-level exclusion from Windows Taskbar & Alt+Tab
@@ -46,14 +46,15 @@ function createStealthWindow() {
   });
 
   // Dynamic Window Opacity Controller & Proctor Title Camouflage
-  let currentStealthOpacity = 0.76;
+  let currentStealthOpacity = 0.75;
   mainWindow.on('page-title-updated', (event, title) => {
     event.preventDefault();
     if (title && title.startsWith('__OPACITY__:')) {
       const opacity = parseFloat(title.replace('__OPACITY__:', ''));
-      if (!isNaN(opacity) && opacity >= 0.15 && opacity <= 1.0) {
-        currentStealthOpacity = opacity;
-        mainWindow.setOpacity(opacity);
+      if (!isNaN(opacity)) {
+        const snapped = Math.min(1.0, Math.max(0.40, Math.round((opacity * 100) / 5) * 5 / 100));
+        currentStealthOpacity = snapped;
+        mainWindow.setOpacity(snapped);
       }
     }
     if (title && title.startsWith('__OS_INPUT__:')) {
@@ -104,7 +105,7 @@ function createStealthWindow() {
   // Explicitly enforce taskbar invisibility & default see-through opacity on Windows
   mainWindow.once('ready-to-show', () => {
     mainWindow.setSkipTaskbar(true);
-    mainWindow.setOpacity(0.76);
+    mainWindow.setOpacity(0.75);
     mainWindow.show();
   });
 
@@ -203,10 +204,10 @@ function createStealthWindow() {
     }
   });
 
-  // Dynamic Opacity Cycle Hotkeys: Ctrl+Shift+Up (Brighter) / Ctrl+Shift+Down (More Transparent)
+  // Dynamic Opacity Cycle Hotkeys: Ctrl+Shift+Up (Brighter +5%) / Ctrl+Shift+Down (More Transparent -5%, min 40%)
   globalShortcut.register('CommandOrControl+Shift+Up', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      currentStealthOpacity = Math.min(1.0, Math.round((currentStealthOpacity + 0.10) * 100) / 100);
+      currentStealthOpacity = Math.min(1.0, Math.round(((currentStealthOpacity * 100) + 5) / 5) * 5 / 100);
       mainWindow.setOpacity(currentStealthOpacity);
       console.log(`[Stealth] Opacity increased to: ${Math.round(currentStealthOpacity * 100)}%`);
       mainWindow.webContents.executeJavaScript(`
@@ -220,7 +221,7 @@ function createStealthWindow() {
 
   globalShortcut.register('CommandOrControl+Shift+Down', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      currentStealthOpacity = Math.max(0.20, Math.round((currentStealthOpacity - 0.10) * 100) / 100);
+      currentStealthOpacity = Math.max(0.40, Math.round(((currentStealthOpacity * 100) - 5) / 5) * 5 / 100);
       mainWindow.setOpacity(currentStealthOpacity);
       console.log(`[Stealth] Opacity decreased to: ${Math.round(currentStealthOpacity * 100)}%`);
       mainWindow.webContents.executeJavaScript(`

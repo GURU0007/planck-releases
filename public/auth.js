@@ -673,10 +673,10 @@
     const activeSub = currentSubscription || getSubscription();
     const isAuthed = (isAuthenticated === true) || (isAuthenticated !== false && Boolean(activeUser));
 
-    // Standalone Pricing Button (Available on mobile and web with white text)
+    // Standalone Pricing Button (Compact on mobile so profile avatar never clips off-screen)
     const pricingBtnHtml = `
-      <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-white border border-slate-700/80 hover:border-slate-500 font-semibold text-xs shadow-sm transition active:scale-95 cursor-pointer shrink-0" title="View Pricing & Plans">
-        <i data-lucide="zap" class="w-3.5 h-3.5 text-cyan-400"></i>
+      <button onclick="window.PlanckAuth.openPricingModal()" class="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-white border border-slate-700/80 hover:border-slate-500 font-semibold text-[11px] sm:text-xs shadow-sm transition active:scale-95 cursor-pointer shrink-0" title="View Pricing & Plans">
+        <i data-lucide="zap" class="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400 shrink-0"></i>
         <span class="text-white font-semibold">Pricing</span>
       </button>
     `;
@@ -729,55 +729,56 @@
 
       let pillHtml = '';
       const displayMinsText = `${pageMins} mins`;
+      const responsiveMinsHtml = `<span id="navMinutesDisplay"><span class="sm:hidden">${pageMins}m</span><span class="hidden sm:inline">${displayMinsText}</span></span>`;
 
       if (!hasSubData) {
         pillHtml = `
-          <button class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold bg-slate-900/80 border-slate-700/60 text-slate-400 cursor-default" title="Syncing plan status...">
-            <i data-lucide="loader-2" class="w-3.5 h-3.5 text-indigo-400 animate-spin"></i>
+          <button class="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold bg-slate-900/80 border-slate-700/60 text-slate-400 cursor-default shrink-0" title="Syncing plan status...">
+            <i data-lucide="loader-2" class="w-3 h-3 sm:w-3.5 sm:h-3.5 text-indigo-400 animate-spin"></i>
             <span id="navMinutesDisplay">Syncing...</span>
           </button>
         `;
       } else if (isFree) {
         if (pageMins > 0) {
           pillHtml = `
-            <button onclick="window.PlanckAuth.openSubscriptionDetailsModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300" title="${isRecruiterPage ? 'Recruiter Copilot' : 'Free Trial'}: ${displayMinsText} Remaining • Click to View Plan Details">
-              <i data-lucide="clock" class="w-3.5 h-3.5 text-emerald-400"></i>
-              <span id="navMinutesDisplay">${displayMinsText}</span>
+            <button onclick="window.PlanckAuth.openSubscriptionDetailsModal()" class="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300 shrink-0" title="${isRecruiterPage ? 'Recruiter Copilot' : 'Free Trial'}: ${displayMinsText} Remaining • Click to View Plan Details">
+              <i data-lucide="clock" class="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400 shrink-0"></i>
+              ${responsiveMinsHtml}
             </button>
           `;
         } else {
           pillHtml = `
-            <button onclick="window.PlanckAuth.openSubscriptionDetailsModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-amber-400 transition cursor-pointer bg-amber-950/80 border-amber-500/50 text-amber-300" title="Trial Expired • Click to View Plan Details">
-              <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-400"></i>
-              <span id="navMinutesDisplay">0 mins</span>
-              <span class="ml-0.5 text-[9px] bg-indigo-600 text-white font-black px-1.5 py-0.5 rounded-md uppercase tracking-tight">Upgrade</span>
+            <button onclick="window.PlanckAuth.openSubscriptionDetailsModal()" class="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold shadow-xs hover:border-amber-400 transition cursor-pointer bg-amber-950/80 border-amber-500/50 text-amber-300 shrink-0" title="Trial Expired • Click to View Plan Details">
+              <i data-lucide="clock" class="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400 shrink-0"></i>
+              <span id="navMinutesDisplay"><span class="sm:hidden">0m</span><span class="hidden sm:inline">0 mins</span></span>
+              <span class="hidden sm:inline ml-0.5 text-[9px] bg-indigo-600 text-white font-black px-1.5 py-0.5 rounded-md uppercase tracking-tight">Upgrade</span>
             </button>
           `;
         }
       } else {
         // Paid subscriber
         pillHtml = `
-          <button onclick="window.PlanckAuth.openSubscriptionDetailsModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer ${pillColor}" title="Paid Plan: ${displayMinsText} Remaining • Click to View Plan &amp; Usage Details">
-            <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-            <span id="navMinutesDisplay">${displayMinsText}</span>
+          <button onclick="window.PlanckAuth.openSubscriptionDetailsModal()" class="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold shadow-xs hover:border-indigo-400 transition cursor-pointer shrink-0 ${pillColor}" title="Paid Plan: ${displayMinsText} Remaining • Click to View Plan &amp; Usage Details">
+            <i data-lucide="clock" class="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"></i>
+            ${responsiveMinsHtml}
           </button>
         `;
       }
 
       authContainer.innerHTML = `
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-1 sm:gap-2">
           ${pricingBtnHtml}
 
           <!-- Minutes Balance Pill -->
           ${pillHtml}
 
           <!-- User Profile & Sign Out Dropdown -->
-          <div class="relative group">
-            <button type="button" onclick="window.PlanckAuth.toggleUserDropdown(event)" class="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 p-1.5 sm:px-2 rounded-xl text-xs font-semibold transition cursor-pointer" title="${safeEmail}">
+          <div class="relative group shrink-0">
+            <button type="button" onclick="window.PlanckAuth.toggleUserDropdown(event)" class="flex items-center gap-1 sm:gap-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 p-1 sm:px-2 sm:py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer" title="${safeEmail}">
               <div class="w-6 h-6 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-xs text-white font-bold uppercase shadow-sm">
                 ${shortEmail.charAt(0)}
               </div>
-              <i data-lucide="chevron-down" class="w-3 h-3 text-slate-400"></i>
+              <i data-lucide="chevron-down" class="hidden sm:inline w-3 h-3 text-slate-400"></i>
             </button>
 
             <!-- Dropdown Menu (Contiguous top-full pt-1 bridge prevents hover gaps & dismissal flicker) -->
@@ -2695,12 +2696,10 @@
       const isRecruiterPage = window.location.pathname.includes('recruiter');
       const isFree = (currentSubscription.planTier || 'free') === 'free';
       const bal = currentSubscription.minutesBalance !== undefined ? Math.max(0, currentSubscription.minutesBalance) : (isFree ? 20 : 0);
-      if (isRecruiterPage) {
-        const recMins = isFree ? Math.min(bal, currentSubscription.minutesRecruiter ?? Math.min(10, bal)) : bal;
-        pill.textContent = `${recMins} mins`;
-      } else {
-        pill.textContent = `${bal} mins`;
-      }
+      const displayCount = isRecruiterPage
+        ? (isFree ? Math.min(bal, currentSubscription.minutesRecruiter ?? Math.min(10, bal)) : bal)
+        : bal;
+      pill.innerHTML = `<span class="sm:hidden">${displayCount}m</span><span class="hidden sm:inline">${displayCount} mins</span>`;
       pill.classList.add('text-emerald-300', 'font-black');
       setTimeout(() => pill.classList.remove('text-emerald-300', 'font-black'), 1500);
     });

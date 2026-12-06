@@ -44,7 +44,7 @@
   <!-- Persistent Past Questions Archive & Downloader -->
   <script defer src="/qa_history.js?v=1.0"></script>
   <!-- Planck Auth & Subscription Manager -->
-  <script src="/auth.js?v=5.7"></script>
+  <script src="/auth.js?v=5.8"></script>
   <!-- Mobile Pull-To-Refresh -->
   <script src="/pull_to_refresh.js"></script>
 
@@ -131,19 +131,19 @@
   </div>
 
   <!-- TOP HEADER -->
-  <header class="bg-slate-950/90 border-b border-slate-800/80 px-2.5 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between shrink-0 shadow-lg z-20 backdrop-blur-md">
+  <header class="bg-slate-950/90 border-b border-slate-800/80 px-2 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-1 sm:gap-2 shrink-0 shadow-lg z-20 backdrop-blur-md">
     <!-- Brand & Back -->
-    <div class="flex items-center space-x-2 shrink-0">
-      <a href="/" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-slate-800 text-slate-200 hover:text-white flex items-center justify-center transition shadow-sm cursor-pointer shrink-0" title="Back to Planck Modes">
-        <i data-lucide="arrow-left" class="w-5 h-5"></i>
+    <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+      <a href="/" class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-slate-800 text-slate-200 hover:text-white flex items-center justify-center transition shadow-sm cursor-pointer shrink-0" title="Back to Planck Modes">
+        <i data-lucide="arrow-left" class="w-4 h-4 sm:w-5 sm:h-5"></i>
       </a>
-      <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-600/25 shrink-0" title="Planck Recruiter Phone Copilot">
+      <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-600/25 shrink-0" title="Planck Recruiter Phone Copilot">
         <i data-lucide="phone-call" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>
       </div>
     </div>
 
     <!-- Active Call / Connection Status & Quick Controls -->
-    <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
+    <div class="flex items-center gap-1 sm:gap-3 shrink-0 min-w-0">
       <!-- Animated Setup Guide Trigger Button (Hidden on Mobile, Visible on Desktop) -->
       <button type="button" onclick="openSetupAnimationModal(1)" class="hidden sm:flex items-center gap-1.5 bg-gradient-to-r from-emerald-500/20 via-teal-500/15 to-indigo-500/20 hover:from-emerald-500/30 hover:to-indigo-500/30 border border-emerald-500/50 hover:border-emerald-400 text-emerald-300 hover:text-white px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer active:scale-95" title="Watch How Phone Setup Works">
         <i data-lucide="play-circle" class="w-3.5 h-3.5 text-emerald-400 animate-pulse"></i>
@@ -151,14 +151,14 @@
       </button>
 
       <!-- Status Badge -->
-      <div id="phoneStatusBadge" class="flex items-center gap-1 sm:gap-1.5 bg-slate-900 border border-slate-800 text-slate-300 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-semibold">
-        <span id="phoneStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      <div id="phoneStatusBadge" class="flex items-center gap-1 sm:gap-1.5 bg-slate-900 border border-slate-800 text-slate-300 px-1.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0" title="Carrier Bridge Ready">
+        <span id="phoneStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
         <span id="phoneStatusText" class="hidden sm:inline">Carrier Bridge Ready</span>
-        <span class="inline sm:hidden text-[11px]">Ready</span>
+        <span class="hidden min-[420px]:inline sm:hidden text-[11px]">Ready</span>
       </div>
 
       <!-- Past Questions & Download Trigger (Visible on Mobile & Desktop) -->
-      <button type="button" onclick="window.PlanckQAHistory && window.PlanckQAHistory.openModal({ defaultMode: 'recruiter', currentTurns: pastTurns })" class="flex bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 hover:text-white px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-bold items-center gap-1.5 transition cursor-pointer" title="View & Download Past Questions">
+      <button type="button" onclick="window.PlanckQAHistory && window.PlanckQAHistory.openModal({ defaultMode: 'recruiter', currentTurns: pastTurns })" class="flex bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 hover:text-white px-1.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold items-center gap-1.5 transition cursor-pointer shrink-0" title="View & Download Past Questions">
         <i data-lucide="history" class="w-3.5 h-3.5 text-purple-400"></i>
         <span class="hidden sm:inline">Past Q&amp;A</span>
       </button>
