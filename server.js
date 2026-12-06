@@ -8114,7 +8114,13 @@ wss.on('connection', async (ws, req) => {
     }
   }
 
-  startDeepgramSession();
+  // Lazy Server-Side Deepgram Init:
+  // Direct Browser-to-Deepgram clients never send binary PCM to Render, so opening Deepgram eagerly on connect
+  // wastes 2x Deepgram concurrency per user. Only open server-side Deepgram when the first binary audio frame arrives
+  // (buffered cleanly in audioQueue with zero-loss flush on Open -> 0ms impact for Direct STT, one-time ~150ms handshake on fallback).
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'status', status: 'ready', message: 'Copilot Ready (Ultra-Fast <150ms)' }));
+  }
 
   // Active ping-pong heartbeat (10s) with activity timestamp to prevent premature disconnection
   ws.isAlive = true;
@@ -8419,6 +8425,10 @@ wss.on('connection', async (ws, req) => {
       if (authUser && userSub) {
         const canProceed = recordLiveAudioTick();
         if (!canProceed) return;
+      }
+
+      if (!dgConnection && !dgIsConnecting) {
+        startDeepgramSession();
       }
 
       if (isDgReady && dgConnection && dgConnection.getReadyState() === 1) {
