@@ -534,4 +534,48 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
       'refund.succeeded must always fetch original payment for authoritative total_amount + bucket split'
     );
   });
+
+  await t.test('evaluateSubscriptionSyncState: refunding latest top-up repoints dodo_payment_id instead of wiping earlier paid passes', () => {
+    const { evaluateSubscriptionSyncState } = require('../server');
+
+    const payments = [
+      { payment_id: 'pay_latest_pro', status: 'succeeded', refund_status: 'full', subscription_id: 'pay_latest_pro' },
+      { payment_id: 'pay_earlier_starter', status: 'succeeded', refund_status: null, subscription_id: 'pay_earlier_starter' }
+    ];
+
+    // 1. Latest payment refunded while earlier paid payment is untouched -> MUST repoint, NEVER wipe!
+    const repoint = evaluateSubscriptionSyncState({
+      currentSub: { plan_tier: 'pro', minutes_balance: 638, dodo_payment_id: 'pay_latest_pro' },
+      customerPayments: payments
+    });
+    assert.equal(repoint.action, 'repoint_payment', 'Must repoint to unrefunded payment instead of wiping balance');
+    assert.equal(repoint.targetPayment.payment_id, 'pay_earlier_starter');
+
+    // 2. When webhook cleared dodo_payment_id on full top-up refund, sync safely repoints to unrefunded payment
+    const clearedRepoint = evaluateSubscriptionSyncState({
+      currentSub: { plan_tier: 'pro', minutes_balance: 638, dodo_payment_id: null },
+      customerPayments: payments
+    });
+    assert.equal(clearedRepoint.action, 'repoint_payment');
+    assert.equal(clearedRepoint.targetPayment.payment_id, 'pay_earlier_starter');
+
+    // 3. ONLY when ALL succeeded payments are fully refunded should sync revert to 0m / free
+    const allRefunded = evaluateSubscriptionSyncState({
+      currentSub: { plan_tier: 'pro', minutes_balance: 270, dodo_payment_id: 'pay_only' },
+      customerPayments: [
+        { payment_id: 'pay_only', status: 'succeeded', refund_status: 'full' }
+      ]
+    });
+    assert.equal(allRefunded.action, 'revert_all_refunded');
+
+    // 4. Free account with an unrefunded succeeded payment triggers recovery
+    const recover = evaluateSubscriptionSyncState({
+      currentSub: { plan_tier: 'free', minutes_balance: 0, dodo_payment_id: null },
+      customerPayments: [
+        { payment_id: 'pay_new', status: 'succeeded', refund_status: null }
+      ]
+    });
+    assert.equal(recover.action, 'recover_unrefunded');
+    assert.equal(recover.targetPayment.payment_id, 'pay_new');
+  });
 });

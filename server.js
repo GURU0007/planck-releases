@@ -5095,21 +5095,37 @@ app.post('/api/subscription/sync', async (req, res) => {
       } catch (e) {}
     }
 
-    // Check if the user's active plan was refunded or if all payments are refunded
-    const succeededPayments = customerPayments.filter(p => p.status === 'succeeded');
-    const activeSubId = currentSub.dodo_subscription_id || currentSub.stripe_subscription_id;
-    const activePayId = currentSub.dodo_payment_id;
+    // Reconcile refund & active payment status safely across multi-purchase accounts
+    const syncDecision = evaluateSubscriptionSyncState({ currentSub, customerPayments });
 
-    const activePayment = succeededPayments.find(p => 
-      (activePayId && p.payment_id === activePayId) || 
-      (activeSubId && (p.subscription_id === activeSubId || (p.subscription_ids && p.subscription_ids.includes(activeSubId))))
-    ) || succeededPayments[0];
+    if (syncDecision.action === 'repoint_payment' && syncDecision.targetPayment) {
+      // Latest payment was refunded, but an earlier paid purchase is still active & unrefunded:
+      // re-point dodo_payment_id without wiping the user's remaining paid minutes!
+      const targetPay = syncDecision.targetPayment;
+      const repointedData = {
+        dodo_payment_id: targetPay.payment_id || null,
+        dodo_subscription_id: targetPay.subscription_id || targetPay.payment_id || null,
+        updated_at: new Date().toISOString()
+      };
+      await supabase
+        .from('user_subscriptions')
+        .update(repointedData)
+        .eq('user_id', userId);
 
-    const isCurrentPlanRefunded = activePayment && activePayment.refund_status === 'full';
-    const hasUnrefundedPaidPlan = succeededPayments.some(p => p.refund_status !== 'full');
+      userSubscriptionCache.set(userId, {
+        sub: { ...currentSub, ...repointedData },
+        timestamp: Date.now()
+      });
 
-    if (succeededPayments.length > 0 && isCurrentPlanRefunded && currentSub.plan_tier !== 'free') {
-      // Revert account cleanly to 0m (refunded - upgrade required)
+      return res.json({
+        ok: true,
+        reconciled: false,
+        subscription: { ...currentSub, ...repointedData }
+      });
+    }
+
+    if (syncDecision.action === 'revert_all_refunded') {
+      // Every succeeded payment for this customer has been fully refunded: revert cleanly to 0m / free
       const defaultExp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       const updatedData = {
         plan_tier: 'free',
@@ -5136,7 +5152,7 @@ app.post('/api/subscription/sync', async (req, res) => {
           amount_minutes: -(currentSub.minutes_balance || 0),
           balance_after: 0,
           transaction_type: 'subscription_refund',
-          session_id: activePayment.payment_id || `refund_sync_${Date.now()}`,
+          session_id: syncDecision.activePayment?.payment_id || `refund_sync_${Date.now()}`,
           description: `Subscription refunded: Account set to 0m (upgrade required)`
         });
       } catch (tErr) {}
@@ -5154,46 +5170,43 @@ app.post('/api/subscription/sync', async (req, res) => {
       });
     }
 
-    if (currentSub.plan_tier === 'free' && hasUnrefundedPaidPlan) {
-      // Find the latest unrefunded succeeded payment
-      const latestPaid = succeededPayments.find(p => p.refund_status !== 'full');
-      if (latestPaid) {
-        const metadata = latestPaid.metadata || {};
-        let planTier = (metadata.plan_id || metadata.plan_tier || '').toLowerCase();
-        if (!planTier && latestPaid.product_id) {
-          for (const [tierKey, cfg] of Object.entries(DODO_PRODUCTS)) {
-            if (cfg.productId === latestPaid.product_id) {
-              planTier = tierKey;
-              break;
-            }
+    if (syncDecision.action === 'recover_unrefunded' && syncDecision.targetPayment) {
+      const latestPaid = syncDecision.targetPayment;
+      const metadata = latestPaid.metadata || {};
+      let planTier = (metadata.plan_id || metadata.plan_tier || '').toLowerCase();
+      if (!planTier && latestPaid.product_id) {
+        for (const [tierKey, cfg] of Object.entries(DODO_PRODUCTS)) {
+          if (cfg.productId === latestPaid.product_id) {
+            planTier = tierKey;
+            break;
           }
         }
-        const planConfig = DODO_PRODUCTS[planTier] || DODO_PRODUCTS.pro;
-        const interviewMinutesToGrant = metadata.interview_minutes !== undefined ? parseInt(metadata.interview_minutes, 10) : planConfig.interviewMinutes;
-        const recruiterMinutesToGrant = metadata.recruiter_minutes !== undefined ? parseInt(metadata.recruiter_minutes, 10) : planConfig.recruiterMinutes;
-        const minutesToGrant = parseInt(metadata.minutes, 10) || planConfig.minutes;
+      }
+      const planConfig = DODO_PRODUCTS[planTier] || DODO_PRODUCTS.pro;
+      const interviewMinutesToGrant = metadata.interview_minutes !== undefined ? parseInt(metadata.interview_minutes, 10) : planConfig.interviewMinutes;
+      const recruiterMinutesToGrant = metadata.recruiter_minutes !== undefined ? parseInt(metadata.recruiter_minutes, 10) : planConfig.recruiterMinutes;
+      const minutesToGrant = parseInt(metadata.minutes, 10) || planConfig.minutes;
 
-        const creditResult = await applyDodoCredit({
-          userId: authData.user.id,
-          userEmail: authData.user.email,
-          planTier: planConfig.tier,
-          minutesToGrant,
-          interviewMinutesToGrant,
-          recruiterMinutesToGrant,
-          dodoCustId: latestPaid.customer?.customer_id || dodoCustId,
-          dodoSubId: latestPaid.subscription_id || null,
-          dodoPayId: latestPaid.payment_id || null,
-          source: 'subscription_sync_active_recovery'
+      const creditResult = await applyDodoCredit({
+        userId: authData.user.id,
+        userEmail: authData.user.email,
+        planTier: planConfig.tier,
+        minutesToGrant,
+        interviewMinutesToGrant,
+        recruiterMinutesToGrant,
+        dodoCustId: latestPaid.customer?.customer_id || dodoCustId,
+        dodoSubId: latestPaid.subscription_id || null,
+        dodoPayId: latestPaid.payment_id || null,
+        source: 'subscription_sync_active_recovery'
+      });
+
+      if (creditResult.ok && !creditResult.alreadyCredited) {
+        return res.json({
+          ok: true,
+          reconciled: true,
+          message: `Account synchronized with active payment: Restored to ${planConfig.tier.toUpperCase()} Plan`,
+          subscription: creditResult.subscription
         });
-
-        if (creditResult.ok) {
-          return res.json({
-            ok: true,
-            reconciled: true,
-            message: `Account synchronized with active payment: Restored to ${planConfig.tier.toUpperCase()} Plan`,
-            subscription: creditResult.subscription
-          });
-        }
       }
     }
 
@@ -5409,6 +5422,15 @@ app.post('/api/dodo/webhook', async (req, res) => {
                 updatedData.dodo_subscription_id = null;
                 updatedData.dodo_payment_id = null;
                 updatedData.stripe_subscription_id = null;
+              } else if (refundCalc.isFullRefund && eventData.payment_id && currentSub?.dodo_payment_id === eventData.payment_id) {
+                // Never leave dodo_payment_id pointing at a fully refunded top-up while earlier paid passes remain active
+                updatedData.dodo_payment_id = null;
+                if (currentSub.dodo_subscription_id === eventData.payment_id) {
+                  updatedData.dodo_subscription_id = null;
+                }
+                if (currentSub.stripe_subscription_id === eventData.payment_id) {
+                  updatedData.stripe_subscription_id = null;
+                }
               }
 
               await supabase
@@ -10174,6 +10196,47 @@ function computeDodoRefundDeduction({
   };
 }
 
+/**
+ * Evaluate how POST /api/subscription/sync should reconcile a customer's Dodo payments list.
+ * Guarantees that refunding a single top-up NEVER wipes earlier unrefunded paid passes.
+ */
+function evaluateSubscriptionSyncState({ currentSub = null, customerPayments = [] }) {
+  if (!currentSub || !Array.isArray(customerPayments) || customerPayments.length === 0) {
+    return { action: 'noop' };
+  }
+  const succeededPayments = customerPayments.filter(p => p && p.status === 'succeeded');
+  if (succeededPayments.length === 0) {
+    return { action: 'noop' };
+  }
+
+  const activeSubId = currentSub.dodo_subscription_id || currentSub.stripe_subscription_id;
+  const activePayId = currentSub.dodo_payment_id;
+  const activePayment = succeededPayments.find(p =>
+    (activePayId && p.payment_id === activePayId) ||
+    (activeSubId && (p.subscription_id === activeSubId || (Array.isArray(p.subscription_ids) && p.subscription_ids.includes(activeSubId))))
+  ) || succeededPayments[0];
+
+  const unrefundedPayments = succeededPayments.filter(p => (p.refund_status || '').toLowerCase() !== 'full');
+  const hasUnrefundedPaidPlan = unrefundedPayments.length > 0;
+  const isCurrentPlanRefunded = Boolean(activePayment && (activePayment.refund_status || '').toLowerCase() === 'full');
+
+  if (currentSub.plan_tier !== 'free') {
+    if (!hasUnrefundedPaidPlan) {
+      return { action: 'revert_all_refunded', activePayment };
+    }
+    if (isCurrentPlanRefunded || (!activePayId && hasUnrefundedPaidPlan)) {
+      return { action: 'repoint_payment', targetPayment: unrefundedPayments[0], activePayment };
+    }
+    return { action: 'noop' };
+  }
+
+  if (currentSub.plan_tier === 'free' && hasUnrefundedPaidPlan) {
+    return { action: 'recover_unrefunded', targetPayment: unrefundedPayments[0] };
+  }
+
+  return { action: 'noop' };
+}
+
 module.exports = {
   app,
   server,
@@ -10184,6 +10247,7 @@ module.exports = {
   canSocketSendTelecomAudio,
   createTwilioOutboundPacer,
   computeDodoRefundDeduction,
+  evaluateSubscriptionSyncState,
   listAllSupabaseUsers,
   findSupabaseUserByEmail,
   verifySubscriberEligibility,
