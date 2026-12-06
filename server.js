@@ -4252,7 +4252,7 @@ const SUBSCRIPTION_PLANS = {
     popular: false,
     description: 'For 2–3 live technical or coding interviews. No phone calls, no auto-renewal.',
     features: [
-      '120 Mins Live Interview Copilot (2 Hours)',
+      '120 Mins Live Interview Copilot',
       '1-Click Code Snapper & OCR Solver (Brute Force + Optimal)',
       'Desktop & Meeting Audio Capture + Camera-Line HUD',
       'Instant Q&A Answers (~120ms TTFT) + Past Q&A Export',
@@ -4273,8 +4273,8 @@ const SUBSCRIPTION_PLANS = {
     popular: true,
     description: 'Best value for active job hunters covering full technical rounds + recruiter phone screens.',
     features: [
-      '240 Mins Live Interview Copilot (4 Hours)',
-      '30 Mins Recruiter Phone Copilot (*67* Call Sync)',
+      '240 Mins Live Interview Copilot',
+      '30 Mins Recruiter Phone Copilot',
       '1-Click Code Snapper & OCR Solver (Brute Force + Optimal)',
       'Priority Inference Pool + Multi-Turn Continuity',
       'One-Time Payment • Valid 30 Days • Top Up Anytime'
@@ -4294,8 +4294,8 @@ const SUBSCRIPTION_PLANS = {
     popular: false,
     description: 'Maximum firepower for Senior/Staff onsite loops and multiple recruiter screens.',
     features: [
-      '360 Mins Live Interview Copilot (6 Hours)',
-      '60 Mins Recruiter Phone Copilot (*67* Call Sync)',
+      '360 Mins Live Interview Copilot',
+      '60 Mins Recruiter Phone Copilot',
       'Unlimited Code Snapper & Diagram OCR Solves',
       'Dedicated Priority LLM Pool + Deep Mode Answers',
       'One-Time Payment • Valid 30 Days • Top Up Anytime'

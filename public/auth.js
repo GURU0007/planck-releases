@@ -1470,7 +1470,7 @@
               <div class="space-y-2 border-t border-slate-800/80 pt-4 text-xs text-slate-300">
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                  <span>120 Mins Live Interview Copilot (2 Hours)</span>
+                  <span>120 Mins Live Interview Copilot</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
@@ -1519,11 +1519,11 @@
               <div class="space-y-2 border-t border-indigo-900/60 pt-4 text-xs text-slate-200">
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                  <span class="font-bold text-white">240 Mins Live Interview Copilot (4 Hours)</span>
+                  <span class="font-bold text-white">240 Mins Live Interview Copilot</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                  <span class="font-bold text-white">30 Mins Recruiter Phone Copilot (*67* Sync)</span>
+                  <span class="font-bold text-white">30 Mins Recruiter Phone Copilot</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
@@ -1568,11 +1568,11 @@
               <div class="space-y-2 border-t border-slate-800/80 pt-4 text-xs text-slate-300">
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                  <span class="font-bold text-white">360 Mins Live Interview Copilot (6 Hours)</span>
+                  <span class="font-bold text-white">360 Mins Live Interview Copilot</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                  <span class="font-bold text-white">60 Mins Recruiter Phone Copilot (2× Pro)</span>
+                  <span class="font-bold text-white">60 Mins Recruiter Phone Copilot</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
