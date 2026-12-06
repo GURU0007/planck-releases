@@ -1450,6 +1450,8 @@
 
     let isHostCapturing = false;
     let activeAnswerId = null;
+    let activeAnswerIsCode = false;
+    let activeAnswerLanguage = 'Java';
     let lastReceivedTokenIndex = 0;
     let currentAnswerStyle = 'bullets';
 
@@ -1938,7 +1940,9 @@
         qaStreamer.clear();
 
         // Update Question Card
-        questionCardLabel.textContent = 'Detected Interviewer Question';
+        activeAnswerIsCode = Boolean(data.isCodeAnswer);
+        activeAnswerLanguage = data.language || 'Java';
+        questionCardLabel.textContent = activeAnswerIsCode ? `💻 Live Coding (${activeAnswerLanguage})` : 'Detected Interviewer Question';
         questionTimestamp.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         qaLiveSpeechText.innerHTML = `"${escapeHtml(data.question)}"`;
 
@@ -1959,7 +1963,11 @@
         }
 
         currentAiAnswer += data.token;
-        renderFormattedQaAnswer(currentAiAnswer);
+        if (data.isCodeAnswer) {
+          activeAnswerIsCode = true;
+          if (data.language) activeAnswerLanguage = data.language;
+        }
+        renderFormattedQaAnswer(currentAiAnswer, activeAnswerIsCode, activeAnswerLanguage);
       }
 
       if (data.type === 'turn_summary_update' && data.narrativeLedger) {
@@ -1970,9 +1978,13 @@
       if (data.type === 'answer_done') {
         if (data.answerId && activeAnswerId && data.answerId !== activeAnswerId) return;
 
+        if (data.isCodeAnswer) {
+          activeAnswerIsCode = true;
+          if (data.language) activeAnswerLanguage = data.language;
+        }
         if (typeof data.answer === 'string' && data.answer.trim()) {
           currentAiAnswer = data.answer.trim();
-          renderFormattedQaAnswer(currentAiAnswer);
+          renderFormattedQaAnswer(currentAiAnswer, activeAnswerIsCode, activeAnswerLanguage);
         }
 
         qaAnswerStatusBadge.className = 'text-[10px] sm:text-xs bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full';
@@ -1980,6 +1992,8 @@
         syncPiPView();
 
         // Add or update past turns (with 7s amendment detection)
+        const nowDateStr = new Date().toISOString().slice(0, 10);
+        const nowTimeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const isAmendment = pastTurns.length > 0 &&
           (currentQuestion.startsWith(pastTurns[0].question) ||
            pastTurns[0].question.startsWith(currentQuestion.slice(0, 30)));
@@ -1988,9 +2002,10 @@
           pastTurns[0].answerId = activeAnswerId;
           pastTurns[0].question = currentQuestion;
           pastTurns[0].answer = currentAiAnswer;
-          pastTurns[0].time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          pastTurns[0].date = nowDateStr;
+          pastTurns[0].time = nowTimeStr;
         } else {
-          pastTurns.unshift({ answerId: activeAnswerId, question: currentQuestion, answer: currentAiAnswer, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+          pastTurns.unshift({ answerId: activeAnswerId, question: currentQuestion, answer: currentAiAnswer, date: nowDateStr, time: nowTimeStr });
           // Bounded FIFO ring buffer: keep max 30 turns in memory to guarantee flat 10-hour DOM footprint
           if (pastTurns.length > 30) {
             pastTurns = pastTurns.slice(0, 30);
@@ -2195,9 +2210,17 @@
     }
 
     // Render formatted clean answers of meaningful interview length
-    function renderFormattedQaAnswer(text) {
+    function renderFormattedQaAnswer(text, isCodeAnswer = false, codeLang = 'Java') {
       if (!text || !text.trim()) {
         qaAnswerContent.innerHTML = `<p class="text-xs text-slate-500 italic">Streaming answer...</p>`;
+        syncPiPView();
+        return;
+      }
+
+      // Render spoken coding responses using the exact Code Snapper rich card layout
+      const looksLikeCodeSnapper = isCodeAnswer || (/###\s*PRODUCTION CODE/i.test(text) && text.includes('```'));
+      if (looksLikeCodeSnapper && window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.parseCodeSolutionMarkdown === 'function') {
+        qaAnswerContent.innerHTML = window.PlanckCodeSnapper.parseCodeSolutionMarkdown(text, codeLang || activeAnswerLanguage || 'Java');
         syncPiPView();
         return;
       }
@@ -3826,7 +3849,11 @@
           };
         });
 
-        liveAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        try {
+          liveAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+        } catch (srErr) {
+          liveAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
         await liveAudioCtx.resume();
         const sampleRate = liveAudioCtx.sampleRate;
 
@@ -4027,12 +4054,12 @@
         .then(r => r.json())
         .then(res => {
           if (res.ok && res.direct && res.token) {
-            console.log('[Live Capture] Connecting direct to Deepgram API (Zero Server Audio Bandwidth)...');
-            const dgUrl = `wss://api.deepgram.com/v1/listen?model=nova-2&smart_format=true&encoding=linear16&sample_rate=${liveAudioCtx.sampleRate}`;
+            console.log('[Live Capture] Connecting direct to Deepgram Nova-3 (Low-Latency Interim Streaming)...');
+            const dgUrl = `wss://api.deepgram.com/v1/listen?model=nova-3&language=en&smart_format=true&punctuate=true&interim_results=true&endpointing=180&encoding=linear16&sample_rate=${liveAudioCtx.sampleRate}`;
             directDgWs = new WebSocket(dgUrl, ['token', res.token]);
             directDgWs.onopen = () => {
               isDirectDgReady = true;
-              console.log('[Live Capture] Direct Deepgram WebSocket ready!');
+              console.log('[Live Capture] Direct Deepgram Nova-3 WebSocket ready!');
             };
             directDgWs.onmessage = (e) => {
               try {
@@ -4040,14 +4067,18 @@
                 const transcript = data.channel?.alternatives?.[0]?.transcript || '';
                 const words = data.channel?.alternatives?.[0]?.words || [];
                 const speakerId = words.length > 0 && words[0].speaker !== undefined ? words[0].speaker : null;
-                if (transcript && liveHostWs && liveHostWs.readyState === WebSocket.OPEN) {
-                  liveHostWs.send(JSON.stringify({
-                    type: 'direct_transcript',
-                    transcript,
-                    isFinal: data.is_final,
-                    speechFinal: data.speech_final,
-                    speaker: speakerId
-                  }));
+                if (transcript) {
+                  // 0ms local transcript paint (zero server round-trip delay!)
+                  handleIncomingTranscript(transcript, Boolean(data.is_final));
+                  if (liveHostWs && liveHostWs.readyState === WebSocket.OPEN) {
+                    liveHostWs.send(JSON.stringify({
+                      type: 'direct_transcript',
+                      transcript,
+                      isFinal: data.is_final,
+                      speechFinal: data.speech_final,
+                      speaker: speakerId
+                    }));
+                  }
                 }
               } catch(err) {}
             };
@@ -4125,9 +4156,8 @@
         }
       }
 
-      // Synchronous ScriptProcessor wired to liveAudioCtx.destination via muteGain
-      // Guaranteed to continuously pull hardware & loopback audio frames in Chromium / Electron
-      liveProcessor = liveAudioCtx.createScriptProcessor(4096, 1, 1);
+      // Low-latency 1024-sample ScriptProcessor (~64ms at 16kHz / ~21ms at 48kHz — 4x faster than 4096)
+      liveProcessor = liveAudioCtx.createScriptProcessor(1024, 1, 1);
       const muteGain = liveAudioCtx.createGain();
       muteGain.gain.value = 0;
       source.connect(liveProcessor);
@@ -4136,7 +4166,7 @@
       liveProcessor.onaudioprocess = (e) => {
         handlePcmChunk(e.inputBuffer.getChannelData(0));
       };
-      console.log('[Audio Pipeline] Live audio processing active: 4096-sample buffer connected to destination with muteGain.');
+      console.log(`[Audio Pipeline] Low-latency live audio active: 1024-sample buffer @ ${liveAudioCtx.sampleRate}Hz.`);
     }
 
     function stopLiveCapture() {

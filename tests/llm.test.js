@@ -119,4 +119,40 @@ test('Phase 2: LLM Multi-Tier Failover & Context Unit Tests', async (t) => {
     const pythonSolution = '### PRODUCTION CODE\n```python\nclass Solution:\n    def trap(self, height: List[int]) -> int:\n```';
     assert.equal(parseLanguageFromFence(pythonSolution), 'Python', 'Must parse Python from ```python code fence');
   });
+
+  await t.test('Spoken coding intent detection, language resolution, and live STT phonetic fixes', () => {
+    const {
+      isSpokenCodingRequest,
+      detectSpokenCodingLanguage,
+      autocorrectTechTerms,
+      isIncompleteThought
+    } = require('../server.js');
+
+    // Positive spoken coding requests
+    assert.equal(isSpokenCodingRequest('Write a function that takes the head of a linked list and returns true if a cycle exists.'), true);
+    assert.equal(isSpokenCodingRequest('Can you write a Python program to merge two sorted intervals?'), true);
+    assert.equal(isSpokenCodingRequest('Please write a SQL query to find the second highest salary.'), true);
+    assert.equal(isSpokenCodingRequest('Let me know when you are ready to write out that linked list cycle function.'), true);
+    assert.equal(isSpokenCodingRequest('Implement an LRU cache class with O(1) get and put.'), true);
+
+    // Conceptual questions must NOT trigger code mode
+    assert.equal(isSpokenCodingRequest('How would you detect a cycle on a singly linked list using O(1) extra space?'), false);
+    assert.equal(isSpokenCodingRequest('Explain how Kafka guarantees message ordering across partitions.'), false);
+    assert.equal(isSpokenCodingRequest('What is the difference between a monolith and microservices?'), false);
+
+    // Language resolution
+    assert.equal(detectSpokenCodingLanguage('Write a Python function to reverse a linked list', 'Senior Java Engineer'), 'Python');
+    assert.equal(detectSpokenCodingLanguage('Write a SQL query to group orders by customer', 'Senior Java Engineer'), 'SQL');
+    assert.equal(detectSpokenCodingLanguage('Write a function to detect a cycle in a linked list', 'Senior Java Spring Boot Engineer'), 'Java');
+    assert.equal(detectSpokenCodingLanguage('Write a function to debounce clicks', 'Senior TypeScript Angular Engineer'), 'TypeScript');
+
+    // Live STT phonetic corrections
+    assert.match(autocorrectTechTerms('detect a cycle using one extra space'), /using O\(1\) extra space/);
+    assert.match(autocorrectTechTerms('find the exact starting note of the cycle'), /starting node/);
+    assert.match(autocorrectTechTerms('use shared database with read replicas and idempotent rights'), /sharded database with read replicas and idempotent writes/);
+
+    // Dangling fragment guard
+    assert.equal(isIncompleteThought('To find a cycle, you can'), true);
+    assert.equal(isIncompleteThought('Do you hold any certifications in platforms like AWS or'), true);
+  });
 });

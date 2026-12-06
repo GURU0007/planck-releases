@@ -1645,7 +1645,55 @@ function autocorrectTechTerms(text) {
     corrected = corrected.replace(/\bcomplex\s+joint\b/gi, 'complex join');
   }
 
+  // Algorithm & distributed systems phonetic fixes observed in live transcripts
+  corrected = corrected.replace(/\b(using|in|with)\s+one\s+extra\s+space\b/gi, '$1 O(1) extra space');
+  corrected = corrected.replace(/\b(?:o|oh)\s+of\s+one\b/gi, 'O(1)');
+  corrected = corrected.replace(/\b(?:o|oh)\s+of\s+n\b/gi, 'O(N)');
+  corrected = corrected.replace(/\b(starting|entry|cycle|head|tail|next|prev|previous)\s+note\b/gi, '$1 node');
+  corrected = corrected.replace(/\bidempotent\s+rights\b/gi, 'idempotent writes');
+  corrected = corrected.replace(/\bshared\s+databases?\s+with\s+read\s+replicas\b/gi, 'sharded database with read replicas');
+
   return corrected;
+}
+
+// Detect explicit spoken requests asking the candidate to write/implement code (vs conceptual explanations)
+function isSpokenCodingRequest(text) {
+  if (!text || typeof text !== 'string') return false;
+  const s = text.trim();
+  if (s.length < 10) return false;
+  // Direct coding / program / function / SQL / algorithm implementation commands
+  if (/\b(?:write|implement|code(?:\s+out|\s+up)?|show\s+me\s+(?:the\s+)?code\s+(?:for|to)|give\s+me\s+(?:the\s+)?code\s+(?:for|to)|write\s+out)\s+(?:a\s+|an\s+|the\s+|some\s+|that\s+|this\s+)?(?:[\w+#-]+\s+){0,4}(?:function|method|program|code|class|script|algorithm|solution|sql\s+query|query|regex|endpoint|handler|component|snippet|loop|recursion)\b/i.test(s)) {
+    return true;
+  }
+  if (/\b(?:write|implement|code)\s+(?:it|this|that)\s+(?:out|up|in\s+(?:java|python|javascript|typescript|c\+\+|cpp|go|golang|sql|c#))\b/i.test(s)) {
+    return true;
+  }
+  if (/\b(?:can\s+you\s+|could\s+you\s+|please\s+)?(?:write|code)\s+(?:a\s+|an\s+)?(?:java|python|javascript|typescript|c\+\+|go|sql|react|node)\b/i.test(s)) {
+    return true;
+  }
+  return false;
+}
+
+// Resolve programming language for spoken coding requests (question mention > candidate profile > Java default)
+function detectSpokenCodingLanguage(question, profileText = '') {
+  const q = String(question || '');
+  if (/\b(?:sql|postgres|postgresql|mysql|select\s+statement)\b/i.test(q)) return 'SQL';
+  if (/\bpython\b/i.test(q)) return 'Python';
+  if (/\btypescript\b/i.test(q)) return 'TypeScript';
+  if (/\b(?:javascript|node\.?js|react)\b/i.test(q)) return 'JavaScript';
+  if (/\b(?:c\+\+|cpp)\b/i.test(q)) return 'C++';
+  if (/\b(?:golang|\bgo\s+(?:function|program|code|method))\b/i.test(q)) return 'Go';
+  if (/\b(?:c#|csharp)\b/i.test(q)) return 'C#';
+  if (/\bjava\b/i.test(q)) return 'Java';
+
+  const prof = String(profileText || '');
+  if (/\b(?:java|spring\s*boot)\b/i.test(prof)) return 'Java';
+  if (/\b(?:python|django|fastapi)\b/i.test(prof)) return 'Python';
+  if (/\b(?:typescript|angular)\b/i.test(prof)) return 'TypeScript';
+  if (/\b(?:javascript|node\.?js|react)\b/i.test(prof)) return 'JavaScript';
+  if (/\bgolang\b/i.test(prof)) return 'Go';
+  if (/\b(?:c\+\+|cpp)\b/i.test(prof)) return 'C++';
+  return 'Java';
 }
 
 // Clean and normalize question text for LLM generation (strip STT counting numbers, filler tokens, repetitions)
@@ -1773,6 +1821,7 @@ function isIncompleteThought(text) {
     'during', 'without', 'such', 'where', 'while', 'as', 'since', 'suppose', 'assuming', 'if',
     'your', 'our', 'their', 'its', 'this', 'that', 'these', 'those', 'very', 'really',
     'all', 'every', 'some', 'any', 'no', 'not', 'two', 'phase', 'continuous',
+    'can', 'could', 'would', 'should', 'will',
     'dropping', 'relying', 'handling', 'ensuring', 'across', 'within', 'under', 'over', 'per',
     'distributed', 'accessed', 'smooth', 'large', 'frequently'
   ];
@@ -7542,7 +7591,7 @@ wss.on('connection', async (ws, req) => {
         smart_format: true,
         punctuate: true,
         interim_results: true,
-        endpointing: 300,
+        endpointing: 180,
         vad_events: true,
         encoding: 'linear16',
         sample_rate: clientSampleRate,
@@ -7597,11 +7646,11 @@ wss.on('connection', async (ws, req) => {
 
         // If the thought ends in a dangling connector without a question mark, wait before forcing it
         if (!isForced && isIncompleteThought(accumulatedText)) {
-          console.log(`[Turn Hold] Incomplete thought ("${accumulatedText}"). Scheduling 1500ms fallback...`);
+          console.log(`[Turn Hold] Incomplete thought ("${accumulatedText}"). Scheduling 1150ms fallback...`);
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           turnDebounceTimer = setTimeout(() => {
-            triggerAutoAnswer('Silence Timeout Fallback (1500ms)', true);
-          }, 1500);
+            triggerAutoAnswer('Silence Timeout Fallback (1150ms)', true);
+          }, 1150);
           return;
         }
 
@@ -7637,7 +7686,7 @@ wss.on('connection', async (ws, req) => {
         }
       }
 
-      async function handleIncomingTranscriptTurn(rawText, isFinal, isSpeechFinal, speakerId = null) {
+      async function handleIncomingTranscriptTurn(rawText, isFinal, isSpeechFinal, speakerId = null, fromDirectDg = false) {
         if (!rawText || !rawText.trim()) return;
 
         // Apply software terminology auto-correction
@@ -7694,10 +7743,16 @@ wss.on('connection', async (ws, req) => {
           const rawJoined = currentTurnPhrases.join(' ').trim();
           const currentTurn = deduplicatePhrases(rawJoined);
 
-          // Fast 550ms trigger ONLY when the utterance finishes with a question mark and isn't dangling;
-          // otherwise wait 1350ms (exact previous latency; bleed-over is eliminated at 0ms by overlap/prefix filters)
+          // Low-latency endpointing: Deepgram already waited 180ms of silence to emit speech_final.
+          // Fire in 120ms for clear complete questions (?) or explicit prompts/coding commands,
+          // 420ms for other complete speech_final statements, and 750ms for non-speech_final chunks.
           const endsWithQuestionMark = /[?]\s*$/.test(currentTurn);
-          const silenceMs = endsWithQuestionMark && isSpeechFinal && !isIncompleteThought(currentTurn) ? 550 : 1350;
+          const isClearCompletePrompt = /[.!?]\s*$/.test(currentTurn) && /\b(?:write|implement|code|tell me|walk me through|explain|describe|how would you|how do you|what is|what are|why would|can you|could you|design)\b/i.test(currentTurn);
+          const isComplete = !isIncompleteThought(currentTurn);
+          let silenceMs = 750;
+          if (isSpeechFinal && isComplete) {
+            silenceMs = (endsWithQuestionMark || isClearCompletePrompt) ? 120 : 420;
+          }
 
           console.log(`[Nova-3 Speech Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, timeout: ${silenceMs}ms)`);
 
@@ -7711,8 +7766,8 @@ wss.on('connection', async (ws, req) => {
           if (turnDebounceTimer) {
             clearTimeout(turnDebounceTimer);
             turnDebounceTimer = setTimeout(() => {
-              triggerAutoAnswer('Interim Pause (1600ms)');
-            }, 1600);
+              triggerAutoAnswer('Interim Pause (950ms)');
+            }, 950);
           }
         }
 
@@ -7724,8 +7779,8 @@ wss.on('connection', async (ws, req) => {
           speaker: speakerId,
         };
 
-        // Immediately push live words to host browser
-        if (ws.readyState === WebSocket.OPEN) {
+        // Immediately push live words to host browser (skip echo when direct Deepgram already rendered locally in 0ms)
+        if (!fromDirectDg && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify(transcriptPayload));
         }
 
@@ -8169,7 +8224,7 @@ wss.on('connection', async (ws, req) => {
           }
         });
       } else if (parsed.type === 'direct_transcript') {
-        handleIncomingTranscriptTurn(parsed.transcript || parsed.text || '', parsed.isFinal, parsed.speechFinal, parsed.speaker);
+        handleIncomingTranscriptTurn(parsed.transcript || parsed.text || '', parsed.isFinal, parsed.speechFinal, parsed.speaker, true);
       } else if (parsed.type === 'webrtc_metric' && typeof parsed.event === 'string') {
         try {
           if (typeof telemetry.recordWebRtcMetric === 'function') {
@@ -8377,8 +8432,9 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     // Default to concise (50–65w target, strict max 70w; Yes/No 15–35w; Deep 115–140w max, 2 paragraphs max)
     const isConcise = (effectiveStyle !== 'deep' && effectiveStyle !== 'detailed');
     const isYesNo = isYesNoQuestion(question);
-    const maxWords = isConcise ? (isYesNo ? 35 : 70) : 140;
-    const maxTokensToGenerate = isConcise ? (isYesNo ? 75 : 145) : 215;
+    const isSpokenCode = !isYesNo && isSpokenCodingRequest(question);
+    const maxWords = isSpokenCode ? 600 : (isConcise ? (isYesNo ? 35 : 70) : 140);
+    const maxTokensToGenerate = isSpokenCode ? 1600 : (isConcise ? (isYesNo ? 75 : 145) : 215);
 
   // Fast-track logistical checks (e.g. "Can you hear me?", "Can you see my screen?", "Thank you")
   if (isLogisticalOrSmallTalk(question)) {
@@ -8448,11 +8504,17 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     return '';
   }
 
+  const spokenCodeLang = isSpokenCode
+    ? detectSpokenCodingLanguage(question, `${activeTargetRole}\n${activeCompressedProfile}\n${activeContext}`)
+    : null;
+
   broadcast({
     type: 'answer_start',
     question: question,
     timestamp: new Date().toISOString(),
-    answerStyle: isConcise ? 'short' : 'deep'
+    answerStyle: isConcise ? 'short' : 'deep',
+    isCodeAnswer: isSpokenCode,
+    language: spokenCodeLang
   });
 
   const optimizedContext = getOptimizedCandidateContext(activeContext, activeTargetRole, activeCompressedProfile);
@@ -8494,10 +8556,35 @@ ${room.narrativeLedger.map((item, idx) => `• T${idx + 1}: "${item.q}" -> "${it
     steeringPrompt = `\nLIVE OVERRIDE FROM CANDIDATE: "${steeringGuidance.trim()}"\n`;
   }
 
+  const spokenCodeSystemPrompt = `You are a Principal Software Engineer & Competitive Programming Master coaching a candidate live during a technical interview.
+The interviewer verbally asked the candidate to write or implement code. Produce a clean, optimal, bug-free solution in ${spokenCodeLang || 'Java'} using the EXACT Code Snapper layout below so it renders cleanly as rich cards:
+
+RULES:
+- Target Language: ${spokenCodeLang || 'Java'} (idiomatic, complete, compilable code with clean helper types if needed).
+- Follow-up accuracy: Check ESTABLISHED INTERVIEW TURNS below and match the EXACT return type and requirement the interviewer just asked for (e.g. boolean true/false vs returning a node).
+- Think through null/empty inputs, single element, cycles, integer overflow, and optimal complexity BEFORE emitting code.
+- Output ONLY these 4 markdown sections (never fabricate a fake test-pass table):
+
+### APPROACH (SPOKEN SCRIPT)
+2 concise, natural spoken sentences the candidate can say aloud while starting to type.
+
+### PRODUCTION CODE
+\`\`\`${(spokenCodeLang || 'java').toLowerCase()}
+// Complete, clean, bug-free production code
+\`\`\`
+
+### COMPLEXITY
+- Time Complexity: O(...) with brief justification.
+- Space Complexity: O(...) with brief justification.
+
+### KEY EDGE CASES
+- 2 to 3 concise edge cases handled by the code.
+${narrativeContext}${steeringPrompt}`;
+
   const messages = [
     {
       role: 'system',
-      content: `You coach a Senior Software Engineer on a live technical interview. Output ONLY the exact spoken English to say aloud—natural, confident, spontaneous, genuinely human-sounding speech, never essay, textbook, scripted, or AI meta-commentary.
+      content: isSpokenCode ? spokenCodeSystemPrompt : `You coach a Senior Software Engineer on a live technical interview. Output ONLY the exact spoken English to say aloud—natural, confident, spontaneous, genuinely human-sounding speech, never essay, textbook, scripted, or AI meta-commentary.
 
 FIXED-LENGTH ROUTING:
 1. GREETINGS / LOGISTICS / GOODBYES: 8–25 words (1 friendly sentence). Answer only what was asked—zero career pitch.
@@ -8536,6 +8623,47 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
 
   if (Array.isArray(options.tiers) && options.tiers.length > 0) {
     INFERENCE_TIERS.push(...options.tiers);
+  } else if (isSpokenCode) {
+    // Spoken Coding Route: prioritize 120B reasoning model (low reasoning for fast ~350ms TTFT + high code accuracy)
+    const groqPoolLen = Math.max(1, groqInstances.length);
+    for (let k = 0; k < groqPoolLen; k++) {
+      const gClient = groqInstances.length > 0
+        ? groqInstances[(currentGroqKeyIdx + k) % groqPoolLen]
+        : (activeGroq || masterGroq);
+      if (gClient) {
+        INFERENCE_TIERS.push({
+          client: gClient,
+          model: 'openai/gpt-oss-120b',
+          isCerebras: false,
+          label: `Groq openai/gpt-oss-120b Spoken-Code (Key ${((currentGroqKeyIdx + k) % groqPoolLen) + 1})`
+        });
+      }
+    }
+    if (masterCerebras && Date.now() >= cerebrasGptOssCooldownUntil) {
+      INFERENCE_TIERS.push({
+        client: masterCerebras,
+        model: 'gpt-oss-120b',
+        isCerebras: true,
+        label: 'Cerebras gpt-oss-120b Spoken-Code (Wafer)'
+      });
+    }
+    if (masterCerebras) {
+      INFERENCE_TIERS.push({
+        client: masterCerebras,
+        model: 'qwen-3.8-27b',
+        isCerebras: true,
+        label: 'Cerebras qwen-3.8-27b Spoken-Code Fallback'
+      });
+    }
+    const fallbackGroq = groqInstances.length > 0 ? groqInstances[currentGroqKeyIdx % groqPoolLen] : (activeGroq || masterGroq);
+    if (fallbackGroq) {
+      INFERENCE_TIERS.push({
+        client: fallbackGroq,
+        model: 'qwen/qwen3.8-27b',
+        isCerebras: false,
+        label: 'Groq qwen/qwen3.8-27b Spoken-Code Fallback'
+      });
+    }
   } else {
     // Tier 1: Cerebras Wafer-Scale Qwen 27B (450 RPM / 150K TPM, highest technical rigor & rule obedience)
     if (masterCerebras) {
@@ -8613,17 +8741,17 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
       // Force low reasoning effort + sufficient headroom so Groq failover tiers never emit 0 content tokens.
       const isGptOssModel = /gpt-oss/i.test(modelToUse);
       const isCerebrasTier = tier.isCerebras === true || clientToUse === masterCerebras;
-      const effectiveMaxTokens = isGptOssModel
-        ? Math.max(maxTokensToGenerate, isConcise ? 450 : 580)
-        : maxTokensToGenerate;
+      const effectiveMaxTokens = isSpokenCode
+        ? (isGptOssModel ? 2000 : 1400)
+        : (isGptOssModel ? Math.max(maxTokensToGenerate, isConcise ? 450 : 580) : maxTokensToGenerate);
       const completionReq = {
         model: modelToUse,
         messages: messages,
         stream: true,
-        temperature: 0.36,
+        temperature: isSpokenCode ? 0.15 : 0.36,
         max_tokens: effectiveMaxTokens,
       };
-      if (isGptOssModel && !isCerebrasTier) {
+      if (isGptOssModel) {
         completionReq.reasoning_effort = 'low';
       }
 
@@ -8644,7 +8772,9 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
 
         const rawToken = chunk.choices?.[0]?.delta?.content || '';
         const token = rawToken
-          ? rawToken.replace(/[`*]/g, '').replace(/\u2011/g, '-').replace(/[\u202F\u00A0]/g, ' ')
+          ? (isSpokenCode
+            ? rawToken.replace(/\u2011/g, '-').replace(/[\u202F\u00A0]/g, ' ')
+            : rawToken.replace(/[`*]/g, '').replace(/\u2011/g, '-').replace(/[\u202F\u00A0]/g, ' '))
           : '';
         if (token) {
           if (tokensReceived === 0) {
@@ -8656,40 +8786,44 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
             } catch (e) {}
           }
 
-          // In concise mode, strictly stop if model attempts to start a second paragraph; in deep mode cap at 2 paragraphs
-          if (isConcise && (token.includes('\n\n') || accumulatedText.includes('\n\n') || (room && room.currentAnswer.includes('\n\n')))) {
-            console.log('[Word Ceiling Guard] Concise mode reached end of single paragraph. Stopping stream.');
-            hasHitCap = true;
-            break;
-          }
-          if (!isConcise && ((accumulatedText + token).split(/\n\s*\n/).length > 2)) {
-            console.log('[Word Ceiling Guard] Deep mode reached 2-paragraph ceiling. Stopping stream.');
-            hasHitCap = true;
-            break;
+          if (!isSpokenCode) {
+            // In concise mode, strictly stop if model attempts to start a second paragraph; in deep mode cap at 2 paragraphs
+            if (isConcise && (token.includes('\n\n') || accumulatedText.includes('\n\n') || (room && room.currentAnswer.includes('\n\n')))) {
+              console.log('[Word Ceiling Guard] Concise mode reached end of single paragraph. Stopping stream.');
+              hasHitCap = true;
+              break;
+            }
+            if (!isConcise && ((accumulatedText + token).split(/\n\s*\n/).length > 2)) {
+              console.log('[Word Ceiling Guard] Deep mode reached 2-paragraph ceiling. Stopping stream.');
+              hasHitCap = true;
+              break;
+            }
           }
 
           tokensReceived++;
           tokenIndex++;
           accumulatedText += token;
           if (room && !silent) room.currentAnswer += token;
-          broadcast({ type: 'answer_token', token, tokenIndex });
+          broadcast({ type: 'answer_token', token, tokenIndex, isCodeAnswer: isSpokenCode, language: spokenCodeLang });
 
-          // Active word count guard — wait for a clean sentence boundary instead of chopping mid-sentence
-          const currentWords = (accumulatedText || '').split(/\s+/).filter(Boolean).length;
-          const endsSentence = /[.!?]["')\]]*$/.test(accumulatedText.trim());
-          const conciseSoftCap = isYesNo ? 22 : 54;
-          const conciseHardCap = isYesNo ? 38 : 70;
-          if (isConcise && currentWords >= conciseSoftCap) {
-            if (endsSentence || currentWords >= conciseHardCap) {
-              console.log(`[Word Ceiling Guard] Concise mode${isYesNo ? ' (Yes/No)' : ''} reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
-              hasHitCap = true;
-              break;
-            }
-          } else if (!isConcise && currentWords >= 115) {
-            if (endsSentence || currentWords >= 140) {
-              console.log(`[Word Ceiling Guard] Detailed mode reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
-              hasHitCap = true;
-              break;
+          if (!isSpokenCode) {
+            // Active word count guard — wait for a clean sentence boundary instead of chopping mid-sentence
+            const currentWords = (accumulatedText || '').split(/\s+/).filter(Boolean).length;
+            const endsSentence = /[.!?]["')\]]*$/.test(accumulatedText.trim());
+            const conciseSoftCap = isYesNo ? 22 : 54;
+            const conciseHardCap = isYesNo ? 38 : 70;
+            if (isConcise && currentWords >= conciseSoftCap) {
+              if (endsSentence || currentWords >= conciseHardCap) {
+                console.log(`[Word Ceiling Guard] Concise mode${isYesNo ? ' (Yes/No)' : ''} reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
+                hasHitCap = true;
+                break;
+              }
+            } else if (!isConcise && currentWords >= 115) {
+              if (endsSentence || currentWords >= 140) {
+                console.log(`[Word Ceiling Guard] Detailed mode reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
+                hasHitCap = true;
+                break;
+              }
             }
           }
         }
@@ -8743,7 +8877,7 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
         return s;
       };
 
-      accumulatedText = trimToCompleteSentence(accumulatedText);
+      accumulatedText = isSpokenCode ? accumulatedText.trim() : trimToCompleteSentence(accumulatedText);
 
       if (silent) {
         streamSuccess = true;
@@ -8751,7 +8885,7 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
       }
 
       if (room && room.currentAnswer) {
-        room.currentAnswer = trimToCompleteSentence(room.currentAnswer);
+        room.currentAnswer = isSpokenCode ? room.currentAnswer.trim() : trimToCompleteSentence(room.currentAnswer);
       }
 
       if (room) {
@@ -8793,7 +8927,7 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
 
       // Broadcast answer_done BEFORE turn_summary_update so frontend pushes pastTurns[0] with matching answerId first!
       const finalCleanAnswer = (room && room.currentAnswer) ? room.currentAnswer : accumulatedText;
-      broadcast({ type: 'answer_done', question, answer: finalCleanAnswer, answerStyle: isConcise ? 'short' : 'deep' });
+      broadcast({ type: 'answer_done', question, answer: finalCleanAnswer, answerStyle: isConcise ? 'short' : 'deep', isCodeAnswer: isSpokenCode, language: spokenCodeLang });
       if (room && !silent && room.narrativeLedger && room.narrativeLedger.length > 0) {
         broadcast({
           type: 'turn_summary_update',
@@ -9028,6 +9162,8 @@ module.exports = {
   autocorrectTechTerms,
   buildDeepgramKeyterms,
   extractResumeKeyterms,
+  isSpokenCodingRequest,
+  detectSpokenCodingLanguage,
   RECRUITER_BASE_KEYTERMS,
   isIncompleteThought,
   isAmendmentContinuation,
