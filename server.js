@@ -8344,6 +8344,92 @@ function getOptimizedCandidateContext(rawContext, targetRole = '', compressedPro
   return `${contextSnippet}${targetRole ? `\nTarget Role: ${targetRole}` : ''}`;
 }
 
+const COMPANY_STOPWORDS = new Set([
+  'java', 'python', 'javascript', 'typescript', 'golang', 'rust', 'kotlin', 'scala', 'ruby', 'php', 'swift',
+  'react', 'angular', 'vue', 'nextjs', 'node', 'nodejs', 'express', 'spring', 'spring boot', 'django', 'fastapi',
+  'kafka', 'redis', 'postgres', 'postgresql', 'mysql', 'mongodb', 'cassandra', 'dynamodb', 'snowflake', 'elasticsearch',
+  'aws', 'gcp', 'azure', 'kubernetes', 'docker', 'terraform', 'jenkins', 'github', 'gitlab', 'linux', 'unix',
+  'graphql', 'grpc', 'rest', 'sql', 'nosql', 'microservices', 'cloud', 'distributed', 'backend', 'frontend',
+  'senior', 'staff', 'principal', 'lead', 'software', 'engineer', 'developer', 'architect', 'manager', 'director',
+  'full', 'stack', 'systems', 'platform', 'infrastructure', 'data', 'security', 'identity', 'verification',
+  'present', 'current', 'remote', 'hybrid', 'onsite', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug',
+  'sep', 'sept', 'oct', 'nov', 'dec', 'january', 'february', 'march', 'april', 'june', 'july', 'august',
+  'september', 'october', 'november', 'december', 'experience', 'employment', 'history', 'summary', 'skills',
+  'education', 'projects', 'certifications', 'core', 'profile', 'target', 'role', 'candidate', 'production', 'scale'
+]);
+
+function extractProfileCompanyNames(profileText) {
+  if (!profileText || typeof profileText !== 'string') return [];
+  const found = new Set();
+
+  const tryAdd = (raw) => {
+    if (!raw) return;
+    let name = raw
+      .replace(/^[•\-*–—:\s]+/, '')
+      .replace(/[,.;:()[\]|]+$/g, '')
+      .replace(/\s+\b(?:Inc\.?|LLC|Ltd\.?|Corp\.?|Corporation|Technologies|Tech|Group|Labs|Holdings)\b\.?$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!name || name.length < 2 || name.length > 42) return;
+    const lower = name.toLowerCase();
+    if (COMPANY_STOPWORDS.has(lower)) return;
+    const words = name.split(/\s+/);
+    if (words.length > 4) return;
+    if (words.every(w => COMPANY_STOPWORDS.has(w.toLowerCase()))) return;
+    if (!/[A-Z]/.test(name[0])) return;
+    found.add(name);
+  };
+
+  const patterns = [
+    // Explicit labeled employer fields: "Current Company: PayPal", "Employer: Stripe"
+    /(?:^|\n)\s*(?:[Cc]urrent\s+)?(?:[Cc]ompany|[Ee]mployer|[Oo]rganization)\s*[:\-]\s*([A-Z][A-Za-z0-9&.'-]*(?:\s+[A-Z][A-Za-z0-9&.'-]*){0,3})/gm,
+    // "Senior Software Engineer @ PayPal" / "Software Engineer at Capital One (2018-2021)"
+    /\b(?:[Ee]ngineer|[Dd]eveloper|[Aa]rchitect|[Ll]ead|[Mm]anager|[Ii]ntern|[Aa]nalyst|[Ss]cientist|[Cc]onsultant|[Ss]pecialist)\s+(?:@|at)\s+([A-Z][A-Za-z0-9&.'-]*(?:\s+[A-Z][A-Za-z0-9&.'-]*){0,2})/g,
+    // "currently at PayPal" / "worked at Goldman Sachs" / "previously at Stripe"
+    /\b(?:[Cc]urrently|[Pp]reviously|[Ww]orked|[Ww]orking)\s+at\s+([A-Z][A-Za-z0-9&.'-]*(?:\s+[A-Z][A-Za-z0-9&.'-]*){0,2})/g,
+    // Resume employment header lines: "PayPal — Senior Software Engineer" or "Capital One | Lead Engineer"
+    /(?:^|\n)\s*[•\-*]?\s*([A-Z][A-Za-z0-9&.'-]*(?:\s+[A-Z][A-Za-z0-9&.'-]*){0,2})\s*(?:[—–|]| - )\s*(?:Senior|Staff|Principal|Lead|Software|Backend|Frontend|Full[\s-]?Stack|Platform|Systems|Cloud|Data|DevOps|Site|Application|Java|Python|Solutions)/gm
+  ];
+
+  for (const re of patterns) {
+    let m;
+    while ((m = re.exec(profileText)) !== null) {
+      tryAdd(m[1]);
+    }
+  }
+  return [...found];
+}
+
+function shouldIncludeCompanyNames(question, companyNames = []) {
+  const q = String(question || '').trim();
+  if (!q) return false;
+  // Allow employer names on explicit intro / career overview / employer-history questions
+  if (/\b(?:tell\s+me\s+about\s+yourself|brief\s+overview\s+of\s+your\s+(?:professional\s+)?background|walk\s+me\s+through\s+your\s+(?:background|resume|career|experience)|your\s+current\s+(?:company|employer|organization)|where\s+(?:do|did)\s+you\s+work|which\s+compan(?:y|ies)|previous\s+(?:company|employer)|why\s+are\s+you\s+leaving)\b/i.test(q)) {
+    return true;
+  }
+  // Allow if the interviewer explicitly names one of the candidate's employers in the question
+  const qLower = q.toLowerCase();
+  for (const name of companyNames) {
+    if (name && qLower.includes(name.toLowerCase())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function redactCompanyNamesForPrompt(text, companyNames = []) {
+  if (!text || !Array.isArray(companyNames) || companyNames.length === 0) return text || '';
+  let out = String(text);
+  // Sort longest first so multi-word company names match before substrings
+  const sorted = [...companyNames].sort((a, b) => b.length - a.length);
+  for (const name of sorted) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`\\b(?:at|for|with)\\s+${escaped}\\b`, 'gi'), 'in production');
+    out = out.replace(new RegExp(`\\b${escaped}(?:'s)?\\b`, 'gi'), 'my team');
+  }
+  return out;
+}
+
 // In-flight generation cache to prevent duplicate LLM streams when client sends parallel WS/REST requests
 const inFlightGenerations = new Map(); // key -> { time, promise }
 // Per-room active generation controller so a new question aborts any stale in-flight stream cleanly
@@ -8517,7 +8603,12 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     language: spokenCodeLang
   });
 
-  const optimizedContext = getOptimizedCandidateContext(activeContext, activeTargetRole, activeCompressedProfile);
+  const rawOptimizedContext = getOptimizedCandidateContext(activeContext, activeTargetRole, activeCompressedProfile);
+  const profileCompanyNames = extractProfileCompanyNames(`${activeCompressedProfile}\n${activeContext}`);
+  const allowCompanyNames = shouldIncludeCompanyNames(question, profileCompanyNames);
+  const optimizedContext = allowCompanyNames
+    ? rawOptimizedContext
+    : redactCompanyNamesForPrompt(rawOptimizedContext, profileCompanyNames);
 
   // Dynamic active length mode (placed AFTER the static universal core so Cerebras prefix caching stays warm across Short<->Deep switches)
   const activeLengthModeBlock = isConcise
@@ -8542,9 +8633,13 @@ Highlight genuine overlap from the Candidate Profile; acknowledge missing JD ski
   // Multi-Turn Stateful Narrative Continuity Ledger (Rolling last 5 questions)
   let narrativeContext = '';
   if (room && room.narrativeLedger && room.narrativeLedger.length > 0) {
+    const ledgerLines = room.narrativeLedger.map((item, idx) => {
+      const safeA = allowCompanyNames ? item.a : redactCompanyNamesForPrompt(item.a, profileCompanyNames);
+      return `• T${idx + 1}: "${item.q}" -> "${safeA}"`;
+    }).join('\n');
     narrativeContext = `
 ESTABLISHED INTERVIEW TURNS (LAST 5):
-${room.narrativeLedger.map((item, idx) => `• T${idx + 1}: "${item.q}" -> "${item.a}"`).join('\n')}
+${ledgerLines}
 - Follow-ups: stay 100% consistent with Turn N-1's root cause, architecture, and facts—never contradict yourself.
 - New broad/behavioral questions: rotate to a DIFFERENT relevant domain or project from the Candidate Profile and vary opening phrases (no repeated "I recently...").
 `;
@@ -9164,6 +9259,9 @@ module.exports = {
   extractResumeKeyterms,
   isSpokenCodingRequest,
   detectSpokenCodingLanguage,
+  extractProfileCompanyNames,
+  shouldIncludeCompanyNames,
+  redactCompanyNamesForPrompt,
   RECRUITER_BASE_KEYTERMS,
   isIncompleteThought,
   isAmendmentContinuation,

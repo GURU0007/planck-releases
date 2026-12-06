@@ -68,4 +68,40 @@ test('Brevity & Question Filtering Unit Tests', async (t) => {
     assert.ok(serverSrc.includes('YES/NO SCREENING & QUALIFICATION CHECKS'), 'Must include concise 15-35 word screening tier');
     assert.equal(serverSrc.includes('Ground strictly in a REAL company/project'), false, 'Must not force company name-dropping on every experience answer');
   });
+
+  await t.test('Structural Company Name Redaction: strips employer names on technical/behavioral turns while keeping them on intro/employer questions', () => {
+    const {
+      extractProfileCompanyNames,
+      shouldIncludeCompanyNames,
+      redactCompanyNamesForPrompt
+    } = require('../server.js');
+
+    const sampleProfile = `
+      Current Company: PayPal
+      PayPal — Senior Software Engineer (2021–Present)
+      Built Kafka Transactional Outbox in Java Spring Boot with PostgreSQL and Redis.
+      Software Engineer at Capital One (2018–2021)
+      Designed AWS Lambda pipelines and React dashboards.
+    `;
+
+    const companies = extractProfileCompanyNames(sampleProfile);
+    assert.ok(companies.includes('PayPal'), 'Must extract PayPal as an employer');
+    assert.ok(companies.includes('Capital One'), 'Must extract Capital One as an employer');
+    assert.ok(!companies.some(c => /^(Java|Kafka|AWS|React|Redis|Spring Boot)$/i.test(c)), 'Must never treat tech skills as employer names');
+
+    // Should KEEP company names on intro or explicit company questions
+    assert.equal(shouldIncludeCompanyNames('Give me a brief overview of your professional background.', companies), true);
+    assert.equal(shouldIncludeCompanyNames('Tell me about your Kafka work at PayPal.', companies), true);
+
+    // Should REDACT company names on general technical, behavioral, and yes/no questions
+    assert.equal(shouldIncludeCompanyNames('Tell me about a specific challenge you faced with data consistency.', companies), false);
+    assert.equal(shouldIncludeCompanyNames('Have you ever had to lead a major architectural refactor in production?', companies), false);
+    assert.equal(shouldIncludeCompanyNames('How do you manage database transactions in Spring Boot?', companies), false);
+
+    const redacted = redactCompanyNamesForPrompt(sampleProfile, companies);
+    assert.equal(/\bPayPal\b/i.test(redacted), false, 'PayPal must be absent from redacted prompt context');
+    assert.equal(/\bCapital One\b/i.test(redacted), false, 'Capital One must be absent from redacted prompt context');
+    assert.ok(redacted.includes('Kafka Transactional Outbox'), 'Technical details must remain intact');
+    assert.ok(redacted.includes('Spring Boot'), 'Tech stack must remain intact');
+  });
 });
