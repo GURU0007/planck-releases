@@ -1,7 +1,7 @@
 // =========================================================================
 // PLANCK.AI: Client-Side Auth & Minute Ledger Manager
 // Pure HttpOnly Cookie-Based Security (100% Protected from XSS Script Injection)
-// Free Trial: 20 Free Minutes (10m Interview + 10m Recruiter)
+// Free Trial: 15 Free Minutes (10m Live Interview + 5m Phone Recruiter)
 // Paid Subscribers: Unrestricted Usage Across All Categories!
 // =========================================================================
 
@@ -866,23 +866,23 @@
             if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
             if (heroSubBadge) heroSubBadge.innerHTML = `TRIAL ACTIVE &bull; ${bal} MINS READY`;
             if (heroHeading) heroHeading.innerHTML = `Free Trial Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
-            if (heroDesc) heroDesc.textContent = `Your free trial is active with ${bal} minutes available (${recBal}m Recruiter / ${Math.max(0, bal - recBal)}m Interview). Select your copilot workspace below to launch immediately.`;
+            if (heroDesc) heroDesc.textContent = `Your free trial is active with ${bal} minutes available (${Math.max(0, bal - recBal)}m Live Interview / ${recBal}m Phone Recruiter). Select your copilot workspace below to launch immediately.`;
             if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
           } else {
-            if (heroBtn) heroBtn.textContent = 'Upgrade Plan';
-            if (heroBtnMobile) heroBtnMobile.textContent = 'Upgrade Plan';
-            if (heroSubBadge) heroSubBadge.innerHTML = 'TRIAL EXPIRED &bull; 0 MINS';
-            if (heroHeading) heroHeading.innerHTML = 'Free Trial Expired &mdash; <span class="bg-gradient-to-r from-rose-300 via-amber-200 to-indigo-300 bg-clip-text text-transparent">Upgrade for More Minutes</span>';
-            if (heroDesc) heroDesc.textContent = 'Your 20-minute free trial has ended. Choose a plan below to continue using Recruiter Phone & Technical Interview Copilots.';
+            if (heroBtn) heroBtn.textContent = 'Get 30-Day Pass';
+            if (heroBtnMobile) heroBtnMobile.textContent = 'Get 30-Day Pass';
+            if (heroSubBadge) heroSubBadge.innerHTML = 'TRIAL ENDED &bull; 0 MINS';
+            if (heroHeading) heroHeading.innerHTML = 'Free Trial Ended &mdash; <span class="bg-gradient-to-r from-rose-300 via-amber-200 to-indigo-300 bg-clip-text text-transparent">Top Up a 30-Day Pass</span>';
+            if (heroDesc) heroDesc.textContent = 'Your 15-minute free trial (10m Live + 5m Phone) has ended. Pick a one-time 30-day pass below—no auto-renewal.';
             if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
           }
         }
       }
     } else {
-      if (heroBtn) heroBtn.textContent = 'Claim 20 Free Minutes';
-      if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 20 Free Minutes';
-      if (heroSubBadge) heroSubBadge.innerHTML = 'Launch Offer <span class="hidden sm:inline">&bull; No Credit Card Required</span>';
-      if (heroHeading) heroHeading.innerHTML = 'Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">20 Mins Free Trial</span><span class="hidden sm:inline"> &mdash; Instant Activation</span>';
+      if (heroBtn) heroBtn.textContent = 'Claim 15 Free Minutes';
+      if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 15 Free Minutes';
+      if (heroSubBadge) heroSubBadge.innerHTML = '15 Mins Free <span class="hidden sm:inline">&bull; No Credit Card Required</span>';
+      if (heroHeading) heroHeading.innerHTML = 'Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">15 Mins Free Trial</span><span class="hidden sm:inline"> &mdash; 10m Live + 5m Phone</span>';
       if (heroDesc) heroDesc.textContent = 'Experience real-time AI spoken reference, low-distraction desktop HUD, and 1-click coding problem solving with zero commitment.';
       if (heroIcon) heroIcon.setAttribute('data-lucide', 'gift');
     }
@@ -1448,46 +1448,41 @@
         <!-- 3-Tier Grid -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
           
-          <!-- TIER 1: STARTER SPRINT -->
+          <!-- TIER 1: STARTER PASS -->
           <div id="modalCard_starter" class="hidden md:flex bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-2xl p-5 flex-col justify-between transition hover:shadow-lg">
             <div>
               <div class="flex items-center justify-between mb-2">
-                <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Starter Sprint</span>
-                <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">67% OFF</span>
+                <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Starter Pass</span>
+                <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">30-Day Pass</span>
               </div>
               <div class="mt-2 mb-1 flex items-baseline gap-2">
                 <span class="text-3xl font-black text-white">$19.99</span>
-                <span class="text-sm font-semibold text-slate-500 line-through">$59.99</span>
-                <span class="text-xs font-medium text-slate-400">/ month</span>
+                <span class="text-xs font-medium text-slate-400">one-time</span>
               </div>
               <div class="inline-flex items-center gap-1 text-xs font-bold text-indigo-400 mb-4">
                 <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-                <span>300 Minutes (5 Hours)</span>
+                <span>120 Mins Live &bull; No Phone</span>
               </div>
               <p class="text-xs text-slate-400 leading-relaxed mb-4">
-                Ideal for candidates scheduling 3-5 technical screens this month.
+                For 2–3 live technical or coding interviews. Valid 30 days, zero auto-renewal.
               </p>
 
               <div class="space-y-2 border-t border-slate-800/80 pt-4 text-xs text-slate-300">
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                  <span>300 Mins of Live Copilot (~120ms TTFT)</span>
+                  <span>120 Mins Live Interview Copilot (2 Hours)</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                  <span>Desktop &amp; Meeting Tab Audio Capture</span>
+                  <span>1-Click Code Snapper &amp; OCR (Brute Force + Optimal)</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                  <span>Natural 3-Paragraph Spoken Mode</span>
+                  <span>Desktop &amp; Meeting Audio Capture + HUD</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                  <span>Low-Distraction Eyeline HUD</span>
-                </div>
-                <div class="flex items-start gap-2">
-                  <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                  <span>Cancel Anytime Guarantee</span>
+                  <span>No Auto-Renewal &bull; Valid 30 Days &bull; Top Up Anytime</span>
                 </div>
               </div>
             </div>
@@ -1498,79 +1493,73 @@
             </button>
           </div>
 
-          <!-- TIER 2: PRO JOB HUNTER (MOST POPULAR) -->
+          <!-- TIER 2: PRO PASS (MOST POPULAR) -->
           <div id="modalCard_pro" class="flex bg-gradient-to-b from-indigo-950/60 to-slate-900/90 border-2 border-indigo-500 shadow-xl shadow-indigo-600/20 rounded-2xl p-5 flex-col justify-between relative transform md:-translate-y-1 transition">
             <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-[10px] font-black uppercase tracking-wider px-3 py-0.5 rounded-full shadow-md">
-              🔥 Most Popular • 67% Off
+              🔥 Most Popular &bull; One-Time
             </div>
 
             <div>
               <div class="flex items-center justify-between mb-2 mt-1">
-                <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-300">Pro Job Hunter</span>
-                <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-900/80 text-indigo-200 border border-indigo-700">Best Value</span>
+                <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-300">Pro Pass</span>
+                <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-900/80 text-indigo-200 border border-indigo-700">30-Day Pass</span>
               </div>
               <div class="mt-2 mb-1 flex items-baseline gap-2">
                 <span class="text-3xl font-black text-white">$29.99</span>
-                <span class="text-sm font-semibold text-slate-500 line-through">$89.99</span>
-                <span class="text-xs font-medium text-slate-400">/ month</span>
+                <span class="text-xs font-medium text-slate-400">one-time</span>
               </div>
               <div class="inline-flex items-center gap-1 text-xs font-bold text-indigo-300 mb-4">
                 <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-                <span>500 Minutes (8.3 Hours)</span>
+                <span>240 Mins Live + 30 Mins Phone</span>
               </div>
               <p class="text-xs text-slate-300 leading-relaxed mb-4">
-                Recommended for active job searches across multiple companies and technical rounds.
+                Recommended for active job hunts across live technical rounds and phone screens.
               </p>
 
               <div class="space-y-2 border-t border-indigo-900/60 pt-4 text-xs text-slate-200">
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                  <span class="font-bold text-white">500 Mins of Live Voice Copilot</span>
+                  <span class="font-bold text-white">240 Mins Live Interview Copilot (4 Hours)</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                  <span>1-Click Code &amp; Diagram Assistant</span>
+                  <span class="font-bold text-white">30 Mins Recruiter Phone Copilot (*67* Sync)</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                  <span>Mobile Phone Copilot (Instant Mobile Sync)</span>
+                  <span>1-Click Code Snapper &amp; OCR (Brute Force + Optimal)</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                  <span>Priority Ultra-Low-Latency LLM Pool</span>
+                  <span>Priority Inference Pool &amp; Multi-Turn Memory</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                  <span>Multi-Turn Turn Memory Continuity</span>
-                </div>
-                <div class="flex items-start gap-2">
-                  <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                  <span>Everything in Starter Sprint</span>
+                  <span>No Auto-Renewal &bull; Valid 30 Days &bull; Top Up Anytime</span>
                 </div>
               </div>
             </div>
 
             <button id="pricingBtn_pro" onclick="window.PlanckAuth.upgradePlan('pro')" class="mt-6 w-full py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-extrabold text-xs transition shadow-lg shadow-indigo-600/30 cursor-pointer flex items-center justify-center gap-1.5 active:scale-95">
-              <span>Upgrade to Pro ($29.99)</span>
+              <span>Get Pro Pass ($29.99)</span>
               <i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>
             </button>
           </div>
 
-          <!-- TIER 3: ELITE CAREER PASS -->
+          <!-- TIER 3: ELITE PASS -->
           <div id="modalCard_elite" class="hidden md:flex bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-2xl p-5 flex-col justify-between transition hover:shadow-lg">
             <div>
               <div class="flex items-center justify-between mb-2">
-                <span class="text-xs font-extrabold uppercase tracking-wider text-purple-400">Elite Career Pass</span>
-                <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-800">Max Time</span>
+                <span class="text-xs font-extrabold uppercase tracking-wider text-purple-400">Elite Pass</span>
+                <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-800">Best Value</span>
               </div>
               <div class="mt-2 mb-1 flex items-baseline gap-2">
                 <span class="text-3xl font-black text-white">$39.99</span>
-                <span class="text-sm font-semibold text-slate-500 line-through">$119.99</span>
-                <span class="text-xs font-medium text-slate-400">/ month</span>
+                <span class="text-xs font-medium text-slate-400">one-time</span>
               </div>
               <div class="inline-flex items-center gap-1 text-xs font-bold text-purple-300 mb-4">
                 <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-                <span>700 Minutes (11.6 Hours)</span>
+                <span>360 Mins Live + 60 Mins Phone</span>
               </div>
               <p class="text-xs text-slate-400 leading-relaxed mb-4">
                 For Senior/Staff candidates navigating intensive multi-stage technical loops.
@@ -1579,23 +1568,23 @@
               <div class="space-y-2 border-t border-slate-800/80 pt-4 text-xs text-slate-300">
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                  <span class="font-bold text-white">700 Mins of Live Voice Copilot</span>
+                  <span class="font-bold text-white">360 Mins Live Interview Copilot (6 Hours)</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                  <span>Max Extended Generation Tokens (~250 words)</span>
+                  <span class="font-bold text-white">60 Mins Recruiter Phone Copilot (2× Pro)</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                  <span>Unlimited Code &amp; Diagram Analysis Snaps</span>
+                  <span>Unlimited Code Snapper &amp; Diagram OCR Solves</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                  <span>Dedicated LLM Inference with Zero Throttling</span>
+                  <span>Dedicated LLM Inference &amp; Deep Mode Answers</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                  <span>Everything in Pro Job Hunter</span>
+                  <span>No Auto-Renewal &bull; Valid 30 Days &bull; Top Up Anytime</span>
                 </div>
               </div>
             </div>
@@ -1612,7 +1601,7 @@
         <div class="mt-6 pt-5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-500">
           <div class="flex items-center gap-2">
             <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
-            <span>Instant activation • 30-day billing cycle • Cancel anytime in 1 click</span>
+            <span>One-time payment • Valid 30 days • Zero auto-renewal • Top up anytime</span>
           </div>
           <div class="flex items-center gap-4">
             <span class="flex items-center gap-1"><i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i> Instant Credit</span>
@@ -1666,37 +1655,37 @@
     const lElite = document.getElementById('landingPricingBtn_elite');
 
     if (isFree) {
-      if (mStarter) mStarter.innerHTML = `<span>Choose Starter ($19.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
-      if (mPro) mPro.innerHTML = `<span>Upgrade to Pro ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
-      if (mElite) mElite.innerHTML = `<span>Choose Elite ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
+      if (mStarter) mStarter.innerHTML = `<span>Get Starter Pass ($19.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
+      if (mPro) mPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (mElite) mElite.innerHTML = `<span>Get Elite Pass ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
 
-      if (lStarter) lStarter.innerHTML = `<span>Get Starter Plan ($19.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
-      if (lPro) lPro.innerHTML = `<span>Upgrade to Pro ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
-      if (lElite) lElite.innerHTML = `<span>Get Elite Plan ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
+      if (lStarter) lStarter.innerHTML = `<span>Get Starter Pass ($19.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (lElite) lElite.innerHTML = `<span>Get Elite Pass ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
     } else if (rawTier === 'starter') {
-      if (mStarter) mStarter.innerHTML = `<span>Current Plan • Add 300 Mins ($19.99)</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
-      if (mPro) mPro.innerHTML = `<span>Upgrade to Pro ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
-      if (mElite) mElite.innerHTML = `<span>Upgrade to Elite ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
+      if (mStarter) mStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (mPro) mPro.innerHTML = `<span>Top Up Pro: +240m / +30m ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (mElite) mElite.innerHTML = `<span>Top Up Elite: +360m / +60m ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
 
-      if (lStarter) lStarter.innerHTML = `<span>Current Plan • Add 300 Mins</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
-      if (lPro) lPro.innerHTML = `<span>Upgrade to Pro ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
-      if (lElite) lElite.innerHTML = `<span>Upgrade to Elite ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
+      if (lStarter) lStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (lElite) lElite.innerHTML = `<span>Get Elite Pass ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
     } else if (rawTier === 'pro') {
-      if (mStarter) mStarter.innerHTML = `<span>Top Up 300 Mins ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (mPro) mPro.innerHTML = `<span>Current Plan • Add 500 Mins ($29.99)</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
-      if (mElite) mElite.innerHTML = `<span>Upgrade to Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (mStarter) mStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (mPro) mPro.innerHTML = `<span>Top Up +240m Live / +30m Phone ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (mElite) mElite.innerHTML = `<span>Top Up Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
 
-      if (lStarter) lStarter.innerHTML = `<span>Top Up 300 Mins ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (lPro) lPro.innerHTML = `<span>Current Plan • Add 500 Mins</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
-      if (lElite) lElite.innerHTML = `<span>Upgrade to Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (lStarter) lStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Top Up Pro ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (lElite) lElite.innerHTML = `<span>Top Up Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
     } else if (rawTier === 'elite') {
-      if (mStarter) mStarter.innerHTML = `<span>Top Up 300 Mins ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (mPro) mPro.innerHTML = `<span>Top Up 500 Mins ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (mElite) mElite.innerHTML = `<span>Current Plan • Add 700 Mins ($39.99)</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
+      if (mStarter) mStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (mPro) mPro.innerHTML = `<span>Top Up Pro ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (mElite) mElite.innerHTML = `<span>Top Up +360m Live / +60m Phone ($39.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
 
-      if (lStarter) lStarter.innerHTML = `<span>Top Up 300 Mins ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (lPro) lPro.innerHTML = `<span>Top Up 500 Mins ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (lElite) lElite.innerHTML = `<span>Current Plan • Add 700 Mins</span><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>`;
+      if (lStarter) lStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Top Up Pro ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
+      if (lElite) lElite.innerHTML = `<span>Top Up Elite ($39.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
     }
 
     if (window.lucide) window.lucide.createIcons();
@@ -2151,19 +2140,19 @@
         <div class="bg-gradient-to-br from-slate-950/90 to-indigo-950/30 border border-slate-800 rounded-2xl p-4 sm:p-5 mb-4 relative overflow-hidden">
           <div class="flex items-start justify-between gap-3 relative z-10">
             <div>
-              <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Current Subscription</div>
+              <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Current Pass</div>
               <div id="subModalPlanName" class="text-xl sm:text-2xl font-black text-white mt-0.5 tracking-tight flex items-center gap-2">
-                Pro Plan
+                Pro Pass
               </div>
               <div id="subModalPriceRate" class="text-xs font-semibold text-indigo-300 mt-1 flex items-center gap-1.5">
                 <i data-lucide="credit-card" class="w-3.5 h-3.5 text-indigo-400"></i>
-                <span id="subModalPriceText">$29.99 / month • Auto-Renews</span>
+                <span id="subModalPriceText">$29.99 one-time • No Auto-Renewal</span>
               </div>
             </div>
             <div class="text-right shrink-0">
-              <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Next Renewal Date</div>
+              <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pass Valid Until</div>
               <div id="subModalRenewalDate" class="text-xs font-mono font-bold text-white mt-1 bg-slate-900/90 px-2.5 py-1 rounded-lg border border-slate-800 inline-block">
-                Auto-Renew
+                30 Days
               </div>
             </div>
           </div>
@@ -2207,13 +2196,13 @@
           </div>
         </div>
 
-        <!-- Automated Card Deduction Transparency Notice -->
+        <!-- No Auto-Renewal Transparency Notice -->
         <div class="bg-indigo-950/40 border border-indigo-500/20 rounded-xl p-3.5 mb-4 text-[11px] leading-relaxed text-indigo-200/90 flex items-start gap-2.5">
           <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
           <div>
-            <strong class="text-white block mb-0.5">Automated Monthly Deduction Active</strong>
+            <strong class="text-white block mb-0.5">Zero Auto-Renewal • 30-Day Pass</strong>
             <span id="subModalAutoDebitExplainer">
-              Your card is securely tied via Dodo Payments. On your monthly renewal date, your card will be automatically charged and your quota instantly replenished so your interviews are never interrupted.
+              One-time pass with no automatic charges. Your credits stay active for 30 days, and you can top up anytime—new top-ups stack on remaining active minutes and extend validity by 30 days.
             </span>
           </div>
         </div>
@@ -2309,49 +2298,59 @@
     const s = sub || {};
     const tier = (s.planTier || 'free').toLowerCase();
     const isFree = tier === 'free';
-    const bal = Math.max(0, s.minutesBalance !== undefined ? s.minutesBalance : (isFree ? 20 : 0));
-    const granted = Math.max(bal, s.totalMinutesGranted || (isFree ? 20 : 300));
+    const isExpired = Boolean(s.isExpired) || (!isFree && s.expiresAt && Date.parse(s.expiresAt) <= Date.now());
+    const bal = isExpired ? 0 : Math.max(0, s.minutesBalance !== undefined ? s.minutesBalance : (isFree ? 15 : 0));
+    const granted = Math.max(bal, s.totalMinutesGranted || (isFree ? 15 : 120));
     const percent = granted > 0 ? Math.min(100, Math.round((bal / granted) * 100)) : 0;
 
-    let interviewMins = isFree
-      ? Math.min(bal, s.minutesInterview ?? Math.min(10, bal))
-      : bal;
-    let recruiterMins = isFree
-      ? Math.min(bal, s.minutesRecruiter ?? Math.min(10, bal))
-      : bal;
+    let interviewMins = isExpired ? 0 : (
+      s.minutesInterview !== undefined
+        ? Math.max(0, s.minutesInterview)
+        : (isFree ? Math.min(10, bal) : bal)
+    );
+    let recruiterMins = isExpired ? 0 : (
+      s.minutesRecruiter !== undefined
+        ? Math.max(0, s.minutesRecruiter)
+        : (isFree ? Math.min(5, Math.max(0, bal - interviewMins)) : 0)
+    );
 
-    let planDisplayName = 'Pro Monthly Plan';
-    let priceRate = '$29.99 / month • Auto-Renews';
-    let upgradeBtnText = 'Top Up / Change Plan';
+    let planDisplayName = 'Pro Pass';
+    let priceRate = '$29.99 one-time • No Auto-Renewal';
+    let upgradeBtnText = 'Top Up Minutes';
 
     if (isFree) {
       planDisplayName = 'Free Trial';
-      priceRate = 'Free Trial • 20 minutes included';
-      upgradeBtnText = 'Choose a Monthly Plan';
+      priceRate = 'Free Trial • 10m Live + 5m Phone';
+      upgradeBtnText = 'Get a 30-Day Pass';
       if (badgeEl) {
         badgeEl.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-950 border border-amber-600/50 text-amber-400 uppercase tracking-wider flex items-center gap-1';
         badgeEl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Free Trial';
       }
-      if (renewalDateEl) renewalDateEl.textContent = 'Trial Period';
+      if (renewalDateEl) renewalDateEl.textContent = 'Trial';
       if (autoDebitEl) {
-        autoDebitEl.textContent = 'You are currently on the 20-minute Free Trial. Upgrade anytime to tie your card and unlock 300 to 700 monthly minutes with automatic uninterrupted renewals.';
+        autoDebitEl.textContent = 'You are on the 15-minute Free Trial (10m Live Interview + 5m Phone Recruiter). Pick any one-time 30-day pass to unlock 120 to 360 Live minutes with zero auto-renewal.';
       }
     } else {
       if (badgeEl) {
-        badgeEl.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-600/50 text-emerald-400 uppercase tracking-wider flex items-center gap-1';
-        badgeEl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Active';
+        if (isExpired) {
+          badgeEl.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-950 border border-rose-600/50 text-rose-400 uppercase tracking-wider flex items-center gap-1';
+          badgeEl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> Expired';
+        } else {
+          badgeEl.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-600/50 text-emerald-400 uppercase tracking-wider flex items-center gap-1';
+          badgeEl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Active';
+        }
       }
       if (tier === 'starter') {
-        planDisplayName = 'Starter Sprint';
-        priceRate = '$19.99 / month • Auto-Renews';
-        upgradeBtnText = 'Upgrade to Pro / Top Up';
+        planDisplayName = 'Starter Pass';
+        priceRate = '$19.99 one-time • No Auto-Renewal';
+        upgradeBtnText = 'Top Up / Upgrade to Pro';
       } else if (tier === 'pro') {
-        planDisplayName = 'Pro Monthly Plan';
-        priceRate = '$29.99 / month • Auto-Renews';
-        upgradeBtnText = 'Upgrade to Elite / Top Up';
+        planDisplayName = 'Pro Pass';
+        priceRate = '$29.99 one-time • No Auto-Renewal';
+        upgradeBtnText = 'Top Up / Upgrade to Elite';
       } else if (tier === 'elite') {
-        planDisplayName = 'Elite Career Pass';
-        priceRate = '$39.99 / month • Auto-Renews';
+        planDisplayName = 'Elite Pass';
+        priceRate = '$39.99 one-time • No Auto-Renewal';
         upgradeBtnText = 'Top Up Minutes';
       }
 
@@ -2359,28 +2358,18 @@
         try {
           const exp = new Date(s.expiresAt);
           const formatted = exp.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-          if (renewalDateEl) renewalDateEl.textContent = formatted;
+          if (renewalDateEl) renewalDateEl.textContent = isExpired ? `Expired (${formatted})` : formatted;
         } catch (e) {
-          if (renewalDateEl) renewalDateEl.textContent = 'Auto-Renew';
+          if (renewalDateEl) renewalDateEl.textContent = '30 Days';
         }
       } else {
-        if (renewalDateEl) renewalDateEl.textContent = '30-Day Cycle';
+        if (renewalDateEl) renewalDateEl.textContent = '30 Days';
       }
 
       if (autoDebitEl) {
-        autoDebitEl.textContent = 'Your card is securely tied via Dodo Payments. On your monthly renewal date, your card will be automatically charged and your quota instantly replenished so your interviews are never interrupted.';
-      }
-
-      // Check if auto-renewal has been canceled
-      if (s.cancelAtPeriodEnd) {
-        if (badgeEl) {
-          badgeEl.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-950 border border-amber-600/50 text-amber-400 uppercase tracking-wider flex items-center gap-1';
-          badgeEl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Cancels at Cycle End';
-        }
-        priceRate = priceRate.replace('• Auto-Renews', '• Cancels at Period End');
-        if (autoDebitEl) {
-          autoDebitEl.textContent = 'Auto-renewal has been canceled. Your card will NOT be debited next month. All remaining minutes stay active and usable until your renewal date.';
-        }
+        autoDebitEl.textContent = isExpired
+          ? 'Your 30-day pass has expired—your card was NOT auto-charged. Top up any pass anytime to unlock fresh minutes for another 30 days.'
+          : 'One-time 30-day pass with zero auto-renewal. Top up anytime—new minutes stack onto active balances and extend validity by 30 days.';
       }
     }
 
@@ -2389,8 +2378,10 @@
     const canceledNotice = modal.querySelector('#subModalCanceledNotice');
     const canceledNoticeText = modal.querySelector('#subModalCanceledNoticeText');
 
+    // Only show legacy cancel button if a legacy recurring Dodo subscription ID (sub_*) exists
+    const isLegacyRecurringSub = !isFree && typeof s.dodoSubscriptionId === 'string' && s.dodoSubscriptionId.startsWith('sub_') && s.autoRenew !== false;
     if (cancelContainer) {
-      if (isFree) {
+      if (!isLegacyRecurringSub) {
         cancelContainer.classList.add('hidden');
       } else {
         cancelContainer.classList.remove('hidden');
@@ -2399,7 +2390,7 @@
           if (canceledNotice) {
             canceledNotice.classList.remove('hidden');
             if (canceledNoticeText && renewalDateEl) {
-              canceledNoticeText.textContent = `Auto-renewal canceled. Card will not be charged next month. Minutes active through ${renewalDateEl.textContent}.`;
+              canceledNoticeText.textContent = `Auto-renewal canceled. Card will not be charged again. Minutes active through ${renewalDateEl.textContent}.`;
             }
           }
         } else {

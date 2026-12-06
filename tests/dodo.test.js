@@ -15,17 +15,26 @@ test('Dodo Payments (Merchant of Record) Integration Tests', async (t) => {
   const cleanSecret = TEST_SECRET.slice(6);
   const secretKey = Buffer.from(cleanSecret, 'base64');
 
-  await t.test('Product catalog configuration contains active plans with matching quotas', () => {
+  await t.test('Product catalog configuration contains one-time 30-day passes with separate Live/Phone quotas', () => {
     assert.ok(DODO_PRODUCTS.starter, 'Starter plan must be configured');
-    assert.equal(DODO_PRODUCTS.starter.minutes, 300);
+    assert.equal(DODO_PRODUCTS.starter.minutes, 120);
+    assert.equal(DODO_PRODUCTS.starter.interviewMinutes, 120);
+    assert.equal(DODO_PRODUCTS.starter.recruiterMinutes, 0);
+    assert.equal(DODO_PRODUCTS.starter.validityDays, 30);
     assert.equal(DODO_PRODUCTS.starter.price, 19.99);
 
     assert.ok(DODO_PRODUCTS.pro, 'Pro plan must be configured');
-    assert.equal(DODO_PRODUCTS.pro.minutes, 500);
+    assert.equal(DODO_PRODUCTS.pro.minutes, 270);
+    assert.equal(DODO_PRODUCTS.pro.interviewMinutes, 240);
+    assert.equal(DODO_PRODUCTS.pro.recruiterMinutes, 30);
+    assert.equal(DODO_PRODUCTS.pro.validityDays, 30);
     assert.equal(DODO_PRODUCTS.pro.price, 29.99);
 
     assert.ok(DODO_PRODUCTS.elite, 'Elite plan must be configured');
-    assert.equal(DODO_PRODUCTS.elite.minutes, 700);
+    assert.equal(DODO_PRODUCTS.elite.minutes, 420);
+    assert.equal(DODO_PRODUCTS.elite.interviewMinutes, 360);
+    assert.equal(DODO_PRODUCTS.elite.recruiterMinutes, 60);
+    assert.equal(DODO_PRODUCTS.elite.validityDays, 30);
     assert.equal(DODO_PRODUCTS.elite.price, 39.99);
   });
 
@@ -253,7 +262,9 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
         metadata: {
           user_id: 'non_existent_test_user_id',
           plan_id: 'pro',
-          minutes: '500'
+          minutes: '270',
+          interview_minutes: '240',
+          recruiter_minutes: '30'
         }
       }
     });
@@ -356,7 +367,9 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
         applyDodoCredit({
           userId: testUuid,
           planTier: 'pro',
-          minutesToGrant: 500,
+          minutesToGrant: 270,
+          interviewMinutesToGrant: 240,
+          recruiterMinutesToGrant: 30,
           dodoPayId: payMonth1,
           dodoSubId: sharedSubId,
           source: `concurrent_verify_${i}`
@@ -368,27 +381,31 @@ test('Dodo Checkout & Webhook API Endpoints', async (t) => {
     assert.equal(newlyCredited.length, 1, 'Exactly 1 concurrent call must credit the payment');
     assert.equal(deduped.length, 4, 'All other 4 concurrent calls must be deduplicated');
 
-    // 2. Month-2 renewal reuses the same dodoSubId with a new dodoPayId and MUST credit
+    // 2. Subsequent top-up / renewal with a new dodoPayId MUST credit
     const renewalRes = await applyDodoCredit({
       userId: testUuid,
       planTier: 'pro',
-      minutesToGrant: 500,
+      minutesToGrant: 270,
+      interviewMinutesToGrant: 240,
+      recruiterMinutesToGrant: 30,
       dodoPayId: payMonth2,
       dodoSubId: sharedSubId,
       webhookId: 'msg_renew_' + Date.now(),
-      source: 'dodo_webhook_subscription.renewed'
+      source: 'dodo_webhook_payment.succeeded'
     });
     assert.equal(renewalRes.ok, true);
-    assert.equal(renewalRes.alreadyCredited, false, 'Month-2 renewal with new payment_id must NOT be skipped');
+    assert.equal(renewalRes.alreadyCredited, false, 'Top-up with new payment_id must NOT be skipped');
 
-    // 3. Replaying Month-2 renewal with same payMonth2 MUST be deduplicated
+    // 3. Replaying top-up with same payMonth2 MUST be deduplicated
     const replayRenewalRes = await applyDodoCredit({
       userId: testUuid,
       planTier: 'pro',
-      minutesToGrant: 500,
+      minutesToGrant: 270,
+      interviewMinutesToGrant: 240,
+      recruiterMinutesToGrant: 30,
       dodoPayId: payMonth2,
       dodoSubId: sharedSubId,
-      source: 'dodo_webhook_subscription.renewed'
+      source: 'dodo_webhook_payment.succeeded'
     });
     assert.equal(replayRenewalRes.ok, true);
     assert.equal(replayRenewalRes.alreadyCredited, true, 'Duplicate Month-2 renewal payment must be deduplicated');

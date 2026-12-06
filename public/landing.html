@@ -29,7 +29,7 @@
   <!-- Deferred Slim Icons (9KB vs 487KB lucide.min.js), Store & Auth -->
   <script defer src="/landing-icons.js?v=1.0"></script>
   <script defer src="/store.js?v=2.0"></script>
-  <script defer src="/auth.js?v=5.5"></script>
+  <script defer src="/auth.js?v=5.6"></script>
 </head>
 <body class="bg-[#05070e] text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500 selection:text-white flex flex-col overflow-x-hidden">
 
@@ -86,7 +86,7 @@
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
           <div class="min-w-0">
             <div id="heroBannerHeading" class="text-xs sm:text-[13px] font-semibold text-slate-100 truncate">
-              Get <span class="bg-gradient-to-r from-emerald-300 via-cyan-200 to-indigo-300 bg-clip-text text-transparent font-bold">20 Mins Free Trial</span><span class="hidden sm:inline text-slate-400 font-normal"> &mdash; Instant Activation</span>
+              Get <span class="bg-gradient-to-r from-emerald-300 via-cyan-200 to-indigo-300 bg-clip-text text-transparent font-bold">15 Mins Free Trial</span><span class="hidden sm:inline text-slate-400 font-normal"> &mdash; 10m Live + 5m Phone</span>
             </div>
             <p id="heroBannerDesc" class="hidden">
               Experience real-time AI spoken reference, low-distraction desktop HUD, and 1-click coding problem solving with zero commitment.
@@ -113,7 +113,7 @@
         <!-- Primary Claim / Launch Button -->
         <button id="heroTrialCtaBtn" onclick="handleHeroTrialClick()" class="group relative w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 h-12 rounded-full bg-gradient-to-r from-indigo-500 via-indigo-600 to-cyan-600 hover:from-indigo-400 hover:via-indigo-500 hover:to-cyan-500 text-white font-semibold text-sm tracking-tight shadow-[0_8px_30px_rgba(79,70,229,0.4)] hover:shadow-[0_12px_36px_rgba(79,70,229,0.55)] border border-white/15 transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap">
           <i id="heroBannerIcon" data-lucide="zap" class="w-4 h-4 text-white fill-white group-hover:scale-110 transition-transform"></i>
-          <span id="heroBannerBtnText" class="whitespace-nowrap font-semibold">Claim 20 Free Minutes</span>
+          <span id="heroBannerBtnText" class="whitespace-nowrap font-semibold">Claim 15 Free Minutes</span>
           <span id="heroBannerBtnTextMobile" class="hidden"></span>
           <i data-lucide="arrow-right" class="w-4 h-4 text-white/90 group-hover:translate-x-0.5 transition-transform"></i>
         </button>
@@ -975,13 +975,13 @@
       <div class="text-center max-w-3xl mx-auto mb-10 sm:mb-14">
         <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-indigo-500/10 border border-indigo-400/25 text-indigo-300 text-xs font-semibold tracking-wide mb-3.5">
           <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i>
-          <span>Launch Promo &bull; Save 67% Today</span>
+          <span>One-Time Passes &bull; Zero Auto-Renewal</span>
         </div>
         <h2 class="text-2xl sm:text-4xl lg:text-[42px] font-extrabold text-white tracking-[-0.025em]">
-          Transparent, Predictable Monthly Plans
+          Pay Once. Valid 30 Days. Top Up Anytime.
         </h2>
         <p class="text-sm sm:text-base text-slate-400 mt-3 max-w-xl mx-auto">
-          Start with <strong class="text-emerald-400 font-semibold">20 minutes free</strong> on sign up. Upgrade anytime for extended minutes, dedicated inference, and priority support.
+          Start with <strong class="text-emerald-400 font-semibold">15 minutes free</strong> (10m Live Interview + 5m Phone Recruiter). Buy a 30-day pass with zero subscriptions or surprise renewals.
         </p>
       </div>
 
@@ -1018,48 +1018,47 @@
         <div id="landingCard_starter" class="hidden md:flex bento-card rounded-3xl p-7 flex-col justify-between">
           <div>
             <div class="flex items-center justify-between mb-3">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Starter Sprint</span>
-              <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">67% OFF</span>
+              <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Starter Pass</span>
+              <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">30-Day Pass</span>
             </div>
             <div class="mt-2 mb-1 flex items-baseline gap-2">
               <span class="text-4xl font-black text-white">$19.99</span>
-              <span class="text-lg font-semibold text-slate-400 line-through">$59.99</span>
-              <span class="text-xs font-medium text-slate-400">/ mo</span>
+              <span class="text-xs font-medium text-slate-400">one-time</span>
             </div>
             <div class="inline-flex items-center gap-1 text-xs font-bold text-indigo-400 mb-4">
               <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-              <span>300 Minutes (5 Hours)</span>
+              <span>120 Mins Live (2 Hours) &bull; No Phone</span>
             </div>
             <p class="text-xs text-slate-400 leading-relaxed mb-6">
-              Tailored for candidates preparing for 3 to 5 targeted technical interviews.
+              Tailored for 2 to 3 live technical or coding interviews. Valid 30 days, zero auto-renewal.
             </p>
 
             <div class="space-y-3 border-t border-slate-800/80 pt-5 text-xs text-slate-300">
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                <span>300 Minutes of Real-Time Voice Copilot</span>
+                <span>120 Mins of Live Interview Copilot</span>
               </div>
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                <span>Instant Q&amp; Answers (~120ms TTFT)</span>
+                <span>1-Click Code Snapper &amp; OCR (Brute Force + Optimal)</span>
               </div>
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                <span>Google Meet &amp; Desktop Audio Capture</span>
+                <span>Instant Q&amp;A Answers (~120ms TTFT)</span>
               </div>
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                <span>Natural 3-Paragraph Spoken Voice Mode</span>
+                <span>Google Meet, Zoom &amp; Desktop Audio Capture</span>
               </div>
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
-                <span>Cancel Anytime • 30-Day Cycle</span>
+                <span>No Auto-Renewal &bull; Valid 30 Days &bull; Top Up Anytime</span>
               </div>
             </div>
           </div>
 
           <button id="landingPricingBtn_starter" onclick="window.PlanckAuth.upgradePlan('starter')" class="mt-8 w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-white font-bold text-xs transition shadow-md cursor-pointer flex items-center justify-center gap-2">
-            <span>Get Starter Plan</span>
+            <span>Get Starter Pass ($19.99)</span>
             <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
           </button>
         </div>
@@ -1067,57 +1066,52 @@
         <!-- PRO CARD (FEATURED) -->
         <div id="landingCard_pro" class="flex bg-gradient-to-b from-indigo-950/65 via-[#0f1629]/95 to-[#090d18]/95 border border-indigo-400/50 shadow-[0_24px_64px_-16px_rgba(79,70,229,0.35)] rounded-3xl p-7 flex-col justify-between relative transform md:-translate-y-2 transition backdrop-blur-xl">
           <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-[11px] font-black uppercase tracking-wider px-3.5 py-0.5 rounded-full shadow-lg">
-            🔥 Most Popular • 67% Off
+            🔥 Most Popular &bull; One-Time
           </div>
 
           <div>
             <div class="flex items-center justify-between mb-3 mt-1">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-300">Pro Job Hunter</span>
-              <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-indigo-900/80 text-indigo-200 border border-indigo-700">Best Value</span>
+              <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-300">Pro Pass</span>
+              <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-indigo-900/80 text-indigo-200 border border-indigo-700">30-Day Pass</span>
             </div>
             <div class="mt-2 mb-1 flex items-baseline gap-2">
               <span class="text-4xl font-black text-white">$29.99</span>
-              <span class="text-lg font-semibold text-slate-400 line-through">$89.99</span>
-              <span class="text-xs font-medium text-slate-400">/ mo</span>
+              <span class="text-xs font-medium text-slate-400">one-time</span>
             </div>
             <div class="inline-flex items-center gap-1 text-xs font-bold text-indigo-300 mb-4">
               <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-              <span>500 Minutes (8.3 Hours)</span>
+              <span>240 Mins Live + 30 Mins Phone</span>
             </div>
             <p class="text-xs text-slate-300 leading-relaxed mb-6">
-              Essential for active job hunters facing multiple interview rounds &amp; technical screens.
+              Essential for active job hunters covering full interview loops plus recruiter phone screens.
             </p>
 
             <div class="space-y-3 border-t border-indigo-900/60 pt-5 text-xs text-slate-200">
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span class="font-bold text-white">500 Mins of Live Voice Copilot</span>
+                <span class="font-bold text-white">240 Mins Live Interview Copilot (4 Hours)</span>
               </div>
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span>1-Click Code &amp; Diagram Assistant</span>
+                <span class="font-bold text-white">30 Mins Recruiter Phone Copilot (*67* Sync)</span>
               </div>
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span>Mobile Phone Copilot (Instant Mobile Sync)</span>
+                <span>1-Click Code Snapper &amp; OCR (Brute Force + Optimal)</span>
               </div>
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span>Priority Dedicated Inference Pool</span>
+                <span>Priority Inference Pool &amp; Multi-Turn Memory</span>
               </div>
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span>Multi-Turn Turn Memory Continuity</span>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <i data-lucide="check" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></i>
-                <span>Everything in Starter Sprint</span>
+                <span>No Auto-Renewal &bull; Valid 30 Days &bull; Top Up Anytime</span>
               </div>
             </div>
           </div>
 
           <button id="landingPricingBtn_pro" onclick="window.PlanckAuth.upgradePlan('pro')" class="mt-8 w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 active:scale-95 text-white font-extrabold text-xs transition shadow-lg shadow-indigo-600/35 cursor-pointer flex items-center justify-center gap-2">
-            <span>Upgrade to Pro ($29.99)</span>
+            <span>Get Pro Pass ($29.99)</span>
             <i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>
           </button>
         </div>
@@ -1126,42 +1120,41 @@
         <div id="landingCard_elite" class="hidden md:flex bento-card rounded-3xl p-7 flex-col justify-between">
           <div>
             <div class="flex items-center justify-between mb-3">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-purple-400">Elite Career Pass</span>
-              <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-800">Max Time</span>
+              <span class="text-xs font-extrabold uppercase tracking-wider text-purple-400">Elite Pass</span>
+              <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-800">Best Value</span>
             </div>
             <div class="mt-2 mb-1 flex items-baseline gap-2">
               <span class="text-4xl font-black text-white">$39.99</span>
-              <span class="text-lg font-semibold text-slate-400 line-through">$119.99</span>
-              <span class="text-xs font-medium text-slate-400">/ mo</span>
+              <span class="text-xs font-medium text-slate-400">one-time</span>
             </div>
             <div class="inline-flex items-center gap-1 text-xs font-bold text-purple-300 mb-4">
               <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-              <span>700 Minutes (11.6 Hours)</span>
+              <span>360 Mins Live + 60 Mins Phone</span>
             </div>
             <p class="text-xs text-slate-400 leading-relaxed mb-6">
-              Maximum firepower for Senior/Staff roles interviewing across Tier-1 tech loops.
+              Maximum firepower for Senior/Staff onsite loops and multiple recruiter screens.
             </p>
 
             <div class="space-y-3 border-t border-slate-800/80 pt-5 text-xs text-slate-300">
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                <span class="font-bold text-white">700 Minutes of Real-Time Voice AI</span>
+                <span class="font-bold text-white">360 Mins Live Interview Copilot (6 Hours)</span>
               </div>
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                <span>Extended Max Token Answers (~250 words)</span>
+                <span class="font-bold text-white">60 Mins Recruiter Phone Copilot (2× Pro)</span>
               </div>
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                <span>Unlimited Code &amp; Diagram Analysis Snaps</span>
+                <span>Unlimited Code Snapper &amp; Diagram OCR Solves</span>
               </div>
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                <span>Dedicated LLM Pool &amp; Zero Queuing</span>
+                <span>Dedicated LLM Pool &amp; Deep Mode Answers</span>
               </div>
               <div class="flex items-start gap-2.5">
                 <i data-lucide="check" class="w-4 h-4 text-purple-400 shrink-0 mt-0.5"></i>
-                <span>Everything in Pro Job Hunter</span>
+                <span>No Auto-Renewal &bull; Valid 30 Days &bull; Top Up Anytime</span>
               </div>
             </div>
           </div>
@@ -1489,17 +1482,35 @@
             btn.onclick = () => window.PlanckAuth.openPricingModal();
             btn.classList.remove('hidden');
           }
-        } else if (reason === 'trial_expired') {
+        } else if (reason === 'pass_expired') {
           banner.classList.add('bg-amber-950/80', 'border-amber-500/50');
-          text.innerHTML = '<strong>Free Trial Expired (0 Mins Left):</strong> You have completed your 20 free trial minutes. Please choose a plan below to continue using Planck Copilot.';
+          text.innerHTML = '<strong>30-Day Pass Expired:</strong> Your previous pass reached its 30-day validity window (zero auto-renewal charged). Top up any pass below to unlock fresh minutes instantly.';
           if (btn) {
-            btn.textContent = 'Choose Plan';
+            btn.textContent = 'Top Up Now';
             btn.onclick = () => window.PlanckAuth.openPricingModal();
             btn.classList.remove('hidden');
           }
-        } else if (reason === 'quota_depleted') {
+        } else if (reason === 'trial_expired') {
+          banner.classList.add('bg-amber-950/80', 'border-amber-500/50');
+          text.innerHTML = '<strong>Free Trial Ended (0 Mins Left):</strong> You have completed your 15 free trial minutes (10m Live + 5m Phone). Pick a one-time 30-day pass below to continue.';
+          if (btn) {
+            btn.textContent = 'Choose Pass';
+            btn.onclick = () => window.PlanckAuth.openPricingModal();
+            btn.classList.remove('hidden');
+          }
+        } else if (reason === 'recruiter_trial_depleted' || reason === 'recruiter_quota_depleted') {
+          banner.classList.add('bg-amber-950/80', 'border-amber-500/50');
+          text.innerHTML = reason === 'recruiter_trial_depleted'
+            ? '<strong>5-Min Phone Trial Used:</strong> You have used your 5 free Phone Recruiter minutes. Pick Pro ($29.99 • 30m Phone) or Elite ($39.99 • 60m Phone) below.'
+            : '<strong>Phone Minutes Needed:</strong> Your Phone Recruiter balance is 0 (Starter includes Live Interview only). Top up Pro ($29.99 • 30m Phone) or Elite ($39.99 • 60m Phone) below.';
+          if (btn) {
+            btn.textContent = 'Get Phone Mins';
+            btn.onclick = () => window.PlanckAuth.openPricingModal();
+            btn.classList.remove('hidden');
+          }
+        } else if (reason === 'quota_depleted' || reason === 'interview_trial_depleted' || reason === 'interview_quota_depleted') {
           banner.classList.add('bg-rose-950/80', 'border-rose-500/50');
-          text.innerHTML = '<strong>Minutes Depleted:</strong> Your available minutes balance is 0. Upgrade or top up your plan below to continue receiving real-time AI answers.';
+          text.innerHTML = '<strong>Minutes Depleted:</strong> Your available minutes balance is 0. Top up any one-time 30-day pass below to continue receiving real-time AI answers.';
           if (btn) {
             btn.textContent = 'Top Up';
             btn.onclick = () => window.PlanckAuth.openPricingModal();

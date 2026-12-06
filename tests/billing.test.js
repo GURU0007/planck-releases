@@ -5,6 +5,11 @@ const {
   getEphemeralSupabaseAuthClient,
   isValidUuid,
   applyDodoCredit,
+  isPaidPassExpired,
+  resolveEffectiveBalances,
+  FREE_TRIAL_INTERVIEW_MINUTES,
+  FREE_TRIAL_RECRUITER_MINUTES,
+  FREE_TRIAL_TOTAL_MINUTES,
   authTokenUserCache,
   getCachedAuthUser,
   setCachedAuthUser,
@@ -52,26 +57,76 @@ test('Billing & Quota Management Unit Tests', async (t) => {
     assert.equal(sanitized.transaction_type, 'usage_recruiter');
   });
 
-  await t.test('Free Trial 20m split calculation logic: 10m Interview + 10m Recruiter', () => {
-    let curInterviewBal = 10;
-    let curRecruiterBal = 10;
-    let curTotalBal = 20;
+  await t.test('Free Trial 15m split calculation logic: 10m Live Interview + 5m Phone Recruiter', () => {
+    assert.equal(FREE_TRIAL_INTERVIEW_MINUTES, 10);
+    assert.equal(FREE_TRIAL_RECRUITER_MINUTES, 5);
+    assert.equal(FREE_TRIAL_TOTAL_MINUTES, 15);
 
-    // Simulate 1 recruiter minute consumed
-    curRecruiterBal = Math.max(0, curRecruiterBal - 1);
-    curTotalBal = Math.max(0, curInterviewBal + curRecruiterBal);
+    const eff = resolveEffectiveBalances({
+      plan_tier: 'free',
+      minutes_balance: 15,
+      minutes_interview: 10,
+      minutes_recruiter: 5
+    });
+    assert.equal(eff.interview, 10);
+    assert.equal(eff.recruiter, 5);
+    assert.equal(eff.total, 15);
 
-    assert.equal(curRecruiterBal, 9, 'Recruiter balance must decrease to 9');
-    assert.equal(curInterviewBal, 10, 'Interview balance must remain 10');
-    assert.equal(curTotalBal, 19, 'Total balance must decrease to 19');
+    // Legacy 20m (10m + 10m) free rows clamp strictly to 10m Live + 5m Phone
+    const legacyFree = resolveEffectiveBalances({
+      plan_tier: 'free',
+      minutes_balance: 20,
+      minutes_interview: 10,
+      minutes_recruiter: 10
+    });
+    assert.equal(legacyFree.interview, 10);
+    assert.equal(legacyFree.recruiter, 5);
+    assert.equal(legacyFree.total, 15);
+  });
 
-    // Simulate 1 interview minute consumed
-    curInterviewBal = Math.max(0, curInterviewBal - 1);
-    curTotalBal = Math.max(0, curInterviewBal + curRecruiterBal);
+  await t.test('Paid 30-day passes enforce separate Live/Phone buckets and strict expiry', () => {
+    const futureExp = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString();
+    const pastExp = new Date(Date.now() - 60 * 1000).toISOString();
 
-    assert.equal(curRecruiterBal, 9, 'Recruiter balance must stay 9');
-    assert.equal(curInterviewBal, 9, 'Interview balance must decrease to 9');
-    assert.equal(curTotalBal, 18, 'Total balance must be 18');
+    // Starter: 120m Live, 0m Phone
+    const starterEff = resolveEffectiveBalances({
+      plan_tier: 'starter',
+      minutes_balance: 120,
+      minutes_interview: 120,
+      minutes_recruiter: 0,
+      expires_at: futureExp
+    });
+    assert.equal(starterEff.isExpired, false);
+    assert.equal(starterEff.interview, 120);
+    assert.equal(starterEff.recruiter, 0, 'Starter pass must have 0 phone recruiter minutes');
+    assert.equal(starterEff.total, 120);
+
+    // Pro: 240m Live + 30m Phone = 270m
+    const proEff = resolveEffectiveBalances({
+      plan_tier: 'pro',
+      minutes_balance: 270,
+      minutes_interview: 240,
+      minutes_recruiter: 30,
+      expires_at: futureExp
+    });
+    assert.equal(proEff.interview, 240);
+    assert.equal(proEff.recruiter, 30);
+    assert.equal(proEff.total, 270);
+
+    // Expired paid pass drops usable balance to 0
+    const expiredSub = {
+      plan_tier: 'elite',
+      minutes_balance: 420,
+      minutes_interview: 360,
+      minutes_recruiter: 60,
+      expires_at: pastExp
+    };
+    assert.equal(isPaidPassExpired(expiredSub), true);
+    const expiredEff = resolveEffectiveBalances(expiredSub);
+    assert.equal(expiredEff.isExpired, true);
+    assert.equal(expiredEff.interview, 0);
+    assert.equal(expiredEff.recruiter, 0);
+    assert.equal(expiredEff.total, 0);
   });
 
   await t.test('Depletion boundary check: blocks when category minutes reach zero', () => {
