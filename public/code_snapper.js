@@ -36,9 +36,11 @@
   let lastExtractedTexts = [];   // Array of strings from OCR
   let lastCombinedText = '';
   let isProcessing = false;
-  let activeCodeMode = 'pure';   // 'pure' (only code) vs 'comments' (code with comments)
-  let currentCodeWithComments = '';
-  let currentPureCode = '';
+  let activeApproachMode = 'optimal'; // 'brute' vs 'optimal'
+  let currentOptimalCode = '';
+  let currentBruteForceCode = '';
+  let currentOptimalComplexityHtml = '';
+  let currentBruteForceComplexityHtml = '';
 
   function cleanCodeOnly(code, lang) {
     if (!code) return '';
@@ -837,48 +839,63 @@
     return formatted.trim();
   }
 
-  // Parse structured markdown into high-contrast prompter cards
+  // Parse structured markdown into high-contrast prompter cards (Optimal + Brute Force)
   function parseCodeSolutionMarkdown(rawText, lang) {
     if (!rawText) return '<div class="text-slate-400 italic">No solution available</div>';
 
     let spokenScript = '';
-    let codeBlock = '';
-    let complexity = '';
+    let optimalCode = '';
+    let bruteForceCode = '';
+    let optimalComplexityRaw = '';
+    let bruteForceComplexityRaw = '';
     let edgeCases = '';
     let testCases = '';
 
-    // 1. Extract Code Block
-    const codeRegex = /```[a-zA-Z0-9#+-]*\s*([\s\S]*?)(?:```|$)/i;
-    const codeMatch = rawText.match(codeRegex);
-    if (codeMatch && codeMatch[1]) {
-      codeBlock = beautifyCode(codeMatch[1], lang);
+    const extractFencedCode = (sectionText) => {
+      if (!sectionText) return '';
+      const m = sectionText.match(/```[a-zA-Z0-9#+-]*\s*([\s\S]*?)(?:```|$)/i);
+      return m && m[1] ? beautifyCode(m[1], lang) : '';
+    };
+
+    // 1. Extract Optimal & Brute Force Code Blocks (with legacy ### PRODUCTION CODE fallback)
+    const optimalSecMatch = rawText.match(/###\s*(?:OPTIMAL CODE|PRODUCTION CODE)[^\n]*([\s\S]*?)(?:###\s*OPTIMAL COMPLEXITY|###\s*BRUTE FORCE|###\s*COMPLEXITY|###\s*KEY EDGE CASES|###\s*(?:🧪\s*)?TEST CASES|$)/i);
+    if (optimalSecMatch && optimalSecMatch[1]) {
+      optimalCode = extractFencedCode(optimalSecMatch[1]);
+    }
+    const bruteSecMatch = rawText.match(/###\s*BRUTE FORCE(?: CODE)?[^\n]*([\s\S]*?)(?:###\s*BRUTE FORCE COMPLEXITY|###\s*OPTIMAL|###\s*COMPLEXITY|###\s*KEY EDGE CASES|###\s*(?:🧪\s*)?TEST CASES|$)/i);
+    if (bruteSecMatch && bruteSecMatch[1]) {
+      bruteForceCode = extractFencedCode(bruteSecMatch[1]);
+    }
+    if (!optimalCode) {
+      optimalCode = extractFencedCode(rawText);
     }
 
     // 2. Extract Spoken Script / Approach
-    const approachMatch = rawText.match(/(?:###\s*APPROACH[^\n]*|Spoken Script[^\n]*)([\s\S]*?)(?:###\s*COMPLEXITY|###\s*PRODUCTION CODE|###\s*(?:🧪\s*)?TEST CASES|Optimal Solution|```|$)/i);
+    const approachMatch = rawText.match(/(?:###\s*APPROACH[^\n]*|Spoken Script[^\n]*)([\s\S]*?)(?:###\s*OPTIMAL CODE|###\s*BRUTE FORCE|###\s*OPTIMAL COMPLEXITY|###\s*COMPLEXITY|###\s*PRODUCTION CODE|###\s*(?:🧪\s*)?TEST CASES|Optimal Solution|```|$)/i);
     if (approachMatch && approachMatch[1]) {
       spokenScript = approachMatch[1].trim();
     }
 
-    // 3. Extract Test Cases & Dry-Run Simulation
-    const testMatch = rawText.match(/(?:###\s*(?:🧪\s*)?TEST CASES[^\n]*|Test Cases & Dry-Run[^\n]*)([\s\S]*?)(?:###\s*COMPLEXITY|###\s*KEY EDGE CASES|###\s*PRODUCTION CODE|Edge Cases|```|$)/i);
+    // 3. Extract Test Cases & Dry-Run Simulation (legacy support)
+    const testMatch = rawText.match(/(?:###\s*(?:🧪\s*)?TEST CASES[^\n]*|Test Cases & Dry-Run[^\n]*)([\s\S]*?)(?:###\s*OPTIMAL|###\s*BRUTE FORCE|###\s*COMPLEXITY|###\s*KEY EDGE CASES|###\s*PRODUCTION CODE|Edge Cases|```|$)/i);
     if (testMatch && testMatch[1]) {
       testCases = testMatch[1].trim();
     }
 
-    // 4. Extract Complexity
-    const compMatch = rawText.match(/(?:###\s*COMPLEXITY[^\n]*|Complexity Analysis[^\n]*)([\s\S]*?)(?:###\s*PRODUCTION CODE|###\s*KEY EDGE CASES|###\s*(?:🧪\s*)?TEST CASES|Edge Cases|```|$)/i);
-    if (compMatch && compMatch[1]) {
-      complexity = compMatch[1].trim();
+    // 4. Extract Optimal & Brute Force Complexity
+    const optCompMatch = rawText.match(/###\s*OPTIMAL COMPLEXITY[^\n]*([\s\S]*?)(?:###\s*BRUTE FORCE|###\s*OPTIMAL CODE|###\s*KEY EDGE CASES|###\s*(?:🧪\s*)?TEST CASES|```|$)/i);
+    if (optCompMatch && optCompMatch[1]) {
+      optimalComplexityRaw = optCompMatch[1].trim();
+    } else {
+      const legacyCompMatch = rawText.match(/(?:###\s*COMPLEXITY[^\n]*|Complexity Analysis[^\n]*)([\s\S]*?)(?:###\s*PRODUCTION CODE|###\s*BRUTE FORCE|###\s*KEY EDGE CASES|###\s*(?:🧪\s*)?TEST CASES|Edge Cases|```|$)/i);
+      if (legacyCompMatch && legacyCompMatch[1]) {
+        optimalComplexityRaw = legacyCompMatch[1].trim();
+      }
     }
 
-    let timeComplexity = '';
-    let spaceComplexity = '';
-    if (complexity) {
-      const timeMatch = complexity.match(/(?:\*\*)?(?:Time(?:\s*Complexity)?|Time)(?:\*\*)?\s*:\s*([^\n]+)/i);
-      if (timeMatch) timeComplexity = timeMatch[1].replace(/\*\*/g, '').replace(/^[-*•:\s]+/, '').trim();
-      const spaceMatch = complexity.match(/(?:\*\*)?(?:Space(?:\s*Complexity)?|Space)(?:\*\*)?\s*:\s*([^\n]+)/i);
-      if (spaceMatch) spaceComplexity = spaceMatch[1].replace(/\*\*/g, '').replace(/^[-*•:\s]+/, '').trim();
+    const bruteCompMatch = rawText.match(/###\s*BRUTE FORCE COMPLEXITY[^\n]*([\s\S]*?)(?:###\s*OPTIMAL|###\s*KEY EDGE CASES|###\s*(?:🧪\s*)?TEST CASES|```|$)/i);
+    if (bruteCompMatch && bruteCompMatch[1]) {
+      bruteForceComplexityRaw = bruteCompMatch[1].trim();
     }
 
     function splitComplexity(raw) {
@@ -897,30 +914,61 @@
       };
     }
 
-    const timeInfo = splitComplexity(timeComplexity);
-    const spaceInfo = splitComplexity(spaceComplexity);
+    function parseComplexityPair(sectionRaw) {
+      if (!sectionRaw) return { time: { bigO: '', note: '' }, space: { bigO: '', note: '' } };
+      const timeMatch = sectionRaw.match(/(?:\*\*)?(?:Time(?:\s*Complexity)?|Time)(?:\*\*)?\s*:\s*([^\n]+)/i);
+      const spaceMatch = sectionRaw.match(/(?:\*\*)?(?:Space(?:\s*Complexity)?|Space)(?:\*\*)?\s*:\s*([^\n]+)/i);
+      return {
+        time: splitComplexity(timeMatch ? timeMatch[1] : ''),
+        space: splitComplexity(spaceMatch ? spaceMatch[1] : '')
+      };
+    }
 
-    // 4. Extract Edge Cases
+    function buildComplexityPillsInnerHtml(pair) {
+      if (!pair || (!pair.time.bigO && !pair.space.bigO)) return '';
+      return `
+        ${pair.time.bigO ? `
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-950/60 border border-amber-500/40 max-w-full" title="${escapeHtml(pair.time.note ? pair.time.bigO + ' — ' + pair.time.note : pair.time.bigO)}">
+            <span class="text-amber-400 font-bold text-[10px] uppercase tracking-wide shrink-0">Time</span>
+            <span class="font-mono font-bold text-amber-200 shrink-0">${escapeHtml(pair.time.bigO)}</span>
+            ${pair.time.note ? `<span class="text-amber-200/75 truncate max-w-[200px] sm:max-w-[280px]">· ${escapeHtml(pair.time.note)}</span>` : ''}
+          </div>
+        ` : ''}
+        ${pair.space.bigO ? `
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-950/60 border border-emerald-500/40 max-w-full" title="${escapeHtml(pair.space.note ? pair.space.bigO + ' — ' + pair.space.note : pair.space.bigO)}">
+            <span class="text-emerald-400 font-bold text-[10px] uppercase tracking-wide shrink-0">Space</span>
+            <span class="font-mono font-bold text-emerald-200 shrink-0">${escapeHtml(pair.space.bigO)}</span>
+            ${pair.space.note ? `<span class="text-emerald-200/75 truncate max-w-[200px] sm:max-w-[280px]">· ${escapeHtml(pair.space.note)}</span>` : ''}
+          </div>
+        ` : ''}
+      `;
+    }
+
+    const optCompPair = parseComplexityPair(optimalComplexityRaw);
+    const bruteCompPair = parseComplexityPair(bruteForceComplexityRaw);
+    currentOptimalComplexityHtml = buildComplexityPillsInnerHtml(optCompPair);
+    currentBruteForceComplexityHtml = buildComplexityPillsInnerHtml(bruteCompPair) || currentOptimalComplexityHtml;
+
+    // 5. Extract Edge Cases
     const edgeMatch = rawText.match(/(?:###\s*KEY EDGE CASES[^\n]*|Edge Cases[^\n]*)([\s\S]*?)$/i);
     if (edgeMatch && edgeMatch[1]) {
       edgeCases = edgeMatch[1].trim();
     }
 
     // Fallback if no markdown sections matched
-    if (!codeBlock && !spokenScript) {
+    if (!optimalCode && !bruteForceCode && !spokenScript) {
       return `<pre class="p-4 bg-slate-950 font-mono text-xs text-emerald-300 rounded-xl whitespace-pre-wrap leading-relaxed select-text">${escapeHtml(rawText)}</pre>`;
     }
 
     let html = '';
 
-    // Compact Spoken Script Banner (minimal vertical footprint above code)
+    // Compact Spoken Script Banner (strips per-line curly/straight quotes & markdown bold)
     if (spokenScript) {
       const cleanSpoken = spokenScript
-        .replace(/\*\*/g, '')
-        .replace(/^\s*[-*•]\s*/gm, '')
-        .replace(/^["'“]+|["'”]+$/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
+        .split(/\r?\n/)
+        .map(line => line.replace(/\*\*/g, '').replace(/^\s*[-*•]\s*/, '').replace(/^["'“”]+|["'“”]+$/g, '').trim())
+        .filter(Boolean)
+        .join(' ');
       html += `
         <div class="px-3 py-2 bg-indigo-950/50 border border-indigo-500/35 rounded-xl">
           <div class="flex items-center gap-1.5 text-[10px] font-bold text-indigo-300 uppercase tracking-wider mb-0.5">
@@ -932,50 +980,50 @@
       `;
     }
 
-    // Ultra-Compact Inline Time & Space Complexity Bar (single row, never crowds code)
-    if (timeInfo.bigO || spaceInfo.bigO) {
+    // Resolve active approach (default Optimal; falls back safely while Brute Force streams in)
+    currentOptimalCode = optimalCode;
+    currentBruteForceCode = bruteForceCode;
+    const effectiveMode = (activeApproachMode === 'brute' && currentBruteForceCode) ? 'brute' : 'optimal';
+    const activeComplexityHtml = effectiveMode === 'brute' ? currentBruteForceComplexityHtml : currentOptimalComplexityHtml;
+
+    // Ultra-Compact Inline Time & Space Complexity Bar (dynamically syncs with Brute Force / Optimal tab)
+    if (currentOptimalComplexityHtml || currentBruteForceComplexityHtml) {
       html += `
-        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-          ${timeInfo.bigO ? `
-            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-950/60 border border-amber-500/40 max-w-full" title="${escapeHtml(timeInfo.note ? timeInfo.bigO + ' — ' + timeInfo.note : timeInfo.bigO)}">
-              <span class="text-amber-400 font-bold text-[10px] uppercase tracking-wide shrink-0">Time</span>
-              <span class="font-mono font-bold text-amber-200 shrink-0">${escapeHtml(timeInfo.bigO)}</span>
-              ${timeInfo.note ? `<span class="text-amber-200/75 truncate max-w-[200px] sm:max-w-[280px]">· ${escapeHtml(timeInfo.note)}</span>` : ''}
-            </div>
-          ` : ''}
-          ${spaceInfo.bigO ? `
-            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-950/60 border border-emerald-500/40 max-w-full" title="${escapeHtml(spaceInfo.note ? spaceInfo.bigO + ' — ' + spaceInfo.note : spaceInfo.bigO)}">
-              <span class="text-emerald-400 font-bold text-[10px] uppercase tracking-wide shrink-0">Space</span>
-              <span class="font-mono font-bold text-emerald-200 shrink-0">${escapeHtml(spaceInfo.bigO)}</span>
-              ${spaceInfo.note ? `<span class="text-emerald-200/75 truncate max-w-[200px] sm:max-w-[280px]">· ${escapeHtml(spaceInfo.note)}</span>` : ''}
-            </div>
-          ` : ''}
+        <div data-code-complexity-bar class="flex flex-wrap items-center gap-1.5 text-[11px]">
+          ${activeComplexityHtml}
         </div>
       `;
     }
 
-    // Code Section
-    if (codeBlock) {
-      currentCodeWithComments = codeBlock;
-      currentPureCode = cleanCodeOnly(codeBlock, lang);
-      const displayedCode = activeCodeMode === 'pure' ? currentPureCode : currentCodeWithComments;
+    // Code Section with Brute Force vs Optimal Toggle
+    if (optimalCode || bruteForceCode) {
+      const displayedCode = effectiveMode === 'brute' ? currentBruteForceCode : currentOptimalCode;
+      const hasBrute = Boolean(currentBruteForceCode);
+      const bruteBtnCls = effectiveMode === 'brute'
+        ? 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer bg-amber-600 text-white shadow'
+        : (hasBrute
+          ? 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer text-slate-400 hover:text-amber-200'
+          : 'px-2.5 py-0.5 rounded-md font-semibold transition text-slate-600 cursor-not-allowed');
+      const optimalBtnCls = effectiveMode === 'optimal'
+        ? 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer bg-indigo-600 text-white shadow'
+        : 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer text-slate-400 hover:text-slate-200';
 
       html += `
         <div class="rounded-xl border border-slate-800 bg-slate-950 overflow-hidden shadow-xl">
           <div class="flex items-center justify-between px-3 py-1.5 bg-slate-900 border-b border-slate-800 text-xs font-mono flex-wrap gap-2">
             <div class="flex items-center gap-1.5 text-indigo-300 font-bold">
               <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-              <span>Solution (${escapeHtml(lang)})</span>
+              <span data-code-solution-title>${effectiveMode === 'brute' ? 'Brute Force' : 'Optimal'} (${escapeHtml(lang)})</span>
             </div>
 
-            <!-- Code Mode Toggle: Only Code vs With Comments -->
+            <!-- Approach Toggle: Brute Force vs Optimal -->
             <div class="flex items-center gap-2">
               <div class="inline-flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[11px] font-sans">
-                <button type="button" id="codeModePureBtn" data-code-mode-pure onclick="window.PlanckCodeSnapper.toggleCommentMode('pure')" class="px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer ${activeCodeMode === 'pure' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}">
-                  Only Code
+                <button type="button" data-code-approach-brute ${hasBrute ? '' : 'disabled'} onclick="window.PlanckCodeSnapper.toggleApproachMode('brute')" class="${bruteBtnCls}" title="${hasBrute ? 'View naive brute-force baseline' : 'Brute-force baseline loading or N/A'}">
+                  Brute Force
                 </button>
-                <button type="button" id="codeModeCommentsBtn" data-code-mode-comments onclick="window.PlanckCodeSnapper.toggleCommentMode('comments')" class="px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer ${activeCodeMode === 'comments' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}">
-                  With Comments
+                <button type="button" data-code-approach-optimal onclick="window.PlanckCodeSnapper.toggleApproachMode('optimal')" class="${optimalBtnCls}" title="View optimal production solution">
+                  Optimal
                 </button>
               </div>
 
@@ -985,7 +1033,7 @@
               </button>
             </div>
           </div>
-          <pre id="codeSnippetBox" class="p-3 font-mono text-[11px] sm:text-xs text-emerald-300 overflow-x-auto whitespace-pre leading-relaxed select-text font-normal"><code id="codeSnippetCode" data-code-snippet-code>${escapeHtml(displayedCode)}</code></pre>
+          <pre id="codeSnippetBox" class="p-3 font-mono text-[11px] sm:text-xs text-emerald-300 overflow-x-auto whitespace-pre leading-relaxed select-text font-normal"><code id="codeSnippetCode" data-code-snippet-code data-code-lang="${escapeHtml(lang)}">${escapeHtml(displayedCode)}</code></pre>
         </div>
       `;
     }
@@ -1060,10 +1108,10 @@
       `;
     }
 
-    // Additional Complexity Details Section (if full bulleted analysis exists)
-    if (complexity && !timeComplexity && !spaceComplexity) {
-      const compLines = complexity.split('\n').filter(l => l.trim()).map(line => {
-        const cleanLine = line.replace(/^[-*•]\s*/, '').trim();
+    // Additional Complexity Details Section (only if free-form complexity lacks Time/Space labels)
+    if (optimalComplexityRaw && !optCompPair.time.bigO && !optCompPair.space.bigO) {
+      const compLines = optimalComplexityRaw.split('\n').filter(l => l.trim()).map(line => {
+        const cleanLine = line.replace(/\*\*/g, '').replace(/^[-*•]\s*/, '').trim();
         return `<li class="flex items-start gap-2 text-xs text-slate-300"><span class="text-amber-400 font-bold shrink-0">•</span><span>${escapeHtml(cleanLine)}</span></li>`;
       }).join('');
 
@@ -1106,6 +1154,7 @@
     const outFormatted = modal.querySelector('#codeOutputFormatted');
 
     if (loading) loading.classList.add('hidden');
+    activeApproachMode = 'optimal';
     if (resContainer) resContainer.classList.remove('hidden');
     if (outFormatted) {
       outFormatted.innerHTML = parseCodeSolutionMarkdown(rawSolutionMarkdown, lang);
@@ -1142,29 +1191,53 @@
     closeCodeModal();
   }
 
-  function toggleCommentMode(mode) {
-    activeCodeMode = mode;
-    const activeCls = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer bg-indigo-600 text-white shadow';
-    const inactiveCls = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer text-slate-400 hover:text-slate-200';
+  function resetApproachMode() {
+    activeApproachMode = 'optimal';
+  }
 
-    document.querySelectorAll('[data-code-mode-pure], #codeModePureBtn').forEach((btn) => {
-      btn.className = mode === 'pure' ? activeCls : inactiveCls;
+  function toggleApproachMode(mode) {
+    const targetMode = mode === 'brute' ? 'brute' : 'optimal';
+    if (targetMode === 'brute' && !currentBruteForceCode) return;
+    activeApproachMode = targetMode;
+
+    const bruteActiveCls = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer bg-amber-600 text-white shadow';
+    const bruteInactiveCls = currentBruteForceCode
+      ? 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer text-slate-400 hover:text-amber-200'
+      : 'px-2.5 py-0.5 rounded-md font-semibold transition text-slate-600 cursor-not-allowed';
+    const optActiveCls = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer bg-indigo-600 text-white shadow';
+    const optInactiveCls = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer text-slate-400 hover:text-slate-200';
+
+    document.querySelectorAll('[data-code-approach-brute]').forEach((btn) => {
+      btn.className = targetMode === 'brute' ? bruteActiveCls : bruteInactiveCls;
     });
-    document.querySelectorAll('[data-code-mode-comments], #codeModeCommentsBtn').forEach((btn) => {
-      btn.className = mode === 'comments' ? activeCls : inactiveCls;
+    document.querySelectorAll('[data-code-approach-optimal]').forEach((btn) => {
+      btn.className = targetMode === 'optimal' ? optActiveCls : optInactiveCls;
     });
 
-    const targetCode = mode === 'pure' ? currentPureCode : currentCodeWithComments;
+    const targetCode = targetMode === 'brute' ? currentBruteForceCode : currentOptimalCode;
     document.querySelectorAll('[data-code-snippet-code], #codeSnippetCode').forEach((codeEl) => {
       codeEl.textContent = targetCode || '';
+      const langLabel = codeEl.getAttribute('data-code-lang') || currentLanguage || 'Java';
+      const card = codeEl.closest('div');
+      const titleEl = card ? card.querySelector('[data-code-solution-title]') : null;
+      if (titleEl) {
+        titleEl.textContent = `${targetMode === 'brute' ? 'Brute Force' : 'Optimal'} (${langLabel})`;
+      }
     });
+
+    const targetComplexityHtml = targetMode === 'brute' ? currentBruteForceComplexityHtml : currentOptimalComplexityHtml;
+    if (targetComplexityHtml) {
+      document.querySelectorAll('[data-code-complexity-bar]').forEach((bar) => {
+        bar.innerHTML = targetComplexityHtml;
+      });
+    }
   }
 
   function copyCode() {
     const modal = document.getElementById('planckCodeModal');
-    const targetText = activeCodeMode === 'pure' && currentPureCode
-      ? currentPureCode
-      : (currentCodeWithComments || document.querySelector('#qaCodePane pre code')?.innerText || modal?.querySelector('pre code')?.innerText || document.querySelector('#qaAnswerContent pre code')?.innerText || '');
+    const targetText = activeApproachMode === 'brute' && currentBruteForceCode
+      ? currentBruteForceCode
+      : (currentOptimalCode || document.querySelector('#qaCodePane pre code')?.innerText || modal?.querySelector('pre code')?.innerText || document.querySelector('#qaAnswerContent pre code')?.innerText || '');
     if (targetText) {
       navigator.clipboard.writeText(targetText);
       const topBtnText = modal?.querySelector('#copyBtnText');
@@ -1340,7 +1413,9 @@
     open: openCodeModal,
     close: closeCodeModal,
     copyCode,
-    toggleCommentMode,
+    toggleApproachMode,
+    resetApproachMode,
+    toggleCommentMode: toggleApproachMode,
     parseCodeSolutionMarkdown,
     renderCodeSolution,
     checkSessionStarted,

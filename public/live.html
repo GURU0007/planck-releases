@@ -42,7 +42,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
   <script src="/resume_helper.js?v=1.0"></script>
   <!-- Code Snapper Engine -->
-  <script src="/code_snapper.js?v=3.4"></script>
+  <script src="/code_snapper.js?v=3.5"></script>
   <!-- Lucide Icons (Local High-Speed Bundle with CDN Fallback) -->
   <script src="/lucide.min.js"></script>
   <script>
@@ -2007,9 +2007,12 @@
         activeAnswerIsCode = Boolean(data.isCodeAnswer);
         activeAnswerLanguage = data.language || 'Java';
         if (activeAnswerIsCode) {
+          if (window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.resetApproachMode === 'function') {
+            window.PlanckCodeSnapper.resetApproachMode();
+          }
           const codePane = document.getElementById('qaCodePane');
           if (codePane) {
-            codePane.innerHTML = '<p class="text-xs text-emerald-300 font-mono animate-pulse py-3">⚡ Generating optimal code solution...</p>';
+            codePane.innerHTML = '<p class="text-xs text-emerald-300 font-mono animate-pulse py-3">⚡ Generating optimal &amp; brute-force code...</p>';
             codePane.scrollTop = 0;
           }
           switchAnswerViewTab('code');
@@ -2312,7 +2315,7 @@
       }
 
       // Render spoken coding responses into persistent #qaCodePane using compact Code Snapper rich cards
-      const looksLikeCodeSnapper = isCodeAnswer || (/###\s*PRODUCTION CODE/i.test(text) && text.includes('```'));
+      const looksLikeCodeSnapper = isCodeAnswer || (/###\s*(?:OPTIMAL CODE|BRUTE FORCE CODE|PRODUCTION CODE)/i.test(text) && text.includes('```'));
       if (looksLikeCodeSnapper) {
         const firstCodeDetection = !activeAnswerIsCode;
         if (firstCodeDetection) activeAnswerIsCode = true;

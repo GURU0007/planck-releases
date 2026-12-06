@@ -2997,21 +2997,31 @@ ${langRule}
   3. Mentally trace at least 2 concrete examples (happy path + boundary case like empty input, N=1, duplicates, cycles, or max constraint) and fix any off-by-one or state bug BEFORE emitting code.
   4. Never fabricate a fake test-pass table; focus your tokens on 100% correct, complete, compilable production code.
 - Exact Signature: Preserve the EXACT class name, method name, parameter types, and return type from the starter code/editor. NEVER alter the method name.
-- Output Format:
+- Code Style: Emit clean, idiomatic, compilable code WITHOUT verbose Javadoc/docblock walls (use brief inline comments only for non-obvious steps).
+- Output Format (emit OPTIMAL first so the candidate sees it immediately, followed by BRUTE FORCE so they can walk through naive -> optimal naturally):
 ### APPROACH (SPOKEN SCRIPT)
-2 to 3 concise, articulate sentences the candidate can say aloud to the interviewer explaining the intuition and algorithm.
+2 concise spoken sentences: briefly mention the naive brute-force baseline and its bottleneck, then state the optimal approach so the candidate sounds natural rather than memorized.
 
-### PRODUCTION CODE
+### OPTIMAL CODE
 \`\`\`${isAutoDetect ? '<language>' : selectedLang.toLowerCase()}
-// Complete, compilable, bug-free production code with exact starter signature preserved
+// Complete, clean, compilable optimal code with exact starter signature preserved
 \`\`\`
 
-### COMPLEXITY
-- Time Complexity: O(...) with brief justification.
-- Space Complexity: O(...) with brief justification.
+### OPTIMAL COMPLEXITY
+- Time Complexity: O(...) – brief justification.
+- Space Complexity: O(...) – brief justification.
+
+### BRUTE FORCE CODE
+\`\`\`${isAutoDetect ? '<language>' : selectedLang.toLowerCase()}
+// Short, clean, compilable naive brute-force baseline
+\`\`\`
+
+### BRUTE FORCE COMPLEXITY
+- Time Complexity: O(...) – brief justification.
+- Space Complexity: O(...) – brief justification.
 
 ### KEY EDGE CASES
-List 2 to 3 critical edge cases (e.g., empty input, N=1, duplicates, overflow, disconnected graphs) handled by your code and worth highlighting to the interviewer.
+List 2 to 3 critical edge cases (e.g., empty input, N=1, duplicates, overflow, disconnected graphs) handled by your optimal code.
 
 TYPE 2: IF THIS IS A CONCEPTUAL / MULTIPLE CHOICE / SYSTEM DESIGN / SQL / BEHAVIORAL QUESTION:
 - Output Format:
@@ -3065,7 +3075,7 @@ Direct, unambiguous answer or correct multiple-choice option letter & text.
           solvers.push({
             client: gClient,
             model: 'openai/gpt-oss-120b',
-            maxTokens: 2600,
+            maxTokens: 3400,
             reasoningEffort: 'medium',
             label: `Groq openai/gpt-oss-120b (Key ${k + 1}, reasoning: medium)`
           });
@@ -3076,7 +3086,7 @@ Direct, unambiguous answer or correct multiple-choice option letter & text.
         solvers.push({
           client: masterCerebras,
           model: 'gpt-oss-120b',
-          maxTokens: 2600,
+          maxTokens: 3400,
           reasoningEffort: 'medium',
           isCerebrasGptOss: true,
           label: 'Cerebras gpt-oss-120b (Wafer, reasoning: medium)'
@@ -8660,8 +8670,8 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     // Spoken coding takes precedence over Yes/No so "Can you write a program...?" or "Can you implement...?" ALWAYS generates code!
     const isSpokenCode = isSpokenCodingRequest(question);
     const isYesNo = !isSpokenCode && isYesNoQuestion(question);
-    const maxWords = isSpokenCode ? 600 : (isConcise ? (isYesNo ? 35 : 70) : 140);
-    const maxTokensToGenerate = isSpokenCode ? 1600 : (isConcise ? (isYesNo ? 75 : 145) : 215);
+    const maxWords = isSpokenCode ? 850 : (isConcise ? (isYesNo ? 35 : 70) : 140);
+    const maxTokensToGenerate = isSpokenCode ? 2200 : (isConcise ? (isYesNo ? 75 : 145) : 215);
 
   // Fast-track logistical checks (e.g. "Can you hear me?", "Can you see my screen?", "Thank you")
   if (isLogisticalOrSmallTalk(question)) {
@@ -8793,28 +8803,38 @@ ${ledgerLines}
   }
 
   const spokenCodeSystemPrompt = `You are a Principal Software Engineer & Competitive Programming Master coaching a candidate live during a technical interview.
-The interviewer verbally asked the candidate to write or implement code. Produce a clean, optimal, bug-free solution in ${spokenCodeLang || 'Java'} using the EXACT Code Snapper layout below so it renders cleanly as rich cards:
+The interviewer verbally asked the candidate to write or implement code. Produce clean, bug-free Optimal AND Brute Force solutions in ${spokenCodeLang || 'Java'} using the EXACT layout below so it renders cleanly in the Code tab:
 
 RULES:
-- Target Language: ${spokenCodeLang || 'Java'} (idiomatic, complete, compilable code with clean helper types if needed).
+- Target Language: ${spokenCodeLang || 'Java'} (idiomatic, complete, compilable code — NO verbose Javadoc/docblock walls, only minimal inline comments where genuinely helpful).
 - Follow-up accuracy: Check ESTABLISHED INTERVIEW TURNS below and match the EXACT return type and requirement the interviewer just asked for (e.g. boolean true/false vs returning a node).
 - Think through null/empty inputs, single element, cycles, integer overflow, and optimal complexity BEFORE emitting code.
-- Output ONLY these 4 markdown sections (never fabricate a fake test-pass table):
+- Emit OPTIMAL first (for instant display) and BRUTE FORCE second (so the candidate can naturally mention or start with the naive baseline).
+- Output ONLY these sections (never fabricate a fake test-pass table):
 
 ### APPROACH (SPOKEN SCRIPT)
-2 concise, natural spoken sentences the candidate can say aloud while starting to type.
+2 concise spoken sentences: briefly state the naive brute-force baseline & its bottleneck, then explain how the optimal approach improves it.
 
-### PRODUCTION CODE
+### OPTIMAL CODE
 \`\`\`${(spokenCodeLang || 'java').toLowerCase()}
-// Complete, clean, bug-free production code
+// Complete, clean, bug-free optimal code
 \`\`\`
 
-### COMPLEXITY
-- Time Complexity: O(...) with brief justification.
-- Space Complexity: O(...) with brief justification.
+### OPTIMAL COMPLEXITY
+- Time Complexity: O(...) – brief justification.
+- Space Complexity: O(...) – brief justification.
+
+### BRUTE FORCE CODE
+\`\`\`${(spokenCodeLang || 'java').toLowerCase()}
+// Short, clean naive brute-force baseline
+\`\`\`
+
+### BRUTE FORCE COMPLEXITY
+- Time Complexity: O(...) – brief justification.
+- Space Complexity: O(...) – brief justification.
 
 ### KEY EDGE CASES
-- 2 to 3 concise edge cases handled by the code.
+- 2 to 3 concise edge cases handled by the optimal code.
 ${narrativeContext}${steeringPrompt}`;
 
   const messages = [
