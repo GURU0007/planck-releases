@@ -1873,7 +1873,7 @@ function isAmendmentContinuation(chunk) {
 // instead of wiping the first half and generating on an orphaned fragment.
 function shouldMergeAsContinuation(cleanChunk, prevQuestion, timeSinceLastAnswerMs) {
   if (!cleanChunk || !prevQuestion) return false;
-  if (typeof timeSinceLastAnswerMs !== 'number' || timeSinceLastAnswerMs < 0 || timeSinceLastAnswerMs > 3800) {
+  if (typeof timeSinceLastAnswerMs !== 'number' || timeSinceLastAnswerMs < 0) {
     return false;
   }
   const s = cleanChunk.trim();
@@ -1885,23 +1885,51 @@ function shouldMergeAsContinuation(cleanChunk, prevQuestion, timeSinceLastAnswer
   const explicitAckOrNewTopic = /^(?:spot\s+on|great|excellent|awesome|perfect|nice|good\s+point|good\s+answer|that'?s\s+(?:great|spot\s+on|solid|right|correct|accurate|awesome|helpful|a\s+very)|sounds\s+good|got\s+it|makes\s+sense|fair\s+enough|understood|okay\s*,?\s*(?:so|now|next|great)|alright\s*,?\s*(?:so|now|next)|moving\s+on|next\s+question|let'?s\s+(?:move|pivot|switch|wrap|talk|cover|test)|speaking\s+of|another\s+question|one\s+more\s+question|to\s+wrap\s+up|to\s+round\s+out|now\s+(?:let'?s|tell\s+me|how|what|why))\b/i;
   if (explicitAckOrNewTopic.test(s)) return false;
 
-  if (isAmendmentContinuation(s)) return true;
-
-  // If the first half did NOT end with '?' (e.g. paused mid-sentence/mid-imperative),
-  // any non-ack continuation within 3.8s is almost certainly the rest of the same question.
   const prevEndedWithQuestion = /[?]\s*$/.test(prevQuestion.trim());
   const startsFreshStandaloneQuestion = /^(?:what\s+(?:is|are|was|were|do|does|did|would)|how\s+(?:do|does|did|would|can|could)|why\s+(?:do|does|did|would)|tell\s+me\s+about|walk\s+me\s+through|could\s+you\s+(?:describe|explain|tell)|can\s+you\s+(?:describe|explain|tell))\b/i.test(s);
-  if (!prevEndedWithQuestion && !startsFreshStandaloneQuestion) {
-    return true;
-  }
 
-  // Even after a '?', a clause that doesn't start a fresh standalone question (e.g. "without using extra memory?",
-  // "making sure it runs in O(1) space", "or false otherwise.") is a direct constraint/continuation.
-  if (prevEndedWithQuestion && !startsFreshStandaloneQuestion) {
+  // Allow up to 6.5s when resuming an unfinished non-'?' thought or dependent clause; 3.8s after a completed '?'
+  const maxWindowMs = (!prevEndedWithQuestion || isAmendmentContinuation(s)) ? 6500 : 3800;
+  if (timeSinceLastAnswerMs > maxWindowMs) return false;
+
+  if (isAmendmentContinuation(s)) return true;
+
+  if (!startsFreshStandaloneQuestion) {
     return true;
   }
 
   return false;
+}
+
+// If an incoming chunk overlaps the tail of prevQuestion (e.g. speaker paused and repeated 2-3 words before continuing),
+// return ONLY the genuinely new trailing words if >= 2 new words exist; otherwise return '' (pure echo).
+function extractNewContinuationAfterOverlap(chunk, prevQuestion) {
+  if (!chunk || !prevQuestion) return '';
+  const rawWords = chunk.trim().split(/\s+/).filter(Boolean);
+  const norm = (w) => w.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const cNorm = rawWords.map(norm);
+  const pNorm = prevQuestion.trim().split(/\s+/).filter(Boolean).map(norm).filter(Boolean);
+  if (cNorm.length < 2 || pNorm.length < 3) return '';
+
+  const tailStr = pNorm.slice(-10).join(' ');
+  const headLimit = Math.min(cNorm.length - 1, 6);
+  for (let i = 0; i < headLimit; i++) {
+    if (!cNorm[i] || !cNorm[i + 1]) continue;
+    const bigram = `${cNorm[i]} ${cNorm[i + 1]}`;
+    if (tailStr.includes(bigram)) {
+      // Advance past any additional consecutive matching words in tailStr
+      let endIdx = i + 2;
+      while (endIdx < cNorm.length && tailStr.includes(`${cNorm[endIdx - 1]} ${cNorm[endIdx]}`)) {
+        endIdx++;
+      }
+      const newWords = rawWords.slice(endIdx);
+      if (newWords.length >= 2) {
+        return newWords.join(' ').trim();
+      }
+      return '';
+    }
+  }
+  return '';
 }
 
 // Detect if a newly arrived final chunk is just the late-arriving tail/overlap of the JUST-answered question
@@ -1944,7 +1972,7 @@ function stripStalePrefixQuestion(text, prevQuestion = '') {
     const before = s.slice(0, firstQIdx + 1).trim();
     const after = s.slice(firstQIdx + 1).trim();
     if (after.length >= 18) {
-      const ackOrTransitionRe = /^(?:accurate|understood|spot on|valid point|great|good|right|yes|exactly|correct|fair enough|makes sense|nice|solid|that'?s|that covers|moving (?:on|to)|shifting gears|let'?s (?:level up|move|shift|pivot)|next|for my final|buffered|preventing|and\s+(?:how|what|why|would|do|does|is|can))/i;
+      const ackOrTransitionRe = /^(?:accurate|understood|spot on|valid point|great|good|right|yes|exactly|correct|fair enough|makes sense|nice|solid|that'?s|that covers|moving (?:on|to)|shifting gears|let'?s (?:level up|move|shift|pivot)|next|for my final|buffered|preventing)/i;
       const overlapsPrev = prevQuestion ? isTrailingOverlapOfPrevious(before, prevQuestion) : false;
       const afterHasQuestion = hasQuestionOrDirectiveIntent(after) || /\?\s*$/.test(after);
       if (afterHasQuestion && (overlapsPrev || ackOrTransitionRe.test(after))) {
@@ -7754,20 +7782,27 @@ wss.on('connection', async (ws, req) => {
           const isDuplicate = lastAdded && lastAdded.toLowerCase().trim() === cleanChunk.toLowerCase();
 
           if (!isDuplicate) {
-            // Drop late-arriving tail/overlap of the question we JUST triggered (e.g. "Spikes without dropping requests?"
-            // arriving 500ms after "...without dropping" already fired) so it never sits in currentTurnPhrases and poisons the next turn
-            if ((isGenerating || timeSinceLastAnswer <= 4500) && lastActiveQuestion && isTrailingOverlapOfPrevious(cleanChunk, lastActiveQuestion)) {
-              console.log(`[Turn Filter] Dropping late trailing tail of previous question: "${cleanChunk}"`);
-              return;
-            }
-
-            // Expire stale un-fired buffer fragments after > 6s of silence (candidate finished speaking, new turn starting)
-            if (currentTurnPhrases.length > 0 && lastFinalPhraseAt > 0 && (now - lastFinalPhraseAt) > 6000) {
+            // Drop pure late-arriving Deepgram echoes (<=1 new word), BUT if the interviewer paused and repeated
+            // 2-3 words before adding >=2 genuinely new continuation words, stitch the new suffix onto lastActiveQuestion!
+            if ((isGenerating || timeSinceLastAnswer <= 6500) && lastActiveQuestion && isTrailingOverlapOfPrevious(cleanChunk, lastActiveQuestion)) {
+              const newSuffix = extractNewContinuationAfterOverlap(cleanChunk, lastActiveQuestion);
+              if (newSuffix && !isLogisticalOrSmallTalk(newSuffix)) {
+                console.log(`[Turn Overlap Stitch] Speaker resumed with overlap; stitching new suffix onto previous question: "${newSuffix}"`);
+                currentTurnPhrases = [lastActiveQuestion, newSuffix];
+                pendingContinuationMerge = true;
+                lastFinalPhraseAt = now;
+              } else {
+                console.log(`[Turn Filter] Dropping late trailing tail of previous question: "${cleanChunk}"`);
+                return;
+              }
+            } else {
+            // Expire stale un-fired buffer fragments after > 8s of silence (candidate finished speaking, new turn starting)
+            if (currentTurnPhrases.length > 0 && lastFinalPhraseAt > 0 && (now - lastFinalPhraseAt) > 8000) {
               console.log(`[Turn Reset] Clearing stale buffered fragment after ${Math.round((now - lastFinalPhraseAt) / 1000)}s gap.`);
               currentTurnPhrases = [];
             }
 
-            // Seamless 3.8s Continuation Merge: if the interviewer paused mid-question and resumes within 3.8s
+            // Seamless Continuation Merge: if the interviewer paused mid-question and resumes within 3.8s-6.5s
             // (without opening a new topic/acknowledgment), attach onto lastActiveQuestion and regenerate cleanly!
             const isContinuation = shouldMergeAsContinuation(cleanChunk, lastActiveQuestion, timeSinceLastAnswer);
 
@@ -7790,6 +7825,7 @@ wss.on('connection', async (ws, req) => {
                 currentTurnPhrases.push(cleanChunk);
                 lastFinalPhraseAt = now;
               }
+            }
             }
           }
 
@@ -9050,11 +9086,13 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
         if (isAmendment) {
           room.history[lastIdx].question = room.currentQuestion;
           room.history[lastIdx].answer = room.currentAnswer;
+          room.history[lastIdx].date = new Date().toISOString().slice(0, 10);
           room.history[lastIdx].time = new Date().toLocaleTimeString();
         } else {
           room.history.push({
             question: room.currentQuestion,
             answer: room.currentAnswer,
+            date: new Date().toISOString().slice(0, 10),
             time: new Date().toLocaleTimeString()
           });
           // Bound history ring buffer: keep max 30 turns in memory for flat 10-hour RAM
@@ -9324,6 +9362,7 @@ module.exports = {
   isIncompleteThought,
   isAmendmentContinuation,
   shouldMergeAsContinuation,
+  extractNewContinuationAfterOverlap,
   isTrailingOverlapOfPrevious,
   stripStalePrefixQuestion,
   isYesNoQuestion,

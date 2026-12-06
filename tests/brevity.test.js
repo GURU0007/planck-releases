@@ -105,21 +105,25 @@ test('Brevity & Question Filtering Unit Tests', async (t) => {
     assert.ok(redacted.includes('Spring Boot'), 'Tech stack must remain intact');
   });
 
-  await t.test('Continuation Merge: reattaches mid-question continuations within 3.8s and rejects fresh topics or late acks', () => {
-    const { shouldMergeAsContinuation } = require('../server.js');
+  await t.test('Continuation Merge: reattaches mid-question continuations, stitches overlap restarts, and rejects fresh topics or late acks', () => {
+    const {
+      shouldMergeAsContinuation,
+      extractNewContinuationAfterOverlap,
+      stripStalePrefixQuestion
+    } = require('../server.js');
 
-    // Mid-question continuation after imperative pause
+    // Mid-question continuation after imperative pause (even up to 5.5s!)
     assert.equal(
       shouldMergeAsContinuation(
         'returns true if a cycle exists or false otherwise.',
         'Write a function that takes the head of a linked list.',
-        1400
+        5200
       ),
       true,
-      'Must merge continuation clause onto previous imperative within 3.8s'
+      'Must merge continuation clause onto previous imperative within 6.5s'
     );
 
-    // Constraint continuation after '?' pause
+    // Constraint continuation after '?' pause within 3.8s
     assert.equal(
       shouldMergeAsContinuation(
         'without using extra memory and handling null inputs?',
@@ -130,11 +134,38 @@ test('Brevity & Question Filtering Unit Tests', async (t) => {
       'Must merge constraint follow-up clause within 3.8s'
     );
 
-    // Beyond 3.8s window must NOT merge
+    // Overlap restart stitching: speaker pauses and repeats 2 words before adding new clauses
     assert.equal(
-      shouldMergeAsContinuation('without using extra memory?', 'How would you detect a cycle?', 4500),
+      extractNewContinuationAfterOverlap(
+        'in transit and at rest across microservices?',
+        'How would you secure sensitive user data in transit'
+      ),
+      'and at rest across microservices?',
+      'Must extract genuinely new trailing words after overlap so previous question is carried forward'
+    );
+
+    // Pure 1-word Deepgram echo returns empty string (should still be dropped)
+    assert.equal(
+      extractNewContinuationAfterOverlap(
+        'Spikes without dropping requests?',
+        'How would you design resilient microservices to handle traffic spikes without dropping'
+      ),
+      '',
+      'Pure 1-word echo should return empty string'
+    );
+
+    // Two-part question with "And how..." must NOT truncate the first half
+    assert.equal(
+      stripStalePrefixQuestion('How would you detect a cycle in a linked list? And how would you find the starting node?'),
+      'How would you detect a cycle in a linked list? And how would you find the starting node?',
+      'Must not truncate legitimate two-part questions joined by And how'
+    );
+
+    // Beyond 6.5s window must NOT merge
+    assert.equal(
+      shouldMergeAsContinuation('without using extra memory?', 'How would you detect a cycle?', 7000),
       false,
-      'Must not merge past 3.8s continuation window'
+      'Must not merge past 6.5s continuation window'
     );
 
     // Interviewer acknowledgment or new topic must NOT merge

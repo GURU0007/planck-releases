@@ -1814,7 +1814,8 @@
         }
 
         if (data.history && data.history.length > 0) {
-          pastTurns = data.history;
+          // Server stores room.history oldest-first; live.html pastTurns stores newest-first (index 0 = latest)
+          pastTurns = [...data.history].reverse();
           if (window.PlanckStore) {
             window.PlanckStore.set('pastTurns', pastTurns);
           }
@@ -1931,6 +1932,8 @@
         latestLiveTranscript = '';
         accumulatedPromptWords = [];
         needsSpeechReset = true;
+        window._lastAnswerStartAt = Date.now();
+        window._lastStartedQuestion = data.question || '';
 
         // Clean and reset previous response buffer completely & reset scroll
         stopTeleprompterAutoScroll();
@@ -2114,10 +2117,24 @@
       lastChunkTime = now;
 
       // Reset when starting fresh turn or after answer generation.
-      // CRITICAL: In Manual Mode, NEVER auto-wipe spoken speech on a 3.5s silence pause —
+      // CRITICAL: In Manual Mode, NEVER auto-wipe spoken speech on a silence pause —
       // keep the full spoken question intact until the user explicitly clicks Solve or Clear!
-      const shouldSilenceReset = (activeGenerationMode !== 'manual') && (timeSinceLastChunk > 3500);
-      if (isInitialWaiting || needsSpeechReset || shouldSilenceReset) {
+      // In Auto Mode, if speaker pauses mid-question and continues within 6.5s (without opening a new topic/ack),
+      // carry forward the previous question prefix instead of visually wiping/truncating it!
+      const shouldSilenceReset = (activeGenerationMode !== 'manual') && (timeSinceLastChunk > 6500);
+      const cleanIncoming = text.trim();
+      const sinceAnswerStart = Date.now() - (window._lastAnswerStartAt || 0);
+      const isFreshAckOrTopic = /^(?:spot\s+on|great|excellent|awesome|perfect|nice|good\s+point|that'?s\s+(?:great|spot\s+on|solid|right)|sounds\s+good|moving\s+on|next\s+question|let'?s\s+(?:move|pivot|wrap)|speaking\s+of|tell\s+me\s+about|walk\s+me\s+through)\b/i.test(cleanIncoming);
+      const shouldCarryPrevQuestion = needsSpeechReset &&
+        Boolean(window._lastStartedQuestion) &&
+        sinceAnswerStart <= 6500 &&
+        !isFreshAckOrTopic;
+
+      if (shouldCarryPrevQuestion) {
+        isInitialWaiting = false;
+        needsSpeechReset = false;
+        accumulatedPromptWords = [window._lastStartedQuestion];
+      } else if (isInitialWaiting || needsSpeechReset || shouldSilenceReset) {
         isInitialWaiting = false;
         needsSpeechReset = false;
         latestLiveTranscript = '';
