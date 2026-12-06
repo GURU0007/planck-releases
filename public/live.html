@@ -2119,15 +2119,15 @@
       // Reset when starting fresh turn or after answer generation.
       // CRITICAL: In Manual Mode, NEVER auto-wipe spoken speech on a silence pause —
       // keep the full spoken question intact until the user explicitly clicks Solve or Clear!
-      // In Auto Mode, if speaker pauses mid-question and continues within 6.5s (without opening a new topic/ack),
+      // In Auto Mode, if speaker pauses mid-question and continues within 3.5s (without opening a new topic/ack),
       // carry forward the previous question prefix instead of visually wiping/truncating it!
-      const shouldSilenceReset = (activeGenerationMode !== 'manual') && (timeSinceLastChunk > 6500);
+      const shouldSilenceReset = (activeGenerationMode !== 'manual') && (timeSinceLastChunk > 3500);
       const cleanIncoming = text.trim();
       const sinceAnswerStart = Date.now() - (window._lastAnswerStartAt || 0);
       const isFreshAckOrTopic = /^(?:spot\s+on|great|excellent|awesome|perfect|nice|good\s+point|that'?s\s+(?:great|spot\s+on|solid|right)|sounds\s+good|moving\s+on|next\s+question|let'?s\s+(?:move|pivot|wrap)|speaking\s+of|tell\s+me\s+about|walk\s+me\s+through)\b/i.test(cleanIncoming);
       const shouldCarryPrevQuestion = needsSpeechReset &&
         Boolean(window._lastStartedQuestion) &&
-        sinceAnswerStart <= 6500 &&
+        sinceAnswerStart <= 3500 &&
         !isFreshAckOrTopic;
 
       if (shouldCarryPrevQuestion) {

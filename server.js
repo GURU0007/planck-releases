@@ -1888,8 +1888,8 @@ function shouldMergeAsContinuation(cleanChunk, prevQuestion, timeSinceLastAnswer
   const prevEndedWithQuestion = /[?]\s*$/.test(prevQuestion.trim());
   const startsFreshStandaloneQuestion = /^(?:what\s+(?:is|are|was|were|do|does|did|would)|how\s+(?:do|does|did|would|can|could)|why\s+(?:do|does|did|would)|tell\s+me\s+about|walk\s+me\s+through|could\s+you\s+(?:describe|explain|tell)|can\s+you\s+(?:describe|explain|tell))\b/i.test(s);
 
-  // Allow up to 6.5s when resuming an unfinished non-'?' thought or dependent clause; 3.8s after a completed '?'
-  const maxWindowMs = (!prevEndedWithQuestion || isAmendmentContinuation(s)) ? 6500 : 3800;
+  // Bounded 3.5s continuation window for resuming an unfinished thought or dependent clause
+  const maxWindowMs = 3500;
   if (timeSinceLastAnswerMs > maxWindowMs) return false;
 
   if (isAmendmentContinuation(s)) return true;
@@ -7783,8 +7783,8 @@ wss.on('connection', async (ws, req) => {
 
           if (!isDuplicate) {
             // Drop pure late-arriving Deepgram echoes (<=1 new word), BUT if the interviewer paused and repeated
-            // 2-3 words before adding >=2 genuinely new continuation words, stitch the new suffix onto lastActiveQuestion!
-            if ((isGenerating || timeSinceLastAnswer <= 6500) && lastActiveQuestion && isTrailingOverlapOfPrevious(cleanChunk, lastActiveQuestion)) {
+            // 2-3 words before adding >=2 genuinely new continuation words within 3.5s, stitch the new suffix onto lastActiveQuestion!
+            if ((isGenerating || timeSinceLastAnswer <= 3500) && lastActiveQuestion && isTrailingOverlapOfPrevious(cleanChunk, lastActiveQuestion)) {
               const newSuffix = extractNewContinuationAfterOverlap(cleanChunk, lastActiveQuestion);
               if (newSuffix && !isLogisticalOrSmallTalk(newSuffix)) {
                 console.log(`[Turn Overlap Stitch] Speaker resumed with overlap; stitching new suffix onto previous question: "${newSuffix}"`);
@@ -7796,8 +7796,8 @@ wss.on('connection', async (ws, req) => {
                 return;
               }
             } else {
-            // Expire stale un-fired buffer fragments after > 8s of silence (candidate finished speaking, new turn starting)
-            if (currentTurnPhrases.length > 0 && lastFinalPhraseAt > 0 && (now - lastFinalPhraseAt) > 8000) {
+            // Expire stale un-fired buffer fragments after > 6s of silence (candidate finished speaking, new turn starting)
+            if (currentTurnPhrases.length > 0 && lastFinalPhraseAt > 0 && (now - lastFinalPhraseAt) > 6000) {
               console.log(`[Turn Reset] Clearing stale buffered fragment after ${Math.round((now - lastFinalPhraseAt) / 1000)}s gap.`);
               currentTurnPhrases = [];
             }
