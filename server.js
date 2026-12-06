@@ -1662,16 +1662,16 @@ function isSpokenCodingRequest(text) {
   if (!text || typeof text !== 'string') return false;
   const s = text.trim();
   if (s.length < 8) return false;
-  // Direct coding / program / function / method / class / algorithm / implementation / SQL commands (singular or plural, base or -ing)
-  if (/\b(?:write|writing|implement|implementing|code|coding|build|create|craft|crafting|draft|drafting|develop|developing|construct|constructing|sketch\s+out|show\s+me\s+(?:the\s+)?code|give\s+me\s+(?:the\s+)?code|write\s+out|code\s+out|code\s+up)\s+(?:a\s+|an\s+|the\s+|some\s+|that\s+|this\s+|your\s+)?(?:[\w+#-]+\s+){0,5}(?:functions?|methods?|programs?|code|class(?:es)?|class\s+structure|implementations?|scripts?|algos?|algorithms?|solutions?|data\s+structures?|sql\s+quer(?:y|ies)|quer(?:y|ies)|regex|endpoints?|handlers?|components?|snippets?|loops?|recursions?)\b/i.test(s)) {
+  // Direct coding / program / function / method / class / algorithm / implementation / SQL commands (singular or plural, base or -ing; supports possessive names like "Kadane's algorithm")
+  if (/\b(?:write|writing|implement|implementing|code|coding|build|create|craft|crafting|draft|drafting|develop|developing|construct|constructing|sketch\s+out|show\s+me\s+(?:the\s+)?code|give\s+me\s+(?:the\s+)?code|write\s+out|code\s+out|code\s+up)\s+(?:a\s+|an\s+|the\s+|some\s+|that\s+|this\s+|your\s+)?(?:[\w'’+#-]+\s+){0,5}(?:functions?|methods?|programs?|code|class(?:es)?|class\s+structure|implementations?|scripts?|algos?|algorithms?|solutions?|data\s+structures?|sql\s+quer(?:y|ies)|quer(?:y|ies)|regex|endpoints?|handlers?|components?|snippets?|loops?|recursions?)\b/i.test(s)) {
     return true;
   }
   // "design an algorithm / algo / function / data structure" (strictly coding nouns so System Design like "design a distributed cache" stays in Answers)
-  if (/\b(?:design|designing|come\s+up\s+with)\s+(?:a\s+|an\s+|the\s+|some\s+|your\s+)?(?:[\w+#-]+\s+){0,4}(?:algos?|algorithms?|functions?|methods?|programs?|code|class(?:es)?|data\s+structures?|sql\s+quer(?:y|ies)|regex)\b/i.test(s)) {
+  if (/\b(?:design|designing|come\s+up\s+with)\s+(?:a\s+|an\s+|the\s+|some\s+|your\s+)?(?:[\w'’+#-]+\s+){0,4}(?:algos?|algorithms?|functions?|methods?|programs?|code|class(?:es)?|data\s+structures?|sql\s+quer(?:y|ies)|regex)\b/i.test(s)) {
     return true;
   }
   // Explicit coding verb + classic named DSA target without saying "function/algorithm"
-  if (/\b(?:write|writing|implement|implementing|code|coding)\s+(?:a\s+|an\s+|the\s+)?(?:lru\s+cache|lfu\s+cache|binary\s+search|merge\s+sort|quick\s*sort|heap\s*sort|linked\s+list|binary\s+tree|trie|min\s+heap|max\s+heap|hash\s*map|hash\s*table|dijkstra|topological\s+sort|union\s+find|fibonacci|fizz\s*buzz)\b/i.test(s)) {
+  if (/\b(?:write|writing|implement|implementing|code|coding)\s+(?:a\s+|an\s+|the\s+)?(?:lru\s+cache|lfu\s+cache|binary\s+search|merge\s+sort|quick\s*sort|heap\s*sort|linked\s+list|binary\s+tree|trie|min\s+heap|max\s+heap|hash\s*map|hash\s*table|dijkstra'?s?|kadane'?s?|kadan'?s?|floyd'?s?|kruskal'?s?|topological\s+sort|union\s+find|fibonacci|fizz\s*buzz)\b/i.test(s)) {
     return true;
   }
   if (/\b(?:write|writing|implement|implementing|code)\s+(?:it|this|that)\s+(?:out|up|in\s+(?:java|python|javascript|typescript|c\+\+|cpp|go|golang|sql|c#|rust|kotlin|swift))\b/i.test(s)) {
@@ -3002,7 +3002,7 @@ ${langRule}
 - Pre-Code Verification (think through BEFORE writing code):
   1. Verify exact constraints (e.g. N <= 10^5 vs 10^9, negative values, integer overflow requiring 64-bit long/int64).
   2. Verify the optimal time & space complexity fits the constraints with no TLE/MLE.
-  3. Mentally trace at least 2 concrete examples (happy path + boundary case like empty input, N=1, duplicates, cycles, or max constraint) and fix any off-by-one or state bug BEFORE emitting code.
+  3. Mentally trace at least 2 concrete examples (happy path + boundary case like empty input, N=1, leaf nulls, duplicates, cycles, or max constraint) and catch language-specific runtime pitfalls BEFORE emitting code (e.g., in Java never enqueue null into ArrayDeque—use LinkedList when nulls are queued; check bounds before indexing; avoid int overflow). Ensure your spoken explanation matches the exact code emitted.
   4. Never fabricate a fake test-pass table; focus your tokens on 100% correct, complete, compilable production code.
 - Exact Signature: Preserve the EXACT class name, method name, parameter types, and return type from the starter code/editor. NEVER alter the method name.
 - Code Style: Emit clean, idiomatic, compilable code WITHOUT verbose Javadoc/docblock walls (use brief inline comments only for non-obvious steps).
@@ -8816,7 +8816,7 @@ The interviewer verbally asked the candidate to write or implement code. Produce
 RULES:
 - Target Language: ${spokenCodeLang || 'Java'} (idiomatic, complete, compilable code — NO verbose Javadoc/docblock walls, only minimal inline comments where genuinely helpful).
 - Follow-up accuracy: Check ESTABLISHED INTERVIEW TURNS below and match the EXACT return type and requirement the interviewer just asked for (e.g. boolean true/false vs returning a node).
-- Think through null/empty inputs, single element, cycles, integer overflow, and optimal complexity BEFORE emitting code.
+- Think through null/empty inputs, single element, leaf nulls, cycles, integer overflow, and language-specific runtime traps BEFORE emitting code (e.g., in Java never offer null into ArrayDeque—use LinkedList when nulls are queued). Ensure your spoken approach matches your actual code.
 - Emit OPTIMAL first (for instant display) and BRUTE FORCE second (so the candidate can naturally mention or start with the naive baseline).
 - Output ONLY these 6 sections (never add a Key Edge Cases section or fake test-pass table):
 
@@ -8967,9 +8967,10 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
     }
   }
 
+  const baseTtftMs = parseInt(process.env.LLM_TTFT_TIMEOUT_MS, 10) || 2200;
   const ttftTimeoutMs = (typeof options.ttftTimeoutMs === 'number' && options.ttftTimeoutMs > 0)
     ? options.ttftTimeoutMs
-    : (parseInt(process.env.LLM_TTFT_TIMEOUT_MS, 10) || 2200);
+    : (isSpokenCode ? Math.max(baseTtftMs, 6500) : baseTtftMs);
 
   let streamSuccess = false;
   let lastError = null;
@@ -9002,11 +9003,11 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
       }, ttftTimeoutMs);
 
       // Reasoning models (openai/gpt-oss-120b, openai/gpt-oss-20b) count hidden reasoning tokens against max_tokens.
-      // Force low reasoning effort + sufficient headroom so Groq failover tiers never emit 0 content tokens.
+      // Use medium reasoning + 3400 token headroom on spoken coding for fewer runtime bugs; keep low reasoning for instant live Q&A.
       const isGptOssModel = /gpt-oss/i.test(modelToUse);
       const isCerebrasTier = tier.isCerebras === true || clientToUse === masterCerebras;
       const effectiveMaxTokens = isSpokenCode
-        ? (isGptOssModel ? 2000 : 1400)
+        ? (isGptOssModel ? 3400 : 2200)
         : (isGptOssModel ? Math.max(maxTokensToGenerate, isConcise ? 450 : 580) : maxTokensToGenerate);
       const completionReq = {
         model: modelToUse,
@@ -9016,7 +9017,7 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
         max_tokens: effectiveMaxTokens,
       };
       if (isGptOssModel) {
-        completionReq.reasoning_effort = 'low';
+        completionReq.reasoning_effort = isSpokenCode ? 'medium' : 'low';
       }
 
       const stream = await clientToUse.chat.completions.create(completionReq, { signal: tierController.signal });

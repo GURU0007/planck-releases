@@ -143,6 +143,9 @@ test('Phase 2: LLM Multi-Tier Failover & Context Unit Tests', async (t) => {
     assert.equal(isSpokenCodingRequest('Write an algo to reverse a linked list.'), true);
     assert.equal(isSpokenCodingRequest('Design an algo for two sum.'), true);
     assert.equal(isSpokenCodingRequest('Can you implement an LRU cache?'), true);
+    assert.equal(isSpokenCodingRequest("Since you're clearly eager to code, how about implementing Kadan's algorithm to find the maximum subarray sum?"), true);
+    assert.equal(isSpokenCodingRequest("Could you implement Dijkstra's algorithm for shortest paths?"), true);
+    assert.equal(isSpokenCodingRequest("Can you design Floyd's algorithm for cycle detection?"), true);
 
     // Conceptual & System Design questions must NOT trigger code mode
     assert.equal(isSpokenCodingRequest('How would you detect a cycle on a singly linked list using O(1) extra space?'), false);
