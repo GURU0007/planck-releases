@@ -552,7 +552,7 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
 
     const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     assert.equal(serverSrc.includes('timeSinceLastAnswer <= 12000'), false, 'Must NOT glue next question onto previous question for 12s');
-    assert.ok(serverSrc.includes('timeSinceLastAnswer <= 3200') && serverSrc.includes('isAmendmentContinuation(cleanChunk)'), 'Must restrict amendment merge to 3.2s dependent clauses');
+    assert.ok(serverSrc.includes('shouldMergeAsContinuation(cleanChunk, lastActiveQuestion, timeSinceLastAnswer)') && serverSrc.includes('timeSinceLastAnswerMs > 3800'), 'Must bound continuation merge cleanly to 3.8s window via shouldMergeAsContinuation');
 
     // Verify answer_done fires BEFORE turn_summary_update and ledger entries carry answerId
     const roomId = 'test_anchor_order_' + Date.now();

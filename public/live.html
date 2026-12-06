@@ -4055,7 +4055,7 @@
         .then(res => {
           if (res.ok && res.direct && res.token) {
             console.log('[Live Capture] Connecting direct to Deepgram Nova-3 (Low-Latency Interim Streaming)...');
-            const dgUrl = `wss://api.deepgram.com/v1/listen?model=nova-3&language=en&smart_format=true&punctuate=true&interim_results=true&endpointing=180&encoding=linear16&sample_rate=${liveAudioCtx.sampleRate}`;
+            const dgUrl = `wss://api.deepgram.com/v1/listen?model=nova-3&language=en&smart_format=true&punctuate=true&interim_results=true&endpointing=220&encoding=linear16&sample_rate=${liveAudioCtx.sampleRate}`;
             directDgWs = new WebSocket(dgUrl, ['token', res.token]);
             directDgWs.onopen = () => {
               isDirectDgReady = true;

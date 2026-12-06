@@ -1869,6 +1869,41 @@ function isAmendmentContinuation(chunk) {
   return false;
 }
 
+// Determines if incoming speech within the continuation window should be merged onto the just-triggered question
+// instead of wiping the first half and generating on an orphaned fragment.
+function shouldMergeAsContinuation(cleanChunk, prevQuestion, timeSinceLastAnswerMs) {
+  if (!cleanChunk || !prevQuestion) return false;
+  if (typeof timeSinceLastAnswerMs !== 'number' || timeSinceLastAnswerMs < 0 || timeSinceLastAnswerMs > 3800) {
+    return false;
+  }
+  const s = cleanChunk.trim();
+  if (s.length < 3) return false;
+  if (isLogisticalOrSmallTalk(s)) return false;
+  if (prevQuestion.toLowerCase().includes(s.toLowerCase())) return false;
+
+  // Never merge if the interviewer is acknowledging the previous answer or opening a brand-new topic
+  const explicitAckOrNewTopic = /^(?:spot\s+on|great|excellent|awesome|perfect|nice|good\s+point|good\s+answer|that'?s\s+(?:great|spot\s+on|solid|right|correct|accurate|awesome|helpful|a\s+very)|sounds\s+good|got\s+it|makes\s+sense|fair\s+enough|understood|okay\s*,?\s*(?:so|now|next|great)|alright\s*,?\s*(?:so|now|next)|moving\s+on|next\s+question|let'?s\s+(?:move|pivot|switch|wrap|talk|cover|test)|speaking\s+of|another\s+question|one\s+more\s+question|to\s+wrap\s+up|to\s+round\s+out|now\s+(?:let'?s|tell\s+me|how|what|why))\b/i;
+  if (explicitAckOrNewTopic.test(s)) return false;
+
+  if (isAmendmentContinuation(s)) return true;
+
+  // If the first half did NOT end with '?' (e.g. paused mid-sentence/mid-imperative),
+  // any non-ack continuation within 3.8s is almost certainly the rest of the same question.
+  const prevEndedWithQuestion = /[?]\s*$/.test(prevQuestion.trim());
+  const startsFreshStandaloneQuestion = /^(?:what\s+(?:is|are|was|were|do|does|did|would)|how\s+(?:do|does|did|would|can|could)|why\s+(?:do|does|did|would)|tell\s+me\s+about|walk\s+me\s+through|could\s+you\s+(?:describe|explain|tell)|can\s+you\s+(?:describe|explain|tell))\b/i.test(s);
+  if (!prevEndedWithQuestion && !startsFreshStandaloneQuestion) {
+    return true;
+  }
+
+  // Even after a '?', a clause that doesn't start a fresh standalone question (e.g. "without using extra memory?",
+  // "making sure it runs in O(1) space", "or false otherwise.") is a direct constraint/continuation.
+  if (prevEndedWithQuestion && !startsFreshStandaloneQuestion) {
+    return true;
+  }
+
+  return false;
+}
+
 // Detect if a newly arrived final chunk is just the late-arriving tail/overlap of the JUST-answered question
 // (e.g. prevQuestion ended at "...without dropping" and chunk is "Spikes without dropping requests?")
 function isTrailingOverlapOfPrevious(chunk, prevQuestion) {
@@ -7591,7 +7626,7 @@ wss.on('connection', async (ws, req) => {
         smart_format: true,
         punctuate: true,
         interim_results: true,
-        endpointing: 180,
+        endpointing: 220,
         vad_events: true,
         encoding: 'linear16',
         sample_rate: clientSampleRate,
@@ -7638,33 +7673,49 @@ wss.on('connection', async (ws, req) => {
         }, 3000);
       });
 
+      let pendingContinuationMerge = false;
+
       async function triggerAutoAnswer(triggerSource, isForced = false) {
         if (clientGenerationMode !== 'auto') return;
-        if (isGenerating) return;
+        const isContinuationRegen = pendingContinuationMerge;
+        if (isGenerating) {
+          if (isContinuationRegen && roomId) {
+            const activeGen = activeRoomGenerations.get(roomId);
+            if (activeGen && activeGen.controller) {
+              console.log(`[Copilot Continuation] Aborting premature in-flight stream to regenerate full merged question.`);
+              try { activeGen.controller.abort(new Error('CONTINUATION_MERGE')); } catch (e) {}
+            }
+            isGenerating = false;
+          } else {
+            return;
+          }
+        }
         const accumulatedText = currentTurnPhrases.join(' ').trim();
         if (!accumulatedText || accumulatedText.length < 8) return;
 
-        // If the thought ends in a dangling connector without a question mark, wait before forcing it
+        // If the thought ends in a dangling connector without a question mark, wait before forcing it (max 980ms + 220ms endpointing = 1.2s)
         if (!isForced && isIncompleteThought(accumulatedText)) {
-          console.log(`[Turn Hold] Incomplete thought ("${accumulatedText}"). Scheduling 1150ms fallback...`);
+          console.log(`[Turn Hold] Incomplete thought ("${accumulatedText}"). Scheduling 980ms fallback...`);
           if (turnDebounceTimer) clearTimeout(turnDebounceTimer);
           turnDebounceTimer = setTimeout(() => {
-            triggerAutoAnswer('Silence Timeout Fallback (1150ms)', true);
-          }, 1150);
+            triggerAutoAnswer('Silence Timeout Fallback (980ms)', true);
+          }, 980);
           return;
         }
 
         const now = Date.now();
-        if (now - lastAnswerGeneratedTime < 800) return;
+        if (!isContinuationRegen && now - lastAnswerGeneratedTime < 800) return;
 
         if (turnDebounceTimer) {
           clearTimeout(turnDebounceTimer);
           turnDebounceTimer = null;
         }
 
-        // Clean any trailing hanging connectors & strip any leaked previous half-question prefix!
+        // Clean any trailing hanging connectors; skip prefix stripping when we intentionally merged a continuation!
         let questionToAnswer = deduplicatePhrases(accumulatedText).replace(/[\s,.:;—-]+(?:and|or|but|like|so|with|then|also)[\s,.:;—-]*$/i, '').trim();
-        questionToAnswer = stripStalePrefixQuestion(questionToAnswer, lastActiveQuestion);
+        if (!isContinuationRegen) {
+          questionToAnswer = stripStalePrefixQuestion(questionToAnswer, lastActiveQuestion);
+        }
         if (!questionToAnswer || questionToAnswer.length < 6) {
           questionToAnswer = accumulatedText;
         }
@@ -7672,9 +7723,10 @@ wss.on('connection', async (ws, req) => {
         lastActiveQuestion = questionToAnswer;
         lastAnswerGeneratedTime = Date.now();
         currentTurnPhrases = [];
+        pendingContinuationMerge = false;
         lastFinalPhraseAt = 0;
         const activeStyle = room ? (room.answerStyle || 'short') : 'short';
-        console.log(`[Copilot Auto-Trigger] ${triggerSource} Confirmed (style: ${activeStyle}): "${questionToAnswer}"`);
+        console.log(`[Copilot Auto-Trigger] ${triggerSource}${isContinuationRegen ? ' [MERGED CONTINUATION]' : ''} Confirmed (style: ${activeStyle}): "${questionToAnswer}"`);
 
         try {
           isGenerating = true;
@@ -7715,22 +7767,24 @@ wss.on('connection', async (ws, req) => {
               currentTurnPhrases = [];
             }
 
-            // Only merge with lastActiveQuestion when speech arrives within 3.2s AND is genuinely a dependent amendment
-            // (never glue a brand-new question onto the previous already-answered question!)
-            const startsNewTopic = /\b(?:speaking of|moving on|next question|let's pivot|let's wrap up|since we've covered|that's a very|could you describe|how do you|what about|tell me about|walk me through)\b/i.test(cleanChunk);
-            const isShortContinuation = lastActiveQuestion && timeSinceLastAnswer <= 3200 && !startsNewTopic && isAmendmentContinuation(cleanChunk);
+            // Seamless 3.8s Continuation Merge: if the interviewer paused mid-question and resumes within 3.8s
+            // (without opening a new topic/acknowledgment), attach onto lastActiveQuestion and regenerate cleanly!
+            const isContinuation = shouldMergeAsContinuation(cleanChunk, lastActiveQuestion, timeSinceLastAnswer);
 
-            if (isShortContinuation) {
-              if (isLogisticalOrSmallTalk(cleanChunk)) {
-                console.log(`[Turn Filter] Dropping logistical filler: "${cleanChunk}"`);
-              } else if (!lastActiveQuestion.toLowerCase().includes(cleanChunk.toLowerCase())) {
-                console.log(`[Turn Append] Accumulating short amendment to question: "${cleanChunk}"`);
+            if (isContinuation) {
+              console.log(`[Turn Continuation Merge] Attaching continuation onto previous question within ${timeSinceLastAnswer}ms: "${cleanChunk}"`);
+              if (currentTurnPhrases.length === 0) {
                 currentTurnPhrases = [lastActiveQuestion, cleanChunk];
-                lastFinalPhraseAt = now;
+              } else {
+                const alreadyInBuffer = currentTurnPhrases.some(p => p.toLowerCase().trim() === cleanChunk.toLowerCase());
+                if (!alreadyInBuffer) currentTurnPhrases.push(cleanChunk);
               }
+              pendingContinuationMerge = true;
+              lastFinalPhraseAt = now;
             } else {
               // Fresh turn: clear previous answered question so stale text never bleeds into the next question
               lastActiveQuestion = '';
+              pendingContinuationMerge = false;
               const alreadyInBuffer = currentTurnPhrases.some(p => p.toLowerCase().trim() === cleanChunk.toLowerCase());
               if (!alreadyInBuffer) {
                 currentTurnPhrases.push(cleanChunk);
@@ -7743,15 +7797,19 @@ wss.on('connection', async (ws, req) => {
           const rawJoined = currentTurnPhrases.join(' ').trim();
           const currentTurn = deduplicatePhrases(rawJoined);
 
-          // Low-latency endpointing: Deepgram already waited 180ms of silence to emit speech_final.
-          // Fire in 120ms for clear complete questions (?) or explicit prompts/coding commands,
-          // 420ms for other complete speech_final statements, and 750ms for non-speech_final chunks.
+          // Balanced breath-safe latency (Deepgram endpointing 220ms + debounce <= 980ms => hard ceiling <= 1.2s):
+          //  - Explicit '?' question: 320ms (~540ms total)
+          //  - Imperative '.' prompt ("Write a function...", "Tell me..."): 550ms (~770ms total)
+          //  - Other complete speech_final statement: 650ms (~870ms total)
+          //  - Non-speech_final final chunk: 900ms (~1.12s total)
           const endsWithQuestionMark = /[?]\s*$/.test(currentTurn);
           const isClearCompletePrompt = /[.!?]\s*$/.test(currentTurn) && /\b(?:write|implement|code|tell me|walk me through|explain|describe|how would you|how do you|what is|what are|why would|can you|could you|design)\b/i.test(currentTurn);
           const isComplete = !isIncompleteThought(currentTurn);
-          let silenceMs = 750;
+          let silenceMs = 900;
           if (isSpeechFinal && isComplete) {
-            silenceMs = (endsWithQuestionMark || isClearCompletePrompt) ? 120 : 420;
+            if (endsWithQuestionMark) silenceMs = 320;
+            else if (isClearCompletePrompt) silenceMs = 550;
+            else silenceMs = 650;
           }
 
           console.log(`[Nova-3 Speech Final] "${correctedText}" (speech_final: ${isSpeechFinal}, buffered turns: ${currentTurnPhrases.length}, timeout: ${silenceMs}ms)`);
@@ -9265,6 +9323,7 @@ module.exports = {
   RECRUITER_BASE_KEYTERMS,
   isIncompleteThought,
   isAmendmentContinuation,
+  shouldMergeAsContinuation,
   isTrailingOverlapOfPrevious,
   stripStalePrefixQuestion,
   isYesNoQuestion,

@@ -104,4 +104,49 @@ test('Brevity & Question Filtering Unit Tests', async (t) => {
     assert.ok(redacted.includes('Kafka Transactional Outbox'), 'Technical details must remain intact');
     assert.ok(redacted.includes('Spring Boot'), 'Tech stack must remain intact');
   });
+
+  await t.test('Continuation Merge: reattaches mid-question continuations within 3.8s and rejects fresh topics or late acks', () => {
+    const { shouldMergeAsContinuation } = require('../server.js');
+
+    // Mid-question continuation after imperative pause
+    assert.equal(
+      shouldMergeAsContinuation(
+        'returns true if a cycle exists or false otherwise.',
+        'Write a function that takes the head of a linked list.',
+        1400
+      ),
+      true,
+      'Must merge continuation clause onto previous imperative within 3.8s'
+    );
+
+    // Constraint continuation after '?' pause
+    assert.equal(
+      shouldMergeAsContinuation(
+        'without using extra memory and handling null inputs?',
+        'How would you detect a cycle in a linked list?',
+        2200
+      ),
+      true,
+      'Must merge constraint follow-up clause within 3.8s'
+    );
+
+    // Beyond 3.8s window must NOT merge
+    assert.equal(
+      shouldMergeAsContinuation('without using extra memory?', 'How would you detect a cycle?', 4500),
+      false,
+      'Must not merge past 3.8s continuation window'
+    );
+
+    // Interviewer acknowledgment or new topic must NOT merge
+    assert.equal(
+      shouldMergeAsContinuation('Spot on. Moving on to system design.', 'How would you detect a cycle?', 1500),
+      false,
+      'Interviewer acknowledgment must start a fresh turn'
+    );
+    assert.equal(
+      shouldMergeAsContinuation('Tell me about your Kafka experience.', 'What is Redis?', 1200),
+      false,
+      'Fresh standalone question must not glue onto previous question'
+    );
+  });
 });
