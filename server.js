@@ -9026,7 +9026,7 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
   if (Array.isArray(options.tiers) && options.tiers.length > 0) {
     INFERENCE_TIERS.push(...options.tiers);
   } else if (isSpokenCode) {
-    // Spoken Coding Route: prioritize 120B reasoning model (low reasoning for fast ~350ms TTFT + high code accuracy)
+    // Spoken Coding Route: prioritize 120B reasoning model on Groq, then fast 450-RPM Qwen fallbacks ahead of 5-RPM Cerebras 120B
     const groqPoolLen = Math.max(1, groqInstances.length);
     for (let k = 0; k < groqPoolLen; k++) {
       const gClient = groqInstances.length > 0
@@ -9040,14 +9040,6 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
           label: `Groq openai/gpt-oss-120b Spoken-Code (Key ${((currentGroqKeyIdx + k) % groqPoolLen) + 1})`
         });
       }
-    }
-    if (masterCerebras && Date.now() >= cerebrasGptOssCooldownUntil) {
-      INFERENCE_TIERS.push({
-        client: masterCerebras,
-        model: 'gpt-oss-120b',
-        isCerebras: true,
-        label: 'Cerebras gpt-oss-120b Spoken-Code (Wafer)'
-      });
     }
     if (masterCerebras) {
       INFERENCE_TIERS.push({
@@ -9066,6 +9058,14 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
         label: 'Groq qwen/qwen3.8-27b Spoken-Code Fallback'
       });
     }
+    if (masterCerebras && Date.now() >= cerebrasGptOssCooldownUntil) {
+      INFERENCE_TIERS.push({
+        client: masterCerebras,
+        model: 'gpt-oss-120b',
+        isCerebras: true,
+        label: 'Cerebras gpt-oss-120b Spoken-Code (Wafer)'
+      });
+    }
   } else {
     // Tier 1: Cerebras Wafer-Scale Qwen 27B (450 RPM / 150K TPM, highest technical rigor & rule obedience)
     if (masterCerebras) {
@@ -9077,17 +9077,7 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
       });
     }
 
-    // Tier 2: Cerebras Wafer-Scale GPT-OSS-120B failover (skipped for 60s if 5 RPM limit is hit)
-    if (masterCerebras && Date.now() >= cerebrasGptOssCooldownUntil) {
-      INFERENCE_TIERS.push({
-        client: masterCerebras,
-        model: 'gpt-oss-120b',
-        isCerebras: true,
-        label: 'Cerebras gpt-oss-120b (Wafer-Scale 120B)'
-      });
-    }
-
-    // Tier 3–5: Groq LPU Pool
+    // Tier 2–4: Groq LPU Pool (placed AHEAD of 5-RPM Cerebras gpt-oss-120b so burst failover & 300ms hedging hit high-throughput LPU directly)
     const groqPoolLen = Math.max(1, groqInstances.length);
     const groqPrimaryModels = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
     for (let gIdx = 0; gIdx < groqPrimaryModels.length; gIdx++) {
@@ -9103,12 +9093,189 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
         });
       }
     }
+
+    // Last-Resort Tier: Cerebras Wafer-Scale GPT-OSS-120B (5 RPM cap, skipped for 60s on 429)
+    if (masterCerebras && Date.now() >= cerebrasGptOssCooldownUntil) {
+      INFERENCE_TIERS.push({
+        client: masterCerebras,
+        model: 'gpt-oss-120b',
+        isCerebras: true,
+        label: 'Cerebras gpt-oss-120b (Wafer-Scale 120B)'
+      });
+    }
   }
 
-  const baseTtftMs = parseInt(process.env.LLM_TTFT_TIMEOUT_MS, 10) || 2200;
-  const ttftTimeoutMs = (typeof options.ttftTimeoutMs === 'number' && options.ttftTimeoutMs > 0)
+  const baseTtftMs = parseInt(process.env.LLM_TTFT_TIMEOUT_MS, 10) || 1200;
+  const explicitTtftMs = (typeof options.ttftTimeoutMs === 'number' && options.ttftTimeoutMs > 0)
     ? options.ttftTimeoutMs
-    : (isSpokenCode ? Math.max(baseTtftMs, 6500) : baseTtftMs);
+    : null;
+  const getTierTtftTimeoutMs = (modelName) => {
+    if (explicitTtftMs !== null) return explicitTtftMs;
+    if (isSpokenCode) {
+      return /gpt-oss/i.test(modelName) ? Math.max(baseTtftMs, 4200) : Math.max(baseTtftMs, 1500);
+    }
+    return baseTtftMs;
+  };
+  const hedgeDelayMs = typeof options.hedgeDelayMs === 'number'
+    ? options.hedgeDelayMs
+    : (parseInt(process.env.LLM_HEDGE_DELAY_MS, 10) || 300);
+
+  const sanitizeStreamToken = (rawToken) => {
+    if (!rawToken) return '';
+    return isSpokenCode
+      ? rawToken.replace(/\u2011/g, '-').replace(/[\u202F\u00A0]/g, ' ')
+      : rawToken.replace(/[`*]/g, '').replace(/\u2011/g, '-').replace(/[\u202F\u00A0]/g, ' ');
+  };
+
+  const buildCompletionReq = (modelName) => {
+    const isGptOssModel = /gpt-oss/i.test(modelName);
+    const effectiveMaxTokens = isSpokenCode
+      ? (isGptOssModel ? 3400 : 2200)
+      : (isGptOssModel ? Math.max(maxTokensToGenerate, isConcise ? 450 : 580) : maxTokensToGenerate);
+    const reqObj = {
+      model: modelName,
+      messages: messages,
+      stream: true,
+      temperature: isSpokenCode ? 0.15 : 0.36,
+      max_tokens: effectiveMaxTokens,
+    };
+    if (isGptOssModel) {
+      reqObj.reasoning_effort = isSpokenCode ? 'medium' : 'low';
+    }
+    return reqObj;
+  };
+
+  // Race Tier 1 (Cerebras) vs Tier 2 (Groq) with a 300ms head-start for Tier 1:
+  // If Tier 1 emits token 1 within 300ms (85%+ of turns), Tier 2 is never called ($0 extra cost).
+  // If Tier 1 is slow (>300ms) or errors early, Tier 2 races in parallel; first token wins and aborts the loser.
+  const acquireHedgedFirstToken = (primaryIdx, hedgeIdx) => new Promise((resolve, reject) => {
+    const primaryTier = INFERENCE_TIERS[primaryIdx];
+    const hedgeTier = INFERENCE_TIERS[hedgeIdx];
+    let settled = false;
+    let hedgeStarted = false;
+    let hedgeTimer = null;
+    let failures = 0;
+    let expectedAttempts = 2;
+    let lastRaceErr = null;
+    const controllers = [];
+    const timers = [];
+
+    const onGenAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanupTimers();
+      abortAll(generationController.signal.reason || new Error('SUPERSEDED_BY_NEW_QUESTION'));
+      reject(generationController.signal.reason || new Error('SUPERSEDED_BY_NEW_QUESTION'));
+    };
+
+    const cleanupTimers = () => {
+      if (hedgeTimer) { clearTimeout(hedgeTimer); hedgeTimer = null; }
+      while (timers.length) clearTimeout(timers.pop());
+      generationController.signal.removeEventListener('abort', onGenAbort);
+    };
+
+    const abortAll = (reason, exceptCtrl = null) => {
+      for (const c of controllers) {
+        if (c !== exceptCtrl && !c.signal.aborted) {
+          try { c.abort(reason); } catch (e) {}
+        }
+      }
+    };
+
+    generationController.signal.addEventListener('abort', onGenAbort, { once: true });
+
+    const launchCandidate = (cTierIdx, cTier) => {
+      const cCtrl = new AbortController();
+      controllers.push(cCtrl);
+      const cTimeoutMs = getTierTtftTimeoutMs(cTier.model);
+      const cStartMs = Date.now();
+      let gotFirstToken = false;
+
+      const cTimer = setTimeout(() => {
+        if (!gotFirstToken && !cCtrl.signal.aborted) {
+          cCtrl.abort(new Error(`LLM_TTFT_TIMEOUT (${cTimeoutMs}ms)`));
+        }
+      }, cTimeoutMs);
+      timers.push(cTimer);
+
+      console.log(`[AI Hot-Failover] Generating answer with Tier ${cTierIdx + 1} (${cTier.label})${cTierIdx === hedgeIdx ? ' [300ms Hedge]' : ''}...`);
+
+      (async () => {
+        try {
+          const stream = await cTier.client.chat.completions.create(buildCompletionReq(cTier.model), { signal: cCtrl.signal });
+          const iter = stream[Symbol.asyncIterator]();
+          while (true) {
+            if (settled || generationController.signal.aborted || cCtrl.signal.aborted) {
+              throw cCtrl.signal.reason || new Error('HEDGE_ABORTED');
+            }
+            const { value: chunk, done } = await iter.next();
+            if (done) {
+              throw new Error(`Model ${cTier.model} produced 0 content tokens`);
+            }
+            const tok = sanitizeStreamToken(chunk?.choices?.[0]?.delta?.content || '');
+            if (tok) {
+              gotFirstToken = true;
+              clearTimeout(cTimer);
+              if (settled || generationController.signal.aborted) {
+                try { cCtrl.abort(new Error('HEDGE_LOST')); } catch (e) {}
+                return;
+              }
+              settled = true;
+              cleanupTimers();
+              abortAll(new Error('HEDGE_LOST'), cCtrl);
+              resolve({
+                winnerTierIdx: cTierIdx,
+                winnerTier: cTier,
+                tierController: cCtrl,
+                tierStartMs: cStartMs,
+                firstToken: tok,
+                remainingIter: iter,
+                hedgeWasTriggered: hedgeStarted
+              });
+              return;
+            }
+          }
+        } catch (err) {
+          clearTimeout(cTimer);
+          if (settled || generationController.signal.aborted) return;
+          const errMsg = err?.message || String(err);
+          console.warn(`[AI Hot-Failover] Tier ${cTierIdx + 1} (${cTier.model}) failed:`, errMsg);
+          lastRaceErr = err;
+          if ((cTier.isCerebras || cTier.client === masterCerebras) && cTier.model === 'gpt-oss-120b' && /429|too_many_requests|rate.?limit|quota/i.test(errMsg)) {
+            cerebrasGptOssCooldownUntil = Date.now() + 60000;
+          }
+          try {
+            if (typeof telemetry.recordLlmFailover === 'function') {
+              telemetry.recordLlmFailover(cTier.label, errMsg);
+            }
+          } catch (e) {}
+
+          failures++;
+          // If primary failed before the 300ms hedge timer fired, launch hedge immediately!
+          if (cTierIdx === primaryIdx && !hedgeStarted) {
+            if (hedgeTimer) { clearTimeout(hedgeTimer); hedgeTimer = null; }
+            hedgeStarted = true;
+            launchCandidate(hedgeIdx, hedgeTier);
+            return;
+          }
+          if (failures >= expectedAttempts) {
+            settled = true;
+            cleanupTimers();
+            reject(lastRaceErr || new Error('All hedged tiers failed'));
+          }
+        }
+      })();
+    };
+
+    launchCandidate(primaryIdx, primaryTier);
+    hedgeTimer = setTimeout(() => {
+      hedgeTimer = null;
+      if (!settled && !hedgeStarted && !generationController.signal.aborted) {
+        hedgeStarted = true;
+        launchCandidate(hedgeIdx, hedgeTier);
+      }
+    }, hedgeDelayMs);
+  });
 
   let streamSuccess = false;
   let lastError = null;
@@ -9118,116 +9285,143 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
       return '';
     }
 
-    const tier = INFERENCE_TIERS[tierIdx];
-    const clientToUse = tier.client;
-    const modelToUse = tier.model;
-    const tierController = new AbortController();
-    const onGenAbort = () => {
+    let tier = INFERENCE_TIERS[tierIdx];
+    let clientToUse = tier.client;
+    let modelToUse = tier.model;
+    let tierController = new AbortController();
+    let onGenAbort = () => {
       try { tierController.abort(generationController.signal.reason || new Error('SUPERSEDED_BY_NEW_QUESTION')); } catch (e) {}
     };
     generationController.signal.addEventListener('abort', onGenAbort, { once: true });
 
     let ttftTimer = null;
     let tokensReceived = 0;
+    const primaryTtftMs = getTierTtftTimeoutMs(modelToUse);
+    const shouldHedgeThisStep = !isSpokenCode && tierIdx === 0 && INFERENCE_TIERS.length >= 2 && hedgeDelayMs > 0 && hedgeDelayMs < primaryTtftMs;
 
     try {
-      console.log(`[AI Hot-Failover] Generating answer with Tier ${tierIdx + 1} (${tier.label})...`);
-      const tierStartMs = Date.now();
+      let tierStartMs = Date.now();
+      let prefetchedFirstToken = null;
+      let streamIterable = null;
+      let effectiveTierIdx = tierIdx;
 
-      ttftTimer = setTimeout(() => {
-        if (tokensReceived === 0 && !tierController.signal.aborted) {
-          tierController.abort(new Error(`LLM_TTFT_TIMEOUT (${ttftTimeoutMs}ms)`));
+      if (shouldHedgeThisStep) {
+        let hedgedResult;
+        try {
+          hedgedResult = await acquireHedgedFirstToken(0, 1);
+        } catch (raceErr) {
+          // Both Tier 1 and Tier 2 already logged & recorded failover inside acquireHedgedFirstToken; advance straight to Tier 3
+          if (generationController.signal.aborted) {
+            console.log(`[AI Cancellation] Aborted obsolete generation for room "${roomId}" cleanly.`);
+            return '';
+          }
+          lastError = raceErr;
+          tierIdx = 1;
+          continue;
         }
-      }, ttftTimeoutMs);
+        effectiveTierIdx = hedgedResult.winnerTierIdx;
+        tier = hedgedResult.winnerTier;
+        clientToUse = tier.client;
+        modelToUse = tier.model;
+        tierStartMs = hedgedResult.tierStartMs;
+        prefetchedFirstToken = hedgedResult.firstToken;
+        streamIterable = { [Symbol.asyncIterator]: () => hedgedResult.remainingIter };
+        // Re-bind cancellation to the winning candidate's controller
+        generationController.signal.removeEventListener('abort', onGenAbort);
+        tierController = hedgedResult.tierController;
+        onGenAbort = () => {
+          try { tierController.abort(generationController.signal.reason || new Error('SUPERSEDED_BY_NEW_QUESTION')); } catch (e) {}
+        };
+        generationController.signal.addEventListener('abort', onGenAbort, { once: true });
+        if (hedgedResult.winnerTierIdx === 1) {
+          tierIdx = 1; // If hedge won and later fails mid-stream, advance to Tier 3 next
+        }
+      } else {
+        console.log(`[AI Hot-Failover] Generating answer with Tier ${tierIdx + 1} (${tier.label})...`);
+        tierStartMs = Date.now();
 
-      // Reasoning models (openai/gpt-oss-120b, openai/gpt-oss-20b) count hidden reasoning tokens against max_tokens.
-      // Use medium reasoning + 3400 token headroom on spoken coding for fewer runtime bugs; keep low reasoning for instant live Q&A.
-      const isGptOssModel = /gpt-oss/i.test(modelToUse);
-      const isCerebrasTier = tier.isCerebras === true || clientToUse === masterCerebras;
-      const effectiveMaxTokens = isSpokenCode
-        ? (isGptOssModel ? 3400 : 2200)
-        : (isGptOssModel ? Math.max(maxTokensToGenerate, isConcise ? 450 : 580) : maxTokensToGenerate);
-      const completionReq = {
-        model: modelToUse,
-        messages: messages,
-        stream: true,
-        temperature: isSpokenCode ? 0.15 : 0.36,
-        max_tokens: effectiveMaxTokens,
-      };
-      if (isGptOssModel) {
-        completionReq.reasoning_effort = isSpokenCode ? 'medium' : 'low';
+        ttftTimer = setTimeout(() => {
+          if (tokensReceived === 0 && !tierController.signal.aborted) {
+            tierController.abort(new Error(`LLM_TTFT_TIMEOUT (${primaryTtftMs}ms)`));
+          }
+        }, primaryTtftMs);
+
+        streamIterable = await clientToUse.chat.completions.create(buildCompletionReq(modelToUse), { signal: tierController.signal });
       }
-
-      const stream = await clientToUse.chat.completions.create(completionReq, { signal: tierController.signal });
 
       let tokenIndex = 0;
       let hasHitCap = false;
       let accumulatedText = '';
 
-      for await (const chunk of stream) {
-        if (generationController.signal.aborted) {
-          return '';
+      const processStreamToken = (token) => {
+        if (!token) return;
+        if (tokensReceived === 0) {
+          if (ttftTimer) { clearTimeout(ttftTimer); ttftTimer = null; }
+          try {
+            if (typeof telemetry.recordLlmTtft === 'function') {
+              telemetry.recordLlmTtft(Date.now() - reqStartedAt, effectiveTierIdx > 0, Date.now() - tierStartMs);
+            }
+          } catch (e) {}
         }
-        if (tierController.signal.aborted) {
-          throw tierController.signal.reason || new Error('LLM_TTFT_TIMEOUT');
+
+        if (!isSpokenCode) {
+          // In concise mode, strictly stop if model attempts to start a second paragraph; in deep mode cap at 2 paragraphs
+          if (isConcise && (token.includes('\n\n') || accumulatedText.includes('\n\n') || (room && room.currentAnswer.includes('\n\n')))) {
+            console.log('[Word Ceiling Guard] Concise mode reached end of single paragraph. Stopping stream.');
+            hasHitCap = true;
+            return;
+          }
+          if (!isConcise && ((accumulatedText + token).split(/\n\s*\n/).length > 2)) {
+            console.log('[Word Ceiling Guard] Deep mode reached 2-paragraph ceiling. Stopping stream.');
+            hasHitCap = true;
+            return;
+          }
         }
-        if (hasHitCap) break;
 
-        const rawToken = chunk.choices?.[0]?.delta?.content || '';
-        const token = rawToken
-          ? (isSpokenCode
-            ? rawToken.replace(/\u2011/g, '-').replace(/[\u202F\u00A0]/g, ' ')
-            : rawToken.replace(/[`*]/g, '').replace(/\u2011/g, '-').replace(/[\u202F\u00A0]/g, ' '))
-          : '';
-        if (token) {
-          if (tokensReceived === 0) {
-            if (ttftTimer) { clearTimeout(ttftTimer); ttftTimer = null; }
-            try {
-              if (typeof telemetry.recordLlmTtft === 'function') {
-                telemetry.recordLlmTtft(Date.now() - reqStartedAt, tierIdx > 0, Date.now() - tierStartMs);
-              }
-            } catch (e) {}
-          }
+        tokensReceived++;
+        tokenIndex++;
+        accumulatedText += token;
+        if (room && !silent) room.currentAnswer += token;
+        broadcast({ type: 'answer_token', token, tokenIndex, isCodeAnswer: isSpokenCode, language: spokenCodeLang });
 
-          if (!isSpokenCode) {
-            // In concise mode, strictly stop if model attempts to start a second paragraph; in deep mode cap at 2 paragraphs
-            if (isConcise && (token.includes('\n\n') || accumulatedText.includes('\n\n') || (room && room.currentAnswer.includes('\n\n')))) {
-              console.log('[Word Ceiling Guard] Concise mode reached end of single paragraph. Stopping stream.');
+        if (!isSpokenCode) {
+          // Active word count guard — wait for a clean sentence boundary instead of chopping mid-sentence
+          const currentWords = (accumulatedText || '').split(/\s+/).filter(Boolean).length;
+          const endsSentence = /[.!?]["')\]]*$/.test(accumulatedText.trim());
+          const conciseSoftCap = isYesNo ? 22 : 54;
+          const conciseHardCap = isYesNo ? 38 : 70;
+          if (isConcise && currentWords >= conciseSoftCap) {
+            if (endsSentence || currentWords >= conciseHardCap) {
+              console.log(`[Word Ceiling Guard] Concise mode${isYesNo ? ' (Yes/No)' : ''} reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
               hasHitCap = true;
-              break;
             }
-            if (!isConcise && ((accumulatedText + token).split(/\n\s*\n/).length > 2)) {
-              console.log('[Word Ceiling Guard] Deep mode reached 2-paragraph ceiling. Stopping stream.');
+          } else if (!isConcise && currentWords >= 115) {
+            if (endsSentence || currentWords >= 140) {
+              console.log(`[Word Ceiling Guard] Detailed mode reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
               hasHitCap = true;
-              break;
             }
           }
+        }
+      };
 
-          tokensReceived++;
-          tokenIndex++;
-          accumulatedText += token;
-          if (room && !silent) room.currentAnswer += token;
-          broadcast({ type: 'answer_token', token, tokenIndex, isCodeAnswer: isSpokenCode, language: spokenCodeLang });
+      if (prefetchedFirstToken) {
+        processStreamToken(prefetchedFirstToken);
+      }
 
-          if (!isSpokenCode) {
-            // Active word count guard — wait for a clean sentence boundary instead of chopping mid-sentence
-            const currentWords = (accumulatedText || '').split(/\s+/).filter(Boolean).length;
-            const endsSentence = /[.!?]["')\]]*$/.test(accumulatedText.trim());
-            const conciseSoftCap = isYesNo ? 22 : 54;
-            const conciseHardCap = isYesNo ? 38 : 70;
-            if (isConcise && currentWords >= conciseSoftCap) {
-              if (endsSentence || currentWords >= conciseHardCap) {
-                console.log(`[Word Ceiling Guard] Concise mode${isYesNo ? ' (Yes/No)' : ''} reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
-                hasHitCap = true;
-                break;
-              }
-            } else if (!isConcise && currentWords >= 115) {
-              if (endsSentence || currentWords >= 140) {
-                console.log(`[Word Ceiling Guard] Detailed mode reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
-                hasHitCap = true;
-                break;
-              }
-            }
+      if (!hasHitCap) {
+        for await (const chunk of streamIterable) {
+          if (generationController.signal.aborted) {
+            return '';
+          }
+          if (tierController.signal.aborted) {
+            throw tierController.signal.reason || new Error('LLM_TTFT_TIMEOUT');
+          }
+          if (hasHitCap) break;
+
+          const token = sanitizeStreamToken(chunk.choices?.[0]?.delta?.content || '');
+          if (token) {
+            processStreamToken(token);
+            if (hasHitCap) break;
           }
         }
       }

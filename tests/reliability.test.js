@@ -751,4 +751,154 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
       liveRooms.delete(roomId);
     }
   });
+
+  await t.test('Hedged Racing: fast Tier 1 (< hedgeDelayMs) never invokes Tier 2 ($0 extra LLM cost)', async () => {
+    const roomId = 'test_hedge_fast_' + Date.now();
+    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short', candidateContext: MOCK_VALID_PROFILE });
+
+    let hedgeCalls = 0;
+    const fastPrimary = {
+      label: 'Fast Cerebras', model: 'qwen-3.8-27b', isCerebras: true,
+      client: {
+        chat: {
+          completions: {
+            create: async () => (async function* () {
+              yield { choices: [{ delta: { content: 'Fast primary ' } }] };
+              yield { choices: [{ delta: { content: 'wins cleanly.' } }] };
+            })()
+          }
+        }
+      }
+    };
+    const hedgeBackup = {
+      label: 'Groq Hedge', model: 'qwen/qwen3.8-27b', isCerebras: false,
+      client: {
+        chat: {
+          completions: {
+            create: async () => {
+              hedgeCalls++;
+              return (async function* () { yield { choices: [{ delta: { content: 'Should never run.' } }] }; })();
+            }
+          }
+        }
+      }
+    };
+
+    try {
+      const ans = await generateInstantAnswer(
+        'How does consistent hashing reduce cache re-distribution?',
+        null, null, roomId, null, 'short', false,
+        { tiers: [fastPrimary, hedgeBackup], ttftTimeoutMs: 1000, hedgeDelayMs: 120 }
+      );
+      assert.equal(ans, 'Fast primary wins cleanly.');
+      assert.equal(hedgeCalls, 0, 'Tier 2 hedge MUST NOT be called when Tier 1 emits token 1 before hedgeDelayMs');
+    } finally {
+      liveRooms.delete(roomId);
+    }
+  });
+
+  await t.test('Hedged Racing: slow Tier 1 triggers Tier 2 after hedgeDelayMs, streams winner, and aborts loser cleanly', async () => {
+    const roomId = 'test_hedge_race_' + Date.now();
+    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short', candidateContext: MOCK_VALID_PROFILE });
+
+    const sentFrames = [];
+    const mockWs = { readyState: WebSocket.OPEN, send: (raw) => sentFrames.push(JSON.parse(raw)) };
+    let primaryAborted = false;
+    let hedgeCalls = 0;
+
+    const slowPrimary = {
+      label: 'Slow Cerebras', model: 'qwen-3.8-27b', isCerebras: true,
+      client: {
+        chat: {
+          completions: {
+            create: async (_opts, reqOpts) => new Promise((_, reject) => {
+              reqOpts.signal.addEventListener('abort', () => {
+                primaryAborted = true;
+                reject(reqOpts.signal.reason || new Error('Aborted'));
+              });
+            })
+          }
+        }
+      }
+    };
+    const fastHedge = {
+      label: 'Fast Groq Hedge', model: 'qwen/qwen3.8-27b', isCerebras: false,
+      client: {
+        chat: {
+          completions: {
+            create: async () => {
+              hedgeCalls++;
+              return (async function* () {
+                yield { choices: [{ delta: { content: 'Groq hedge ' } }] };
+                yield { choices: [{ delta: { content: 'answered fast.' } }] };
+              })();
+            }
+          }
+        }
+      }
+    };
+
+    try {
+      const t0 = Date.now();
+      const ans = await generateInstantAnswer(
+        'Explain write-ahead logging in PostgreSQL crash recovery.',
+        mockWs, null, roomId, null, 'short', false,
+        { tiers: [slowPrimary, fastHedge], ttftTimeoutMs: 1200, hedgeDelayMs: 40 }
+      );
+      const elapsed = Date.now() - t0;
+
+      assert.equal(ans, 'Groq hedge answered fast.');
+      assert.equal(hedgeCalls, 1, 'Hedge tier must be launched once after hedgeDelayMs');
+      assert.equal(primaryAborted, true, 'Slow primary must be aborted once hedge emits first token');
+      assert.ok(elapsed < 600, `Hedged response must beat primary 1200ms timeout (took ${elapsed}ms)`);
+      const tokens = sentFrames.filter(f => f.type === 'answer_token').map(f => f.token).join('');
+      assert.equal(tokens, 'Groq hedge answered fast.', 'No interleaved tokens across competing streams');
+    } finally {
+      liveRooms.delete(roomId);
+    }
+  });
+
+  await t.test('Hedged Racing: fast failure of Tier 1 launches Tier 2 immediately, and double-failure advances to Tier 3', async () => {
+    const roomId = 'test_hedge_tier3_' + Date.now();
+    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short', candidateContext: MOCK_VALID_PROFILE });
+
+    const callOrder = [];
+    const errPrimary = {
+      label: 'Err Primary', model: 'qwen-3.8-27b', isCerebras: true,
+      client: { chat: { completions: { create: async () => { callOrder.push('T1'); throw new Error('429 rate limit'); } } } }
+    };
+    const errHedge = {
+      label: 'Err Hedge', model: 'qwen/qwen3.8-27b', isCerebras: false,
+      client: { chat: { completions: { create: async () => { callOrder.push('T2'); throw new Error('503 overloaded'); } } } }
+    };
+    const okTier3 = {
+      label: 'OK Tier 3', model: 'openai/gpt-oss-120b', isCerebras: false,
+      client: {
+        chat: {
+          completions: {
+            create: async () => {
+              callOrder.push('T3');
+              return (async function* () { yield { choices: [{ delta: { content: 'Tier 3 saved the turn.' } }] }; })();
+            }
+          }
+        }
+      }
+    };
+
+    try {
+      const t0 = Date.now();
+      const ans = await generateInstantAnswer(
+        'How does Raft leader election prevent split brain?',
+        null, null, roomId, null, 'short', false,
+        { tiers: [errPrimary, errHedge, okTier3], ttftTimeoutMs: 1000, hedgeDelayMs: 400 }
+      );
+      const elapsed = Date.now() - t0;
+
+      assert.equal(ans, 'Tier 3 saved the turn.');
+      assert.deepEqual(callOrder, ['T1', 'T2', 'T3'], 'Must advance T1 -> T2 (immediately on T1 error) -> T3 cleanly');
+      assert.ok(elapsed < 300, `T1 error must launch T2 immediately without waiting 400ms hedgeDelayMs (took ${elapsed}ms)`);
+    } finally {
+      liveRooms.delete(roomId);
+    }
+  });
 });
