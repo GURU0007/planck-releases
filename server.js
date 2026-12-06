@@ -1984,6 +1984,16 @@ function isIncompleteThought(text) {
   return false;
 }
 
+// Hard dangling endings that can NEVER terminate a valid spoken question (e.g. "can you walk me through your")
+function endsWithHardDanglingWord(text) {
+  if (!text) return true;
+  const trimmed = String(text).trim().toLowerCase().replace(/[.,?!—-]+$/, '');
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const lastWord = words[words.length - 1];
+  return ['your', 'my', 'our', 'their', 'his', 'her', 'its', 'the', 'a', 'an', 'this', 'these', 'those', 'into', 'onto', 'between', 'whether', 'because', 'although'].includes(lastWord);
+}
+
 // Calculate adaptive silence debounce timeout (Strictly hard-capped at max 999ms)
 function getAdaptiveSilenceTimeout(wordCount) {
   return 999;
@@ -7888,6 +7898,12 @@ wss.on('connection', async (ws, req) => {
       return;
     }
 
+    // Never fire a forced fallback on a grammatically broken half-question ending in a possessive/article (e.g. "...walk me through your")
+    if (isForced && endsWithHardDanglingWord(accumulatedText)) {
+      console.log(`[Turn Hold] Refusing to fire broken half-question ending in dangling word: "${accumulatedText}"`);
+      return;
+    }
+
     const now = Date.now();
     if (!isContinuationRegen && now - lastAnswerGeneratedTime < 800) return;
 
@@ -8754,11 +8770,17 @@ function extractProfileCompanyNames(profileText) {
   return [...found];
 }
 
+function isIntroOrBackgroundQuestion(question) {
+  const q = String(question || '').trim();
+  if (!q) return false;
+  return /\b(?:tell\s+me\s+(?:a\s+(?:little|bit)\s+)?about\s+yourself|introduce\s+yourself|walk\s+me\s+through\s+your\s+(?:overall\s+|professional\s+|work\s+|career\s+)*(?:background|experience|resume|career|journey|history)|(?:brief|quick)\s+(?:overview|summary)\s+of\s+your\s+(?:overall\s+|professional\s+|work\s+)*(?:background|experience|career)|give\s+me\s+(?:a\s+|your\s+)?(?:quick\s+|brief\s+)?(?:intro|introduction|background|elevator\s+pitch))\b/i.test(q);
+}
+
 function shouldIncludeCompanyNames(question, companyNames = []) {
   const q = String(question || '').trim();
   if (!q) return false;
   // Allow employer names on explicit intro / career overview / employer-history questions
-  if (/\b(?:tell\s+me\s+about\s+yourself|brief\s+overview\s+of\s+your\s+(?:professional\s+)?background|walk\s+me\s+through\s+your\s+(?:background|resume|career|experience)|your\s+current\s+(?:company|employer|organization)|where\s+(?:do|did)\s+you\s+work|which\s+compan(?:y|ies)|previous\s+(?:company|employer)|why\s+are\s+you\s+leaving)\b/i.test(q)) {
+  if (isIntroOrBackgroundQuestion(q) || /\b(?:your\s+current\s+(?:company|employer|organization)|where\s+(?:do|did)\s+you\s+work|which\s+compan(?:y|ies)|previous\s+(?:company|employer)|why\s+are\s+you\s+leaving)\b/i.test(q)) {
     return true;
   }
   // Allow if the interviewer explicitly names one of the candidate's employers in the question
@@ -8869,13 +8891,14 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     }
 
     const effectiveStyle = explicitStyle || (room ? room.answerStyle : 'short');
-    // Default to concise (50–65w target, strict max 70w; Yes/No 15–35w; Deep 115–140w max, 2 paragraphs max)
+    // Default to concise (50–65w target, strict max 70w; Yes/No 15–35w; Deep 115–140w; Intro/Background 115–155w)
     const isConcise = (effectiveStyle !== 'deep' && effectiveStyle !== 'detailed');
     // Spoken coding takes precedence over Yes/No so "Can you write a program...?" or "Can you implement...?" ALWAYS generates code!
     const isSpokenCode = isSpokenCodingRequest(question);
-    const isYesNo = !isSpokenCode && isYesNoQuestion(question);
-    const maxWords = isSpokenCode ? 850 : (isConcise ? (isYesNo ? 35 : 70) : 140);
-    const maxTokensToGenerate = isSpokenCode ? 2200 : (isConcise ? (isYesNo ? 75 : 145) : 215);
+    const isIntro = !isSpokenCode && isIntroOrBackgroundQuestion(question);
+    const isYesNo = !isSpokenCode && !isIntro && isYesNoQuestion(question);
+    const maxWords = isSpokenCode ? 850 : (isIntro ? 155 : (isConcise ? (isYesNo ? 35 : 70) : 140));
+    const maxTokensToGenerate = isSpokenCode ? 2200 : (isIntro ? 260 : (isConcise ? (isYesNo ? 75 : 145) : 215));
 
   // Fast-track logistical checks (e.g. "Can you hear me?", "Can you see my screen?", "Thank you")
   if (isLogisticalOrSmallTalk(question)) {
@@ -8966,11 +8989,20 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     : redactCompanyNamesForPrompt(rawOptimizedContext, profileCompanyNames);
 
   // Dynamic active length mode (placed AFTER the static universal core so Cerebras prefix caching stays warm across Short<->Deep switches)
-  const activeLengthModeBlock = isConcise
-    ? `ACTIVE LENGTH MODE (BEHAVIORAL / TECHNICAL / SYSTEM DESIGN):
+  const activeLengthModeBlock = isIntro
+    ? `ACTIVE LENGTH MODE (INTRO / TELL ME ABOUT YOURSELF):
+115–145 words (~50–60 seconds spoken, STRICT HARD LIMIT: 155 words, 1–2 cohesive paragraphs—NEVER put a separate paragraph break for every job).
+- Order (Present -> Past -> Forward):
+  1. Open with a crisp 1-sentence headline: total years of experience, core stack, and specialization.
+  2. Lead with your CURRENT / MOST RECENT senior role first (concrete system owned, architecture, and impact).
+  3. Briefly connect 1–2 prior roles showing clear progression—do NOT start chronologically with your oldest job.
+  4. End with ONE grounded, natural sentence about the specific engineering problems you want to tackle next.
+- BANNED CLOSERS: Never end with generic AI wrap-ups like "has prepared me to tackle complex challenges typical of senior roles" or "aligns well with this opportunity".`
+    : (isConcise
+      ? `ACTIVE LENGTH MODE (BEHAVIORAL / TECHNICAL / SYSTEM DESIGN):
 50–65 words (STRICT HARD LIMIT: 70 words, 2–3 complete spoken sentences, 1 paragraph). Do not stop at 1 tiny sentence; cover the core steps/trade-offs cleanly without exceeding 70 words.`
-    : `ACTIVE LENGTH MODE (BEHAVIORAL / TECHNICAL / SYSTEM DESIGN):
-115–135 words (STRICT HARD LIMIT: 140 words, max 2 crisp spoken paragraphs). Cover architecture, implementation, key failure mode, and trade-offs; never write 3+ paragraphs or exceed 140 words.`;
+      : `ACTIVE LENGTH MODE (BEHAVIORAL / TECHNICAL / SYSTEM DESIGN):
+115–135 words (STRICT HARD LIMIT: 140 words, max 2 crisp spoken paragraphs). Cover architecture, implementation, key failure mode, and trade-offs; never write 3+ paragraphs or exceed 140 words.`);
 
   // Conditional ecosystem & domain guardrail pack (~50–110 tokens injected ONLY when relevant to stack/question)
   const ecosystemGuardrails = buildConditionalStackGuardrails(question, optimizedContext);
@@ -9053,7 +9085,7 @@ FIXED-LENGTH ROUTING:
 
 GROUNDING & UNIVERSAL STACK ADAPTATION:
 - COMPANY NAME RESTRAINT (CRITICAL): Only name an employer from the Candidate Profile if the interviewer literally names it in the question; when they do, open with "At <Company>, ...". Otherwise NEVER start with "At <Company>"—speak in natural first person.
-- ZERO FAKE METRICS OR SKILLS: Only cite numbers, years, or ownership explicitly in the profile. If asked about a tool/stack NOT in the profile, be briefly honest ("I haven't used that in production, though I've worked with...") and pivot to closest real work.
+- ZERO FAKE METRICS OR SKILLS: Only cite numbers, years, or ownership explicitly in the profile—never invent tuning intervals, batch sizes, latency figures, or percentages not in the profile. If asked about a tool/stack NOT in the profile, be briefly honest ("I haven't used that in production, though I've worked with...") and pivot to closest real work.
 - STACK-AGNOSTIC MODERN ARCHITECTURE: Match the ecosystem in the question and Candidate Profile—never impose Java, Python, React, or another stack's conventions onto the wrong ecosystem. On general design questions, recommend modern maintained standards (never deprecated legacy tools); on past-company questions, stick strictly to the profile.
 - ANSWER-FIRST JUDGMENT: Lead with the concrete decision, root cause, or execution flow from word one, then explain why and 1 meaningful trade-off/failure mode. For "X vs Y", cover both sides and when to pick each.
 
@@ -9427,16 +9459,25 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
         }
 
         if (!isSpokenCode) {
-          // In concise mode, strictly stop if model attempts to start a second paragraph; in deep mode cap at 2 paragraphs
-          if (isConcise && (token.includes('\n\n') || accumulatedText.includes('\n\n') || (room && room.currentAnswer.includes('\n\n')))) {
-            console.log('[Word Ceiling Guard] Concise mode reached end of single paragraph. Stopping stream.');
-            hasHitCap = true;
-            return;
+          const wordsSoFar = (accumulatedText || '').split(/\s+/).filter(Boolean).length;
+          // In concise non-intro mode, cap at 1 paragraph (collapse premature blank lines under 28w so short answers don't truncate)
+          if (isConcise && !isIntro && (token.includes('\n\n') || accumulatedText.includes('\n\n') || (room && room.currentAnswer.includes('\n\n')))) {
+            if (wordsSoFar >= 28) {
+              console.log('[Word Ceiling Guard] Concise mode reached end of single paragraph. Stopping stream.');
+              hasHitCap = true;
+              return;
+            }
+            token = token.replace(/\n\s*\n/g, ' ');
           }
-          if (!isConcise && ((accumulatedText + token).split(/\n\s*\n/).length > 2)) {
-            console.log('[Word Ceiling Guard] Deep mode reached 2-paragraph ceiling. Stopping stream.');
-            hasHitCap = true;
-            return;
+          // In Deep / Intro mode, cap at 2 paragraphs once substantial content exists; if model splits short per-job paragraphs early (< 65w Deep / < 95w Intro), collapse the extra break instead of cutting off recent roles!
+          if ((!isConcise || isIntro) && ((accumulatedText + token).split(/\n\s*\n/).length > 2)) {
+            const minWordsBeforeParaStop = isIntro ? 95 : 65;
+            if (wordsSoFar >= minWordsBeforeParaStop) {
+              console.log(`[Word Ceiling Guard] ${isIntro ? 'Intro' : 'Deep'} mode reached 2-paragraph ceiling (${wordsSoFar}w). Stopping stream.`);
+              hasHitCap = true;
+              return;
+            }
+            token = token.replace(/\n\s*\n/g, ' ');
           }
         }
 
@@ -9452,12 +9493,17 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
           const endsSentence = /[.!?]["')\]]*$/.test(accumulatedText.trim());
           const conciseSoftCap = isYesNo ? 22 : 54;
           const conciseHardCap = isYesNo ? 38 : 70;
-          if (isConcise && currentWords >= conciseSoftCap) {
+          if (isIntro && currentWords >= 122) {
+            if (endsSentence || currentWords >= 155) {
+              console.log(`[Word Ceiling Guard] Intro mode reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
+              hasHitCap = true;
+            }
+          } else if (isConcise && !isIntro && currentWords >= conciseSoftCap) {
             if (endsSentence || currentWords >= conciseHardCap) {
               console.log(`[Word Ceiling Guard] Concise mode${isYesNo ? ' (Yes/No)' : ''} reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
               hasHitCap = true;
             }
-          } else if (!isConcise && currentWords >= 115) {
+          } else if (!isConcise && !isIntro && currentWords >= 115) {
             if (endsSentence || currentWords >= 140) {
               console.log(`[Word Ceiling Guard] Detailed mode reached word ceiling (${currentWords} words). Stopping stream cleanly.`);
               hasHitCap = true;
@@ -9498,13 +9544,18 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
 
       telemetry.recordLlmTokens(tokensReceived + 250);
 
-      const hardMaxWords = isConcise ? (isYesNo ? 38 : 70) : 140;
+      const hardMaxWords = isIntro ? 155 : (isConcise ? (isYesNo ? 38 : 70) : 140);
       const trimToCompleteSentence = (txt) => {
         let s = (txt || '').trim();
-        if (isConcise) {
+        if (isConcise && !isIntro) {
           s = s.split(/\n\s*\n/)[0].trim();
         } else {
-          s = s.split(/\n\s*\n/).slice(0, 2).join('\n\n').trim();
+          const paras = s.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+          const firstTwo = paras.slice(0, 2).join('\n\n').trim();
+          const firstTwoWords = firstTwo.split(/\s+/).filter(Boolean).length;
+          s = (paras.length > 2 && firstTwoWords < (isIntro ? 95 : 65))
+            ? [paras[0], paras.slice(1).join(' ')].join('\n\n').trim()
+            : firstTwo;
         }
         // Strictly enforce hard word ceiling cleanly at the last complete sentence boundary
         const wordsArr = s.split(/\s+/).filter(Boolean);
@@ -9848,10 +9899,12 @@ module.exports = {
   isSpokenCodingRequest,
   detectSpokenCodingLanguage,
   extractProfileCompanyNames,
+  isIntroOrBackgroundQuestion,
   shouldIncludeCompanyNames,
   redactCompanyNamesForPrompt,
   RECRUITER_BASE_KEYTERMS,
   isIncompleteThought,
+  endsWithHardDanglingWord,
   isAmendmentContinuation,
   shouldMergeAsContinuation,
   extractNewContinuationAfterOverlap,

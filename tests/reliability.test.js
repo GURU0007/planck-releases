@@ -13,6 +13,8 @@ const {
   findSupabaseUserByEmail,
   autocorrectTechTerms,
   isIncompleteThought,
+  endsWithHardDanglingWord,
+  isIntroOrBackgroundQuestion,
   isTrailingOverlapOfPrevious,
   stripStalePrefixQuestion,
   isYesNoQuestion,
@@ -897,6 +899,65 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
       assert.equal(ans, 'Tier 3 saved the turn.');
       assert.deepEqual(callOrder, ['T1', 'T2', 'T3'], 'Must advance T1 -> T2 (immediately on T1 error) -> T3 cleanly');
       assert.ok(elapsed < 300, `T1 error must launch T2 immediately without waiting 400ms hedgeDelayMs (took ${elapsed}ms)`);
+    } finally {
+      liveRooms.delete(roomId);
+    }
+  });
+
+  await t.test('Intro / Tell Me About Yourself Route & Half-Question Dangling Guard (Playbook Dec-06 Fixes)', async () => {
+    // 1. Intro / background detector
+    assert.equal(isIntroOrBackgroundQuestion('Tell me about yourself.'), true);
+    assert.equal(isIntroOrBackgroundQuestion('Could you walk me through your overall professional experience?'), true);
+    assert.equal(isIntroOrBackgroundQuestion('Give me a quick intro of your background.'), true);
+    assert.equal(isIntroOrBackgroundQuestion('How does Redis handle cache stampede?'), false);
+
+    // 2. Hard dangling word detector blocks Q27-style half-questions ("...walk me through your")
+    assert.equal(endsWithHardDanglingWord('Based on the complex systems we just discussed, can you walk me through your'), true);
+    assert.equal(endsWithHardDanglingWord('Can you explain the'), true);
+    assert.equal(endsWithHardDanglingWord('Can you walk me through your overall professional experience?'), false);
+
+    // 3. Intro route gives Present->Past->Forward prompt and NEVER chops a 4-paragraph intro at 47 words (Q29 fix)
+    const roomId = 'test_intro_fix_' + Date.now();
+    liveRooms.set(roomId, { hostWs: null, spectators: new Set(), history: [], narrativeLedger: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short', candidateContext: MOCK_VALID_PROFILE });
+
+    let capturedSysPrompt = '';
+    const fourShortParagraphIntro =
+      'I have over eight years of experience building distributed backend systems in Java and Kafka.\n\n' +
+      'Most recently at PayPal, I architected step-up identity verification microservices using Spring Kafka and transactional outboxes.\n\n' +
+      'Before that at 1kosmos, I built real-time MFA connectors with OAuth and low-latency event streams.\n\n' +
+      'Earlier at GitLab and Tampa General, I owned REST APIs, RabbitMQ pipelines, and patient portals, and now I am looking to solve high-throughput platform problems.';
+
+    const mockIntroTier = {
+      label: 'MockIntro', model: 'qwen-3.8-27b',
+      client: {
+        chat: {
+          completions: {
+            create: async (req) => {
+              capturedSysPrompt = req.messages[0].content;
+              return (async function* () {
+                for (const chunk of fourShortParagraphIntro.match(/\S+\s*|\n+/g)) {
+                  yield { choices: [{ delta: { content: chunk } }] };
+                }
+              })();
+            }
+          }
+        }
+      }
+    };
+
+    try {
+      const introAns = await generateInstantAnswer(
+        'Tell me about yourself and walk me through your overall professional experience.',
+        null, null, roomId, null, 'short', false,
+        { tiers: [mockIntroTier] }
+      );
+      assert.ok(capturedSysPrompt.includes('INTRO / TELL ME ABOUT YOURSELF'), 'Must activate dedicated Intro length mode even in Short mode');
+      assert.ok(capturedSysPrompt.includes('Present -> Past -> Forward'), 'Must instruct Present->Past->Forward order');
+      assert.ok(introAns.includes('PayPal'), 'Must preserve PayPal');
+      assert.ok(introAns.includes('1kosmos'), 'Must NOT chop off 3rd short paragraph (1kosmos)');
+      assert.ok(introAns.includes('GitLab'), 'Must NOT chop off 4th short paragraph (GitLab)');
+      const paras = introAns.split(/\n\s*\n/).filter(Boolean).length;
+      assert.ok(paras <= 2, `Final intro must stay <= 2 clean paragraphs (got ${paras})`);
     } finally {
       liveRooms.delete(roomId);
     }
