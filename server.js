@@ -69,6 +69,7 @@ const crypto = require('crypto');
 const { createClient: createSupabaseClient } = require('@supabase/supabase-js');
 const Redis = require('ioredis');
 const { telemetry } = require('./telemetry_service.js');
+const { posthog } = require('./posthog_service.js');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
@@ -77,10 +78,12 @@ const server = http.createServer(app);
 // Global Uncaught Exception & Rejection Handlers (Prevents Render Container Crashes)
 process.on('uncaughtException', (err) => {
   console.error('[FATAL UNCAUGHT EXCEPTION PREVENTED]:', err?.stack || err);
+  posthog.captureException('server_system', err, { component: 'uncaught_exception', handled: false });
 });
 
 process.on('unhandledRejection', (reason, promise) => {
   console.error('[UNHANDLED PROMISE REJECTION PREVENTED]:', reason?.stack || reason);
+  posthog.captureException('server_system', reason instanceof Error ? reason : String(reason), { component: 'unhandled_rejection', handled: false });
 });
 
 // Initialize Supabase Admin Client (strictly non-persisting so service_role key can NEVER be downgraded to a user JWT)
@@ -400,6 +403,7 @@ async function gracefulShutdown(signal = 'SIGTERM', { exitAfter = false } = {}) 
   } catch (e) {}
 
   await flushBatchBilling();
+  await posthog.shutdown().catch(() => {});
 
   // Give clients a short drain window to receive the restart frame before sockets close
   if (!isTestEnv) {
@@ -1087,6 +1091,7 @@ function trackLandingVisitor(req, res) {
     }
     const isRegistered = Boolean(req.cookies?.auth_token || req.cookies?.refresh_token);
     telemetry.recordVisitor({ visitorId, isRegistered });
+    posthog.capturePageview(req, res, 'landing');
   } catch (e) {}
 }
 
@@ -1095,6 +1100,7 @@ function trackLandingVisitor(req, res) {
 app.get('/', (req, res) => {
   const isElectron = req.headers['user-agent'] && req.headers['user-agent'].includes('Electron');
   if (isElectron || req.query.stealth === 'true') {
+    posthog.capturePageview(req, res, 'interview');
     return res.sendFile(path.join(__dirname, 'public', 'live.html'));
   }
   trackLandingVisitor(req, res);
@@ -1125,6 +1131,7 @@ app.get(['/refund', '/refund.html'], (req, res) => {
 
 // Dedicated Recruiter Phone Call Copilot
 app.get(['/recruiter', '/recruiter.html'], (req, res) => {
+  posthog.capturePageview(req, res, 'recruiter');
   res.sendFile(path.join(__dirname, 'public', 'recruiter.html'));
 });
 
@@ -1132,8 +1139,10 @@ app.get(['/recruiter', '/recruiter.html'], (req, res) => {
 app.get(['/app', '/index.html'], (req, res) => {
   // If user requests recruiter mode directly, route to dedicated recruiter space
   if (req.query.mode === 'recruiter') {
+    posthog.capturePageview(req, res, 'recruiter');
     return res.sendFile(path.join(__dirname, 'public', 'recruiter.html'));
   }
+  posthog.capturePageview(req, res, 'workspace');
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
@@ -1162,9 +1171,12 @@ app.get('/api/deepgram/token', requirePaidSubscriber, async (req, res) => {
 
     if (error || !result?.key) {
       console.warn('[Deepgram Ephemeral Key] Falling back to server WS relay:', error?.message || 'No key');
+      posthog.capture(req.user.id, 'stt_session_started', { direct_stt: false, mode: 'interview' });
+      posthog.captureException(req.user.id, error?.message || 'Deepgram ephemeral key failed', { component: 'deepgram_token' });
       return res.json({ ok: true, direct: false, fallback: true, message: 'Server relay mode active' });
     }
 
+    posthog.capture(req.user.id, 'stt_session_started', { direct_stt: true, mode: 'interview' });
     res.json({
       ok: true,
       direct: true,
@@ -1173,12 +1185,15 @@ app.get('/api/deepgram/token', requirePaidSubscriber, async (req, res) => {
     });
   } catch (err) {
     console.warn('[Deepgram Ephemeral Key Exception]:', err.message);
+    posthog.capture(req.user.id, 'stt_session_started', { direct_stt: false, mode: 'interview' });
+    posthog.captureException(req.user.id, err, { component: 'deepgram_token' });
     res.json({ ok: true, direct: false, fallback: true, message: 'Server relay mode active' });
   }
 });
 
 // Spectator Teleprompter / Interview Copilot HUD Route (Direct Stealth Mode Workspace)
 app.get(['/live', '/live.html'], (req, res) => {
+  posthog.capturePageview(req, res, 'interview');
   res.sendFile(path.join(__dirname, 'public', 'live.html'));
 });
 
@@ -2624,6 +2639,10 @@ app.post('/api/context', async (req, res) => {
 
         userSaved = true;
         console.log(`[Resume Context Updated] User: ${authData.user.email} | Target: ${cleanRole || 'N/A'} | JD: ${cleanJobDescription ? cleanJobDescription.length + 'c' : 'none'} | PersistedToProfiles: ${savedToProfiles}`);
+        posthog.capture(authData.user.id, 'resume_uploaded', {
+          has_jd: Boolean(cleanJobDescription),
+          target_role: cleanRole || 'unspecified'
+        });
       }
     } catch (e) {
       console.warn('[Post Context Auth Error]:', e.message);
@@ -3044,6 +3063,7 @@ app.post('/api/code/solve', async (req, res) => {
     return res.status(500).json({ error: 'Groq LLM is not configured' });
   }
 
+  const solveStartMs = Date.now();
   const screenshotCount = hasImages ? images.length : (Array.isArray(problemTexts) && problemTexts.length > 0 ? problemTexts.length : 1);
   console.log(`[Code Snapper] Solving problem (Language: ${selectedLang}${isAutoDetect ? ' [Auto-Detecting from screen/starter code]' : ''}) via ${hasImages ? `Groq Vision (${screenshotCount} image(s))` : 'Text Mode'}`);
 
@@ -3346,9 +3366,17 @@ Do NOT solve the problem. Output only the clean, exact transcription.`;
       });
     }
 
+    posthog.capture(req.user?.id || roomId || 'anon', 'code_snapped', {
+      has_images: hasImages,
+      screenshot_count: screenshotCount,
+      language: finalLanguage,
+      latency_ms: Date.now() - solveStartMs,
+      ok: true
+    });
     return res.json({ ok: true, language: finalLanguage, solution, screenshotCount });
   } catch (err) {
     console.error('[Code Solver Error]:', err.message);
+    posthog.captureException(req.user?.id || roomId || 'anon', err, { component: 'code_snapper', has_images: hasImages });
     return res.status(500).json({ error: err.message });
   }
 });
@@ -3363,6 +3391,7 @@ app.get('/api/status', (req, res) => {
     twilioNumber: TWILIO_MASTER_DID,
     authConfigured: Boolean(supabase),
     redisConnected: isRedisConnected,
+    posthogConfigured: Boolean(posthog.enabled),
   });
 });
 
@@ -3780,6 +3809,7 @@ app.post('/api/auth/send-signup-otp', async (req, res) => {
   try {
     const verifyRes = await sendVerificationOtpViaTwilio(normalizedPhone);
     console.log(`[Twilio Verify Dispatched] Verification SID: ${verifyRes.sid} -> ${normalizedPhone}`);
+    posthog.capture(req.cookies?.pk_vid || normalizedPhone, 'signup_otp_sent', {});
     return res.json({
       ok: true,
       phone: normalizedPhone,
@@ -3787,6 +3817,7 @@ app.post('/api/auth/send-signup-otp', async (req, res) => {
     });
   } catch (smsErr) {
     pendingSignupOtps.delete(normalizedPhone);
+    posthog.captureException(req.cookies?.pk_vid || normalizedPhone, smsErr, { component: 'twilio_otp' });
     return res.status(502).json({
       error: `Twilio SMS dispatch failed: ${smsErr.message}. Please verify the mobile number is active and capable of receiving SMS.`
     });
@@ -3865,6 +3896,7 @@ app.post('/api/auth/signup', async (req, res) => {
       registerUserPhone(data.user.id, normalizedPhone, cleanEmail);
       telemetry.recordSignup(data.user.id);
       telemetry.recordLogin(data.user.id);
+      posthog.capture(data.user.id, 'signup_completed', { plan_tier: 'free_trial' });
 
       // Resilient Clamp: Guarantee 15 Free Trial Minutes (10m Live Interview + 5m Phone Recruiter)
       if (supabase) {
@@ -4657,6 +4689,13 @@ async function applyDodoCredit({
     pendingSubscriptionUpdates.delete(subUserId);
     userSubscriptionCache.set(subUserId, { sub: { ...(finalSub || updatedSubData) }, timestamp: Date.now() });
     console.log(`[Dodo Credit Success via ${source}] Credited ${minutesToGrant}m to user ${subUserId} (New Total: ${newMinutes}m, Plan: ${planTier})`);
+    posthog.capture(subUserId, 'pass_purchased', {
+      plan_tier: planTier,
+      minutes_granted: minutesToGrant,
+      interview_minutes: interviewGrant,
+      recruiter_minutes: recruiterGrant,
+      source
+    });
     return { ok: true, alreadyCredited: false, subscription: finalSub || updatedSubData };
   } finally {
     releaseLock();
@@ -4756,6 +4795,10 @@ app.post(['/api/subscription/upgrade', '/api/subscription/checkout'], async (req
     }
 
     console.log(`[Dodo Checkout Created] User ${authData.user.id} (${authData.user.email}) -> ${selectedPlan.name} (${selectedPlan.tier})`);
+    posthog.capture(authData.user.id, 'checkout_started', {
+      plan_tier: selectedPlan.tier,
+      price_usd: selectedPlan.priceUsd
+    });
     return res.json({
       ok: true,
       checkout_url: dodoData.checkout_url,
@@ -5996,6 +6039,13 @@ app.post(['/api/twilio/status', '/api/telecom/twilio/status'], (req, res) => {
     telemetry.recordCallEnd({ status: callStatus, durationSeconds: callDuration, reason: callStatus });
   }
   if (callStatus === 'completed' || callStatus === 'canceled' || callStatus === 'failed') {
+    posthog.capture(callSid || 'twilio', 'recruiter_call_ended', {
+      status: callStatus,
+      duration_sec: callDuration
+    });
+    if (callStatus === 'failed') {
+      posthog.captureException(callSid || 'twilio', `Twilio call failed (${callSid})`, { component: 'twilio_call' });
+    }
     const activeMeter = activeCallMeters.get(callSid);
     if (activeMeter) {
       try { activeMeter.stop(); } catch (e) {}
@@ -6403,6 +6453,7 @@ telecomWss.on('connection', (ws, req) => {
   let callControlId = parsedUrl.query.callControlId || 'call_' + Date.now();
   let roomId = (parsedUrl.query.roomId || 'main_room').trim();
   console.log(`[Telecom Stream] Carrier connected for call: ${callControlId} (Initial Room: ${roomId})`);
+  posthog.capture(roomId, 'recruiter_call_started', { call_sid: callControlId });
 
   // Proactively warm up Cerebras inference tunnel so the very 1st recruiter response is ~150ms
   if (masterCerebras && Date.now() - masterCerebras._lastWarmup > 45000) {
@@ -7624,6 +7675,7 @@ wss.on('connection', async (ws, req) => {
         const currentCatBal = currentCategory === 'recruiter' ? hostEff.recruiter : hostEff.interview;
 
         console.log(`[WS Host Authenticated] User: ${authUser.email} | Mode: ${currentCategory} (${currentBal}m left, catBal: ${currentCatBal}m, expired=${hostEff.isExpired})`);
+        posthog.capture(authUser.id, 'live_session_started', { mode: currentCategory, is_free_trial: isFreeTrial });
         
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({
@@ -8355,6 +8407,11 @@ wss.on('connection', async (ws, req) => {
       await flushBatchBilling().catch(e => console.warn('[Session End Billing Flush Error]:', e.message));
 
       console.log(`[Session Recorded] User: ${authUser.email} | Duration: ${durationFormatted} (${totalSec}s) | Carryover: ${Math.round(activeAudioSeconds)}s | Deducted: ${sessionMinutesDeducted}m | Final Balance: ${userSub?.minutes_balance || 0}m`);
+      posthog.capture(authUser.id, 'live_session_ended', {
+        mode: currentCategory,
+        duration_sec: totalSec,
+        minutes_deducted: sessionMinutesDeducted
+      });
 
       // 4. Persist exactly 1 consolidated audit transaction row if any minutes were deducted
       if (supabase && sessionMinutesDeducted > 0) {
@@ -9304,6 +9361,8 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
       let prefetchedFirstToken = null;
       let streamIterable = null;
       let effectiveTierIdx = tierIdx;
+      let firstTokenTtftMs = 0;
+      let usedHedge = false;
 
       if (shouldHedgeThisStep) {
         let hedgedResult;
@@ -9320,6 +9379,7 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
           continue;
         }
         effectiveTierIdx = hedgedResult.winnerTierIdx;
+        usedHedge = Boolean(hedgedResult.hedgeWasTriggered);
         tier = hedgedResult.winnerTier;
         clientToUse = tier.client;
         modelToUse = tier.model;
@@ -9357,9 +9417,10 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
         if (!token) return;
         if (tokensReceived === 0) {
           if (ttftTimer) { clearTimeout(ttftTimer); ttftTimer = null; }
+          firstTokenTtftMs = Date.now() - reqStartedAt;
           try {
             if (typeof telemetry.recordLlmTtft === 'function') {
-              telemetry.recordLlmTtft(Date.now() - reqStartedAt, effectiveTierIdx > 0, Date.now() - tierStartMs);
+              telemetry.recordLlmTtft(firstTokenTtftMs, effectiveTierIdx > 0, Date.now() - tierStartMs);
             }
           } catch (e) {}
         }
@@ -9527,6 +9588,18 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
       // Broadcast answer_done BEFORE turn_summary_update so frontend pushes pastTurns[0] with matching answerId first!
       const finalCleanAnswer = (room && room.currentAnswer) ? room.currentAnswer : accumulatedText;
       broadcast({ type: 'answer_done', question, answer: finalCleanAnswer, answerStyle: isConcise ? 'short' : 'deep', isCodeAnswer: isSpokenCode, language: spokenCodeLang });
+      posthog.capture(room?.authUser?.id || roomId || 'anon', 'answer_generated', {
+        mode: (roomId && roomId.startsWith('recruiter_')) ? 'recruiter' : 'interview',
+        is_coding: isSpokenCode,
+        answer_style: isConcise ? 'short' : 'deep',
+        ttft_ms: firstTokenTtftMs,
+        e2e_ms: Date.now() - reqStartedAt,
+        provider: tier.label,
+        model: modelToUse,
+        tier_index: effectiveTierIdx + 1,
+        used_failover: effectiveTierIdx > 0,
+        hedged: usedHedge
+      });
       if (room && !silent && room.narrativeLedger && room.narrativeLedger.length > 0) {
         broadcast({
           type: 'turn_summary_update',
@@ -9579,6 +9652,10 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
       cleanMessage = 'All LLM failover tiers reached rate limits. Retrying shortly...';
     }
     broadcast({ type: 'answer_error', message: cleanMessage });
+    posthog.captureException(room?.authUser?.id || roomId || 'anon', lastError || cleanMessage, {
+      component: 'llm_answer',
+      is_coding: isSpokenCode
+    });
   }
   };
 
