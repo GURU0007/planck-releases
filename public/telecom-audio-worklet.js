@@ -114,7 +114,8 @@ class TelecomMicProcessor extends AudioWorkletProcessor {
     this.ratio = sampleRate / 8000;
     this.phase = 0;
     this.prevSample = 0;
-    this.frame = new Uint8Array(160);
+    this.FRAME_BYTES = 320; // 40ms @ 8kHz mulaw (25 binary WS packets/sec; server paces strict 20ms chunks to Twilio)
+    this.frame = new Uint8Array(this.FRAME_BYTES);
     this.frameIdx = 0;
     this.muted = false;
 
@@ -138,7 +139,12 @@ class TelecomMicProcessor extends AudioWorkletProcessor {
     return (~(sign | (exponent << 4) | mantissa)) & 0xFF;
   }
 
-  process(inputs) {
+  process(inputs, outputs) {
+    // Explicitly drive output buffer with silence so mobile Chromium keeps this worklet scheduled reliably
+    const output = outputs[0];
+    if (output && output[0]) {
+      output[0].fill(0);
+    }
     if (this.muted) return true;
     const input = inputs[0];
     if (!input || !input[0] || input[0].length === 0) return true;
@@ -155,7 +161,7 @@ class TelecomMicProcessor extends AudioWorkletProcessor {
       const pcm16 = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
       this.frame[this.frameIdx++] = this.encodeMulaw(pcm16);
 
-      if (this.frameIdx === 160) {
+      if (this.frameIdx === this.FRAME_BYTES) {
         const packet = new Uint8Array(this.frame);
         this.port.postMessage(packet, [packet.buffer]);
         this.frameIdx = 0;

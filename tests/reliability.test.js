@@ -962,4 +962,41 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
       liveRooms.delete(roomId);
     }
   });
+
+  await t.test('Recruiter Copilot Resume Flexibility: allows sudden recruiter calls without resume while keeping Live Interview gated', async () => {
+    const recRoomId = 'recruiter_no_resume_' + Date.now();
+    liveRooms.set(recRoomId, { hostWs: null, spectators: new Set(), history: [], narrativeLedger: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short', candidateContext: '' });
+    const sentFrames = [];
+    const mockWs = { readyState: WebSocket.OPEN, send: (raw) => sentFrames.push(JSON.parse(raw)) };
+    let llmCalled = 0;
+
+    try {
+      const ans = await generateInstantAnswer(
+        'Are you open to a senior backend contract role on W2?',
+        mockWs, null, recRoomId, null, 'short', false,
+        {
+          tiers: [{
+            label: 'MockRecNoResume', model: 'qwen-3.8-27b',
+            client: {
+              chat: {
+                completions: {
+                  create: async () => {
+                    llmCalled++;
+                    return (async function* () {
+                      yield { choices: [{ delta: { content: 'Yes, I am open to senior backend W2 roles depending on scope and rate.' } }] };
+                    })();
+                  }
+                }
+              }
+            }
+          }]
+        }
+      );
+      assert.equal(llmCalled, 1, 'Recruiter Copilot MUST generate answer even without uploaded resume');
+      assert.equal(sentFrames.some(f => f.type === 'resume_required'), false, 'Recruiter Copilot MUST NOT emit resume_required');
+      assert.ok(ans.includes('W2'), 'Recruiter answer must return cleanly');
+    } finally {
+      liveRooms.delete(recRoomId);
+    }
+  });
 });

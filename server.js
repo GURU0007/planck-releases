@@ -5829,7 +5829,7 @@ app.post('/api/telecom/generate', async (req, res) => {
   console.log(`[REST Trigger Answer] Generating for: "${text.substring(0, 80)}..." in room "${targetRoomId}" with guidance: "${guidance || 'default'}" (style: ${style || 'default'}, silent: ${isSilent})`);
 
   try {
-    const genResult = await generateInstantAnswer(text, null, masterGroq, targetRoomId, guidance, style, isSilent);
+    const genResult = await generateInstantAnswer(text, null, masterGroq, targetRoomId, guidance, style, isSilent, { isRecruiter: true });
     const updatedRoom = liveRooms.get(targetRoomId);
     return res.json({ ok: true, answer: isSilent ? genResult : (updatedRoom ? updatedRoom.currentAnswer : '') });
   } catch (err) {
@@ -6504,25 +6504,90 @@ telecomWss.on('connection', (ws, req) => {
   let targetRoom = null;
   let hasCallCleanedUp = false;
   let streamSid = null;
+  let outboundPacerInterval = null;
+  let outboundStatsLastLogMs = Date.now();
+  let outboundMultiTabDrops = 0;
 
-  function sendOutboundMulawToTwilio(base64Payload) {
+  const outboundPacer = createTwilioOutboundPacer({
+    sendFrame: (chunkBase64) => {
+      if (!streamSid || hasCallCleanedUp || ws.readyState !== WebSocket.OPEN) return false;
+      const frame = buildTwilioMediaFrame(streamSid, chunkBase64);
+      if (!frame) return false;
+      try {
+        ws.send(JSON.stringify(frame));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    },
+    sendClear: () => {
+      if (!streamSid || hasCallCleanedUp || ws.readyState !== WebSocket.OPEN) return;
+      try {
+        ws.send(JSON.stringify({ event: 'clear', streamSid }));
+      } catch (e) {}
+    },
+    getBufferedAmount: () => (ws && typeof ws.bufferedAmount === 'number') ? ws.bufferedAmount : 0,
+    maxBufferBytes: 1280,        // 160ms max server-side jitter buffer (never build 5s lag)
+    targetTrimBytes: 320,        // Trim burst overflow straight back to 40ms live latency
+    frameBytes: 160,             // Strict 20ms @ 8kHz G.711 mulaw chunks for Twilio
+    socketBackpressureCap: 4096  // ~250ms max TCP send buffer to Twilio (down from 32KB / 2.2s)
+  });
+
+  function ensureOutboundPacerRunning() {
+    if (outboundPacerInterval || hasCallCleanedUp) return;
+    outboundPacerInterval = setInterval(() => {
+      if (hasCallCleanedUp || ws.readyState !== WebSocket.OPEN) {
+        clearInterval(outboundPacerInterval);
+        outboundPacerInterval = null;
+        return;
+      }
+      const nowMs = Date.now();
+      outboundPacer.tick(nowMs);
+      if (nowMs - outboundStatsLastLogMs >= 10000) {
+        const s = outboundPacer.consumeWindowStats();
+        if (s.rxBytes > 0 || outboundMultiTabDrops > 0) {
+          const sec = Math.max(1, (nowMs - outboundStatsLastLogMs) / 1000);
+          console.log(
+            `[Telecom Uplink Stats] Call: ${callControlId} | rx=${Math.round(s.rxBytes / sec)}B/s | tx=${s.txFrames} frames (${Math.round(s.txFrames / sec)}/s) | trimmed=${s.trimmedBytes}B | bpDrops=${s.backpressureDrops} | clears=${s.clearCount} | multiTabDrops=${outboundMultiTabDrops}`
+          );
+          outboundMultiTabDrops = 0;
+        }
+        outboundStatsLastLogMs = nowMs;
+      }
+    }, 10);
+    if (outboundPacerInterval.unref) outboundPacerInterval.unref();
+  }
+
+  function sendOutboundMulawToTwilio(payloadOrBuffer) {
     if (!streamSid || hasCallCleanedUp || ws.readyState !== WebSocket.OPEN) return false;
-    // Backpressure guard: drop stale outbound frames if Twilio TCP socket is congested (>32KB queued)
-    if (ws.bufferedAmount > 32768) return false;
-    const frame = buildTwilioMediaFrame(streamSid, base64Payload);
-    if (!frame) return false;
-    try {
-      ws.send(JSON.stringify(frame));
-      return true;
-    } catch (e) {
+    let rawBuf = null;
+    if (Buffer.isBuffer(payloadOrBuffer)) {
+      rawBuf = payloadOrBuffer;
+    } else if (payloadOrBuffer instanceof Uint8Array) {
+      rawBuf = Buffer.from(payloadOrBuffer.buffer, payloadOrBuffer.byteOffset, payloadOrBuffer.byteLength);
+    } else if (typeof payloadOrBuffer === 'string' && payloadOrBuffer.length > 0 && payloadOrBuffer.length <= 16384) {
+      rawBuf = Buffer.from(payloadOrBuffer, 'base64');
+    } else {
       return false;
     }
+    if (!rawBuf || rawBuf.length === 0 || rawBuf.length > 8192) return false;
+    ensureOutboundPacerRunning();
+    outboundPacer.enqueue(rawBuf);
+    // Immediate drain attempt so fresh frames incur 0ms extra timer wait
+    outboundPacer.tick(Date.now());
+    return true;
   }
+  sendOutboundMulawToTwilio.recordMultiTabDrop = () => { outboundMultiTabDrops += 1; };
 
   async function stopCallCleanup() {
     if (hasCallCleanedUp) return;
     hasCallCleanedUp = true;
     telecomDgEpoch += 1;
+    if (outboundPacerInterval) {
+      clearInterval(outboundPacerInterval);
+      outboundPacerInterval = null;
+    }
+    outboundPacer.reset();
     if (telecomDgReconnectTimer) {
       clearTimeout(telecomDgReconnectTimer);
       telecomDgReconnectTimer = null;
@@ -6530,10 +6595,14 @@ telecomWss.on('connection', (ws, req) => {
     if (targetRoom && targetRoom.sendTelecomAudio === sendOutboundMulawToTwilio) {
       targetRoom.sendTelecomAudio = null;
       targetRoom.telecomStreamSid = null;
+      targetRoom.activeTelecomMicWs = null;
+      targetRoom.activeTelecomMicLastMs = 0;
     }
     if (activeRoom && activeRoom.sendTelecomAudio === sendOutboundMulawToTwilio) {
       activeRoom.sendTelecomAudio = null;
       activeRoom.telecomStreamSid = null;
+      activeRoom.activeTelecomMicWs = null;
+      activeRoom.activeTelecomMicLastMs = 0;
     }
     if (meterInterval) {
       clearInterval(meterInterval);
@@ -7287,8 +7356,23 @@ wss.on('connection', async (ws, req) => {
     let specSessionMinutesDeducted = 0;
     let specLastAudioTickTime = 0;
 
-    ws.on('message', async (msg) => {
+    ws.on('message', async (msg, isBinary) => {
       try {
+        // Fast path: raw binary 8kHz G.711 mulaw browser-to-recruiter voice uplink (0 JSON/base64 overhead)
+        if (isBinary) {
+          if (room && Buffer.isBuffer(msg) && msg.length > 0 && msg.length <= 4096) {
+            const isOwner = !room.userId || (check.user && check.user.id === room.userId);
+            const sendAudio = (typeof room.sendTelecomAudio === 'function') ? room.sendTelecomAudio : getRoomSendTelecomAudio(roomId);
+            if (isOwner && typeof sendAudio === 'function') {
+              if (canSocketSendTelecomAudio(room, ws, false)) {
+                sendAudio(msg);
+              } else if (typeof sendAudio.recordMultiTabDrop === 'function') {
+                sendAudio.recordMultiTabDrop();
+              }
+            }
+          }
+          return;
+        }
         const parsed = JSON.parse(msg.toString());
         if (parsed.type === 'audio_active_tick') {
           // If telecom media stream is already actively metering this room, let telecom-stream handle it
@@ -7491,12 +7575,24 @@ wss.on('connection', async (ws, req) => {
             }
           });
         }
+        if (parsed.type === 'telecom_claim_mic' && room) {
+          const isOwner = !room.userId || (check.user && check.user.id === room.userId);
+          if (isOwner) {
+            canSocketSendTelecomAudio(room, ws, true);
+            console.log(`[Telecom Mic Lock] Room "${roomId}" claimed by spectator ${ws.spectatorId} (sampleRate=${parsed.sampleRate || 'unknown'}Hz)`);
+          }
+          return;
+        }
         if (parsed.type === 'telecom_outbound_audio' && room && typeof parsed.payload === 'string') {
-          // Bidirectional browser-to-recruiter voice: strictly owner-only, bypasses Deepgram completely ($0 extra Twilio cost)
+          // Bidirectional browser-to-recruiter voice (legacy JSON fallback): strictly owner-only & single-sender locked
           const isOwner = !room.userId || (check.user && check.user.id === room.userId);
           const sendAudio = (typeof room.sendTelecomAudio === 'function') ? room.sendTelecomAudio : getRoomSendTelecomAudio(roomId);
           if (isOwner && typeof sendAudio === 'function') {
-            sendAudio(parsed.payload);
+            if (canSocketSendTelecomAudio(room, ws, false)) {
+              sendAudio(parsed.payload);
+            } else if (typeof sendAudio.recordMultiTabDrop === 'function') {
+              sendAudio.recordMultiTabDrop();
+            }
           }
           return;
         }
@@ -7572,6 +7668,10 @@ wss.on('connection', async (ws, req) => {
 
     ws.on('close', () => {
       room.spectators.delete(ws);
+      if (room.activeTelecomMicWs === ws) {
+        room.activeTelecomMicWs = null;
+        room.activeTelecomMicLastMs = 0;
+      }
       const hasLiveCall = hasActiveTelecomCall(roomId);
 
       if (room.spectators.size === 0 && (!room.hostWs || room.hostWs.readyState !== WebSocket.OPEN)) {
@@ -7931,7 +8031,7 @@ wss.on('connection', async (ws, req) => {
 
     try {
       isGenerating = true;
-      await generateInstantAnswer(questionToAnswer, ws, groq, roomId, null, activeStyle);
+      await generateInstantAnswer(questionToAnswer, ws, groq, roomId, null, activeStyle, false, { isRecruiter: currentCategory === 'recruiter' });
     } catch (err) {
       console.error('[Copilot Auto-Trigger Error]:', err);
     } finally {
@@ -8665,7 +8765,7 @@ wss.on('connection', async (ws, req) => {
         lastAnswerGeneratedTime = Date.now();
         clearRoomSpeechBuffer(roomId);
         if (room) room.currentQuestion = qText;
-        generateInstantAnswer(qText, ws, groq, roomId, parsed.guidance, parsed.style);
+        generateInstantAnswer(qText, ws, groq, roomId, parsed.guidance, parsed.style, false, { isRecruiter: currentCategory === 'recruiter' });
       }
     } catch (e) {
       console.warn('[WS Host Message Handler Exception]:', e.message);
@@ -8957,8 +9057,13 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     }
   }
 
+  const isRecruiterSession = Boolean(
+    options.isRecruiter === true ||
+    (roomId && String(roomId).startsWith('recruiter_')) ||
+    (room && room.category === 'recruiter')
+  );
   const profileQuality = validateResumeQuality(activeCompressedProfile || activeContext);
-  if (!profileQuality.isValid) {
+  if (!profileQuality.isValid && !isRecruiterSession) {
     console.log(`[Resume Gate] Blocked answer generation for room "${roomId}" — no valid resume/quick profile saved.`);
     broadcast({
       type: 'resume_required',
@@ -8981,7 +9086,9 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     language: spokenCodeLang
   });
 
-  const rawOptimizedContext = getOptimizedCandidateContext(activeContext, activeTargetRole, activeCompressedProfile);
+  const rawOptimizedContext = (!profileQuality.isValid && isRecruiterSession)
+    ? 'No personal resume uploaded yet. Answer directly, naturally, and concisely in first person for a live recruiter phone screen without inventing specific employer names, exact dates, or fake metrics.'
+    : getOptimizedCandidateContext(activeContext, activeTargetRole, activeCompressedProfile);
   const profileCompanyNames = extractProfileCompanyNames(`${activeCompressedProfile}\n${activeContext}`);
   const allowCompanyNames = shouldIncludeCompanyNames(question, profileCompanyNames);
   const optimizedContext = allowCompanyNames
@@ -9854,6 +9961,136 @@ function buildTwilioMediaFrame(streamSid, base64Payload) {
   };
 }
 
+/**
+ * Single-sender mic lock for bidirectional browser-to-recruiter voice.
+ * Prevents multiple open tabs/devices on the same account from interleaving audio into
+ * Twilio's single 8kHz FIFO (which stretches voice to 0.5x/0.25x and creates multi-second lag).
+ */
+function canSocketSendTelecomAudio(room, ws, claimExplicit = false, nowMs = Date.now()) {
+  if (!room || !ws) return false;
+  if (claimExplicit) {
+    room.activeTelecomMicWs = ws;
+    room.activeTelecomMicLastMs = nowMs;
+    return true;
+  }
+  const current = room.activeTelecomMicWs;
+  const currentOpen = current && current.readyState === WebSocket.OPEN;
+  const isStale = !currentOpen || (nowMs - (room.activeTelecomMicLastMs || 0) > 1500);
+  if (!current || current === ws || isStale) {
+    room.activeTelecomMicWs = ws;
+    room.activeTelecomMicLastMs = nowMs;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Real-time server-side 20ms outbound pacer + bounded jitter buffer for Twilio Bidirectional Streams.
+ * Guarantees strictly 1.0x real-time (8,000 bytes/sec, 160-byte 20ms frames) and trims TCP bursts
+ * immediately so Twilio's FIFO can never accumulate multi-second lag.
+ */
+function createTwilioOutboundPacer({
+  sendFrame,
+  sendClear = () => {},
+  getBufferedAmount = () => 0,
+  maxBufferBytes = 1280,
+  targetTrimBytes = 320,
+  frameBytes = 160,
+  socketBackpressureCap = 4096
+}) {
+  const RING_SIZE = 4096;
+  const RING_MASK = RING_SIZE - 1;
+  const ring = new Uint8Array(RING_SIZE);
+  const outChunk = Buffer.allocUnsafe(frameBytes);
+  let writePos = 0;
+  let readPos = 0;
+  let nextDueMs = 0;
+  let backpressureStartedMs = 0;
+  let stats = { rxBytes: 0, txFrames: 0, trimmedBytes: 0, backpressureDrops: 0, clearCount: 0 };
+
+  function available() {
+    return (writePos - readPos) & RING_MASK;
+  }
+
+  function reset() {
+    writePos = 0;
+    readPos = 0;
+    nextDueMs = 0;
+    backpressureStartedMs = 0;
+  }
+
+  function enqueue(chunkBuf) {
+    if (!chunkBuf || !chunkBuf.length) return;
+    const n = chunkBuf.length;
+    stats.rxBytes += n;
+    for (let i = 0; i < n; i++) {
+      ring[writePos] = chunkBuf[i];
+      writePos = (writePos + 1) & RING_MASK;
+      if (writePos === readPos) {
+        readPos = (readPos + 1) & RING_MASK;
+        stats.trimmedBytes += 1;
+      }
+    }
+    const avail = available();
+    if (avail > maxBufferBytes) {
+      const drop = avail - targetTrimBytes;
+      readPos = (readPos + drop) & RING_MASK;
+      stats.trimmedBytes += drop;
+    }
+  }
+
+  function tick(nowMs = Date.now()) {
+    const buffered = getBufferedAmount();
+    if (buffered > socketBackpressureCap) {
+      stats.backpressureDrops += 1;
+      if (!backpressureStartedMs) backpressureStartedMs = nowMs;
+      const avail = available();
+      if (avail > targetTrimBytes) {
+        const drop = avail - targetTrimBytes;
+        readPos = (readPos + drop) & RING_MASK;
+        stats.trimmedBytes += drop;
+      }
+      return 0;
+    }
+    if (backpressureStartedMs) {
+      const stalledMs = nowMs - backpressureStartedMs;
+      backpressureStartedMs = 0;
+      if (stalledMs >= 300) {
+        sendClear();
+        stats.clearCount += 1;
+      }
+    }
+    if (available() < frameBytes) {
+      nextDueMs = 0;
+      return 0;
+    }
+    if (nextDueMs === 0 || (nowMs - nextDueMs) > 120) {
+      nextDueMs = nowMs;
+    }
+    let sent = 0;
+    while (sent < 2 && available() >= frameBytes && nowMs >= nextDueMs) {
+      for (let i = 0; i < frameBytes; i++) {
+        outChunk[i] = ring[readPos];
+        readPos = (readPos + 1) & RING_MASK;
+      }
+      if (sendFrame(outChunk.toString('base64'))) {
+        stats.txFrames += 1;
+        sent += 1;
+      }
+      nextDueMs += 20;
+    }
+    return sent;
+  }
+
+  function consumeWindowStats() {
+    const snap = { ...stats };
+    stats = { rxBytes: 0, txFrames: 0, trimmedBytes: 0, backpressureDrops: 0, clearCount: 0 };
+    return snap;
+  }
+
+  return { enqueue, tick, available, reset, consumeWindowStats };
+}
+
 module.exports = {
   app,
   server,
@@ -9861,6 +10098,8 @@ module.exports = {
   getEphemeralSupabaseAuthClient,
   isValidUuid,
   buildTwilioMediaFrame,
+  canSocketSendTelecomAudio,
+  createTwilioOutboundPacer,
   listAllSupabaseUsers,
   findSupabaseUserByEmail,
   verifySubscriberEligibility,

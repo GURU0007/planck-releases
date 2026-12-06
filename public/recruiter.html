@@ -633,8 +633,8 @@
         </button>
       </div>
 
-      <div id="recruiterResumeGateBanner" class="hidden rounded-xl bg-amber-950/50 border border-amber-600/50 px-3 py-2 text-[11px] text-amber-200 leading-relaxed">
-        <strong class="text-amber-300">One-time setup required:</strong> Upload your resume, paste key points, or fill Quick Profile once so Planck answers recruiter calls accurately.
+      <div id="recruiterResumeGateBanner" class="hidden rounded-xl bg-indigo-950/50 border border-indigo-500/40 px-3 py-2 text-[11px] text-indigo-200 leading-relaxed">
+        <strong class="text-indigo-300">Quick Optional Setup:</strong> Upload your resume or fill Quick Profile once for tailored recruiter answers &mdash; or tap <strong>Skip for Now</strong> to take sudden recruiter calls immediately.
       </div>
 
       <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
@@ -672,11 +672,16 @@
         <textarea id="recJobDescriptionInput" rows="3" placeholder="Paste the job description for this call (Planck highlights matching skills without inventing missing ones)..." class="w-full mt-2 bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"></textarea>
       </details>
 
-      <div class="flex items-center justify-between pt-1">
-        <span id="recResumeStatus" class="text-xs text-emerald-400 font-medium"></span>
-        <button id="saveResumeBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-xl text-xs transition shadow-md cursor-pointer">
-          Save to Account
-        </button>
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <span id="recResumeStatus" class="text-xs text-emerald-400 font-medium truncate"></span>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="skipResumeModalBtn" onclick="dismissRecruiterResumePrompt()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white font-semibold px-3 py-2 rounded-xl text-xs transition cursor-pointer">
+            Skip for Now
+          </button>
+          <button id="saveResumeBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-xl text-xs transition shadow-md cursor-pointer">
+            Save to Account
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -1466,7 +1471,26 @@
     }
     window.triggerRecruiterResumeOcr = triggerRecruiterResumeOcr;
 
-    async function loadRecruiterAccountContext() {
+    function getRecruiterResumePromptKey() {
+      try {
+        const u = window.PlanckAuth ? window.PlanckAuth.getUser() : null;
+        return `planck_recruiter_resume_prompted_${u?.id || 'guest'}`;
+      } catch (e) {
+        return 'planck_recruiter_resume_prompted_guest';
+      }
+    }
+
+    function markRecruiterResumePrompted() {
+      try { localStorage.setItem(getRecruiterResumePromptKey(), '1'); } catch (e) {}
+    }
+
+    function dismissRecruiterResumePrompt() {
+      markRecruiterResumePrompted();
+      if (resumeModal) resumeModal.classList.add('hidden');
+    }
+    window.dismissRecruiterResumePrompt = dismissRecruiterResumePrompt;
+
+    async function loadRecruiterAccountContext(promptOnFirstVisit = false) {
       if (!window.PlanckResumeHelper) return null;
       try {
         const d = await window.PlanckResumeHelper.fetchAccountContext(roomId);
@@ -1482,15 +1506,27 @@
             if (document.getElementById('recQuickStack')) document.getElementById('recQuickStack').value = qp.techStack || '';
             if (document.getElementById('recQuickHighlights')) document.getElementById('recQuickHighlights').value = qp.highlights || '';
           }
+          // First visit only: softly prompt once to upload resume/quick-fill, but never hard-block sudden recruiter calls
+          if (promptOnFirstVisit && !d.hasValidResume) {
+            let alreadyPrompted = false;
+            try { alreadyPrompted = localStorage.getItem(getRecruiterResumePromptKey()) === '1'; } catch (e) {}
+            const isIncomingVisible = incomingCallModal && !incomingCallModal.classList.contains('hidden');
+            if (!alreadyPrompted && !activeCallControlId && !isIncomingVisible) {
+              markRecruiterResumePrompted();
+              const banner = document.getElementById('recruiterResumeGateBanner');
+              if (banner) banner.classList.remove('hidden');
+              if (resumeModal) resumeModal.classList.remove('hidden');
+            }
+          }
         }
         return d;
       } catch (e) { return null; }
     }
 
     if (openResumeModalBtn) openResumeModalBtn.onclick = () => openResumeModal(false);
-    if (closeResumeModalBtn) closeResumeModalBtn.onclick = () => resumeModal.classList.add('hidden');
+    if (closeResumeModalBtn) closeResumeModalBtn.onclick = () => dismissRecruiterResumePrompt();
 
-    loadRecruiterAccountContext();
+    loadRecruiterAccountContext(true);
 
     if (saveResumeBtn) {
       saveResumeBtn.onclick = async () => {
@@ -1530,6 +1566,7 @@
         try {
           const { ok, data } = await window.PlanckResumeHelper.saveAccountContext(payload);
           if (ok) {
+            markRecruiterResumePrompted();
             if (resumeTextarea && data.context) resumeTextarea.value = data.context;
             if (statusEl) { statusEl.className = 'text-xs text-emerald-400 font-medium'; statusEl.textContent = '✓ Saved permanently to your account!'; }
             setTimeout(() => { resumeModal.classList.add('hidden'); saveResumeBtn.disabled = false; }, 700);
@@ -1841,7 +1878,9 @@
         try { await livePlaybackAudioCtx.resume(); } catch (e) {}
       }
       if (!isBrowserCallMicActive) {
-        await startBrowserVoiceReturn();
+        await startBrowserVoiceReturn(true);
+      } else {
+        claimTelecomMicOwnership();
       }
       updateResumeAudioBannerVisibility();
     }
@@ -1916,7 +1955,7 @@
       }
       if (!telecomWorkletReadyPromise) {
         telecomWorkletReadyPromise = livePlaybackAudioCtx.audioWorklet
-          .addModule('/telecom-audio-worklet.js?v=1')
+          .addModule('/telecom-audio-worklet.js?v=2')
           .then(() => {
             if (!telecomPlaybackNode && livePlaybackAudioCtx) {
               telecomPlaybackNode = new AudioWorkletNode(livePlaybackAudioCtx, 'telecom-playback-processor', {
@@ -2052,16 +2091,31 @@
       return btoa(binStr);
     }
 
+    function claimTelecomMicOwnership() {
+      if (!socket || socket.readyState !== WebSocket.OPEN) return;
+      try {
+        socket.send(JSON.stringify({
+          type: 'telecom_claim_mic',
+          sampleRate: livePlaybackAudioCtx ? livePlaybackAudioCtx.sampleRate : 0
+        }));
+      } catch (e) {}
+    }
+
     function sendBrowserMulawPacket(bytes) {
       if (!isBrowserCallMicActive || isBrowserCallMicMuted) return;
       if (!socket || socket.readyState !== WebSocket.OPEN) return;
-      // Backpressure guard: drop stale uplink frames if mobile network stalls (>32KB queued)
-      if (socket.bufferedAmount > 32768) return;
+      // Tight backpressure guard: drop stale uplink frames if mobile network stalls (>4KB ~200ms queued)
+      if (socket.bufferedAmount > 4096) return;
       try {
-        socket.send(JSON.stringify({
-          type: 'telecom_outbound_audio',
-          payload: encodeUint8ToBase64(bytes)
-        }));
+        if (bytes instanceof Uint8Array) {
+          // Fast path: raw binary 8kHz G.711 mulaw frame (0 JSON/base64 overhead, 40% less mobile bandwidth)
+          socket.send(bytes);
+        } else {
+          socket.send(JSON.stringify({
+            type: 'telecom_outbound_audio',
+            payload: encodeUint8ToBase64(bytes)
+          }));
+        }
       } catch (sendErr) {}
     }
 
@@ -2078,8 +2132,12 @@
       return (~(sign | (exponent << 4) | mantissa)) & 0xFF;
     }
 
-    async function startBrowserVoiceReturn() {
-      if (isBrowserCallMicActive || isBrowserCallMicStarting || isOutboundCellBridgeCall) return;
+    async function startBrowserVoiceReturn(claimMic = false) {
+      if (isBrowserCallMicActive) {
+        if (claimMic) claimTelecomMicOwnership();
+        return;
+      }
+      if (isBrowserCallMicStarting || isOutboundCellBridgeCall) return;
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         if (typeof window.showStealthToast === 'function') {
           window.showStealthToast('Browser mic unavailable over non-HTTPS connection — recruiter cannot hear you.', 'warn', 4500);
@@ -2099,6 +2157,7 @@
         browserCallMicStream = await navigator.mediaDevices.getUserMedia({
           audio: {
             channelCount: 1,
+            sampleRate: { ideal: livePlaybackAudioCtx.sampleRate || 48000 },
             echoCancellation: true,
             noiseSuppression: true,
             autoGainControl: true
@@ -2126,8 +2185,9 @@
         browserCallMicLpf2.frequency.value = 3400;
         browserCallMicLpf2.Q.value = 1.3066;
 
+        // Near-zero (-100dB inaudible) instead of exact 0 so Android Chromium never optimizes away the mic worklet subgraph
         browserCallMicMuteGain = ctx.createGain();
-        browserCallMicMuteGain.gain.value = 0;
+        browserCallMicMuteGain.gain.value = 0.00001;
 
         browserCallMicSource.connect(browserCallMicHpf);
         browserCallMicHpf.connect(browserCallMicLpf1);
@@ -2147,14 +2207,14 @@
           browserCallMicLpf2.connect(browserCallMicWorklet);
           browserCallMicWorklet.connect(browserCallMicMuteGain);
           browserCallMicMuteGain.connect(ctx.destination);
-          console.log(`[2-Way Browser Voice] AudioWorklet active (input ${ctx.sampleRate}Hz -> 3.4kHz LPF -> 8kHz mulaw, shared AEC AudioContext)`);
+          console.log(`[2-Way Browser Voice] AudioWorklet active (input ${ctx.sampleRate}Hz -> 3.4kHz LPF -> 8kHz mulaw binary 40ms)`);
         } else {
           // Fallback: filtered ScriptProcessorNode(1024)
           const inputRate = ctx.sampleRate || 48000;
           const ratio = inputRate / 8000;
           let phase = 0;
           let prevSample = 0;
-          const frame = new Uint8Array(160);
+          const frame = new Uint8Array(320);
           let frameIdx = 0;
 
           browserCallMicProcessor = ctx.createScriptProcessor(1024, 1, 1);
@@ -2170,8 +2230,8 @@
               const clamped = Math.max(-1, Math.min(1, interpolated));
               const pcm16 = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
               frame[frameIdx++] = linearPcm16ToMulaw(pcm16);
-              if (frameIdx === 160) {
-                sendBrowserMulawPacket(frame);
+              if (frameIdx === 320) {
+                sendBrowserMulawPacket(new Uint8Array(frame));
                 frameIdx = 0;
               }
               phase += ratio;
@@ -2182,11 +2242,12 @@
           browserCallMicLpf2.connect(browserCallMicProcessor);
           browserCallMicProcessor.connect(browserCallMicMuteGain);
           browserCallMicMuteGain.connect(ctx.destination);
-          console.log(`[2-Way Browser Voice] Fallback filtered processor active (${inputRate}Hz -> 3.4kHz LPF -> 8kHz mulaw)`);
+          console.log(`[2-Way Browser Voice] Fallback filtered processor active (${inputRate}Hz -> 3.4kHz LPF -> 8kHz mulaw binary 40ms)`);
         }
 
         isBrowserCallMicActive = true;
         isBrowserCallMicMuted = false;
+        if (claimMic) claimTelecomMicOwnership();
       } catch (err) {
         console.warn('[2-Way Browser Voice Error]:', err?.message || err);
         stopBrowserVoiceReturn();
@@ -2397,7 +2458,7 @@
           startCallTimer(data.callStartTime || Date.now());
         }
         if (!isOutboundCellBridgeCall && !isBrowserCallMicActive) {
-          startBrowserVoiceReturn().finally(() => updateResumeAudioBannerVisibility());
+          startBrowserVoiceReturn(false).finally(() => updateResumeAudioBannerVisibility());
         }
         saveRecruiterStateSnapshot();
       }
@@ -2445,7 +2506,7 @@
             startCallTimer(data.callStartTime || Date.now());
           }
           if (!isOutboundCellBridgeCall && !isBrowserCallMicActive) {
-            startBrowserVoiceReturn().finally(() => updateResumeAudioBannerVisibility());
+            startBrowserVoiceReturn(false).finally(() => updateResumeAudioBannerVisibility());
           }
         }
         const speechBox = document.getElementById('recruiterSpeechBox');
@@ -3341,7 +3402,7 @@
         incomingCallModal.classList.add('hidden');
         setCallActiveUI(true);
         startCallTimer();
-        startBrowserVoiceReturn().finally(() => updateResumeAudioBannerVisibility());
+        startBrowserVoiceReturn(true).finally(() => updateResumeAudioBannerVisibility());
         saveRecruiterStateSnapshot();
         if (activeCallControlId) {
           try {

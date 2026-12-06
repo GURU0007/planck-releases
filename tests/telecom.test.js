@@ -123,17 +123,75 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
 
     const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     assert.ok(serverSrc.includes("parsed.type === 'telecom_outbound_audio'"), 'server.js must relay telecom_outbound_audio back to Twilio');
+    assert.ok(serverSrc.includes('if (isBinary)'), 'server.js must support fast-path binary mulaw uplink frames');
     assert.ok(serverSrc.includes('targetRoom.sendTelecomAudio = sendOutboundMulawToTwilio'), 'server.js must attach return stream writer to room');
-    assert.ok(serverSrc.includes('bufferedAmount < 32768') && serverSrc.includes('ws.bufferedAmount > 32768'), 'server.js must enforce real-time WebSocket backpressure caps for audio frames');
+    assert.ok(serverSrc.includes('bufferedAmount < 32768') && serverSrc.includes('socketBackpressureCap: 4096'), 'server.js must enforce tight real-time WebSocket backpressure caps for audio frames');
 
     // 4. Verify Telephony DSP Pipeline: AudioWorklet jitter buffer + 3.4kHz anti-aliasing LPF + shared AEC AudioContext
     const workletSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'telecom-audio-worklet.js'), 'utf8');
     assert.ok(workletSrc.includes("registerProcessor('telecom-playback-processor'"), 'AudioWorklet must register jitter-buffered playback processor');
     assert.ok(workletSrc.includes("registerProcessor('telecom-mic-processor'"), 'AudioWorklet must register off-main-thread mic mulaw encoder');
     assert.ok(workletSrc.includes('PREBUFFER_SAMPLES = 480'), 'Playback worklet must use a 60ms jitter pre-buffer');
-    assert.ok(recruiterHtml.includes('/telecom-audio-worklet.js'), 'recruiter.html must load telecom-audio-worklet.js');
+    assert.ok(workletSrc.includes('this.FRAME_BYTES = 320'), 'Mic worklet must pack 40ms (320-byte) frames for low-overhead binary WS uplink');
+    assert.ok(recruiterHtml.includes('/telecom-audio-worklet.js?v=2'), 'recruiter.html must load latest telecom-audio-worklet.js');
+    assert.ok(recruiterHtml.includes('socket.bufferedAmount > 4096'), 'recruiter.html must enforce tight 4KB uplink backpressure cap');
     assert.ok(recruiterHtml.includes('browserCallMicLpf1.frequency.value = 3400'), 'Mic chain must apply 3.4kHz anti-aliasing low-pass filter before 8kHz downsampling');
     assert.ok(recruiterHtml.includes('telecomPlaybackFilter.frequency.value = 3500'), 'Playback chain must apply 3.5kHz anti-imaging filter');
+  });
+
+  await t.test('Server-Side Twilio Outbound Pacer & Single-Sender Mic Lock: prevents 0.25x multi-tab stretch and 5s backlog', () => {
+    const {
+      createTwilioOutboundPacer,
+      canSocketSendTelecomAudio
+    } = require('../server.js');
+    const WebSocket = require('ws');
+
+    // 1. Single-sender lock blocks duplicate tabs/devices from interleaving into Twilio FIFO
+    const room = {};
+    const phoneWs = { readyState: WebSocket.OPEN, id: 'phone' };
+    const laptopWs = { readyState: WebSocket.OPEN, id: 'laptop' };
+
+    assert.equal(canSocketSendTelecomAudio(room, phoneWs, true, 1000), true, 'Phone explicitly claiming mic must succeed');
+    assert.equal(canSocketSendTelecomAudio(room, laptopWs, false, 1100), false, 'Second open tab must be blocked from flooding Twilio FIFO');
+    assert.equal(canSocketSendTelecomAudio(room, phoneWs, false, 1200), true, 'Current owner must continue sending');
+    assert.equal(canSocketSendTelecomAudio(room, laptopWs, false, 3000), true, 'Failover to second tab must work if first tab goes silent >1.5s');
+
+    // 2. Pacer strictly slices 40ms (320B) binary chunks into uniform 20ms (160B) Twilio frames and trims huge bursts
+    const sentFrames = [];
+    let clearCount = 0;
+    let fakeBufferedAmount = 0;
+
+    const pacer = createTwilioOutboundPacer({
+      sendFrame: (b64) => { sentFrames.push(Buffer.from(b64, 'base64')); return true; },
+      sendClear: () => { clearCount += 1; },
+      getBufferedAmount: () => fakeBufferedAmount,
+      maxBufferBytes: 1280,
+      targetTrimBytes: 320,
+      frameBytes: 160,
+      socketBackpressureCap: 4096
+    });
+
+    // Enqueue a massive 2.4-second stale TCP burst (19,200 bytes) — must trim immediately to 320B (40ms)
+    const burst = Buffer.alloc(3200, 0xAA);
+    pacer.enqueue(burst);
+    assert.equal(pacer.available(), 320, 'Burst exceeding 160ms cap must immediately trim back to 40ms (320 bytes)');
+
+    // Drain strictly at 20ms cadence: t=1000 sends 1st 160B frame, t=1010 sends 0, t=1020 sends 2nd 160B frame
+    assert.equal(pacer.tick(1000), 1);
+    assert.equal(sentFrames[0].length, 160);
+    assert.equal(pacer.tick(1010), 0, 'Must not send second frame before 20ms pacing interval');
+    assert.equal(pacer.tick(1020), 1);
+    assert.equal(sentFrames.length, 2);
+    assert.equal(pacer.available(), 0);
+
+    // Backpressure stall >= 300ms must drop & emit Twilio clear once recovered
+    fakeBufferedAmount = 8192;
+    pacer.enqueue(Buffer.alloc(320, 0xBB));
+    assert.equal(pacer.tick(2000), 0, 'Must pause sending while Twilio WS bufferedAmount exceeds 4KB');
+    assert.equal(pacer.tick(2350), 0);
+    fakeBufferedAmount = 0;
+    assert.equal(pacer.tick(2400), 1, 'Must resume sending when backpressure clears');
+    assert.equal(clearCount, 1, 'Must send Twilio clear event after >=300ms TCP backpressure stall to flush stale FIFO');
   });
 
   await t.test('Active Call State Persistence Across Browser Refresh (Mobile & Web)', () => {
