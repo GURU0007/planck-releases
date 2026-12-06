@@ -875,11 +875,30 @@
     let timeComplexity = '';
     let spaceComplexity = '';
     if (complexity) {
-      const timeMatch = complexity.match(/(?:Time(?:\s*Complexity)?|Time)\s*:\s*([^\n]+)/i);
-      if (timeMatch) timeComplexity = timeMatch[1].replace(/^[-*•]\s*/, '').trim();
-      const spaceMatch = complexity.match(/(?:Space(?:\s*Complexity)?|Space)\s*:\s*([^\n]+)/i);
-      if (spaceMatch) spaceComplexity = spaceMatch[1].replace(/^[-*•]\s*/, '').trim();
+      const timeMatch = complexity.match(/(?:\*\*)?(?:Time(?:\s*Complexity)?|Time)(?:\*\*)?\s*:\s*([^\n]+)/i);
+      if (timeMatch) timeComplexity = timeMatch[1].replace(/\*\*/g, '').replace(/^[-*•:\s]+/, '').trim();
+      const spaceMatch = complexity.match(/(?:\*\*)?(?:Space(?:\s*Complexity)?|Space)(?:\*\*)?\s*:\s*([^\n]+)/i);
+      if (spaceMatch) spaceComplexity = spaceMatch[1].replace(/\*\*/g, '').replace(/^[-*•:\s]+/, '').trim();
     }
+
+    function splitComplexity(raw) {
+      const cleaned = String(raw || '')
+        .replace(/\*\*/g, '')
+        .replace(/`/g, '')
+        .replace(/^[-*•:\s]+/, '')
+        .trim();
+      if (!cleaned) return { bigO: '', note: '' };
+      const m = cleaned.match(/^(O\([^)]+\)|Θ\([^)]+\)|Ω\([^)]+\))\s*(?:[–—\-:,]\s*)?(.*)$/i);
+      if (m) return { bigO: m[1].trim(), note: (m[2] || '').trim() };
+      const parts = cleaned.split(/\s*[–—\-]\s*/);
+      return {
+        bigO: parts[0].trim().slice(0, 28),
+        note: parts.slice(1).join(' - ').trim()
+      };
+    }
+
+    const timeInfo = splitComplexity(timeComplexity);
+    const spaceInfo = splitComplexity(spaceComplexity);
 
     // 4. Extract Edge Cases
     const edgeMatch = rawText.match(/(?:###\s*KEY EDGE CASES[^\n]*|Edge Cases[^\n]*)([\s\S]*?)$/i);
@@ -894,41 +913,41 @@
 
     let html = '';
 
-    // Spoken Script Section
+    // Compact Spoken Script Banner (minimal vertical footprint above code)
     if (spokenScript) {
+      const cleanSpoken = spokenScript
+        .replace(/\*\*/g, '')
+        .replace(/^\s*[-*•]\s*/gm, '')
+        .replace(/^["'“]+|["'”]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
       html += `
-        <div class="p-4 bg-indigo-950/60 border border-indigo-500/40 rounded-2xl shadow-lg">
-          <div class="flex items-center gap-2 text-xs font-bold text-indigo-300 uppercase tracking-wider mb-2">
-            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-400">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-            </span>
-            <span>Spoken Script (Say this aloud to interviewer)</span>
+        <div class="px-3 py-2 bg-indigo-950/50 border border-indigo-500/35 rounded-xl">
+          <div class="flex items-center gap-1.5 text-[10px] font-bold text-indigo-300 uppercase tracking-wider mb-0.5">
+            <svg class="w-3 h-3 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            <span>Say Aloud</span>
           </div>
-          <p class="text-xs sm:text-sm text-slate-100 font-medium leading-relaxed">${escapeHtml(spokenScript)}</p>
+          <p class="text-xs text-slate-100 font-normal leading-snug">${escapeHtml(cleanSpoken)}</p>
         </div>
       `;
     }
 
-    // Time & Space Complexity Cards Rendered Separately Above Code
-    if (timeComplexity || spaceComplexity) {
+    // Ultra-Compact Inline Time & Space Complexity Bar (single row, never crowds code)
+    if (timeInfo.bigO || spaceInfo.bigO) {
       html += `
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 my-1">
-          ${timeComplexity ? `
-            <div class="px-3.5 py-2.5 rounded-xl bg-amber-950/70 border border-amber-500/50 flex items-center justify-between shadow-sm">
-              <span class="text-amber-400 font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 shrink-0">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                <span>Time Complexity</span>
-              </span>
-              <span class="font-mono text-xs font-bold text-amber-200">${escapeHtml(timeComplexity)}</span>
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+          ${timeInfo.bigO ? `
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-950/60 border border-amber-500/40 max-w-full" title="${escapeHtml(timeInfo.note ? timeInfo.bigO + ' — ' + timeInfo.note : timeInfo.bigO)}">
+              <span class="text-amber-400 font-bold text-[10px] uppercase tracking-wide shrink-0">Time</span>
+              <span class="font-mono font-bold text-amber-200 shrink-0">${escapeHtml(timeInfo.bigO)}</span>
+              ${timeInfo.note ? `<span class="text-amber-200/75 truncate max-w-[200px] sm:max-w-[280px]">· ${escapeHtml(timeInfo.note)}</span>` : ''}
             </div>
           ` : ''}
-          ${spaceComplexity ? `
-            <div class="px-3.5 py-2.5 rounded-xl bg-emerald-950/70 border border-emerald-500/50 flex items-center justify-between shadow-sm">
-              <span class="text-emerald-400 font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 shrink-0">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-                <span>Space Complexity</span>
-              </span>
-              <span class="font-mono text-xs font-bold text-emerald-200">${escapeHtml(spaceComplexity)}</span>
+          ${spaceInfo.bigO ? `
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-950/60 border border-emerald-500/40 max-w-full" title="${escapeHtml(spaceInfo.note ? spaceInfo.bigO + ' — ' + spaceInfo.note : spaceInfo.bigO)}">
+              <span class="text-emerald-400 font-bold text-[10px] uppercase tracking-wide shrink-0">Space</span>
+              <span class="font-mono font-bold text-emerald-200 shrink-0">${escapeHtml(spaceInfo.bigO)}</span>
+              ${spaceInfo.note ? `<span class="text-emerald-200/75 truncate max-w-[200px] sm:max-w-[280px]">· ${escapeHtml(spaceInfo.note)}</span>` : ''}
             </div>
           ` : ''}
         </div>
@@ -942,31 +961,31 @@
       const displayedCode = activeCodeMode === 'pure' ? currentPureCode : currentCodeWithComments;
 
       html += `
-        <div class="rounded-2xl border border-slate-800 bg-slate-950 overflow-hidden shadow-xl">
-          <div class="flex items-center justify-between px-3 sm:px-4 py-2.5 bg-slate-900 border-b border-slate-800 text-xs font-mono flex-wrap gap-2">
-            <div class="flex items-center gap-2 text-indigo-300 font-bold">
-              <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        <div class="rounded-xl border border-slate-800 bg-slate-950 overflow-hidden shadow-xl">
+          <div class="flex items-center justify-between px-3 py-1.5 bg-slate-900 border-b border-slate-800 text-xs font-mono flex-wrap gap-2">
+            <div class="flex items-center gap-1.5 text-indigo-300 font-bold">
+              <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
               <span>Solution (${escapeHtml(lang)})</span>
             </div>
 
             <!-- Code Mode Toggle: Only Code vs With Comments -->
             <div class="flex items-center gap-2">
               <div class="inline-flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[11px] font-sans">
-                <button type="button" id="codeModePureBtn" onclick="window.PlanckCodeSnapper.toggleCommentMode('pure')" class="px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer ${activeCodeMode === 'pure' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}">
+                <button type="button" id="codeModePureBtn" data-code-mode-pure onclick="window.PlanckCodeSnapper.toggleCommentMode('pure')" class="px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer ${activeCodeMode === 'pure' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}">
                   Only Code
                 </button>
-                <button type="button" id="codeModeCommentsBtn" onclick="window.PlanckCodeSnapper.toggleCommentMode('comments')" class="px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer ${activeCodeMode === 'comments' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}">
+                <button type="button" id="codeModeCommentsBtn" data-code-mode-comments onclick="window.PlanckCodeSnapper.toggleCommentMode('comments')" class="px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer ${activeCodeMode === 'comments' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}">
                   With Comments
                 </button>
               </div>
 
               <button onclick="window.PlanckCodeSnapper.copyCode()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition text-[11px] font-sans font-semibold flex items-center gap-1.5 cursor-pointer" title="Copy active code to clipboard">
                 <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                <span id="innerCopyBtnText">Copy</span>
+                <span id="innerCopyBtnText" data-code-copy-label>Copy</span>
               </button>
             </div>
           </div>
-          <pre id="codeSnippetBox" class="p-4 font-mono text-[11px] sm:text-xs text-emerald-300 overflow-x-auto whitespace-pre leading-relaxed select-text font-normal"><code id="codeSnippetCode">${escapeHtml(displayedCode)}</code></pre>
+          <pre id="codeSnippetBox" class="p-3 font-mono text-[11px] sm:text-xs text-emerald-300 overflow-x-auto whitespace-pre leading-relaxed select-text font-normal"><code id="codeSnippetCode" data-code-snippet-code>${escapeHtml(displayedCode)}</code></pre>
         </div>
       `;
     }
@@ -1092,13 +1111,15 @@
       outFormatted.innerHTML = parseCodeSolutionMarkdown(rawSolutionMarkdown, lang);
     }
 
-    // Feed solution directly into Main Live Teleprompter & start auto-scroll
+    // Feed solution into persistent Code tab (never wiped by follow-up spoken answers)
     const qaAnswerContent = document.getElementById('qaAnswerContent');
     const questionCardLabel = document.getElementById('questionCardLabel');
     const qaLiveSpeechText = document.getElementById('qaLiveSpeechText');
     const qaAnswerStatusBadge = document.getElementById('qaAnswerStatusBadge');
 
-    if (qaAnswerContent) {
+    if (typeof window.setLiveCodeTabSolution === 'function') {
+      window.setLiveCodeTabSolution(rawSolutionMarkdown, lang, true, true);
+    } else if (qaAnswerContent) {
       qaAnswerContent.innerHTML = parseCodeSolutionMarkdown(rawSolutionMarkdown, lang);
       qaAnswerContent.scrollTop = 0;
     }
@@ -1123,38 +1144,36 @@
 
   function toggleCommentMode(mode) {
     activeCodeMode = mode;
-    const pureBtn = document.getElementById('codeModePureBtn');
-    const commentsBtn = document.getElementById('codeModeCommentsBtn');
-    const codeEl = document.getElementById('codeSnippetCode');
+    const activeCls = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer bg-indigo-600 text-white shadow';
+    const inactiveCls = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer text-slate-400 hover:text-slate-200';
 
-    if (pureBtn && commentsBtn) {
-      if (mode === 'pure') {
-        pureBtn.className = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer bg-indigo-600 text-white shadow';
-        commentsBtn.className = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer text-slate-400 hover:text-slate-200';
-      } else {
-        pureBtn.className = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer text-slate-400 hover:text-slate-200';
-        commentsBtn.className = 'px-2.5 py-0.5 rounded-md font-semibold transition cursor-pointer bg-indigo-600 text-white shadow';
-      }
-    }
+    document.querySelectorAll('[data-code-mode-pure], #codeModePureBtn').forEach((btn) => {
+      btn.className = mode === 'pure' ? activeCls : inactiveCls;
+    });
+    document.querySelectorAll('[data-code-mode-comments], #codeModeCommentsBtn').forEach((btn) => {
+      btn.className = mode === 'comments' ? activeCls : inactiveCls;
+    });
 
-    if (codeEl) {
-      const targetCode = mode === 'pure' ? currentPureCode : currentCodeWithComments;
+    const targetCode = mode === 'pure' ? currentPureCode : currentCodeWithComments;
+    document.querySelectorAll('[data-code-snippet-code], #codeSnippetCode').forEach((codeEl) => {
       codeEl.textContent = targetCode || '';
-    }
+    });
   }
 
   function copyCode() {
     const modal = document.getElementById('planckCodeModal');
-    const targetText = activeCodeMode === 'pure' && currentPureCode ? currentPureCode : (currentCodeWithComments || modal?.querySelector('pre code')?.innerText || document.querySelector('#qaAnswerContent pre code')?.innerText || '');
+    const targetText = activeCodeMode === 'pure' && currentPureCode
+      ? currentPureCode
+      : (currentCodeWithComments || document.querySelector('#qaCodePane pre code')?.innerText || modal?.querySelector('pre code')?.innerText || document.querySelector('#qaAnswerContent pre code')?.innerText || '');
     if (targetText) {
       navigator.clipboard.writeText(targetText);
       const topBtnText = modal?.querySelector('#copyBtnText');
-      const innerBtnText = modal?.querySelector('#innerCopyBtnText') || document.querySelector('#qaAnswerContent #innerCopyBtnText');
+      const innerLabels = document.querySelectorAll('[data-code-copy-label], #innerCopyBtnText');
       if (topBtnText) topBtnText.textContent = 'Copied!';
-      if (innerBtnText) innerBtnText.textContent = '✓ Copied!';
+      innerLabels.forEach((el) => { el.textContent = '✓ Copied!'; });
       setTimeout(() => {
         if (topBtnText) topBtnText.textContent = 'Copy';
-        if (innerBtnText) innerBtnText.textContent = 'Copy';
+        innerLabels.forEach((el) => { el.textContent = 'Copy'; });
       }, 1800);
     }
   }

@@ -42,7 +42,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
   <script src="/resume_helper.js?v=1.0"></script>
   <!-- Code Snapper Engine -->
-  <script src="/code_snapper.js?v=3.3"></script>
+  <script src="/code_snapper.js?v=3.4"></script>
   <!-- Lucide Icons (Local High-Speed Bundle with CDN Fallback) -->
   <script src="/lucide.min.js"></script>
   <script>
@@ -1015,7 +1015,18 @@
         <!-- Hidden status badge for script state compatibility -->
         <span id="qaAnswerStatusBadge" class="hidden">Ready</span>
 
-        <!-- Left: Brevity Toggle (Short vs Deep) -->
+        <!-- Left: Primary View Switcher (Answers vs Persistent Code Tab) -->
+        <div class="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px] font-semibold shrink-0">
+          <button type="button" id="qaViewAnswersTabBtn" onclick="switchAnswerViewTab('answers')" class="px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer" title="Live spoken interview answers">
+            <span>Answers</span>
+          </button>
+          <button type="button" id="qaViewCodeTabBtn" onclick="switchAnswerViewTab('code')" class="px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer" title="Persistent Code tab (preserved across follow-up questions)">
+            <span>💻 Code</span>
+            <span id="qaCodeTabDot" class="hidden w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          </button>
+        </div>
+
+        <!-- Brevity Toggle (Short vs Deep) -->
         <div class="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px] font-semibold shrink-0">
           <button id="brevityConciseBtn" onclick="toggleBrevity('concise')" class="px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer" title="Punchy 50-70 word answer">
             <span>⚡ Short</span>
@@ -1089,6 +1100,16 @@
           </div>
           <p class="text-xs text-center max-w-sm text-slate-400 leading-relaxed font-medium">
             Answers of meaningful, interview-grade depth stream here automatically when the interviewer asks a question.
+          </p>
+        </div>
+      </div>
+
+      <!-- Persistent Code Tab Pane (Preserved across spoken follow-up questions!) -->
+      <div id="qaCodePane" class="hidden flex-1 overflow-y-auto font-sans text-xs sm:text-sm text-slate-100 leading-relaxed pr-1 space-y-2 select-text">
+        <div class="h-full flex flex-col items-center justify-center text-slate-400 space-y-2 py-8">
+          <div class="w-9 h-9 rounded-xl bg-emerald-950/40 border border-emerald-800/40 flex items-center justify-center text-emerald-400 font-mono text-xs font-bold">&lt;/&gt;</div>
+          <p class="text-xs text-center max-w-sm text-slate-400 leading-relaxed font-medium">
+            Generated code solutions (from spoken coding questions or Snap Code) stay pinned here—even when the interviewer asks follow-up questions.
           </p>
         </div>
       </div>
@@ -1337,9 +1358,12 @@
         if (pipLiveSpeechElem && qaLiveSpeechText) {
           pipLiveSpeechElem.innerHTML = qaLiveSpeechText.innerHTML;
         }
-        if (pipAnswerElem && qaAnswerContent) {
-          pipAnswerElem.innerHTML = qaAnswerContent.innerHTML;
-          pipAnswerElem.scrollTop = qaAnswerContent.scrollTop;
+        const activePane = (typeof activeAnswerViewTab !== 'undefined' && activeAnswerViewTab === 'code')
+          ? document.getElementById('qaCodePane')
+          : qaAnswerContent;
+        if (pipAnswerElem && activePane) {
+          pipAnswerElem.innerHTML = activePane.innerHTML;
+          pipAnswerElem.scrollTop = activePane.scrollTop;
         }
         if (pipBadgeElem && qaAnswerStatusBadge) {
           pipBadgeElem.textContent = qaAnswerStatusBadge.textContent;
@@ -1452,7 +1476,55 @@
     let activeAnswerId = null;
     let activeAnswerIsCode = false;
     let activeAnswerLanguage = 'Java';
+    let activeAnswerViewTab = 'answers'; // 'answers' | 'code'
+    let latestSavedCodeSolution = '';
+    let latestSavedCodeLanguage = 'Java';
     let lastReceivedTokenIndex = 0;
+
+    function switchAnswerViewTab(tab) {
+      activeAnswerViewTab = (tab === 'code') ? 'code' : 'answers';
+      const ansPane = document.getElementById('qaAnswerContent');
+      const codePane = document.getElementById('qaCodePane');
+      const ansBtn = document.getElementById('qaViewAnswersTabBtn');
+      const codeBtn = document.getElementById('qaViewCodeTabBtn');
+
+      if (activeAnswerViewTab === 'code') {
+        if (ansPane) ansPane.classList.add('hidden');
+        if (codePane) codePane.classList.remove('hidden');
+        if (codeBtn) codeBtn.className = 'px-2 py-0.5 rounded bg-emerald-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer';
+        if (ansBtn) ansBtn.className = 'px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer';
+      } else {
+        if (codePane) codePane.classList.add('hidden');
+        if (ansPane) ansPane.classList.remove('hidden');
+        if (ansBtn) ansBtn.className = 'px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer';
+        if (codeBtn) codeBtn.className = 'px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer';
+      }
+      syncPiPView();
+    }
+    window.switchAnswerViewTab = switchAnswerViewTab;
+
+    function setLiveCodeTabSolution(rawMarkdown, lang, switchToTab = true, resetScroll = false) {
+      const resolvedLang = lang || latestSavedCodeLanguage || 'Java';
+      latestSavedCodeSolution = rawMarkdown || '';
+      latestSavedCodeLanguage = resolvedLang;
+      const codePane = document.getElementById('qaCodePane');
+      const codeDot = document.getElementById('qaCodeTabDot');
+      if (codePane && rawMarkdown) {
+        if (window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.parseCodeSolutionMarkdown === 'function') {
+          codePane.innerHTML = window.PlanckCodeSnapper.parseCodeSolutionMarkdown(rawMarkdown, resolvedLang);
+        } else {
+          codePane.innerHTML = `<pre class="p-3 bg-slate-950 font-mono text-xs text-emerald-300 rounded-xl whitespace-pre-wrap">${escapeHtml(rawMarkdown)}</pre>`;
+        }
+        if (codeDot) codeDot.classList.remove('hidden');
+      }
+      if (switchToTab) {
+        switchAnswerViewTab('code');
+      }
+      if (resetScroll && codePane) {
+        codePane.scrollTop = 0;
+      }
+    }
+    window.setLiveCodeTabSolution = setLiveCodeTabSolution;
     let currentAnswerStyle = 'bullets';
 
     function setAnswerStyle() {
@@ -1890,13 +1962,8 @@
         if (questionCardLabel) questionCardLabel.textContent = `💻 Coding Solution (${lang})`;
         if (qaLiveSpeechText) qaLiveSpeechText.innerHTML = `<span class="text-emerald-300 font-semibold font-mono">⚡ Problem Solved via Vision in ${lang}</span>`;
         
-        // Render identical rich high-contrast cards (Spoken Script, Complexity, Clean Code, Edge Cases)
-        if (window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.parseCodeSolutionMarkdown === 'function') {
-          qaAnswerContent.innerHTML = window.PlanckCodeSnapper.parseCodeSolutionMarkdown(data.solution, lang);
-        } else {
-          renderFormattedQaAnswer(data.solution);
-        }
-        qaAnswerContent.scrollTop = 0;
+        // Render into persistent Code tab (never wiped by subsequent spoken follow-up questions!)
+        setLiveCodeTabSolution(data.solution, lang, true, true);
         startTeleprompterAutoScroll();
 
         // Also update Code Snapper modal if available
@@ -1935,16 +2002,26 @@
         window._lastAnswerStartAt = Date.now();
         window._lastStartedQuestion = data.question || '';
 
-        // Clean and reset previous response buffer completely & reset scroll
+        // Clean and reset ONLY the active target pane (never wipe persistent #qaCodePane on spoken follow-ups!)
         stopTeleprompterAutoScroll();
-        qaAnswerContent.innerHTML = '';
-        qaAnswerContent.scrollTop = 0;
+        activeAnswerIsCode = Boolean(data.isCodeAnswer);
+        activeAnswerLanguage = data.language || 'Java';
+        if (activeAnswerIsCode) {
+          const codePane = document.getElementById('qaCodePane');
+          if (codePane) {
+            codePane.innerHTML = '<p class="text-xs text-emerald-300 font-mono animate-pulse py-3">⚡ Generating optimal code solution...</p>';
+            codePane.scrollTop = 0;
+          }
+          switchAnswerViewTab('code');
+        } else {
+          qaAnswerContent.innerHTML = '';
+          qaAnswerContent.scrollTop = 0;
+          switchAnswerViewTab('answers');
+        }
         updateScrollProgressBar(0);
         qaStreamer.clear();
 
         // Update Question Card
-        activeAnswerIsCode = Boolean(data.isCodeAnswer);
-        activeAnswerLanguage = data.language || 'Java';
         questionCardLabel.textContent = activeAnswerIsCode ? `💻 Live Coding (${activeAnswerLanguage})` : 'Detected Interviewer Question';
         questionTimestamp.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         qaLiveSpeechText.innerHTML = `"${escapeHtml(data.question)}"`;
@@ -2234,10 +2311,12 @@
         return;
       }
 
-      // Render spoken coding responses using the exact Code Snapper rich card layout
+      // Render spoken coding responses into persistent #qaCodePane using compact Code Snapper rich cards
       const looksLikeCodeSnapper = isCodeAnswer || (/###\s*PRODUCTION CODE/i.test(text) && text.includes('```'));
-      if (looksLikeCodeSnapper && window.PlanckCodeSnapper && typeof window.PlanckCodeSnapper.parseCodeSolutionMarkdown === 'function') {
-        qaAnswerContent.innerHTML = window.PlanckCodeSnapper.parseCodeSolutionMarkdown(text, codeLang || activeAnswerLanguage || 'Java');
+      if (looksLikeCodeSnapper) {
+        const firstCodeDetection = !activeAnswerIsCode;
+        if (firstCodeDetection) activeAnswerIsCode = true;
+        setLiveCodeTabSolution(text, codeLang || activeAnswerLanguage || 'Java', firstCodeDetection, firstCodeDetection);
         syncPiPView();
         return;
       }
@@ -3504,8 +3583,11 @@
     });
 
     qaCopyBtn.addEventListener('click', () => {
-      if (currentAiAnswer) {
-        navigator.clipboard.writeText(currentAiAnswer);
+      const textToCopy = activeAnswerViewTab === 'code'
+        ? (latestSavedCodeSolution || currentAiAnswer)
+        : currentAiAnswer;
+      if (textToCopy) {
+        navigator.clipboard.writeText(textToCopy);
         const orig = qaCopyBtn.innerHTML;
         qaCopyBtn.innerHTML = '<span class="text-emerald-400 font-bold">✓ Copied</span>';
         setTimeout(() => qaCopyBtn.innerHTML = orig, 1800);
