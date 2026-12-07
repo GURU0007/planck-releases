@@ -2,6 +2,7 @@
 module.exports = {
   content: [
     './public/landing.html',
+    './public/reset-password.html',
     './public/auth.js',
     './public/store.js'
   ],

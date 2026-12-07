@@ -964,19 +964,19 @@
 
         <!-- Google OAuth Section (Hidden inside embedded Electron where Google blocks WebView OAuth) -->
         <div id="authGoogleSection" class="mb-4">
-          <button id="authGoogleBtn" type="button" class="w-full py-2.5 px-4 bg-white hover:bg-slate-100 active:scale-[0.99] text-slate-900 font-bold rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-2.5 cursor-pointer border border-white/20">
+          <button id="authGoogleBtn" type="button" style="background:#ffffff;color:#0f172a;border:1px solid rgba(255,255,255,0.28);" class="w-full py-2.5 px-4 bg-white hover:bg-slate-100 active:scale-[0.99] text-slate-900 font-bold rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-2.5 cursor-pointer">
             <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"/>
               <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"/>
               <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"/>
               <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.94 1.19 15.23 0 12 0 7.31 0 3.25 2.69 1.28 6.61l4 3.1C6.23 6.87 8.88 4.76 12 4.76z"/>
             </svg>
-            <span id="authGoogleBtnText">Continue with Google</span>
+            <span id="authGoogleBtnText" style="color:#0f172a;font-weight:700;">Continue with Google</span>
           </button>
-          <div class="relative my-4 flex items-center">
-            <div class="flex-grow border-t border-slate-800"></div>
-            <span class="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">or with email</span>
-            <div class="flex-grow border-t border-slate-800"></div>
+          <div style="display:flex;align-items:center;gap:12px;margin:16px 0 14px;">
+            <div style="flex:1;height:1px;background:rgba(255,255,255,0.16);"></div>
+            <span style="font-size:10px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;white-space:nowrap;">or with email</span>
+            <div style="flex:1;height:1px;background:rgba(255,255,255,0.16);"></div>
           </div>
         </div>
 
