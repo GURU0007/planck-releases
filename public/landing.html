@@ -12,14 +12,15 @@
   <meta property="og:url" content="https://planck-ai.onrender.com/">
   <!-- PWA Manifest & App Meta -->
   <link rel="manifest" href="/manifest.json">
-  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg?v=2">
   <meta name="theme-color" content="#ffffff">
   <meta name="color-scheme" content="light">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <!-- Pre-compiled Tailwind & Light Studio Editorial Styles -->
-  <link rel="stylesheet" href="/landing.css?v=2.3">
+  <link rel="stylesheet" href="/landing.css?v=2.4">
+  <link rel="stylesheet" href="/theme-emerald-light.css?v=1.0">
   <!-- Non-blocking Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,7 +30,7 @@
   <!-- Deferred Slim Icons, Store & Auth -->
   <script defer src="/landing-icons.js?v=1.0"></script>
   <script defer src="/store.js?v=2.0"></script>
-  <script defer src="/auth.js?v=6.0"></script>
+  <script defer src="/auth.js?v=6.1"></script>
 </head>
 <body class="landing-light bg-white text-zinc-950 font-sans antialiased min-h-screen selection:bg-zinc-950 selection:text-white flex flex-col overflow-x-hidden">
 
@@ -107,9 +108,9 @@
           <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-emerald-100 group-hover:translate-x-0.5 transition-transform"></i>
         </button>
 
-        <a href="#developer-console" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-11 rounded-full bg-white hover:bg-emerald-50/60 border border-zinc-200 hover:border-emerald-300 text-zinc-900 hover:text-emerald-950 font-medium text-[13.5px] shadow-[0_1px_2px_rgba(9,9,11,0.05)] transition whitespace-nowrap">
+        <a href="#developer-console" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-11 rounded-full bg-emerald-50/90 hover:bg-emerald-100 border border-emerald-300/90 hover:border-emerald-400 text-emerald-950 font-semibold text-[13.5px] shadow-[0_2px_6px_rgba(5,150,105,0.1)] transition whitespace-nowrap">
           <span>Explore live workspace</span>
-          <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-emerald-600"></i>
+          <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-emerald-700"></i>
         </a>
       </div>
 
@@ -509,10 +510,10 @@
         <div id="bentoCard_voice" class="bento-card lg:col-span-7 rounded-2xl p-6 sm:p-7 flex flex-col justify-between overflow-hidden">
           <div class="mb-6">
             <div class="flex items-center justify-between mb-4">
-              <div class="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
+              <div class="w-9 h-9 rounded-xl bg-brand-gradient flex items-center justify-center text-white shadow-[0_6px_16px_-6px_rgba(5,150,105,0.55)]">
                 <i data-lucide="zap" class="w-4 h-4"></i>
               </div>
-              <span class="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 font-mono text-[10.5px] font-semibold">~290ms TTFT</span>
+              <span class="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono text-[10.5px] font-semibold">~290ms TTFT</span>
             </div>
             <h3 class="text-xl font-semibold text-zinc-950 tracking-[-0.02em] mb-2">
               Natural spoken answers, never essay walls
@@ -522,18 +523,18 @@
             </p>
           </div>
 
-          <div class="rounded-xl bg-zinc-50 border border-zinc-200/80 p-4 space-y-3">
+          <div class="rounded-xl bg-emerald-50/60 border border-emerald-200/80 p-4 space-y-3">
             <div class="flex items-center justify-between text-[10px] font-mono">
-              <span class="text-zinc-600 uppercase tracking-wider flex items-center gap-1.5 font-semibold">
+              <span class="text-emerald-900 uppercase tracking-wider flex items-center gap-1.5 font-semibold">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                 Interviewer Question
               </span>
-              <span class="text-zinc-500">Short &le;70w</span>
+              <span class="px-2 py-0.5 rounded bg-white border border-emerald-200 text-emerald-800 font-semibold">Short &le;70w</span>
             </div>
-            <p class="text-xs text-zinc-600 border-l-2 border-emerald-500 pl-3">
+            <p class="text-xs text-zinc-700 font-medium border-l-2 border-emerald-500 pl-3">
               &ldquo;How do you prevent split brain during network partitions with distributed locks?&rdquo;
             </p>
-            <div class="rounded-lg bg-white border border-zinc-200/90 p-3 text-xs text-zinc-800 leading-relaxed shadow-[0_1px_2px_rgba(9,9,11,0.03)]">
+            <div class="rounded-lg bg-white border border-emerald-200/90 p-3 text-xs text-zinc-800 leading-relaxed shadow-[0_2px_8px_rgba(5,150,105,0.06)]">
               &ldquo;I rely on quorum-based leases in etcd rather than simple Redis locks. When a partition hits, the minority loses its lease and can&rsquo;t renew, while monotonic fencing tokens let storage reject stale writes cleanly.&rdquo;
             </div>
           </div>
@@ -543,10 +544,10 @@
         <div id="bentoCard_hud" class="bento-card hidden lg:flex lg:col-span-5 rounded-2xl p-6 sm:p-7 flex-col justify-between overflow-hidden">
           <div class="mb-6">
             <div class="flex items-center justify-between mb-4">
-              <div class="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
+              <div class="w-9 h-9 rounded-xl bg-brand-gradient flex items-center justify-center text-white shadow-[0_6px_16px_-6px_rgba(5,150,105,0.55)]">
                 <i data-lucide="shield-check" class="w-4 h-4"></i>
               </div>
-              <span class="px-2.5 py-1 rounded-full bg-zinc-100 border border-zinc-200 text-zinc-600 font-mono text-[10.5px]">Win &middot; macOS</span>
+              <span class="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono text-[10.5px] font-semibold">Win &middot; macOS</span>
             </div>
             <h3 class="text-xl font-semibold text-zinc-950 tracking-[-0.02em] mb-2">
               Camera-line desktop HUD
@@ -556,18 +557,18 @@
             </p>
           </div>
 
-          <div class="space-y-2">
-            <div class="flex items-center justify-between rounded-xl bg-zinc-50 border border-zinc-200/80 px-3.5 py-2.5 text-xs">
-              <span class="text-zinc-800 font-medium flex items-center gap-2"><i data-lucide="eye" class="w-3.5 h-3.5 text-zinc-500"></i> Always-on-top pinning</span>
-              <span class="font-mono text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/80">ACTIVE</span>
+          <div class="space-y-2 p-2.5 rounded-xl bg-emerald-50/55 border border-emerald-200/75">
+            <div class="flex items-center justify-between rounded-lg bg-white border border-emerald-100 px-3 py-2 text-xs shadow-2xs">
+              <span class="text-zinc-900 font-medium flex items-center gap-2"><i data-lucide="eye" class="w-3.5 h-3.5 text-emerald-600"></i> Always-on-top pinning</span>
+              <span class="font-mono text-[10px] font-bold text-white bg-emerald-600 px-2 py-0.5 rounded-full">ACTIVE</span>
             </div>
-            <div class="flex items-center justify-between rounded-xl bg-zinc-50 border border-zinc-200/80 px-3.5 py-2.5 text-xs">
-              <span class="text-zinc-800 font-medium flex items-center gap-2"><i data-lucide="layout" class="w-3.5 h-3.5 text-zinc-500"></i> Adjustable opacity</span>
-              <span class="font-mono text-[10px] text-zinc-700 font-medium">40% &ndash; 100%</span>
+            <div class="flex items-center justify-between rounded-lg bg-white border border-emerald-100 px-3 py-2 text-xs shadow-2xs">
+              <span class="text-zinc-900 font-medium flex items-center gap-2"><i data-lucide="layout" class="w-3.5 h-3.5 text-emerald-600"></i> Adjustable opacity</span>
+              <span class="font-mono text-[10px] text-emerald-800 font-semibold">40% &ndash; 100%</span>
             </div>
-            <div class="flex items-center justify-between rounded-xl bg-zinc-50 border border-zinc-200/80 px-3.5 py-2.5 text-xs">
-              <span class="text-zinc-800 font-medium flex items-center gap-2"><i data-lucide="keyboard" class="w-3.5 h-3.5 text-zinc-500"></i> Instant hide hotkey</span>
-              <kbd class="px-2 py-0.5 rounded bg-white border border-zinc-300 text-zinc-800 font-mono text-[10px] shadow-2xs">Ctrl+Shift+H</kbd>
+            <div class="flex items-center justify-between rounded-lg bg-white border border-emerald-100 px-3 py-2 text-xs shadow-2xs">
+              <span class="text-zinc-900 font-medium flex items-center gap-2"><i data-lucide="keyboard" class="w-3.5 h-3.5 text-emerald-600"></i> Instant hide hotkey</span>
+              <kbd class="px-2 py-0.5 rounded bg-zinc-950 text-emerald-300 font-mono text-[10px] font-semibold">Ctrl+Shift+H</kbd>
             </div>
           </div>
         </div>
@@ -576,20 +577,20 @@
         <div id="bentoCard_snap" class="bento-card hidden lg:flex lg:col-span-4 rounded-2xl p-6 flex-col justify-between overflow-hidden">
           <div class="mb-5">
             <div class="flex items-center justify-between mb-3.5">
-              <div class="w-8 h-8 rounded-lg bg-teal-50 border border-teal-100 flex items-center justify-center text-teal-600">
+              <div class="w-8 h-8 rounded-lg bg-brand-gradient flex items-center justify-center text-white shadow-[0_6px_14px_-5px_rgba(5,150,105,0.55)]">
                 <i data-lucide="camera" class="w-4 h-4"></i>
               </div>
-              <kbd class="px-2 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-mono text-[10px]">Ctrl+Shift+S</kbd>
+              <kbd class="px-2 py-0.5 rounded bg-zinc-950 text-emerald-300 font-mono text-[10px] font-semibold">Ctrl+Shift+S</kbd>
             </div>
             <h3 class="text-base font-semibold text-zinc-950 tracking-[-0.015em] mb-1.5">1-Click Code Snapper</h3>
             <p class="text-xs text-zinc-600 leading-relaxed">
               Capture any coding prompt, SQL schema, or system diagram&mdash;get brute-force and optimal solutions with Big-O complexity in ~1.2s.
             </p>
           </div>
-          <div class="rounded-xl bg-[#0c0c10] border border-zinc-800 p-3 font-mono text-[10.5px] space-y-1 shadow-sm">
+          <div class="rounded-xl bg-[#0c1110] border border-emerald-900/60 p-3 font-mono text-[10.5px] space-y-1 shadow-md">
             <div class="flex items-center justify-between text-[9.5px] text-zinc-400 border-b border-white/[0.08] pb-1.5 mb-1">
               <span>Optimal Solution</span>
-              <span class="text-emerald-400">O(n) &middot; O(1)</span>
+              <span class="text-emerald-400 font-semibold">O(n) &middot; O(1)</span>
             </div>
             <div class="text-zinc-200 truncate"><span class="token-kw">while</span> (right &lt; nums.length) {</div>
             <div class="text-zinc-300 truncate pl-3">best = Math.<span class="token-fn">max</span>(best, cur);</div>
@@ -600,10 +601,10 @@
         <div id="bentoCard_stacks" class="bento-card hidden lg:flex lg:col-span-4 rounded-2xl p-6 flex-col justify-between overflow-hidden">
           <div class="mb-5">
             <div class="flex items-center justify-between mb-3.5">
-              <div class="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
+              <div class="w-8 h-8 rounded-lg bg-brand-gradient flex items-center justify-center text-white shadow-[0_6px_14px_-5px_rgba(5,150,105,0.55)]">
                 <i data-lucide="file-check-2" class="w-4 h-4"></i>
               </div>
-              <span class="font-mono text-[10px] text-zinc-500">RESUME GROUNDED</span>
+              <span class="font-mono text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">RESUME GROUNDED</span>
             </div>
             <h3 class="text-base font-semibold text-zinc-950 tracking-[-0.015em] mb-1.5">Universal stack adaptation</h3>
             <p class="text-xs text-zinc-600 leading-relaxed">
@@ -611,13 +612,13 @@
             </p>
           </div>
           <div class="flex flex-wrap gap-1.5">
-            <span class="px-2.5 py-1 rounded-md bg-zinc-50 border border-zinc-200 text-[10.5px] font-mono text-zinc-800">Java</span>
-            <span class="px-2.5 py-1 rounded-md bg-zinc-50 border border-zinc-200 text-[10.5px] font-mono text-zinc-800">Python</span>
-            <span class="px-2.5 py-1 rounded-md bg-zinc-50 border border-zinc-200 text-[10.5px] font-mono text-zinc-800">TypeScript</span>
-            <span class="px-2.5 py-1 rounded-md bg-zinc-50 border border-zinc-200 text-[10.5px] font-mono text-zinc-800">React</span>
-            <span class="px-2.5 py-1 rounded-md bg-zinc-50 border border-zinc-200 text-[10.5px] font-mono text-zinc-800">C++</span>
-            <span class="px-2.5 py-1 rounded-md bg-zinc-50 border border-zinc-200 text-[10.5px] font-mono text-zinc-800">.NET</span>
-            <span class="px-2.5 py-1 rounded-md bg-zinc-50 border border-zinc-200 text-[10.5px] font-mono text-zinc-800">AWS &middot; K8s</span>
+            <span class="px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200/90 text-[10.5px] font-mono font-semibold text-emerald-900">Java</span>
+            <span class="px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200/90 text-[10.5px] font-mono font-semibold text-emerald-900">Python</span>
+            <span class="px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200/90 text-[10.5px] font-mono font-semibold text-emerald-900">TypeScript</span>
+            <span class="px-2.5 py-1 rounded-md bg-teal-50 border border-teal-200/90 text-[10.5px] font-mono font-semibold text-teal-900">React</span>
+            <span class="px-2.5 py-1 rounded-md bg-teal-50 border border-teal-200/90 text-[10.5px] font-mono font-semibold text-teal-900">C++</span>
+            <span class="px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200/90 text-[10.5px] font-mono font-semibold text-emerald-900">.NET</span>
+            <span class="px-2.5 py-1 rounded-md bg-zinc-950 border border-zinc-800 text-[10.5px] font-mono font-semibold text-emerald-300">AWS &middot; K8s</span>
           </div>
         </div>
 
@@ -625,17 +626,17 @@
         <div id="bentoCard_phone" class="bento-card hidden lg:flex lg:col-span-4 rounded-2xl p-6 flex-col justify-between overflow-hidden">
           <div class="mb-5">
             <div class="flex items-center justify-between mb-3.5">
-              <div class="w-8 h-8 rounded-lg bg-teal-50 border border-teal-100 flex items-center justify-center text-teal-600">
+              <div class="w-8 h-8 rounded-lg bg-brand-gradient flex items-center justify-center text-white shadow-[0_6px_14px_-5px_rgba(5,150,105,0.55)]">
                 <i data-lucide="phone-call" class="w-4 h-4"></i>
               </div>
-              <span class="font-mono text-[10px] text-zinc-500">IOS &middot; ANDROID</span>
+              <span class="font-mono text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">IOS &middot; ANDROID</span>
             </div>
             <h3 class="text-base font-semibold text-zinc-950 tracking-[-0.015em] mb-1.5">Recruiter Phone Copilot</h3>
             <p class="text-xs text-zinc-600 leading-relaxed">
               Answer recruiter calls in your mobile browser with zero app downloads and stream crisp talking points for rate checks and screening questions.
             </p>
           </div>
-          <div class="rounded-xl bg-zinc-50 border border-zinc-200/80 px-3.5 py-3 flex items-center justify-between">
+          <div class="rounded-xl bg-[#0c1110] border border-emerald-900/60 px-3.5 py-3 flex items-center justify-between shadow-md">
             <div class="flex items-center gap-2.5">
               <div class="flex items-end gap-0.5 h-4">
                 <span class="wave-bar" style="animation-delay:0s"></span>
@@ -643,9 +644,9 @@
                 <span class="wave-bar" style="animation-delay:0.4s"></span>
                 <span class="wave-bar" style="animation-delay:0.15s"></span>
               </div>
-              <span class="text-[11px] text-zinc-800 font-medium">Carrier Bridge Active</span>
+              <span class="text-[11px] text-zinc-100 font-medium">Carrier Bridge Active</span>
             </div>
-            <span class="font-mono text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/80">LIVE</span>
+            <span class="font-mono text-[10px] font-bold text-emerald-950 bg-emerald-400 px-2 py-0.5 rounded-full">LIVE</span>
           </div>
         </div>
 

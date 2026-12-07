@@ -16,7 +16,9 @@
       }
     })();
   </script>
-  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg?v=2">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
   <!-- Google Fonts: Inter (Optical Size Variable) & JetBrains Mono (OpenAI & Linear Standard) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -55,7 +57,7 @@
   <!-- Persistent Past Questions Archive & Downloader -->
   <script defer src="/qa_history.js?v=1.1"></script>
   <!-- Planck Auth & Subscription Manager -->
-  <script src="/auth.js?v=5.8"></script>
+  <script src="/auth.js?v=6.1"></script>
   <!-- Mobile Pull-To-Refresh -->
   <script src="/pull_to_refresh.js"></script>
   <!-- Isolated P2P WebRTC Desktop Streamer -->
@@ -235,8 +237,9 @@
       pointer-events: none !important;
     }
   </style>
+  <link rel="stylesheet" href="/theme-emerald-light.css?v=1.0">
 </head>
-<body class="bg-slate-950 text-slate-100 font-sans h-screen h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden selection:bg-indigo-500 selection:text-white">
+<body class="planck-app-light bg-slate-950 text-slate-100 font-sans h-screen h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden selection:bg-emerald-500 selection:text-white">
 
   <!-- Ambient Glow Background -->
   <div class="fixed inset-0 pointer-events-none -z-10 overflow-hidden">
@@ -252,7 +255,7 @@
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
       </a>
       <div class="flex items-center gap-2">
-        <img src="/icon.svg" alt="Planck.ai" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg shrink-0 shadow-sm" />
+        <img src="/icon.svg?v=2" alt="Planck.ai" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg shrink-0 shadow-sm" />
         <span class="hidden sm:inline font-extrabold text-xs text-white tracking-tight">planck<span class="text-indigo-400">.ai</span></span>
         <span id="hostStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0 ml-0.5" title="Connected"></span>
       </div>

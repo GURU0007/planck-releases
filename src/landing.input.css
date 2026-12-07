@@ -68,22 +68,24 @@ code, kbd, pre, samp, .font-mono {
   -webkit-backdrop-filter: blur(20px);
 }
 
-/* Elevated White Bento & Pricing Cards */
+/* Elevated White-to-Mint Bento & Pricing Cards */
 .dev-card, .bento-card {
   position: relative;
-  background: #ffffff;
-  border: 1px solid rgba(9, 9, 11, 0.085);
+  background: linear-gradient(180deg, #ffffff 0%, #f5fdf9 100%);
+  border: 1px solid rgba(5, 150, 105, 0.16);
   box-shadow:
-    0 1px 2px rgba(9, 9, 11, 0.04),
-    0 10px 30px -14px rgba(15, 23, 42, 0.09);
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 4px rgba(5, 150, 105, 0.05),
+    0 14px 34px -16px rgba(6, 78, 59, 0.14);
   transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
 }
 
 .dev-card:hover, .bento-card:hover {
-  border-color: rgba(5, 150, 105, 0.3);
+  border-color: rgba(5, 150, 105, 0.36);
   box-shadow:
-    0 2px 4px rgba(9, 9, 11, 0.04),
-    0 22px 46px -16px rgba(5, 150, 105, 0.14);
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 4px 10px rgba(5, 150, 105, 0.08),
+    0 24px 48px -16px rgba(5, 150, 105, 0.2);
   transform: translateY(-2px);
 }
 
@@ -148,19 +150,28 @@ code, kbd, pre, samp, .font-mono {
   transform: translateY(-1px);
 }
 
-/* Soft Tinted Emerald-Teal Secondary Button (Starter & Elite Cards) */
+/* Deep Forest-Teal Gradient Secondary CTA (Starter & Elite Cards — Unmistakably Clickable) */
 .btn-secondary-brand {
-  background: linear-gradient(135deg, rgba(5, 150, 105, 0.08) 0%, rgba(16, 185, 129, 0.08) 55%, rgba(13, 148, 136, 0.09) 100%);
-  color: #065f46;
-  border: 1px solid rgba(5, 150, 105, 0.24);
-  box-shadow: 0 1px 2px rgba(5, 150, 105, 0.06);
+  background: linear-gradient(135deg, #064e3b 0%, #065f46 52%, #0f766e 100%);
+  color: #ffffff;
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 2px 4px rgba(6, 78, 59, 0.2),
+    0 10px 24px -8px rgba(6, 78, 59, 0.38);
   transition: all 0.2s ease;
+}
+.btn-secondary-brand svg {
+  color: #a7f3d0 !important;
 }
 .btn-secondary-brand:hover {
   background: linear-gradient(135deg, #059669 0%, #10b981 52%, #0d9488 100%);
   color: #ffffff;
-  border-color: transparent;
-  box-shadow: 0 10px 24px -8px rgba(5, 150, 105, 0.44);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 14px 30px -8px rgba(5, 150, 105, 0.5);
+  transform: translateY(-1px);
 }
 .btn-secondary-brand:hover svg {
   color: #ffffff !important;

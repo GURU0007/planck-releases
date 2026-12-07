@@ -775,7 +775,7 @@
           <!-- User Profile & Sign Out Dropdown -->
           <div class="relative group shrink-0">
             <button type="button" onclick="window.PlanckAuth.toggleUserDropdown(event)" class="flex items-center gap-1 sm:gap-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 p-1 sm:px-2 sm:py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer" title="${safeEmail}">
-              <div class="w-6 h-6 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-xs text-white font-bold uppercase shadow-sm">
+              <div class="w-6 h-6 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-xs text-white font-bold uppercase shadow-sm">
                 ${shortEmail.charAt(0)}
               </div>
               <i data-lucide="chevron-down" class="hidden sm:inline w-3 h-3 text-slate-400"></i>
@@ -1440,8 +1440,8 @@
             <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('starter')" id="modalPlanTab_starter" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
               Starter
             </button>
-            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('pro')" id="modalPlanTab_pro" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow">
-              Pro 🔥
+            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('pro')" id="modalPlanTab_pro" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow">
+              Pro
             </button>
             <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('elite')" id="modalPlanTab_elite" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
               Elite
@@ -1499,8 +1499,8 @@
 
           <!-- TIER 2: PRO PASS (MOST POPULAR) -->
           <div id="modalCard_pro" class="flex bg-gradient-to-b from-indigo-950/60 to-slate-900/90 border-2 border-indigo-500 shadow-xl shadow-indigo-600/20 rounded-2xl p-5 flex-col justify-between relative transform md:-translate-y-1 transition">
-            <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-[10px] font-black uppercase tracking-wider px-3 py-0.5 rounded-full shadow-md">
-              🔥 Most Popular &bull; One-Time
+            <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[10px] font-black uppercase tracking-wider px-3 py-0.5 rounded-full shadow-md whitespace-nowrap">
+              Most Popular &bull; One-Time
             </div>
 
             <div>
