@@ -19,7 +19,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <!-- Pre-compiled Tailwind & Custom Landing Styles (zero runtime JIT overhead) -->
-  <link rel="stylesheet" href="/landing.css?v=7.1">
+  <link rel="stylesheet" href="/landing.css?v=7.2">
   <!-- Non-blocking Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,7 +29,7 @@
   <!-- Deferred Slim Icons (9KB vs 487KB lucide.min.js), Store & Auth -->
   <script defer src="/landing-icons.js?v=1.0"></script>
   <script defer src="/store.js?v=2.0"></script>
-  <script defer src="/auth.js?v=7.1"></script>
+  <script defer src="/auth.js?v=7.2"></script>
 </head>
 <body class="bg-black text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500 selection:text-white flex flex-col overflow-x-hidden" style="background-color: #000000;">
 
@@ -378,7 +378,7 @@
 
               <!-- Quick Launch CTA -->
               <div class="flex items-center justify-center pt-2">
-                <a href="/recruiter" onclick="return handleFeatureAccess(event, '/recruiter')" class="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-bold text-xs shadow-md transition active:scale-95">
+                <a href="/recruiter" onclick="return handleFeatureAccess(event, '/recruiter')" class="btn-planck-cta inline-flex items-center justify-center gap-2 px-6 py-2.5 font-bold text-xs transition active:scale-95">
                   <span>Launch Recruiter Phone Copilot</span>
                   <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
                 </a>
@@ -752,7 +752,7 @@
 
             <!-- Action Button: Launch Interview Copilot (Direct to HUD) -->
             <div class="flex items-center justify-center pt-3">
-              <a href="/live" onclick="return handleFeatureAccess(event, '/live')" class="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-bold text-xs sm:text-sm shadow-lg transition active:scale-95 cursor-pointer">
+              <a href="/live" onclick="return handleFeatureAccess(event, '/live')" class="btn-planck-cta inline-flex items-center justify-center gap-2 px-7 py-3 font-bold text-xs sm:text-sm transition active:scale-95 cursor-pointer">
                 <span>Launch Interview Copilot</span>
                 <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
               </a>
@@ -785,7 +785,7 @@
       <!-- Mobile Bento Feature Switcher Tabs (Only visible on mobile/tablet < lg, matching Pricing switcher) -->
       <div class="lg:hidden flex items-center justify-center mb-5">
         <div class="inline-flex p-1 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-xl w-full max-w-md gap-0.5">
-          <button type="button" onclick="switchBentoMobileFeature('voice')" id="bentoTab_voice" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all bg-white text-zinc-950 shadow-md whitespace-nowrap cursor-pointer">
+          <button type="button" onclick="switchBentoMobileFeature('voice')" id="bentoTab_voice" class="btn-planck-cta flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-white whitespace-nowrap cursor-pointer">
             Voice
           </button>
           <button type="button" onclick="switchBentoMobileFeature('hud')" id="bentoTab_hud" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
@@ -999,7 +999,7 @@
           <button type="button" onclick="switchLandingMobilePlan('starter')" id="mobilePlanTab_starter" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white">
             Starter
           </button>
-          <button type="button" onclick="switchLandingMobilePlan('pro')" id="mobilePlanTab_pro" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-white text-zinc-950 shadow-md">
+          <button type="button" onclick="switchLandingMobilePlan('pro')" id="mobilePlanTab_pro" class="btn-planck-cta flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-white">
             Pro 🔥
           </button>
           <button type="button" onclick="switchLandingMobilePlan('elite')" id="mobilePlanTab_elite" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white">
@@ -1059,8 +1059,8 @@
         </div>
 
         <!-- PRO CARD (FEATURED) -->
-        <div id="landingCard_pro" class="flex bg-gradient-to-b from-white/[0.08] via-[#0d0d10] to-[#050507] border border-white/25 shadow-[0_24px_64px_-16px_rgba(255,255,255,0.12)] rounded-3xl p-7 flex-col justify-between relative transform md:-translate-y-2 transition backdrop-blur-xl">
-          <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-white text-zinc-950 text-[11px] font-black uppercase tracking-wider px-3.5 py-0.5 rounded-full shadow-lg whitespace-nowrap">
+        <div id="landingCard_pro" class="flex bg-gradient-to-b from-[#0400ff]/15 via-[#09090b] to-[#050507] border border-[#4ce3f7]/40 shadow-[0_24px_64px_-16px_rgba(4,0,255,0.28)] rounded-3xl p-7 flex-col justify-between relative transform md:-translate-y-2 transition backdrop-blur-xl">
+          <div class="btn-planck-cta absolute -top-3.5 left-1/2 -translate-x-1/2 text-white text-[11px] font-black uppercase tracking-wider px-3.5 py-0.5 rounded-full shadow-lg whitespace-nowrap">
             Most Popular &bull; One-Time
           </div>
 
@@ -1628,7 +1628,7 @@
           card.classList.remove('hidden');
           card.classList.add('flex');
           tab.className = m === 'recruiter'
-            ? 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-white text-zinc-950 shadow-md flex items-center justify-center gap-1.5'
+            ? 'btn-planck-cta flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-white flex items-center justify-center gap-1.5'
             : 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/30 flex items-center justify-center gap-1.5';
         } else {
           card.classList.add('hidden');
@@ -1648,7 +1648,7 @@
         if (f === feature) {
           card.classList.remove('hidden');
           card.classList.add('flex');
-          tab.className = 'flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all bg-white text-zinc-950 shadow-md whitespace-nowrap cursor-pointer';
+          tab.className = 'btn-planck-cta flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-white whitespace-nowrap cursor-pointer';
         } else {
           card.classList.add('hidden');
           card.classList.remove('flex');
@@ -1666,7 +1666,7 @@
         if (p === plan) {
           card.classList.remove('hidden');
           card.classList.add('flex');
-          tab.className = 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-white text-zinc-950 shadow-md';
+          tab.className = 'btn-planck-cta flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-white';
         } else {
           card.classList.add('hidden');
           card.classList.remove('flex');

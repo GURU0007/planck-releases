@@ -100,7 +100,23 @@ html, body {
   background-color: #141417 !important;
 }
 
-/* Unified Crisp Pure White Primary Buttons on Pure #000000 Black (OpenAI / Vercel / Apple Style) */
+/*
+ * From Uiverse.io by niat786 - https://uiverse.io/niat786/perfect-warthog-57
+ * MIT License, Copyright (c) niat786 (Niat Murad)
+ * Scoped & adapted for Planck.ai primary CTA buttons
+ */
+@keyframes planckPulse512 {
+  0% {
+    box-shadow: 0 0 0 0 #05bada66;
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgb(218 103 68 / 0%);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(218 103 68 / 0%);
+  }
+}
+
 .btn-planck-cta,
 #heroTrialCtaBtn,
 #landingPricingBtn_starter,
@@ -114,12 +130,14 @@ html, body {
 #navbarAuthContainer button[onclick*="openAuthModal"],
 #mobileNavbarAuthContainer button[onclick*="openAuthModal"],
 a[onclick*="handleFeatureAccess"] {
-  background: #ffffff !important;
-  background-image: none !important;
-  color: #09090b !important;
-  border: 1px solid rgba(255, 255, 255, 0.9) !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px -8px rgba(255, 255, 255, 0.22) !important;
-  transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease !important;
+  border: none !important;
+  color: #ffffff !important;
+  background-color: transparent !important;
+  background-image: linear-gradient(30deg, #0400ff, #4ce3f7) !important;
+  border-radius: 20px !important;
+  background-size: 100% auto !important;
+  background-position: left center !important;
+  transition: background-position 0.3s ease, background-size 0.3s ease, transform 0.18s ease !important;
 }
 .btn-planck-cta :is(span, svg, i),
 #heroTrialCtaBtn :is(span, svg, i),
@@ -134,13 +152,13 @@ a[onclick*="handleFeatureAccess"] {
 #navbarAuthContainer button[onclick*="openAuthModal"] :is(span, svg, i),
 #mobileNavbarAuthContainer button[onclick*="openAuthModal"] :is(span, svg, i),
 a[onclick*="handleFeatureAccess"] :is(span, svg, i) {
-  color: #09090b !important;
+  color: #ffffff !important;
 }
 .btn-planck-cta svg.fill-white,
 #heroTrialCtaBtn svg.fill-white,
 #landingPricingBtn_pro svg.fill-white,
 #pricingBtn_pro svg.fill-white {
-  fill: #09090b !important;
+  fill: #ffffff !important;
 }
 .btn-planck-cta:hover,
 #heroTrialCtaBtn:hover,
@@ -155,8 +173,10 @@ a[onclick*="handleFeatureAccess"] :is(span, svg, i) {
 #navbarAuthContainer button[onclick*="openAuthModal"]:hover,
 #mobileNavbarAuthContainer button[onclick*="openAuthModal"]:hover,
 a[onclick*="handleFeatureAccess"]:hover {
-  background: #e4e4e7 !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6), 0 12px 28px -8px rgba(255, 255, 255, 0.3) !important;
+  background-position: right center !important;
+  background-size: 200% auto !important;
+  -webkit-animation: planckPulse512 1.5s infinite;
+  animation: planckPulse512 1.5s infinite;
 }
 
 /* Custom scrollbars (Pure Black) */

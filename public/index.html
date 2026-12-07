@@ -101,18 +101,37 @@
     .bg-slate-800, [class*="bg-slate-800/"] {
       background-color: #141417 !important;
     }
-    /* Unified Crisp Pure White Primary Action Buttons on Pure #000000 Black */
+    /*
+     * From Uiverse.io by niat786 - https://uiverse.io/niat786/perfect-warthog-57
+     * MIT License, Copyright (c) niat786 (Niat Murad)
+     * Scoped & adapted for Planck.ai primary action buttons
+     */
+    @keyframes planckPulse512 {
+      0% { box-shadow: 0 0 0 0 #05bada66; }
+      70% { box-shadow: 0 0 0 10px rgb(218 103 68 / 0%); }
+      100% { box-shadow: 0 0 0 0 rgb(218 103 68 / 0%); }
+    }
+    .btn-planck-cta,
     :is(button, a):is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-purple-700, .bg-emerald-600, .bg-emerald-500, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-cyan-600) {
-      background: #ffffff !important;
-      background-image: none !important;
-      color: #09090b !important;
-      border-color: rgba(255, 255, 255, 0.9) !important;
+      border: none !important;
+      color: #ffffff !important;
+      background-color: transparent !important;
+      background-image: linear-gradient(30deg, #0400ff, #4ce3f7) !important;
+      border-radius: 20px !important;
+      background-size: 100% auto !important;
+      background-position: left center !important;
+      transition: background-position 0.3s ease, background-size 0.3s ease, transform 0.18s ease !important;
     }
+    .btn-planck-cta :is(span, svg, i),
     :is(button, a):is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-purple-700, .bg-emerald-600, .bg-emerald-500, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-cyan-600) :is(span, svg, i) {
-      color: #09090b !important;
+      color: #ffffff !important;
     }
+    .btn-planck-cta:hover,
     :is(button, a):is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-purple-700, .bg-emerald-600, .bg-emerald-500, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-cyan-600):hover {
-      background: #e4e4e7 !important;
+      background-position: right center !important;
+      background-size: 200% auto !important;
+      -webkit-animation: planckPulse512 1.5s infinite;
+      animation: planckPulse512 1.5s infinite;
     }
     ::-webkit-scrollbar {
       width: 6px;
