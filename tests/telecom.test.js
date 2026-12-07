@@ -333,4 +333,141 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
     assert.equal(autocorrectTechTerms('My college GPA was 3.9 and it is easy to learn.'), 'My college GPA was 3.9 and it is easy to learn.');
     assert.equal(autocorrectTechTerms('Please read this email from Jason.'), 'Please read this email from Jason.');
   });
+
+  await t.test('8kHz Phone STT Background LLM Context-Repair: guardrails, stack-agnostic repair, fail-open timeout, and Recruiter prompt safety net', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const {
+      shouldAttemptTelecomTranscriptRepair,
+      sanitizeRepairedTelecomTranscript,
+      repairTelecomTranscriptWithLLM
+    } = require('../server.js');
+
+    // 1. Pre-filter guardrails: skip tiny acknowledgments & literal audio/mic checks
+    assert.equal(shouldAttemptTelecomTranscriptRepair(''), false);
+    assert.equal(shouldAttemptTelecomTranscriptRepair('Sounds good okay'), false, 'Must skip < 4 words');
+    assert.equal(shouldAttemptTelecomTranscriptRepair('Can you hear my microphone clearly?'), false, 'Must skip literal microphone audio checks');
+    assert.equal(shouldAttemptTelecomTranscriptRepair('Is my mic working okay right now?'), false, 'Must skip literal mic working checks');
+    assert.equal(shouldAttemptTelecomTranscriptRepair('Have you built microphone architecture in React?'), true, 'Must allow technical sentence with phonetic mishearing');
+    assert.equal(shouldAttemptTelecomTranscriptRepair('Have you built microphone services in Spring Boot?'), true, 'Must allow backend sentence with phonetic mishearing');
+
+    // 2. Output sanitizer: accept phonetic repairs (including multi-word phonetic collapse) & reject LLM answers/chatter
+    assert.equal(
+      sanitizeRepairedTelecomTranscript(
+        'Have you built microphone architecture in React?',
+        '"Have you built microfrontend architecture in React?"'
+      ),
+      'Have you built microfrontend architecture in React?'
+    );
+    assert.equal(
+      sanitizeRepairedTelecomTranscript(
+        'Have you used cube er net ease?',
+        'Repaired: Have you used Kubernetes?'
+      ),
+      'Have you used Kubernetes?'
+    );
+    assert.equal(
+      sanitizeRepairedTelecomTranscript(
+        'Have you built microphone architecture in React?',
+        'Sure! I have five years of experience designing microfrontend architectures using React and Webpack Module Federation.'
+      ),
+      'Have you built microphone architecture in React?',
+      'Must reject LLM attempting to answer the question instead of repairing transcript'
+    );
+    assert.equal(
+      sanitizeRepairedTelecomTranscript(
+        'Have you built microphone architecture in React?',
+        'Here is the corrected transcript:\nHave you built microfrontend architecture in React?'
+      ),
+      'Have you built microphone architecture in React?',
+      'Must reject multi-line meta-chatter'
+    );
+
+    // 3. Context-aware LLM repair with deterministic mock client (React -> microfrontend, Spring Boot -> microservices)
+    const mockFastClient = {
+      chat: {
+        completions: {
+          create: async (payload) => {
+            const input = payload.messages[1].content;
+            assert.equal(payload.temperature, 0, 'Repair call must run at temperature 0');
+            assert.equal(payload.stream, false, 'Repair call must be non-streaming');
+            if (/React/i.test(input)) {
+              return { choices: [{ message: { content: input.replace(/microphone/i, 'microfrontend') } }] };
+            }
+            if (/Spring Boot/i.test(input)) {
+              return { choices: [{ message: { content: input.replace(/microphone/i, 'microservices') } }] };
+            }
+            return { choices: [{ message: { content: input } }] };
+          }
+        }
+      }
+    };
+
+    const reactRes = await repairTelecomTranscriptWithLLM({
+      text: 'Have you designed microphone architecture in React?',
+      resumeTerms: ['React', 'TypeScript', 'Module Federation'],
+      client: mockFastClient,
+      model: 'llama-3.1-8b-instant',
+      timeoutMs: 300
+    });
+    assert.equal(reactRes.changed, true);
+    assert.equal(reactRes.repairedText, 'Have you designed microfrontend architecture in React?');
+
+    const springRes = await repairTelecomTranscriptWithLLM({
+      text: 'How do you deploy microphone in Spring Boot?',
+      resumeTerms: ['Java', 'Spring Boot', 'Kafka'],
+      client: mockFastClient,
+      model: 'llama-3.1-8b-instant',
+      timeoutMs: 300
+    });
+    assert.equal(springRes.changed, true);
+    assert.equal(springRes.repairedText, 'How do you deploy microservices in Spring Boot?');
+
+    // Literal audio check skips LLM call completely
+    let calledOnAudioCheck = false;
+    const guardClient = {
+      chat: { completions: { create: async () => { calledOnAudioCheck = true; return {}; } } }
+    };
+    const audioRes = await repairTelecomTranscriptWithLLM({
+      text: 'Can you hear my microphone?',
+      client: guardClient
+    });
+    assert.equal(audioRes.skipped, true);
+    assert.equal(audioRes.repairedText, 'Can you hear my microphone?');
+    assert.equal(calledOnAudioCheck, false, 'Must never call LLM on literal audio check');
+
+    // 4. Fail-open timeout: slow LLM aborts cleanly and returns original Deepgram text
+    const slowClient = {
+      chat: {
+        completions: {
+          create: async (_payload, reqOpts) => new Promise((_resolve, reject) => {
+            const onAbort = () => reject(new Error('Aborted'));
+            if (reqOpts?.signal?.aborted) return onAbort();
+            reqOpts?.signal?.addEventListener('abort', onAbort, { once: true });
+          })
+        }
+      }
+    };
+    const timeoutRes = await repairTelecomTranscriptWithLLM({
+      text: 'Have you built microphone architecture in React?',
+      client: slowClient,
+      timeoutMs: 40
+    });
+    assert.equal(timeoutRes.changed, false);
+    assert.equal(timeoutRes.timedOut, true);
+    assert.equal(timeoutRes.repairedText, 'Have you built microphone architecture in React?');
+
+    // 5. Verify server.js & recruiter.html wiring (turn-version race guard, non-blocking debounce, 8kHz Recruiter prompt rule, late-packet UI guard)
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert.ok(serverSrc.includes('function scheduleTelecomTranscriptRepair'), 'server.js must schedule non-blocking background telecom transcript repair');
+    assert.ok(serverSrc.includes('target.telecomTurnVersion = (target.telecomTurnVersion || 0) + 1'), 'clearRoomSpeechBuffer must bump telecomTurnVersion to reject stale repairs');
+    assert.ok(serverSrc.includes('8KHZ PHONE STT DISAMBIGUATION (RECRUITER CALL)'), 'generateInstantAnswer must include 8kHz phonetic disambiguation safety net for Recruiter sessions');
+    assert.ok(serverSrc.includes('isRepaired: true'), 'Repaired transcript broadcast must tag isRepaired: true');
+
+    const recruiterHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'recruiter.html'), 'utf8');
+    assert.ok(
+      recruiterHtml.includes('data.isRepaired && (questionAnsweredPendingNextTurn || document.activeElement === speechBox)'),
+      'recruiter.html must ignore late in-flight repair packets after Generate Answer or during manual edits'
+    );
+  });
 });

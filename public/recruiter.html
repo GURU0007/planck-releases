@@ -2569,6 +2569,11 @@
         }
         const speechBox = document.getElementById('recruiterSpeechBox');
         if (speechBox) {
+          // Ignore late in-flight background STT repair packets if the turn was already answered or user is manually editing
+          if (data.isRepaired && (questionAnsweredPendingNextTurn || document.activeElement === speechBox)) {
+            return;
+          }
+
           // If previous question was answered, clear it as soon as the recruiter begins speaking the next question
           if (questionAnsweredPendingNextTurn) {
             questionAnsweredPendingNextTurn = false;

@@ -6600,6 +6600,177 @@ app.post('/api/telecom/simulate', async (req, res) => {
   res.json({ ok: true, callControlId: demoCallId });
 });
 
+// ============================================================================
+// 8 kHz Phone STT Background LLM Context-Repair (0ms Tap Latency, Stack-Agnostic)
+// ============================================================================
+const TELECOM_LITERAL_AUDIO_ACTION_RE = /\b(?:can you hear|do you hear|hear me|hear my|check(?:ing)? my|test(?:ing)? my|mute|muted|unmute|volume|audio quality|sound clear|loud and clear|breaking up|cutting out|echo(?:ing)?|mic working|microphone working|audio working|hear okay)\b/i;
+const TELECOM_LITERAL_AUDIO_NOUN_RE = /\b(?:microphone|mic|headset|speaker|speakers|audio|sound|volume|line|connection|phone|me)\b/i;
+
+function shouldAttemptTelecomTranscriptRepair(text) {
+  if (!text || typeof text !== 'string') return false;
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 650) return false;
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length < 4) return false;
+  // Never rewrite short literal audio/mic check questions ("Can you hear my microphone?", "Is my mic working?")
+  if (words.length <= 14 && TELECOM_LITERAL_AUDIO_ACTION_RE.test(trimmed) && TELECOM_LITERAL_AUDIO_NOUN_RE.test(trimmed)) {
+    return false;
+  }
+  return true;
+}
+
+function sanitizeRepairedTelecomTranscript(original, candidate) {
+  const orig = String(original || '').trim();
+  if (!orig || !candidate || typeof candidate !== 'string') return orig;
+
+  let cleaned = candidate.trim();
+  // Strip accidental single-line wrapper prefixes or surrounding quotes
+  cleaned = cleaned.replace(/^(?:repaired|corrected|fixed|transcript|output)\s*:\s*/i, '').trim();
+  if ((cleaned.startsWith('"') && cleaned.endsWith('"')) || (cleaned.startsWith("'") && cleaned.endsWith("'"))) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+
+  // Reject empty output, multi-line commentary, or meta-chatter
+  if (!cleaned || cleaned.includes('\n')) return orig;
+  if (/^(?:here(?:'s| is)|sure[,!]|i(?:'ve| have) corrected|no changes needed)/i.test(cleaned)) {
+    return orig;
+  }
+
+  // Strict length & word-count similarity bounds so LLM can never summarize, truncate, or answer the question
+  if (cleaned.length < orig.length * 0.65 || cleaned.length > orig.length * 1.45) {
+    return orig;
+  }
+  const origWords = orig.split(/\s+/).filter(Boolean);
+  const candWords = cleaned.split(/\s+/).filter(Boolean);
+  const maxWordDelta = Math.max(3, Math.ceil(origWords.length * 0.25));
+  if (Math.abs(candWords.length - origWords.length) > maxWordDelta) {
+    return orig;
+  }
+
+  // Symmetric lexical / phonetic-stem overlap guard (>= 55% of original OR candidate tokens preserved/prefix-matched)
+  // Handles multi-word phonetic collapses ("cube er net ease" -> "Kubernetes") while rejecting LLM answers/rewrites
+  const normTokens = (str) => str.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+  const origTokens = normTokens(orig);
+  const candTokens = normTokens(cleaned);
+  if (origTokens.length === 0 || candTokens.length === 0) return orig;
+  const candSet = new Set(candTokens);
+  const origSet = new Set(origTokens);
+  let matchedOrig = 0;
+  for (const tok of origTokens) {
+    if (candSet.has(tok) || (tok.length >= 4 && candTokens.some(ct => ct.startsWith(tok.slice(0, 4)) || tok.startsWith(ct.slice(0, 4))))) {
+      matchedOrig += 1;
+    }
+  }
+  let matchedCand = 0;
+  for (const tok of candTokens) {
+    if (origSet.has(tok) || (tok.length >= 4 && origTokens.some(ot => ot.startsWith(tok.slice(0, 4)) || tok.startsWith(ot.slice(0, 4))))) {
+      matchedCand += 1;
+    }
+  }
+  const bestOverlap = Math.max(matchedOrig / origTokens.length, matchedCand / candTokens.length);
+  if (bestOverlap < 0.55) {
+    return orig;
+  }
+
+  return cleaned;
+}
+
+function getTelecomRepairClient() {
+  const groqClient = getNextMasterGroq();
+  if (groqClient) {
+    return { client: groqClient, model: 'llama-3.1-8b-instant', isCerebras: false };
+  }
+  if (masterCerebras) {
+    return { client: masterCerebras, model: 'qwen-3.8-27b', isCerebras: true };
+  }
+  return null;
+}
+
+async function repairTelecomTranscriptWithLLM({
+  text,
+  resumeTerms = [],
+  recentTurns = [],
+  client = null,
+  model = null,
+  isCerebras = false,
+  timeoutMs = 320
+} = {}) {
+  const orig = String(text || '').trim();
+  if (!shouldAttemptTelecomTranscriptRepair(orig)) {
+    return { repairedText: orig, changed: false, skipped: true, latencyMs: 0 };
+  }
+
+  let activeClient = client;
+  let activeModel = model;
+  let activeIsCerebras = Boolean(isCerebras);
+  if (!activeClient) {
+    const resolved = getTelecomRepairClient();
+    if (!resolved) {
+      return { repairedText: orig, changed: false, skipped: true, latencyMs: 0 };
+    }
+    activeClient = resolved.client;
+    activeModel = activeModel || resolved.model;
+    activeIsCerebras = resolved.isCerebras;
+  }
+  activeModel = activeModel || 'llama-3.1-8b-instant';
+
+  const startMs = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error('telecom_repair_timeout')), timeoutMs);
+
+  try {
+    const termsHint = Array.isArray(resumeTerms) && resumeTerms.length > 0
+      ? `\nCandidate tech stack: ${resumeTerms.slice(0, 35).join(', ')}`
+      : '';
+    const turnsHint = Array.isArray(recentTurns) && recentTurns.length > 0
+      ? `\nRecent recruiter questions: ${recentTurns.slice(-2).map(q => String(q || '').trim().slice(0, 140)).filter(Boolean).join(' | ')}`
+      : '';
+
+    const systemPrompt = `You fix ONLY obvious 8 kHz phone speech-to-text phonetic mishearings of software engineering, cloud, data, or recruiting terms.
+RULES:
+- Output ONLY the exact transcript string with phonetic errors fixed—zero explanations, quotes, or prefixes.
+- Fix phonetically similar mishearings ONLY when supported by sentence context or candidate stack (e.g., "microphone architecture in React" -> "microfrontend architecture in React"; "microphone in Spring Boot" -> "microservices in Spring Boot"; "see sharp" -> "C#"; "cube er net ease" -> "Kubernetes").
+- NEVER rephrase grammar, NEVER answer the question, NEVER invent extra words, and NEVER change literal audio/mic checks ("can you hear my microphone").
+- If no clear phonetic STT mishearing exists, return the input verbatim.${termsHint}${turnsHint}`;
+
+    const origWordCount = orig.split(/\s+/).filter(Boolean).length;
+    const reqPayload = {
+      model: activeModel,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: orig }
+      ],
+      temperature: 0,
+      max_tokens: Math.min(200, Math.max(80, origWordCount * 2 + 24)),
+      stream: false
+    };
+    if (activeIsCerebras) {
+      reqPayload.reasoning_effort = 'none';
+    }
+
+    const resp = await activeClient.chat.completions.create(reqPayload, { signal: controller.signal });
+    const rawCandidate = resp?.choices?.[0]?.message?.content || '';
+    const sanitized = sanitizeRepairedTelecomTranscript(orig, rawCandidate);
+    return {
+      repairedText: sanitized,
+      changed: sanitized !== orig,
+      skipped: false,
+      latencyMs: Date.now() - startMs
+    };
+  } catch (err) {
+    return {
+      repairedText: orig,
+      changed: false,
+      skipped: false,
+      timedOut: Boolean(controller.signal.aborted),
+      error: err?.message || String(err),
+      latencyMs: Date.now() - startMs
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Helper: Clear speech turn utterances buffer for a room
 function clearRoomSpeechBuffer(targetRoomId) {
   if (!targetRoomId) return;
@@ -6608,6 +6779,7 @@ function clearRoomSpeechBuffer(targetRoomId) {
     if (target.telecomUtterances && Array.isArray(target.telecomUtterances)) {
       target.telecomUtterances.length = 0;
     }
+    target.telecomTurnVersion = (target.telecomTurnVersion || 0) + 1;
     target.currentQuestion = '';
   }
 }
@@ -6747,6 +6919,11 @@ telecomWss.on('connection', (ws, req) => {
       clearTimeout(telecomDgReconnectTimer);
       telecomDgReconnectTimer = null;
     }
+    if (telecomRepairDebounceTimer) {
+      clearTimeout(telecomRepairDebounceTimer);
+      telecomRepairDebounceTimer = null;
+    }
+    telecomRepairSeq += 1;
     if (targetRoom && targetRoom.sendTelecomAudio === sendOutboundMulawToTwilio) {
       targetRoom.sendTelecomAudio = null;
       targetRoom.telecomStreamSid = null;
@@ -6872,6 +7049,63 @@ telecomWss.on('connection', (ws, req) => {
 
   const pendingAudioQueue = [];
   let telecomKeyterms = buildDeepgramKeyterms({ mode: 'recruiter' });
+  let telecomResumeTerms = [];
+  let telecomRepairDebounceTimer = null;
+  let telecomRepairSeq = 0;
+
+  function scheduleTelecomTranscriptRepair(accumulatedSpeech) {
+    if (telecomRepairDebounceTimer) {
+      clearTimeout(telecomRepairDebounceTimer);
+      telecomRepairDebounceTimer = null;
+    }
+    const myRepairSeq = ++telecomRepairSeq;
+    if (isTestEnv || hasCallCleanedUp || !shouldAttemptTelecomTranscriptRepair(accumulatedSpeech)) {
+      return;
+    }
+    const startRoom = liveRooms.get(roomId);
+    const capturedTurnVersion = startRoom ? (startRoom.telecomTurnVersion || 0) : 0;
+
+    telecomRepairDebounceTimer = setTimeout(async () => {
+      telecomRepairDebounceTimer = null;
+      if (hasCallCleanedUp || myRepairSeq !== telecomRepairSeq) return;
+      const roomNow = liveRooms.get(roomId);
+      if ((roomNow ? (roomNow.telecomTurnVersion || 0) : 0) !== capturedTurnVersion) return;
+
+      const recentTurns = Array.isArray(roomNow?.narrativeLedger)
+        ? roomNow.narrativeLedger.slice(-2).map(t => t.q).filter(Boolean)
+        : [];
+
+      const result = await repairTelecomTranscriptWithLLM({
+        text: accumulatedSpeech,
+        resumeTerms: telecomResumeTerms,
+        recentTurns
+      });
+
+      if (!result.changed || hasCallCleanedUp || myRepairSeq !== telecomRepairSeq) return;
+      const postRoom = liveRooms.get(roomId);
+      if ((postRoom ? (postRoom.telecomTurnVersion || 0) : 0) !== capturedTurnVersion) return;
+      const liveUtterances = postRoom?.telecomUtterances || recruiterTurnUtterances;
+      if (!Array.isArray(liveUtterances) || liveUtterances.length === 0) return;
+
+      // Patch turn buffer in-place and re-broadcast corrected transcript (0ms impact on manual Generate Answer tap)
+      liveUtterances.length = 0;
+      liveUtterances.push(result.repairedText);
+      console.log(`[Phone Recruiter STT Repair] (${result.latencyMs}ms): "${accumulatedSpeech}" -> "${result.repairedText}"`);
+
+      const callMeta = activeTelecomCalls.get(callControlId);
+      broadcastToRoom(roomId, {
+        type: 'transcript',
+        text: result.repairedText,
+        cumulativeText: result.repairedText,
+        isFinal: true,
+        isRepaired: true,
+        isPhoneCall: true,
+        callControlId,
+        callStartTime: callMeta?.answeredAt || callMeta?.startTime || null,
+        isOutboundBridge: callMeta?.mode === 'bridge'
+      });
+    }, 140);
+  }
 
   function scheduleTelecomDgReconnect(reason = 'closed') {
     if (hasCallCleanedUp || ws.readyState !== WebSocket.OPEN) return;
@@ -6988,6 +7222,7 @@ telecomWss.on('connection', (ws, req) => {
             isOutboundBridge: callMeta?.mode === 'bridge'
           };
           broadcastToRoom(roomId, tPayload);
+          scheduleTelecomTranscriptRepair(accumulatedSpeech);
         } else {
           // Send interim words with full-sentence autocorrection without wiping accumulator
           const callMeta = activeTelecomCalls.get(callControlId);
@@ -7122,6 +7357,7 @@ telecomWss.on('connection', (ws, req) => {
           userCtx?.context || '',
           userCtx?.jobDescription || ''
         ].filter(Boolean).join('\n');
+        telecomResumeTerms = extractResumeKeyterms(resumeSourceText).slice(0, 35);
         const dynamicKeyterms = buildDeepgramKeyterms({ mode: 'recruiter', resumeText: resumeSourceText });
         startTelecomDeepgramSession(dynamicKeyterms);
 
@@ -9288,6 +9524,10 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
 
   // Conditional ecosystem & domain guardrail pack (~50–110 tokens injected ONLY when relevant to stack/question)
   const ecosystemGuardrails = buildConditionalStackGuardrails(question, optimizedContext);
+  const recruiterPhoneticGuardrail = isRecruiterSession
+    ? `8KHZ PHONE STT DISAMBIGUATION (RECRUITER CALL):
+This transcript originates from narrowband 8 kHz phone audio where technical terms may be phonetically misheard across any stack (e.g., "microphone" in frontend/React context = "microfrontend", in backend context = "microservices"; "see sharp" = "C#"; "cube er net ease" = "Kubernetes"). Use sentence context, prior turns, and the Candidate Profile to silently infer and answer the real engineering question—never mention transcription glitches. Keep literal audio checks ("can you hear me?", "is my mic working?") literal.`
+    : '';
 
   // Separate Target Job Description block — attached ONLY when the question touches experience, screening, role fit, or compensation
   let jobDescriptionContext = '';
@@ -9382,6 +9622,7 @@ NATURAL HUMAN SPEECH (MANDATORY):
 
 ${activeLengthModeBlock}
 ${ecosystemGuardrails}
+${recruiterPhoneticGuardrail}
 Candidate Profile:
 ${optimizedContext}
 ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
@@ -10449,6 +10690,9 @@ module.exports = {
   validateAndNormalizeUSPhone,
   normalizePhoneNumber,
   autocorrectTechTerms,
+  shouldAttemptTelecomTranscriptRepair,
+  sanitizeRepairedTelecomTranscript,
+  repairTelecomTranscriptWithLLM,
   buildDeepgramKeyterms,
   extractResumeKeyterms,
   isSpokenCodingRequest,
