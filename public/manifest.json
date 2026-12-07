@@ -3,6 +3,7 @@
   "short_name": "Planck.ai",
   "description": "Real-time Technical Interview & Voice Teleprompter Copilot",
   "start_url": "/live?room=main_room",
+  "scope": "/live",
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#000000",

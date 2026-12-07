@@ -242,5 +242,9 @@ test('Authentication & Token Lifecycle Endpoint Tests', async (t) => {
     assert.ok(authJs.includes('id="authGoogleBtn"') && authJs.includes('/api/auth/google?next='), 'auth.js must wire Continue with Google button');
     assert.ok(authJs.includes('id="authForgotPasswordLink"') && authJs.includes('/api/auth/forgot-password'), 'auth.js must wire Forgot Password modal flow');
     assert.ok(authJs.includes('planckGooglePhoneVerifyModal') && authJs.includes('/api/auth/google/verify-phone-otp'), 'auth.js must wire 1-time Google phone-OTP free trial unlock modal');
+
+    // 5. PWA manifest must scope strictly to /live so Chrome never hijacks /reset-password or /auth/callback into a standalone PWA window
+    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'public', 'manifest.json'), 'utf8'));
+    assert.equal(manifest.scope, '/live', 'PWA manifest scope must be restricted to /live');
   });
 });

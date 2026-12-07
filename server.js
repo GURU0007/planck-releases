@@ -1355,9 +1355,9 @@ app.use(express.static(path.join(__dirname, 'public'), {
   etag: true,
   setHeaders: (res, filePath) => {
     const base = path.basename(filePath).toLowerCase();
-    if (base === 'sw.js' || base.endsWith('.html') || /\.(?:css|js|svg)$/i.test(base)) {
+    if (base === 'sw.js' || base === 'manifest.json' || base.endsWith('.html') || /\.(?:css|js|svg)$/i.test(base)) {
       res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-    } else if (base === 'robots.txt' || base === 'manifest.json') {
+    } else if (base === 'robots.txt') {
       res.setHeader('Cache-Control', 'public, max-age=86400');
     } else if (/\.(?:png|jpe?g|webp|woff2?|ico|wav)$/i.test(base)) {
       res.setHeader('Cache-Control', 'public, max-age=2592000');
