@@ -58,12 +58,12 @@ code, kbd, pre, samp {
   animation: soundwaveBounce 1.2s ease-in-out infinite alternate;
 }
 
-/* Glassmorphic Bento & Developer Cards */
+/* Glassmorphic Bento & Developer Cards (Pure Neutral Near-Black, Zero Blue Tint) */
 .dev-card, .bento-card {
   position: relative;
-  background: linear-gradient(180deg, rgba(17, 24, 39, 0.72) 0%, rgba(9, 13, 24, 0.90) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+  background: linear-gradient(180deg, rgba(16, 16, 18, 0.92) 0%, rgba(7, 7, 9, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.85);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
@@ -71,7 +71,7 @@ code, kbd, pre, samp {
 
 .dev-card:hover, .bento-card:hover {
   border-color: rgba(129, 140, 248, 0.38);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 22px 44px -16px rgba(79, 70, 229, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 22px 44px -16px rgba(0, 0, 0, 0.9);
   transform: translateY(-2px);
 }
 
@@ -81,24 +81,37 @@ code, kbd, pre, samp {
   background-size: 28px 28px;
 }
 
-/* Pure Deep Obsidian Background Guarantee for Mobile & Web */
+/* Pure #000000 Black Background Guarantee for Mobile & Web (Replaces Bluish Slate) */
 html, body {
-  background-color: #05070e !important;
+  background-color: #000000 !important;
   color-scheme: dark;
 }
 
-/* Custom scrollbars (Dark Theme) */
+.bg-slate-950, [class*="bg-slate-950/"] {
+  background-color: #000000 !important;
+}
+.fixed.inset-0[class*="bg-slate-950/"] {
+  background-color: rgba(0, 0, 0, 0.85) !important;
+}
+.bg-slate-900, [class*="bg-slate-900/"] {
+  background-color: #09090b !important;
+}
+.bg-slate-800, [class*="bg-slate-800/"] {
+  background-color: #141417 !important;
+}
+
+/* Custom scrollbars (Pure Black) */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #05070e;
+  background: #000000;
 }
 ::-webkit-scrollbar-thumb {
-  background: #273247;
+  background: #27272a;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #3f3f46;
 }

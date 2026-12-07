@@ -4,8 +4,8 @@
   "description": "Real-time Technical Interview & Voice Teleprompter Copilot",
   "start_url": "/live?room=main_room",
   "display": "standalone",
-  "background_color": "#020617",
-  "theme_color": "#020617",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "orientation": "any",
   "icons": [
     {

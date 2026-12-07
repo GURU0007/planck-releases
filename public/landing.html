@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="overflow-x-hidden bg-[#05070e]" style="background-color: #05070e; color-scheme: dark;">
+<html lang="en" class="overflow-x-hidden bg-black" style="background-color: #000000; color-scheme: dark;">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,13 +13,13 @@
   <!-- PWA Manifest & App Meta -->
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <meta name="theme-color" content="#05070e">
+  <meta name="theme-color" content="#000000">
   <meta name="color-scheme" content="dark">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <!-- Pre-compiled Tailwind & Custom Landing Styles (zero runtime JIT overhead) -->
-  <link rel="stylesheet" href="/landing.css?v=1.0">
+  <link rel="stylesheet" href="/landing.css?v=1.1">
   <!-- Non-blocking Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,18 +31,15 @@
   <script defer src="/store.js?v=2.0"></script>
   <script defer src="/auth.js?v=5.7"></script>
 </head>
-<body class="bg-[#05070e] text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500 selection:text-white flex flex-col overflow-x-hidden">
+<body class="bg-black text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500 selection:text-white flex flex-col overflow-x-hidden" style="background-color: #000000;">
 
-  <!-- Subtle Ambient Gradient Glows + Hairline Grid (Polished Depth, Zero Clutter) -->
+  <!-- Subtle Architectural Dot Grid on Pure Black Canvas -->
   <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
-    <div class="absolute inset-0 bg-grid-subtle opacity-50 [mask-image:radial-gradient(ellipse_75%_55%_at_50%_15%,#000_25%,transparent_100%)]"></div>
-    <div class="absolute -top-36 left-1/2 -translate-x-1/2 w-[760px] h-[340px] bg-gradient-to-r from-indigo-600/20 via-cyan-500/15 to-purple-600/20 rounded-full blur-[110px]"></div>
-    <div class="hidden sm:block absolute top-[46%] -left-48 w-[420px] h-[420px] bg-indigo-600/10 rounded-full blur-[120px]"></div>
-    <div class="hidden sm:block absolute top-[62%] -right-48 w-[420px] h-[420px] bg-cyan-500/10 rounded-full blur-[120px]"></div>
+    <div class="absolute inset-0 bg-grid-subtle opacity-40 [mask-image:radial-gradient(ellipse_75%_55%_at_50%_15%,#000_25%,transparent_100%)]"></div>
   </div>
 
   <!-- TOP NAVIGATION BAR -->
-  <header class="relative z-20 border-b border-white/[0.07] bg-[#05070e]/80 backdrop-blur-xl sticky top-0 px-4 sm:px-8 py-3.5 flex items-center justify-between">
+  <header class="relative z-20 border-b border-white/[0.08] bg-black/90 backdrop-blur-xl sticky top-0 px-4 sm:px-8 py-3.5 flex items-center justify-between">
     <div class="flex items-center gap-7">
       <a href="/" class="flex items-center gap-2.5 group">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 via-indigo-600 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/25 ring-1 ring-white/15 group-hover:scale-105 transition-transform">
