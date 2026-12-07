@@ -4858,9 +4858,12 @@ app.get('/api/auth/me', async (req, res) => {
 
   const effBalances = resolveEffectiveBalances(authData.subscription);
   const requiresPhoneVerification = Boolean(
-    authData.user.user_metadata?.google_trial_pending === true &&
+    effBalances.isFree &&
     authData.user.user_metadata?.phone_verified !== true &&
-    effBalances.isFree
+    (
+      authData.user.user_metadata?.google_trial_pending === true ||
+      (effBalances.total === 0 && (authData.subscription?.total_minutes_granted || 0) === 0)
+    )
   );
   return res.json({
     authenticated: true,

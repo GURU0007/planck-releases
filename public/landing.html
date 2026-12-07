@@ -1484,6 +1484,14 @@
             btn.onclick = () => window.PlanckAuth.openPricingModal();
             btn.classList.remove('hidden');
           }
+        } else if (reason === 'phone_verification_required') {
+          banner.classList.add('bg-cyan-950/85', 'border-cyan-500/60');
+          text.innerHTML = '<strong>Claim Your 15 Free Trial Minutes:</strong> You haven&rsquo;t used your free trial yet. Verify your US (+1) phone once to unlock 10m Live Interview + 5m Phone Recruiter free &mdash; or pick a one-time 30-day pass below.';
+          if (btn) {
+            btn.textContent = 'Claim 15 Free Mins';
+            btn.onclick = () => window.PlanckAuth.openGooglePhoneVerifyModal();
+            btn.classList.remove('hidden');
+          }
         } else if (reason === 'trial_expired') {
           banner.classList.add('bg-amber-950/80', 'border-amber-500/50');
           text.innerHTML = '<strong>Free Trial Ended (0 Mins Left):</strong> You have completed your 15 free trial minutes (10m Live + 5m Phone). Pick a one-time 30-day pass below to continue.';
@@ -1548,6 +1556,11 @@
       const tier = sub?.planTier || 'free';
       const mins = sub?.minutesBalance ?? 0;
       if (mins <= 0) {
+        if (tier === 'free' && user.requiresPhoneVerification) {
+          scrollToPricing('phone_verification_required');
+          if (window.PlanckAuth) window.PlanckAuth.openGooglePhoneVerifyModal();
+          return false;
+        }
         scrollToPricing(tier === 'free' ? 'trial_expired' : 'quota_depleted');
         if (window.PlanckAuth) window.PlanckAuth.openPricingModal();
         return false;
@@ -1609,6 +1622,8 @@
       }
       if (!user) {
         if (window.PlanckAuth) window.PlanckAuth.openAuthModal('signup');
+      } else if (user.requiresPhoneVerification) {
+        if (window.PlanckAuth) window.PlanckAuth.openGooglePhoneVerifyModal();
       } else {
         const devConsole = document.getElementById('developer-console');
         if (devConsole) {
@@ -1708,6 +1723,10 @@
 
         // If logged in but out of minutes:
         if (user && mins <= 0) {
+          if (tier === 'free' && user.requiresPhoneVerification) {
+            scrollToPricing('phone_verification_required');
+            return;
+          }
           scrollToPricing(tier === 'free' ? 'trial_expired' : 'quota_depleted');
           return;
         }

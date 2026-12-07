@@ -739,11 +739,19 @@
           </button>
         `;
       } else if (isFree) {
+        const needsPhoneClaim = Boolean(activeUser && activeUser.requiresPhoneVerification && pageMins <= 0);
         if (pageMins > 0) {
           pillHtml = `
             <button onclick="window.PlanckAuth.openSubscriptionDetailsModal()" class="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold shadow-xs hover:border-emerald-400 transition cursor-pointer bg-emerald-950/80 border-emerald-500/50 text-emerald-300 shrink-0" title="${isRecruiterPage ? 'Recruiter Copilot' : 'Free Trial'}: ${displayMinsText} Remaining • Click to View Plan Details">
               <i data-lucide="clock" class="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400 shrink-0"></i>
               ${responsiveMinsHtml}
+            </button>
+          `;
+        } else if (needsPhoneClaim) {
+          pillHtml = `
+            <button id="navClaimFreeTrialBtn" onclick="window.PlanckAuth.openGooglePhoneVerifyModal()" class="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold shadow-xs hover:border-cyan-300 transition cursor-pointer bg-cyan-950/90 border-cyan-400/60 text-cyan-200 shrink-0" title="Verify US phone once to claim your 15 free trial minutes">
+              <i data-lucide="smartphone" class="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-300 shrink-0"></i>
+              <span id="navMinutesDisplay"><span class="sm:hidden">Claim 15m</span><span class="hidden sm:inline">Claim 15 Free Mins</span></span>
             </button>
           `;
         } else {
@@ -787,7 +795,7 @@
                 <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
                   ${safeEmail}
                   <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">
-                    ${isFree ? (combinedMins > 0 ? `Free Trial: ${interviewMins}m Interview / ${recruiterMins}m Recruiter` : 'Free Trial (0m remaining)') : `${tier.toUpperCase()} Plan (${rawBalance}m remaining)`}
+                    ${isFree ? (combinedMins > 0 ? `Free Trial: ${interviewMins}m Interview / ${recruiterMins}m Recruiter` : (activeUser.requiresPhoneVerification ? 'Verify Phone to Claim 15 Free Mins' : 'Free Trial (0m remaining)')) : `${tier.toUpperCase()} Plan (${rawBalance}m remaining)`}
                   </div>
                 </div>
 
@@ -795,12 +803,12 @@
                 <div class="px-3 py-2 border-b border-slate-800 text-[11px] text-slate-300">
                   <div class="flex items-center justify-between text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">
                     <span class="flex items-center gap-1"><i data-lucide="phone" class="w-3 h-3 text-cyan-400"></i> Registered Phone</span>
-                    <span class="text-emerald-400 font-mono text-[9px] flex items-center gap-0.5"><i data-lucide="shield-check" class="w-2.5 h-2.5"></i> 1/month</span>
+                    <span class="text-emerald-400 font-mono text-[9px] flex items-center gap-0.5"><i data-lucide="shield-check" class="w-2.5 h-2.5"></i> ${activeUser.requiresPhoneVerification ? 'Unlocks 15m' : '1/month'}</span>
                   </div>
                   <div class="flex items-center justify-between gap-1.5 mt-0.5">
                     <span class="font-mono text-white text-xs font-semibold truncate" id="navRegisteredPhoneText">${escapeHtml(activeUser.candidatePhone || localStorage.getItem('planck_candidate_phone') || 'Not Set')}</span>
-                    <button type="button" onclick="event.stopPropagation(); window.PlanckAuth.openPhoneUpdateModal()" class="text-[10px] text-indigo-400 hover:text-indigo-300 font-bold px-2 py-0.5 rounded-md bg-indigo-950/80 border border-indigo-700/50 hover:bg-indigo-900 transition shrink-0 cursor-pointer">
-                      Update
+                    <button type="button" onclick="event.stopPropagation(); ${activeUser.requiresPhoneVerification ? 'window.PlanckAuth.openGooglePhoneVerifyModal()' : 'window.PlanckAuth.openPhoneUpdateModal()'}" class="text-[10px] ${activeUser.requiresPhoneVerification ? 'text-cyan-200 bg-cyan-950/90 border-cyan-500/60 hover:bg-cyan-900' : 'text-indigo-400 hover:text-indigo-300 bg-indigo-950/80 border-indigo-700/50 hover:bg-indigo-900'} font-bold px-2 py-0.5 rounded-md border transition shrink-0 cursor-pointer">
+                      ${activeUser.requiresPhoneVerification ? 'Verify &amp; Claim 15m' : 'Update'}
                     </button>
                   </div>
                 </div>
@@ -869,6 +877,13 @@
             if (heroHeading) heroHeading.innerHTML = `Free Trial Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
             if (heroDesc) heroDesc.textContent = `Your free trial is active with ${bal} minutes available (${Math.max(0, bal - recBal)}m Live Interview / ${recBal}m Phone Recruiter). Select your copilot workspace below to launch immediately.`;
             if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
+          } else if (currentUser.requiresPhoneVerification) {
+            if (heroBtn) heroBtn.textContent = 'Claim 15 Free Minutes';
+            if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 15 Free Minutes';
+            if (heroSubBadge) heroSubBadge.classList.add('hidden');
+            if (heroHeading) heroHeading.innerHTML = 'Unlock Your <span class="bg-gradient-to-r from-cyan-300 via-emerald-200 to-indigo-300 bg-clip-text text-transparent">15 Free Trial Minutes</span>';
+            if (heroDesc) heroDesc.textContent = 'Verify your US (+1) phone number once to claim 10m Live Interview + 5m Phone Recruiter free — or pick a one-time 30-day pass below.';
+            if (heroIcon) heroIcon.setAttribute('data-lucide', 'smartphone');
           } else {
             if (heroBtn) heroBtn.textContent = 'Get 30-Day Pass';
             if (heroBtnMobile) heroBtnMobile.textContent = 'Get 30-Day Pass';
@@ -1566,6 +1581,15 @@
         </button>
 
         <!-- Header -->
+        <div id="pricingModalClaimTrialBanner" class="hidden mb-5 p-3.5 rounded-2xl bg-cyan-950/60 border border-cyan-500/40 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div class="text-xs text-cyan-100 text-center sm:text-left">
+            <strong class="text-cyan-300">Haven't claimed your 15 free minutes yet?</strong> Verify your US (+1) phone once to unlock 10m Live Interview + 5m Phone Recruiter free.
+          </div>
+          <button type="button" onclick="window.PlanckAuth.closePricingModal(); window.PlanckAuth.openGooglePhoneVerifyModal();" class="shrink-0 px-4 py-2 rounded-xl btn-planck-cta text-white font-bold text-xs cursor-pointer">
+            Claim 15 Free Mins
+          </button>
+        </div>
+
         <div class="text-center max-w-xl mx-auto mb-6 sm:mb-8">
           <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-950/80 border border-indigo-500/30 text-indigo-300 text-xs font-bold tracking-wide uppercase mb-3">
             <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i>
@@ -1854,6 +1878,11 @@
     const modal = ensurePricingModal();
     hidePricingBanner();
     updatePricingCardsUI();
+    const claimBanner = modal.querySelector('#pricingModalClaimTrialBanner');
+    if (claimBanner) {
+      const u = currentUser || getUser();
+      claimBanner.classList.toggle('hidden', !Boolean(u && u.requiresPhoneVerification));
+    }
     modal.classList.remove('hidden');
     if (window.lucide) window.lucide.createIcons();
   }
@@ -2923,6 +2952,9 @@
     const totalMins = sub?.minutesBalance ?? 0;
 
     if (totalMins <= 0) {
+      if (tier === 'free' && user.requiresPhoneVerification) {
+        return { eligible: false, reason: 'phone_verification_required' };
+      }
       return { eligible: false, reason: tier === 'free' ? 'trial_expired' : 'quota_depleted' };
     }
 
@@ -2953,6 +2985,10 @@
     const category = options.category || (window.location.pathname.includes('recruiter') ? 'recruiter' : 'interview');
     const check = isEligible(category);
     if (!check.eligible) {
+      if (check.reason === 'phone_verification_required' && typeof options.onIneligible !== 'function') {
+        openGooglePhoneVerifyModal();
+        return false;
+      }
       const redirectUrl = `/#pricing?reason=${encodeURIComponent(check.reason)}`;
       if (typeof options.onIneligible === 'function') {
         options.onIneligible(check.reason, redirectUrl);

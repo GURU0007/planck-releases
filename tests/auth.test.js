@@ -242,6 +242,7 @@ test('Authentication & Token Lifecycle Endpoint Tests', async (t) => {
     assert.ok(authJs.includes('id="authGoogleBtn"') && authJs.includes('/api/auth/google?next='), 'auth.js must wire Continue with Google button');
     assert.ok(authJs.includes('id="authForgotPasswordLink"') && authJs.includes('/api/auth/forgot-password'), 'auth.js must wire Forgot Password modal flow');
     assert.ok(authJs.includes('planckGooglePhoneVerifyModal') && authJs.includes('/api/auth/google/verify-phone-otp'), 'auth.js must wire 1-time Google phone-OTP free trial unlock modal');
+    assert.ok(authJs.includes('id="navClaimFreeTrialBtn"') && authJs.includes("reason: 'phone_verification_required'"), 'auth.js must expose persistent Claim 15 Free Mins UI instead of falsely showing Free Trial Ended');
 
     // 5. Disable standalone PWA capture on landing & manifest so Chrome never hijacks /reset-password or /auth/callback into an isolated window
     const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'public', 'manifest.json'), 'utf8'));
@@ -249,5 +250,6 @@ test('Authentication & Token Lifecycle Endpoint Tests', async (t) => {
     assert.equal(manifest.display, 'browser', 'PWA manifest display must be browser to prevent isolated window capture');
     const landingHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'landing.html'), 'utf8');
     assert.ok(!landingHtml.includes('rel="manifest"'), 'landing.html must not register standalone PWA manifest');
+    assert.ok(landingHtml.includes("reason === 'phone_verification_required'") && landingHtml.includes('Claim 15 Free Mins'), 'landing.html must show Claim 15 Free Mins banner when Google user skipped phone OTP');
   });
 });
