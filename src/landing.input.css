@@ -2,103 +2,145 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg-obsidian: #08080a;
+  --bg-surface: #0e0e11;
+  --bg-elevated: #141418;
+  --border-hairline: rgba(255, 255, 255, 0.075);
+  --border-hover: rgba(255, 255, 255, 0.16);
+}
+
 * {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
+html, body {
+  background-color: #08080a !important;
+  color: #f4f4f5;
+  color-scheme: dark;
+  scroll-behavior: smooth;
+}
+
 body, button, input, textarea, select {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'calt';
-  letter-spacing: -0.011em;
+  letter-spacing: -0.012em;
 }
 
-code, kbd, pre, samp {
+code, kbd, pre, samp, .font-mono {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
   letter-spacing: -0.02em;
 }
 
-@keyframes pulseGlow {
-  0%, 100% { opacity: 0.6; transform: scale(1); }
-  50% { opacity: 0.9; transform: scale(1.03); }
+/* Crisp Editorial Metallic Headline Gradient */
+.text-metallic {
+  background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 55%, #8b8b96 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-.glow-bg {
-  animation: pulseGlow 6s ease-in-out infinite;
-}
-
-/* Developer Code Syntax Highlighting Tokens */
-.token-kw { color: #c084fc; font-weight: 600; }
-.token-fn { color: #38bdf8; }
-.token-str { color: #34d399; }
-.token-num { color: #fbbf24; }
-.token-type { color: #818cf8; font-weight: 500; }
-.token-com { color: #94a3b8; font-style: italic; }
-.token-op { color: #f43f5e; }
-
-.btn-sheen {
+/* Linear / Raycast Monochrome Glass Surface */
+.glass-panel {
   position: relative;
+  background: linear-gradient(180deg, rgba(22, 22, 26, 0.78) 0%, rgba(12, 12, 15, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 24px 64px -20px rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
 }
 
-.btn-breathe-glow {
-  display: none;
-}
-
-/* Live Equalizer Wave Animation */
-@keyframes soundwaveBounce {
-  0%, 100% { height: 4px; opacity: 0.4; }
-  50% { height: 20px; opacity: 1; }
-}
-
-.wave-bar {
-  width: 3px;
-  border-radius: 9999px;
-  background: linear-gradient(to top, #06b6d4, #818cf8);
-  animation: soundwaveBounce 1.2s ease-in-out infinite alternate;
-}
-
-/* Glassmorphic Bento & Developer Cards */
 .dev-card, .bento-card {
   position: relative;
-  background: linear-gradient(180deg, rgba(17, 24, 39, 0.72) 0%, rgba(9, 13, 24, 0.90) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+  background: linear-gradient(180deg, rgba(20, 20, 24, 0.72) 0%, rgba(11, 11, 14, 0.92) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 12px 36px -14px rgba(0, 0, 0, 0.75);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease, background 0.22s ease;
 }
 
 .dev-card:hover, .bento-card:hover {
-  border-color: rgba(129, 140, 248, 0.38);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 22px 44px -16px rgba(79, 70, 229, 0.22);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    0 24px 48px -18px rgba(0, 0, 0, 0.9);
   transform: translateY(-2px);
 }
 
-/* Subtle Architectural Dot Grid Texture */
+/* Featured Executive Pricing Card (Subtle Silver-White Rim Light) */
+.pricing-card-featured {
+  position: relative;
+  background: linear-gradient(180deg, rgba(28, 28, 34, 0.92) 0%, rgba(12, 12, 15, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 32px 80px -24px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+/* Subtle Architectural Hairline Grid */
 .bg-grid-subtle {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
-  background-size: 28px 28px;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+  background-size: 56px 56px;
 }
 
-/* Pure Deep Obsidian Background Guarantee for Mobile & Web */
-html, body {
-  background-color: #05070e !important;
-  color-scheme: dark;
+/* Refined Monochrome Code Syntax Tokens */
+.token-kw { color: #d4d4d8; font-weight: 600; }
+.token-fn { color: #93c5fd; }
+.token-str { color: #6ee7b7; }
+.token-num { color: #fde68a; }
+.token-type { color: #c4b5fd; font-weight: 500; }
+.token-com { color: #71717a; font-style: italic; }
+.token-op { color: #a1a1aa; }
+
+/* Live Equalizer Wave Animation (Subtle Silver/Emerald) */
+@keyframes soundwaveBounce {
+  0%, 100% { height: 4px; opacity: 0.35; }
+  50% { height: 18px; opacity: 0.95; }
 }
 
-/* Custom scrollbars (Dark Theme) */
+.wave-bar {
+  width: 2.5px;
+  border-radius: 9999px;
+  background: linear-gradient(to top, rgba(255, 255, 255, 0.4), #34d399);
+  animation: soundwaveBounce 1.15s ease-in-out infinite alternate;
+}
+
+/* Crisp Primary Button Subtle Hover Sheen */
+.btn-primary-white {
+  background: #ffffff;
+  color: #09090b;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px -6px rgba(255, 255, 255, 0.18);
+  transition: background-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.btn-primary-white:hover {
+  background: #e4e4e7;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6), 0 12px 30px -6px rgba(255, 255, 255, 0.25);
+}
+
+/* Custom Dark Monochrome Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #05070e;
+  background: #08080a;
 }
 ::-webkit-scrollbar-thumb {
-  background: #273247;
+  background: #27272a;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #3f3f46;
 }

@@ -858,7 +858,7 @@
           if (heroBtn) heroBtn.textContent = 'Launch Copilot';
           if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
           if (heroSubBadge) heroSubBadge.innerHTML = `${tier.toUpperCase()} PLAN &bull; ${bal} MINS READY`;
-          if (heroHeading) heroHeading.innerHTML = `${tierName} Plan Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
+          if (heroHeading) heroHeading.innerHTML = `${tierName} Plan Active &mdash; <span class="text-emerald-400">${bal} Mins Ready</span>`;
           if (heroDesc) heroDesc.textContent = `Your ${tierName} plan is active with ${bal} minutes remaining. Select your copilot workspace below to launch immediately.`;
           if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
         } else {
@@ -866,14 +866,14 @@
             if (heroBtn) heroBtn.textContent = 'Launch Copilot';
             if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
             if (heroSubBadge) heroSubBadge.innerHTML = `TRIAL ACTIVE &bull; ${bal} MINS READY`;
-            if (heroHeading) heroHeading.innerHTML = `Free Trial Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
+            if (heroHeading) heroHeading.innerHTML = `Free Trial Active &mdash; <span class="text-emerald-400">${bal} Mins Ready</span>`;
             if (heroDesc) heroDesc.textContent = `Your free trial is active with ${bal} minutes available (${Math.max(0, bal - recBal)}m Live Interview / ${recBal}m Phone Recruiter). Select your copilot workspace below to launch immediately.`;
             if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
           } else {
             if (heroBtn) heroBtn.textContent = 'Get 30-Day Pass';
             if (heroBtnMobile) heroBtnMobile.textContent = 'Get 30-Day Pass';
             if (heroSubBadge) heroSubBadge.innerHTML = 'TRIAL ENDED &bull; 0 MINS';
-            if (heroHeading) heroHeading.innerHTML = 'Free Trial Ended &mdash; <span class="bg-gradient-to-r from-rose-300 via-amber-200 to-indigo-300 bg-clip-text text-transparent">Top Up a 30-Day Pass</span>';
+            if (heroHeading) heroHeading.innerHTML = 'Free Trial Ended &mdash; <span class="text-rose-400">Top Up a 30-Day Pass</span>';
             if (heroDesc) heroDesc.textContent = 'Your 15-minute free trial (10m Live + 5m Phone) has ended. Pick a one-time 30-day pass below—no auto-renewal.';
             if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
           }
@@ -883,9 +883,9 @@
       if (heroBtn) heroBtn.textContent = 'Claim 15 Free Minutes';
       if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 15 Free Minutes';
       if (heroSubBadge) heroSubBadge.innerHTML = '15 Mins Free <span class="hidden sm:inline">&bull; No Credit Card Required</span>';
-      if (heroHeading) heroHeading.innerHTML = 'Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">15 Mins Free Trial</span><span class="hidden sm:inline"> &mdash; 10m Live + 5m Phone</span>';
+      if (heroHeading) heroHeading.innerHTML = 'Get <span class="text-emerald-400">15 Mins Free Trial</span><span class="hidden sm:inline"> &mdash; 10m Live + 5m Phone</span>';
       if (heroDesc) heroDesc.textContent = 'Experience real-time AI spoken reference, low-distraction desktop HUD, and 1-click coding problem solving with zero commitment.';
-      if (heroIcon) heroIcon.setAttribute('data-lucide', 'gift');
+      if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
     }
 
     const mobileAuthContainer = document.getElementById('mobileNavbarAuthContainer');
@@ -1661,7 +1661,7 @@
       if (mElite) mElite.innerHTML = `<span>Get Elite Pass ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
 
       if (lStarter) lStarter.innerHTML = `<span>Get Starter Pass ($19.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
-      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
       if (lElite) lElite.innerHTML = `<span>Get Elite Pass ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
     } else if (rawTier === 'starter') {
       if (mStarter) mStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
@@ -1669,7 +1669,7 @@
       if (mElite) mElite.innerHTML = `<span>Top Up Elite: +360m / +60m ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
 
       if (lStarter) lStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
       if (lElite) lElite.innerHTML = `<span>Get Elite Pass ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
     } else if (rawTier === 'pro') {
       if (mStarter) mStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
@@ -1678,7 +1678,7 @@
 
       if (lStarter) lStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
       if (lPro) lPro.innerHTML = `<span>Top Up Pro ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (lElite) lElite.innerHTML = `<span>Top Up Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (lElite) lElite.innerHTML = `<span>Top Up Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
     } else if (rawTier === 'elite') {
       if (mStarter) mStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
       if (mPro) mPro.innerHTML = `<span>Top Up Pro ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
