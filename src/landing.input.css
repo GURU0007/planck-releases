@@ -58,20 +58,20 @@ code, kbd, pre, samp {
   animation: soundwaveBounce 1.2s ease-in-out infinite alternate;
 }
 
-/* Glassmorphic Bento & Developer Cards (Pure Neutral Near-Black, Zero Blue Tint) */
+/* Glassmorphic Bento & Developer Cards (Pure Neutral Near-Black with Crisp Visible Silver-Grey Border) */
 .dev-card, .bento-card {
   position: relative;
-  background: linear-gradient(180deg, rgba(16, 16, 18, 0.92) 0%, rgba(7, 7, 9, 0.98) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.85);
+  background: linear-gradient(180deg, rgba(16, 16, 20, 0.94) 0%, rgba(8, 8, 10, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 12px 32px -12px rgba(0, 0, 0, 0.85);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
 }
 
 .dev-card:hover, .bento-card:hover {
-  border-color: rgba(129, 140, 248, 0.38);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 22px 44px -16px rgba(0, 0, 0, 0.9);
+  border-color: rgba(76, 227, 247, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 22px 44px -16px rgba(4, 0, 255, 0.22);
   transform: translateY(-2px);
 }
 
@@ -98,6 +98,30 @@ html, body {
 }
 .bg-slate-800, [class*="bg-slate-800/"] {
   background-color: #141417 !important;
+}
+
+/* Crisp Visible Grey Borders on Dark/Black Secondary Buttons & Cards */
+.border-slate-800, [class*="border-slate-800/"] {
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+.border-slate-700, [class*="border-slate-700/"] {
+  border-color: rgba(255, 255, 255, 0.26) !important;
+}
+#navbarAuthContainer button[title="View Pricing & Plans"],
+#mobileNavbarAuthContainer button[title="View Pricing & Plans"],
+#navbarAuthContainer button[onclick*="toggleUserDropdown"],
+#mobileNavbarAuthContainer button[onclick*="toggleUserDropdown"],
+#footerToggleBtn {
+  background-color: #111115 !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+}
+#navbarAuthContainer button[title="View Pricing & Plans"]:hover,
+#mobileNavbarAuthContainer button[title="View Pricing & Plans"]:hover,
+#navbarAuthContainer button[onclick*="toggleUserDropdown"]:hover,
+#mobileNavbarAuthContainer button[onclick*="toggleUserDropdown"]:hover,
+#footerToggleBtn:hover {
+  border-color: rgba(255, 255, 255, 0.55) !important;
+  background-color: #1c1c22 !important;
 }
 
 /*
