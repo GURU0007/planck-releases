@@ -243,8 +243,11 @@ test('Authentication & Token Lifecycle Endpoint Tests', async (t) => {
     assert.ok(authJs.includes('id="authForgotPasswordLink"') && authJs.includes('/api/auth/forgot-password'), 'auth.js must wire Forgot Password modal flow');
     assert.ok(authJs.includes('planckGooglePhoneVerifyModal') && authJs.includes('/api/auth/google/verify-phone-otp'), 'auth.js must wire 1-time Google phone-OTP free trial unlock modal');
 
-    // 5. PWA manifest must scope strictly to /live so Chrome never hijacks /reset-password or /auth/callback into a standalone PWA window
+    // 5. Disable standalone PWA capture on landing & manifest so Chrome never hijacks /reset-password or /auth/callback into an isolated window
     const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'public', 'manifest.json'), 'utf8'));
-    assert.equal(manifest.scope, '/live', 'PWA manifest scope must be restricted to /live');
+    assert.equal(manifest.scope, '/live/', 'PWA manifest scope must be restricted to /live/');
+    assert.equal(manifest.display, 'browser', 'PWA manifest display must be browser to prevent isolated window capture');
+    const landingHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'landing.html'), 'utf8');
+    assert.ok(!landingHtml.includes('rel="manifest"'), 'landing.html must not register standalone PWA manifest');
   });
 });
