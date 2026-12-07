@@ -1437,13 +1437,13 @@
         <!-- Mobile Plan Selector Tabs (Single-card view on mobile) -->
         <div class="md:hidden flex items-center justify-center mb-4">
           <div class="inline-flex p-1 bg-slate-950 border border-slate-800 rounded-xl shadow-lg w-full max-w-xs">
-            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('starter')" id="modalPlanTab_starter" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
+            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('starter')" id="modalPlanTab_starter" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-colors duration-200 text-slate-400 hover:text-white cursor-pointer">
               Starter
             </button>
-            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('pro')" id="modalPlanTab_pro" class="btn-planck-cta flex-1 py-1.5 px-2 text-center rounded-[20px] text-xs font-bold transition-all text-white shadow" style="background-image: linear-gradient(30deg, #0400ff, #4ce3f7); border: none;">
+            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('pro')" id="modalPlanTab_pro" class="planck-tab-active flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-colors duration-200 text-white shadow cursor-pointer" style="background-image: linear-gradient(30deg, #0400ff, #4ce3f7);">
               Pro
             </button>
-            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('elite')" id="modalPlanTab_elite" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
+            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('elite')" id="modalPlanTab_elite" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-colors duration-200 text-slate-400 hover:text-white cursor-pointer">
               Elite
             </button>
           </div>
@@ -2645,13 +2645,17 @@
       const tab = document.getElementById(`modalPlanTab_${p}`);
       if (!card || !tab) return;
       if (p === plan) {
-        card.classList.remove('hidden');
+        card.classList.remove('hidden', 'tab-panel-enter');
         card.classList.add('flex');
-        tab.className = 'flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow';
+        void card.offsetWidth;
+        card.classList.add('tab-panel-enter');
+        tab.className = 'planck-tab-active flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-colors duration-200 text-white shadow cursor-pointer';
+        tab.style.backgroundImage = 'linear-gradient(30deg, #0400ff, #4ce3f7)';
       } else {
         card.classList.add('hidden');
-        card.classList.remove('flex');
-        tab.className = 'flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white';
+        card.classList.remove('flex', 'tab-panel-enter');
+        tab.className = 'flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-colors duration-200 text-slate-400 hover:text-white cursor-pointer';
+        tab.style.backgroundImage = '';
       }
     });
   }

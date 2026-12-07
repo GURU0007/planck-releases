@@ -132,12 +132,14 @@
     :is(button, a):is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-purple-700, .bg-emerald-600, .bg-emerald-500, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-cyan-600) :is(span, svg, i) {
       color: #ffffff !important;
     }
-    .btn-planck-cta:hover,
-    :is(button, a):is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-purple-700, .bg-emerald-600, .bg-emerald-500, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-cyan-600):hover {
-      background-position: right center !important;
-      background-size: 200% auto !important;
-      -webkit-animation: planckPulse512 1.5s infinite;
-      animation: planckPulse512 1.5s infinite;
+    @media (hover: hover) {
+      .btn-planck-cta:hover,
+      :is(button, a):is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-purple-700, .bg-emerald-600, .bg-emerald-500, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-cyan-600):hover {
+        background-position: right center !important;
+        background-size: 200% auto !important;
+        -webkit-animation: planckPulse512 1.5s infinite;
+        animation: planckPulse512 1.5s infinite;
+      }
     }
     ::-webkit-scrollbar {
       width: 6px;

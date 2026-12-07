@@ -19,7 +19,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <!-- Pre-compiled Tailwind & Custom Landing Styles (zero runtime JIT overhead) -->
-  <link rel="stylesheet" href="/landing.css?v=7.3">
+  <link rel="stylesheet" href="/landing.css?v=7.4">
   <!-- Non-blocking Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,7 +29,7 @@
   <!-- Deferred Slim Icons (9KB vs 487KB lucide.min.js), Store & Auth -->
   <script defer src="/landing-icons.js?v=1.0"></script>
   <script defer src="/store.js?v=2.0"></script>
-  <script defer src="/auth.js?v=7.2"></script>
+  <script defer src="/auth.js?v=7.3"></script>
 </head>
 <body class="bg-black text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500 selection:text-white flex flex-col overflow-x-hidden" style="background-color: #000000;">
 
@@ -785,19 +785,19 @@
       <!-- Mobile Bento Feature Switcher Tabs (Only visible on mobile/tablet < lg, matching Pricing switcher) -->
       <div class="lg:hidden flex items-center justify-center mb-5">
         <div class="inline-flex p-1 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-xl w-full max-w-md gap-0.5">
-          <button type="button" onclick="switchBentoMobileFeature('voice')" id="bentoTab_voice" class="btn-planck-cta flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-white whitespace-nowrap cursor-pointer">
+          <button type="button" onclick="switchBentoMobileFeature('voice')" id="bentoTab_voice" class="planck-tab-active flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-colors duration-200 text-white whitespace-nowrap cursor-pointer">
             Voice
           </button>
-          <button type="button" onclick="switchBentoMobileFeature('hud')" id="bentoTab_hud" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
+          <button type="button" onclick="switchBentoMobileFeature('hud')" id="bentoTab_hud" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-colors duration-200 text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
             HUD
           </button>
-          <button type="button" onclick="switchBentoMobileFeature('snap')" id="bentoTab_snap" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
+          <button type="button" onclick="switchBentoMobileFeature('snap')" id="bentoTab_snap" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-colors duration-200 text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
             Snap
           </button>
-          <button type="button" onclick="switchBentoMobileFeature('stacks')" id="bentoTab_stacks" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
+          <button type="button" onclick="switchBentoMobileFeature('stacks')" id="bentoTab_stacks" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-colors duration-200 text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
             Stacks
           </button>
-          <button type="button" onclick="switchBentoMobileFeature('phone')" id="bentoTab_phone" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
+          <button type="button" onclick="switchBentoMobileFeature('phone')" id="bentoTab_phone" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-colors duration-200 text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
             Phone
           </button>
         </div>
@@ -996,13 +996,13 @@
       <!-- Mobile Pricing Plan Switcher Tabs (Only visible on mobile screens) -->
       <div class="md:hidden flex items-center justify-center mb-6">
         <div class="inline-flex p-1 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-xl w-full max-w-sm">
-          <button type="button" onclick="switchLandingMobilePlan('starter')" id="mobilePlanTab_starter" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white">
+          <button type="button" onclick="switchLandingMobilePlan('starter')" id="mobilePlanTab_starter" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-colors duration-200 text-slate-400 hover:text-white cursor-pointer">
             Starter
           </button>
-          <button type="button" onclick="switchLandingMobilePlan('pro')" id="mobilePlanTab_pro" class="btn-planck-cta flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-white">
-            Pro 🔥
+          <button type="button" onclick="switchLandingMobilePlan('pro')" id="mobilePlanTab_pro" class="planck-tab-active flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-colors duration-200 text-white cursor-pointer">
+            Pro
           </button>
-          <button type="button" onclick="switchLandingMobilePlan('elite')" id="mobilePlanTab_elite" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white">
+          <button type="button" onclick="switchLandingMobilePlan('elite')" id="mobilePlanTab_elite" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-colors duration-200 text-slate-400 hover:text-white cursor-pointer">
             Elite
           </button>
         </div>
@@ -1618,6 +1618,13 @@
       }
     }
 
+    function animateTabReveal(el) {
+      if (!el) return;
+      el.classList.remove('tab-panel-enter');
+      void el.offsetWidth;
+      el.classList.add('tab-panel-enter');
+    }
+
     function switchCopilotMobileCard(mode) {
       const modes = ['recruiter', 'interview'];
       modes.forEach(m => {
@@ -1627,13 +1634,12 @@
         if (m === mode) {
           card.classList.remove('hidden');
           card.classList.add('flex');
-          tab.className = m === 'recruiter'
-            ? 'btn-planck-cta flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-white flex items-center justify-center gap-1.5'
-            : 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/30 flex items-center justify-center gap-1.5';
+          animateTabReveal(card);
+          tab.className = 'planck-tab-active flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-colors duration-200 text-white flex items-center justify-center gap-1.5 cursor-pointer';
         } else {
           card.classList.add('hidden');
-          card.classList.remove('flex');
-          tab.className = 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white flex items-center justify-center gap-1.5';
+          card.classList.remove('flex', 'tab-panel-enter');
+          tab.className = 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-colors duration-200 text-slate-400 hover:text-white flex items-center justify-center gap-1.5 cursor-pointer';
         }
       });
       if (window.lucide) window.lucide.createIcons();
@@ -1648,11 +1654,12 @@
         if (f === feature) {
           card.classList.remove('hidden');
           card.classList.add('flex');
-          tab.className = 'btn-planck-cta flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-white whitespace-nowrap cursor-pointer';
+          animateTabReveal(card);
+          tab.className = 'planck-tab-active flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-colors duration-200 text-white whitespace-nowrap cursor-pointer';
         } else {
           card.classList.add('hidden');
-          card.classList.remove('flex');
-          tab.className = 'flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-slate-400 hover:text-white whitespace-nowrap cursor-pointer';
+          card.classList.remove('flex', 'tab-panel-enter');
+          tab.className = 'flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-colors duration-200 text-slate-400 hover:text-white whitespace-nowrap cursor-pointer';
         }
       });
     }
@@ -1666,11 +1673,12 @@
         if (p === plan) {
           card.classList.remove('hidden');
           card.classList.add('flex');
-          tab.className = 'btn-planck-cta flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-white';
+          animateTabReveal(card);
+          tab.className = 'planck-tab-active flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-colors duration-200 text-white cursor-pointer';
         } else {
           card.classList.add('hidden');
-          card.classList.remove('flex');
-          tab.className = 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white';
+          card.classList.remove('flex', 'tab-panel-enter');
+          tab.className = 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-colors duration-200 text-slate-400 hover:text-white cursor-pointer';
         }
       });
     }

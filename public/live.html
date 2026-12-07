@@ -55,7 +55,7 @@
   <!-- Persistent Past Questions Archive & Downloader -->
   <script defer src="/qa_history.js?v=1.1"></script>
   <!-- Planck Auth & Subscription Manager -->
-  <script src="/auth.js?v=7.2"></script>
+  <script src="/auth.js?v=7.3"></script>
   <!-- Mobile Pull-To-Refresh -->
   <script src="/pull_to_refresh.js"></script>
   <!-- Isolated P2P WebRTC Desktop Streamer -->
@@ -132,12 +132,14 @@
     :is(button, a):is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-purple-700, .bg-emerald-600, .bg-emerald-500, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-cyan-600) :is(span, svg, i) {
       color: #ffffff !important;
     }
-    .btn-planck-cta:hover,
-    :is(button, a):is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-purple-700, .bg-emerald-600, .bg-emerald-500, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-cyan-600):hover {
-      background-position: right center !important;
-      background-size: 200% auto !important;
-      -webkit-animation: planckPulse512 1.5s infinite;
-      animation: planckPulse512 1.5s infinite;
+    @media (hover: hover) {
+      .btn-planck-cta:hover,
+      :is(button, a):is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-purple-700, .bg-emerald-600, .bg-emerald-500, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-cyan-600):hover {
+        background-position: right center !important;
+        background-size: 200% auto !important;
+        -webkit-animation: planckPulse512 1.5s infinite;
+        animation: planckPulse512 1.5s infinite;
+      }
     }
     ::-webkit-scrollbar {
       width: 6px;
