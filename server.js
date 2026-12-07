@@ -152,7 +152,17 @@ if (isTestEnv && process.env.TEST_USE_LIVE_SUPABASE !== 'true') {
           error: null
         }),
         getUserById: async () => ({ data: null, error: null }),
-        updateUserById: async () => ({ data: null, error: null })
+        updateUserById: async (id, attrs) => ({
+          data: { user: { id, email: 'valid_user@test.com', user_metadata: attrs?.user_metadata || {} } },
+          error: null
+        })
+      },
+      resetPasswordForEmail: async () => ({ data: {}, error: null }),
+      verifyOtp: async ({ token_hash }) => {
+        if (token_hash === 'valid_recovery_hash') {
+          return { data: { user: { id: '00000000-0000-4000-8000-000000000001', email: 'valid_user@test.com' }, session: null }, error: null };
+        }
+        return { data: null, error: { message: 'Invalid or expired recovery link' } };
       },
       signInWithPassword: async ({ email, password }) => {
         if (email === 'valid_user@test.com' && password === 'ValidPassword123!') {
@@ -1128,6 +1138,10 @@ app.get(['/privacy', '/privacy.html'], (req, res) => {
 });
 app.get(['/refund', '/refund.html'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'refund.html'));
+});
+app.get(['/reset-password', '/reset-password.html'], (req, res) => {
+  res.set('Cache-Control', 'no-cache, must-revalidate');
+  res.sendFile(path.join(__dirname, 'public', 'reset-password.html'));
 });
 
 // Dedicated Recruiter Phone Call Copilot
@@ -3617,16 +3631,17 @@ async function getAuthenticatedUser(token, refreshToken = null) {
     // Auto-create subscription row ONLY if this user genuinely has NO row in the DB and NO prior cache
     if (!sub && !subErr && !userSubscriptionCache.has(user.id)) {
       const defaultExp = new Date(Date.now() + PASS_VALIDITY_MS).toISOString();
+      const pendingGoogleTrial = Boolean(user.user_metadata?.google_trial_pending && !user.user_metadata?.phone_verified);
       const { data: newSub, error: insErr } = await supabase
         .from('user_subscriptions')
         .insert({
           user_id: user.id,
           plan_tier: 'free',
-          minutes_balance: FREE_TRIAL_TOTAL_MINUTES,
-          minutes_interview: FREE_TRIAL_INTERVIEW_MINUTES,
-          minutes_recruiter: FREE_TRIAL_RECRUITER_MINUTES,
+          minutes_balance: pendingGoogleTrial ? 0 : FREE_TRIAL_TOTAL_MINUTES,
+          minutes_interview: pendingGoogleTrial ? 0 : FREE_TRIAL_INTERVIEW_MINUTES,
+          minutes_recruiter: pendingGoogleTrial ? 0 : FREE_TRIAL_RECRUITER_MINUTES,
           minutes_practice: 0,
-          total_minutes_granted: FREE_TRIAL_TOTAL_MINUTES,
+          total_minutes_granted: pendingGoogleTrial ? 0 : FREE_TRIAL_TOTAL_MINUTES,
           expires_at: defaultExp
         })
         .select()
@@ -3795,6 +3810,134 @@ function clearLoginLockout(ip) {
   loginAttempts.delete(ip);
 }
 
+// 3. Forgot-Password Rate Limiter (Anti-Email-Spam: max 3 requests per 15 min per IP or email)
+const forgotPasswordAttempts = new Map();
+
+function checkForgotPasswordRateLimit(ip, email) {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const maxAttempts = 3;
+  const keys = [`ip:${ip}`];
+  if (email) keys.push(`em:${String(email).toLowerCase().trim()}`);
+
+  for (const key of keys) {
+    const history = (forgotPasswordAttempts.get(key) || []).filter(ts => now - ts < windowMs);
+    if (history.length >= maxAttempts) {
+      const minutesLeft = Math.max(1, Math.ceil((history[0] + windowMs - now) / 60000));
+      return { allowed: false, minutesLeft };
+    }
+  }
+  for (const key of keys) {
+    const history = (forgotPasswordAttempts.get(key) || []).filter(ts => now - ts < windowMs);
+    history.push(now);
+    forgotPasswordAttempts.set(key, history);
+  }
+  return { allowed: true };
+}
+
+// OAuth PKCE & Safe Redirect Helpers
+function sanitizeAuthRedirectPath(nextPath) {
+  if (!nextPath || typeof nextPath !== 'string') return '/';
+  const trimmed = nextPath.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\') || /[\r\n]/.test(trimmed)) {
+    return '/';
+  }
+  return trimmed.slice(0, 200);
+}
+
+function generatePkcePair() {
+  const codeVerifier = crypto.randomBytes(32).toString('base64url');
+  const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+  return { codeVerifier, codeChallenge };
+}
+
+function getPublicBaseOrigin(req) {
+  const forwardedProto = (req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const proto = forwardedProto || (req.secure ? 'https' : 'http');
+  const host = (req.headers['x-forwarded-host'] || req.get('host') || `localhost:${PORT}`).split(',')[0].trim();
+  return `${proto}://${host}`;
+}
+
+function getOAuthPkceCookieOptions(req) {
+  const base = getAuthCookieOptions(req);
+  return { ...base, maxAge: 10 * 60 * 1000 };
+}
+
+function isGoogleUserRequiringPhoneTrialGate(user, sub = null) {
+  if (!user) return false;
+  if (user.user_metadata?.phone_verified === true || Boolean(user.user_metadata?.candidate_phone)) {
+    return false;
+  }
+  const tier = (sub?.plan_tier || 'free').toLowerCase();
+  if (tier !== 'free') return false;
+  if (user.user_metadata?.google_trial_pending === true) return true;
+  const providers = Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers : [];
+  const primaryProvider = user.app_metadata?.provider || '';
+  const isGoogleOnly = (primaryProvider === 'google' || providers.includes('google')) && !providers.includes('email');
+  if (!isGoogleOnly) return false;
+  const createdMs = user.created_at ? Date.parse(user.created_at) : NaN;
+  const isFreshAccount = Number.isFinite(createdMs) && (Date.now() - createdMs) < (5 * 60 * 1000);
+  return isFreshAccount;
+}
+
+async function applyGoogleNewUserTrialGate(user) {
+  if (!user || !user.id || !supabase) return { requiresPhoneVerification: false };
+  try {
+    const { data: sub } = await supabase
+      .from('user_subscriptions')
+      .select('*')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (!isGoogleUserRequiringPhoneTrialGate(user, sub)) {
+      return { requiresPhoneVerification: false };
+    }
+
+    // Mark user metadata so anti-abuse phone gate persists until 1-time US +1 SMS OTP is verified (or user buys a paid pass)
+    if (user.user_metadata?.google_trial_pending !== true && supabase.auth?.admin?.updateUserById) {
+      await supabase.auth.admin.updateUserById(user.id, {
+        user_metadata: {
+          ...(user.user_metadata || {}),
+          google_trial_pending: true
+        }
+      });
+      user.user_metadata = { ...(user.user_metadata || {}), google_trial_pending: true };
+    }
+
+    // Lock free trial balance at 0 until 1-time SMS verification completes (prevents multi-Gmail free trial farming)
+    const defaultExp = new Date(Date.now() + PASS_VALIDITY_MS).toISOString();
+    if (!sub) {
+      await supabase.from('user_subscriptions').insert({
+        user_id: user.id,
+        plan_tier: 'free',
+        minutes_balance: 0,
+        minutes_interview: 0,
+        minutes_recruiter: 0,
+        minutes_practice: 0,
+        total_minutes_granted: 0,
+        expires_at: defaultExp
+      });
+    } else if ((sub.plan_tier || 'free').toLowerCase() === 'free' && ((sub.minutes_balance || 0) > 0 || (sub.total_minutes_granted || 0) > 0)) {
+      await supabase
+        .from('user_subscriptions')
+        .update({
+          minutes_balance: 0,
+          minutes_interview: 0,
+          minutes_recruiter: 0,
+          minutes_practice: 0,
+          total_minutes_granted: 0
+        })
+        .eq('user_id', user.id);
+    }
+
+    userSubscriptionCache.delete(user.id);
+    return { requiresPhoneVerification: true };
+  } catch (gateErr) {
+    console.warn('[Google Trial Phone Gate Warn]:', gateErr?.message || gateErr);
+    return { requiresPhoneVerification: false };
+  }
+}
+
 // Periodic cleanup every 30 minutes to prevent memory accumulation from stale IPs
 const staleIpCleanupTimer = setInterval(() => {
   const now = Date.now();
@@ -3807,6 +3950,11 @@ const staleIpCleanupTimer = setInterval(() => {
     if (now - entry.firstAttemptAt > 1800000 && (!entry.lockedUntil || now > entry.lockedUntil)) {
       loginAttempts.delete(ip);
     }
+  }
+  for (const [key, history] of forgotPasswordAttempts.entries()) {
+    const valid = history.filter(ts => now - ts < 900000);
+    if (valid.length === 0) forgotPasswordAttempts.delete(key);
+    else forgotPasswordAttempts.set(key, valid);
   }
 }, 30 * 60 * 1000);
 if (staleIpCleanupTimer.unref) staleIpCleanupTimer.unref();
@@ -4082,6 +4230,391 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
+// GET /api/auth/google - Server-Driven PKCE Google OAuth Redirect (Zero Frontend SDK Exposure)
+app.get('/api/auth/google', (req, res) => {
+  const nextPath = sanitizeAuthRedirectPath(req.query?.next);
+  const configuredUrl = (process.env.SUPABASE_URL || supabaseUrl || '').trim().replace(/\/+$/, '');
+  if (!configuredUrl) {
+    return res.redirect('/?auth_error=oauth_not_configured');
+  }
+
+  const { codeVerifier, codeChallenge } = generatePkcePair();
+  const origin = getPublicBaseOrigin(req);
+  const callbackUrl = `${origin}/auth/callback`;
+
+  res.cookie(
+    'planck_oauth_pkce',
+    JSON.stringify({ v: codeVerifier, n: nextPath }),
+    getOAuthPkceCookieOptions(req)
+  );
+
+  const authorizeUrl = `${configuredUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(callbackUrl)}&code_challenge=${encodeURIComponent(codeChallenge)}&code_challenge_method=S256`;
+  return res.redirect(authorizeUrl);
+});
+
+// GET /auth/callback - Exchanges PKCE Auth Code Server-Side into HttpOnly Session Cookies (with Implicit Hash Fallback)
+app.get('/auth/callback', async (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  const oauthError = req.query?.error_description || req.query?.error;
+  let pkceState = { v: '', n: '/' };
+  try {
+    if (req.cookies?.planck_oauth_pkce) {
+      const parsed = JSON.parse(req.cookies.planck_oauth_pkce);
+      pkceState = {
+        v: typeof parsed.v === 'string' ? parsed.v : '',
+        n: sanitizeAuthRedirectPath(parsed.n)
+      };
+    }
+  } catch (e) {}
+
+  res.clearCookie('planck_oauth_pkce', getOAuthPkceCookieOptions(req));
+
+  if (oauthError) {
+    return res.redirect(`/?auth_error=${encodeURIComponent(String(oauthError).slice(0, 140))}`);
+  }
+
+  const authCode = typeof req.query?.code === 'string' ? req.query.code.trim() : '';
+  if (authCode) {
+    if (!pkceState.v) {
+      return res.redirect('/?auth_error=oauth_session_expired');
+    }
+    const configuredUrl = (process.env.SUPABASE_URL || supabaseUrl || '').trim().replace(/\/+$/, '');
+    const apiKey = (process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SECRET_KEY || supabaseKey || '').trim();
+    if (!configuredUrl || !apiKey) {
+      return res.redirect('/?auth_error=oauth_not_configured');
+    }
+
+    try {
+      const tokenRes = await fetch(`${configuredUrl}/auth/v1/token?grant_type=pkce`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': apiKey
+        },
+        body: JSON.stringify({
+          auth_code: authCode,
+          code_verifier: pkceState.v
+        })
+      });
+      const tokenData = await tokenRes.json().catch(() => ({}));
+      if (!tokenRes.ok || !tokenData.access_token) {
+        const msg = tokenData.error_description || tokenData.msg || tokenData.error || 'Google sign-in failed';
+        console.warn('[Google OAuth PKCE Exchange Error]:', msg);
+        return res.redirect(`/?auth_error=${encodeURIComponent(String(msg).slice(0, 140))}`);
+      }
+
+      const authedUser = tokenData.user || null;
+      const gateResult = authedUser ? await applyGoogleNewUserTrialGate(authedUser) : { requiresPhoneVerification: false };
+      if (authedUser?.id) {
+        telemetry.recordLogin(authedUser.id);
+        posthog.capture(authedUser.id, 'google_oauth_login', {
+          requires_phone_verification: Boolean(gateResult.requiresPhoneVerification)
+        });
+      }
+
+      res.cookie('auth_token', tokenData.access_token, getAuthCookieOptions(req));
+      if (tokenData.refresh_token) {
+        res.cookie('refresh_token', tokenData.refresh_token, getAuthCookieOptions(req));
+      }
+
+      let dest = pkceState.n || '/';
+      if (gateResult.requiresPhoneVerification) {
+        const sep = dest.includes('?') ? '&' : '?';
+        dest = `${dest}${sep}verify_trial=1`;
+      }
+      return res.redirect(dest);
+    } catch (err) {
+      console.error('[Google OAuth Callback Error]:', err?.message || err);
+      return res.redirect('/?auth_error=oauth_exchange_failed');
+    }
+  }
+
+  // Fallback for Implicit OAuth Flow (#access_token=...&refresh_token=...) if Supabase project uses implicit grant
+  const safeDestJson = JSON.stringify(pkceState.n || '/');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(`<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signing in — planck.ai</title></head>
+<body style="margin:0;min-height:100vh;background:#000;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;">
+  <div style="text-align:center;font-size:14px;">Completing Google sign-in...</div>
+  <script>
+    (async function() {
+      var dest = ${safeDestJson};
+      try {
+        var params = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+        var accessToken = params.get('access_token');
+        var refreshToken = params.get('refresh_token');
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState({}, document.title, '/auth/callback');
+        }
+        if (!accessToken) {
+          window.location.replace('/?auth_error=missing_oauth_token');
+          return;
+        }
+        var res = await fetch('/api/auth/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ accessToken: accessToken, refreshToken: refreshToken })
+        });
+        var data = await res.json();
+        if (!res.ok || !data.ok) {
+          window.location.replace('/?auth_error=' + encodeURIComponent(data.error || 'oauth_session_failed'));
+          return;
+        }
+        if (data.token) localStorage.setItem('planck_auth_token', data.token);
+        if (data.refreshToken) localStorage.setItem('planck_refresh_token', data.refreshToken);
+        if (data.requiresPhoneVerification) {
+          dest += (dest.indexOf('?') === -1 ? '?' : '&') + 'verify_trial=1';
+        }
+        window.location.replace(dest);
+      } catch (e) {
+        window.location.replace('/?auth_error=oauth_callback_error');
+      }
+    })();
+  </script>
+</body>
+</html>`);
+});
+
+// POST /api/auth/google/send-phone-otp - 1-Time US +1 SMS OTP to Unlock 15m Free Trial for Brand-New Google Signups
+app.post('/api/auth/google/send-phone-otp', async (req, res) => {
+  const clientIp = getClientIp(req);
+  const ipCheck = checkIpOtpRateLimit(clientIp);
+  if (!ipCheck.allowed) {
+    return res.status(429).json({
+      error: `Too many verification requests from your network. Please wait ${ipCheck.minutesLeft} minutes before trying again.`
+    });
+  }
+
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const token = bearerToken || req.cookies?.auth_token;
+  const refreshToken = req.headers['x-refresh-token'] || req.cookies?.refresh_token;
+  const authData = await getAuthenticatedUser(token, refreshToken);
+  if (!authData || !authData.user) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  if (authData.user.user_metadata?.phone_verified === true) {
+    return res.status(400).json({ error: 'Your mobile number is already verified.' });
+  }
+
+  const { phone } = req.body || {};
+  const normalizedPhone = validateAndNormalizeUSPhone(phone);
+  if (!normalizedPhone) {
+    return res.status(400).json({ error: 'Only valid 10-digit American mobile phone numbers (+1) are allowed. Example: (555) 000-0000.' });
+  }
+
+  const isPhoneTaken = await isPhoneAlreadyRegistered(normalizedPhone);
+  if (isPhoneTaken) {
+    return res.status(409).json({
+      error: 'This mobile number is already registered to another Planck account. Each free trial requires a unique US mobile number.'
+    });
+  }
+
+  try {
+    await sendVerificationOtpViaTwilio(normalizedPhone);
+    return res.json({ ok: true, phone: normalizedPhone, message: `6-digit SMS code sent to ${normalizedPhone}` });
+  } catch (err) {
+    return res.status(502).json({ error: err.message || 'Failed to dispatch SMS verification code.' });
+  }
+});
+
+// POST /api/auth/google/verify-phone-otp - Verifies 6-Digit SMS OTP & Unlocks 15 Free Trial Minutes Once
+app.post('/api/auth/google/verify-phone-otp', async (req, res) => {
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const token = bearerToken || req.cookies?.auth_token;
+  const refreshToken = req.headers['x-refresh-token'] || req.cookies?.refresh_token;
+  const authData = await getAuthenticatedUser(token, refreshToken);
+  if (!authData || !authData.user) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  const { phone, otp } = req.body || {};
+  const normalizedPhone = validateAndNormalizeUSPhone(phone);
+  if (!normalizedPhone) {
+    return res.status(400).json({ error: 'Valid 10-digit US (+1) mobile phone number is required.' });
+  }
+  if (!otp || String(otp).trim().length !== 6) {
+    return res.status(400).json({ error: 'Valid 6-digit verification code (OTP) is required.' });
+  }
+
+  try {
+    const isApproved = await checkVerificationOtpViaTwilio(normalizedPhone, otp);
+    if (!isApproved) {
+      return res.status(400).json({ error: 'Invalid or expired verification code. Please check your SMS and try again.' });
+    }
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Verification check failed. Please request a new code.' });
+  }
+
+  const isPhoneTaken = await isPhoneAlreadyRegistered(normalizedPhone);
+  if (isPhoneTaken) {
+    return res.status(409).json({ error: 'This mobile number is already registered to another Planck account.' });
+  }
+
+  const user = authData.user;
+  const nowIso = new Date().toISOString();
+  try {
+    if (supabase?.auth?.admin?.updateUserById) {
+      await supabase.auth.admin.updateUserById(user.id, {
+        user_metadata: {
+          ...(user.user_metadata || {}),
+          candidate_phone: normalizedPhone,
+          phone_verified: true,
+          phone_verified_at: nowIso,
+          google_trial_pending: false
+        }
+      });
+    }
+    registerUserPhone(user.id, normalizedPhone, user.email);
+
+    // Unlock 15 Free Trial Minutes ONLY ONCE if still on free tier with 0 granted minutes
+    let unlockedTrial = false;
+    if (supabase) {
+      const { data: curSub } = await supabase
+        .from('user_subscriptions')
+        .select('*')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (curSub && (curSub.plan_tier || 'free').toLowerCase() === 'free' && (curSub.total_minutes_granted || 0) === 0) {
+        await supabase
+          .from('user_subscriptions')
+          .update({
+            minutes_balance: FREE_TRIAL_TOTAL_MINUTES,
+            minutes_interview: FREE_TRIAL_INTERVIEW_MINUTES,
+            minutes_recruiter: FREE_TRIAL_RECRUITER_MINUTES,
+            minutes_practice: 0,
+            total_minutes_granted: FREE_TRIAL_TOTAL_MINUTES
+          })
+          .eq('user_id', user.id);
+        unlockedTrial = true;
+      }
+    }
+
+    userSubscriptionCache.delete(user.id);
+    if (token) authTokenUserCache.delete(token);
+    if (authData.token) authTokenUserCache.delete(authData.token);
+
+    return res.json({
+      ok: true,
+      phone: normalizedPhone,
+      unlockedTrial,
+      message: unlockedTrial
+        ? 'Phone verified! Your 15 free trial minutes (10m Live Interview + 5m Phone Recruiter) are now active.'
+        : 'Phone verified successfully!'
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to finalize phone verification' });
+  }
+});
+
+// POST /api/auth/forgot-password - Dispatches Supabase Recovery Email (Rate-Limited, Zero Email Enumeration)
+app.post('/api/auth/forgot-password', async (req, res) => {
+  const clientIp = getClientIp(req);
+  const cleanEmail = String(req.body?.email || '').toLowerCase().trim();
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+
+  const rateCheck = checkForgotPasswordRateLimit(clientIp, cleanEmail);
+  if (!rateCheck.allowed) {
+    return res.status(429).json({
+      error: `Too many password reset requests. Please wait ${rateCheck.minutesLeft} minutes before trying again.`
+    });
+  }
+
+  if (!supabase) {
+    return res.status(500).json({ error: 'Authentication service is not configured.' });
+  }
+
+  const redirectTo = `${getPublicBaseOrigin(req)}/reset-password`;
+  try {
+    const authClient = getEphemeralSupabaseAuthClient();
+    if (authClient?.auth?.resetPasswordForEmail) {
+      const { error } = await authClient.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
+      if (error) {
+        console.warn('[Forgot Password Warn]:', error.message);
+      }
+    }
+  } catch (err) {
+    console.warn('[Forgot Password Error]:', err?.message || err);
+  }
+
+  // Always return uniform generic 200 to prevent account email enumeration
+  return res.json({
+    ok: true,
+    message: 'If an account exists for that email, a password reset link has been sent. Check your inbox and spam folder.'
+  });
+});
+
+// POST /api/auth/reset-password - Validates Supabase Recovery Token & Sets New Password
+app.post('/api/auth/reset-password', async (req, res) => {
+  const { newPassword, accessToken, tokenHash } = req.body || {};
+  if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
+    return res.status(400).json({ error: 'New password must be at least 6 characters long.' });
+  }
+  if (newPassword.length > 128) {
+    return res.status(400).json({ error: 'Password must be 128 characters or fewer.' });
+  }
+  if (!accessToken && !tokenHash) {
+    return res.status(400).json({ error: 'Invalid or missing password reset token. Please request a new reset link.' });
+  }
+  if (!supabase) {
+    return res.status(500).json({ error: 'Authentication service is not configured.' });
+  }
+
+  try {
+    const authClient = getEphemeralSupabaseAuthClient();
+    let verifiedUser = null;
+
+    if (tokenHash && authClient?.auth?.verifyOtp) {
+      const { data, error } = await authClient.auth.verifyOtp({
+        token_hash: String(tokenHash).trim(),
+        type: 'recovery'
+      });
+      if (!error && data?.user) {
+        verifiedUser = data.user;
+      }
+    }
+
+    if (!verifiedUser && accessToken && authClient?.auth?.getUser) {
+      const { data, error } = await authClient.auth.getUser(String(accessToken).trim());
+      if (!error && data?.user) {
+        verifiedUser = data.user;
+      }
+    }
+
+    if (!verifiedUser || !verifiedUser.id) {
+      return res.status(401).json({
+        error: 'This password reset link is invalid or has expired. Please request a fresh link.'
+      });
+    }
+
+    const { error: updateErr } = await supabase.auth.admin.updateUserById(verifiedUser.id, {
+      password: newPassword
+    });
+    if (updateErr) {
+      return res.status(400).json({ error: updateErr.message || 'Could not update password.' });
+    }
+
+    clearLoginLockout(getClientIp(req));
+    if (accessToken) authTokenUserCache.delete(String(accessToken).trim());
+    res.clearCookie('auth_token', getAuthCookieOptions(req));
+    res.clearCookie('refresh_token', getAuthCookieOptions(req));
+
+    return res.json({
+      ok: true,
+      message: 'Your password has been updated. You can now sign in with your new password.'
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Password reset failed.' });
+  }
+});
+
 // POST /api/auth/session (Converts OAuth callback token to HttpOnly cookie)
 app.post('/api/auth/session', async (req, res) => {
   const { accessToken, refreshToken } = req.body;
@@ -4095,6 +4628,7 @@ app.post('/api/auth/session', async (req, res) => {
       return res.status(401).json({ error: 'Invalid session tokens' });
     }
 
+    const gateResult = await applyGoogleNewUserTrialGate(authData.user);
     res.cookie('auth_token', authData.token || accessToken, getAuthCookieOptions(req));
     if (authData.refreshToken || refreshToken) {
       res.cookie('refresh_token', authData.refreshToken || refreshToken, getAuthCookieOptions(req));
@@ -4103,6 +4637,7 @@ app.post('/api/auth/session', async (req, res) => {
       ok: true,
       user: authData.user,
       subscription: authData.subscription,
+      requiresPhoneVerification: Boolean(gateResult.requiresPhoneVerification),
       token: authData.token || accessToken,
       refreshToken: authData.refreshToken || refreshToken || null
     });
@@ -4255,6 +4790,11 @@ app.get('/api/auth/me', async (req, res) => {
   }
 
   const effBalances = resolveEffectiveBalances(authData.subscription);
+  const requiresPhoneVerification = Boolean(
+    authData.user.user_metadata?.google_trial_pending === true &&
+    authData.user.user_metadata?.phone_verified !== true &&
+    effBalances.isFree
+  );
   return res.json({
     authenticated: true,
     token: authData.token || token,
@@ -4270,6 +4810,8 @@ app.get('/api/auth/me', async (req, res) => {
       accountRoomId,
       recruiterRoomId,
       candidatePhone,
+      phoneVerified: Boolean(authData.user.user_metadata?.phone_verified || candidatePhone),
+      requiresPhoneVerification,
       complianceCertified: Boolean(authData.user.user_metadata?.compliance_certified)
     },
     subscription: {
@@ -5849,6 +6391,9 @@ class CerebrasClient {
               ? opts.reasoning_effort
               : (opts.model && opts.model.startsWith('qwen') ? 'none' : 'low')
           };
+          if (opts.prompt_cache_key) {
+            payload.prompt_cache_key = String(opts.prompt_cache_key).slice(0, 1024);
+          }
           const res = await fetch('https://api.cerebras.ai/v1/chat/completions', {
             method: 'POST',
             keepalive: true,
@@ -9506,7 +10051,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     ? rawOptimizedContext
     : redactCompanyNamesForPrompt(rawOptimizedContext, profileCompanyNames);
 
-  // Dynamic active length mode (placed AFTER the static universal core so Cerebras prefix caching stays warm across Short<->Deep switches)
+  // Dynamic active length mode (placed AFTER static core + Candidate Profile so prefix caching stays warm across turns and Short<->Deep switches)
   const activeLengthModeBlock = isIntro
     ? `ACTIVE LENGTH MODE (INTRO / TELL ME ABOUT YOURSELF):
 115–145 words (~50–60 seconds spoken, STRICT HARD LIMIT: 155 words, 1–2 cohesive paragraphs—NEVER put a separate paragraph break for every job).
@@ -9620,12 +10165,11 @@ NATURAL HUMAN SPEECH (MANDATORY):
   * "First thing I put in front of flaky downstream calls is a circuit breaker with short timeouts and bounded retries with jitter. If the dependency starts timing out, the breaker trips fast instead of tying up app connections. From there I'll serve a cached fallback or return a clean degraded response until it recovers."
 - STT & BLEED-OVER: Infer obvious phonetic glitches or duplicated terms from engineering context (e.g., "Spring Boot and Spring Boot" -> Spring Boot vs Spring; "microservices and microphone/Microsoft" -> microservices vs micro-frontends). Answer the intended technical question directly in first person—NEVER call out a typo/trick question and NEVER ask the interviewer/recruiter for clarification unless the input is completely unintelligible gibberish.
 
-${activeLengthModeBlock}
-${ecosystemGuardrails}
-${recruiterPhoneticGuardrail}
-Candidate Profile:
+${recruiterPhoneticGuardrail ? `${recruiterPhoneticGuardrail}\n` : ''}Candidate Profile:
 ${optimizedContext}
-${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
+
+${activeLengthModeBlock}
+${ecosystemGuardrails}${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
     },
     {
       role: 'user',
@@ -9740,7 +10284,9 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
       : rawToken.replace(/[`*]/g, '').replace(/\u2011/g, '-').replace(/[\u202F\u00A0]/g, ' ');
   };
 
-  const buildCompletionReq = (modelName) => {
+  const cerebrasCacheKey = `planck:${room?.authUser?.id || roomId || 'default'}:${isSpokenCode ? 'code' : (isRecruiterSession ? 'recruiter' : 'qa')}`;
+
+  const buildCompletionReq = (modelName, isCerebrasTier = false) => {
     const isGptOssModel = /gpt-oss/i.test(modelName);
     const effectiveMaxTokens = isSpokenCode
       ? (isGptOssModel ? 3400 : 2200)
@@ -9754,6 +10300,9 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
     };
     if (isGptOssModel) {
       reqObj.reasoning_effort = isSpokenCode ? 'medium' : 'low';
+    }
+    if (isCerebrasTier) {
+      reqObj.prompt_cache_key = cerebrasCacheKey;
     }
     return reqObj;
   };
@@ -9815,7 +10364,8 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
 
       (async () => {
         try {
-          const stream = await cTier.client.chat.completions.create(buildCompletionReq(cTier.model), { signal: cCtrl.signal });
+          const isCandidateCerebras = Boolean(cTier.isCerebras || (masterCerebras && cTier.client === masterCerebras));
+          const stream = await cTier.client.chat.completions.create(buildCompletionReq(cTier.model, isCandidateCerebras), { signal: cCtrl.signal });
           const iter = stream[Symbol.asyncIterator]();
           while (true) {
             if (settled || generationController.signal.aborted || cCtrl.signal.aborted) {
@@ -9962,7 +10512,8 @@ ${jobDescriptionContext}${narrativeContext}${steeringPrompt}`
           }
         }, primaryTtftMs);
 
-        streamIterable = await clientToUse.chat.completions.create(buildCompletionReq(modelToUse), { signal: tierController.signal });
+        const isTierCerebras = Boolean(tier.isCerebras || (masterCerebras && clientToUse === masterCerebras));
+        streamIterable = await clientToUse.chat.completions.create(buildCompletionReq(modelToUse, isTierCerebras), { signal: tierController.signal });
       }
 
       let tokenIndex = 0;
@@ -10651,6 +11202,9 @@ module.exports = {
   supabase,
   getEphemeralSupabaseAuthClient,
   isValidUuid,
+  sanitizeAuthRedirectPath,
+  generatePkcePair,
+  isGoogleUserRequiringPhoneTrialGate,
   buildTwilioMediaFrame,
   canSocketSendTelecomAudio,
   createTwilioOutboundPacer,

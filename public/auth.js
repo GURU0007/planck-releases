@@ -962,6 +962,24 @@
           <span id="authErrorText"></span>
         </div>
 
+        <!-- Google OAuth Section (Hidden inside embedded Electron where Google blocks WebView OAuth) -->
+        <div id="authGoogleSection" class="mb-4">
+          <button id="authGoogleBtn" type="button" class="w-full py-2.5 px-4 bg-white hover:bg-slate-100 active:scale-[0.99] text-slate-900 font-bold rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-2.5 cursor-pointer border border-white/20">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"/>
+              <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"/>
+              <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.94 1.19 15.23 0 12 0 7.31 0 3.25 2.69 1.28 6.61l4 3.1C6.23 6.87 8.88 4.76 12 4.76z"/>
+            </svg>
+            <span id="authGoogleBtnText">Continue with Google</span>
+          </button>
+          <div class="relative my-4 flex items-center">
+            <div class="flex-grow border-t border-slate-800"></div>
+            <span class="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">or with email</span>
+            <div class="flex-grow border-t border-slate-800"></div>
+          </div>
+        </div>
+
         <!-- Auth Inputs Container (Step 1: Credentials & American Phone) -->
         <div id="planckAuthForm" class="space-y-3.5">
           <div id="authNameField">
@@ -987,7 +1005,12 @@
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-slate-300 mb-1">Password</label>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-semibold text-slate-300">Password</label>
+              <button id="authForgotPasswordLink" type="button" class="hidden text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 transition cursor-pointer">
+                Forgot password?
+              </button>
+            </div>
             <div class="relative">
               <input id="authPasswordInput" type="password" placeholder="••••••••" class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
               <button id="authTogglePasswordBtn" type="button" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-200 transition cursor-pointer" title="Toggle password visibility">
@@ -1044,6 +1067,26 @@
           </div>
         </div>
 
+        <!-- Step 3: Forgot Password Email Recovery Container -->
+        <div id="planckForgotContainer" class="hidden space-y-4">
+          <div class="space-y-1">
+            <label class="block text-xs font-semibold text-slate-300">Account Email Address</label>
+            <input id="authForgotEmailInput" type="email" placeholder="you@example.com" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition">
+            <p class="text-[10px] text-slate-400">We'll email you a secure password reset link.</p>
+          </div>
+
+          <div id="authForgotSuccessBanner" class="hidden p-3 bg-emerald-950/70 border border-emerald-700/70 rounded-xl text-xs text-emerald-200 leading-relaxed"></div>
+
+          <button id="authSendResetBtn" type="button" class="w-full py-3 btn-planck-cta text-white font-bold rounded-xl text-xs transition flex items-center justify-center gap-2 cursor-pointer">
+            <span id="authSendResetText">Send Reset Link</span>
+            <i data-lucide="mail" class="w-4 h-4"></i>
+          </button>
+
+          <button id="authBackFromForgotBtn" type="button" class="w-full py-2 text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer">
+            ← Back to Sign In
+          </button>
+        </div>
+
         <!-- Security Note -->
         <div class="mt-4 pt-4 border-t border-slate-800/80 text-center text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
           <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i>
@@ -1061,8 +1104,21 @@
     const disclaimerField = modal.querySelector('#authDisclaimerField');
     const authForm = modal.querySelector('#planckAuthForm');
     const otpContainer = modal.querySelector('#planckOtpContainer');
+    const forgotContainer = modal.querySelector('#planckForgotContainer');
+    const googleSection = modal.querySelector('#authGoogleSection');
+    const googleBtn = modal.querySelector('#authGoogleBtn');
+    const forgotLink = modal.querySelector('#authForgotPasswordLink');
+    const tabSwitcher = tabSignIn?.parentElement;
     const submitText = modal.querySelector('#authSubmitText');
     const subtitle = modal.querySelector('#authModalSubtitle');
+
+    const isEmbeddedElectron = Boolean(
+      window._isElectronStealthApp ||
+      (window.navigator && window.navigator.userAgent && window.navigator.userAgent.toLowerCase().includes('electron'))
+    );
+    if (isEmbeddedElectron && googleSection) {
+      googleSection.classList.add('hidden');
+    }
 
     let pendingSignupPayload = null;
     let resendTimerInterval = null;
@@ -1071,7 +1127,12 @@
       if (resendTimerInterval) clearInterval(resendTimerInterval);
       resendTimerInterval = null;
       otpContainer.classList.add('hidden');
+      if (forgotContainer) forgotContainer.classList.add('hidden');
       authForm.classList.remove('hidden');
+      if (tabSwitcher) tabSwitcher.classList.remove('hidden');
+      if (googleSection && !isEmbeddedElectron) googleSection.classList.remove('hidden');
+      const forgotSuccess = modal.querySelector('#authForgotSuccessBanner');
+      if (forgotSuccess) forgotSuccess.classList.add('hidden');
       pendingSignupPayload = null;
     }
 
@@ -1103,6 +1164,7 @@
       nameField.classList.add('hidden');
       phoneField.classList.add('hidden');
       disclaimerField.classList.add('hidden');
+      if (forgotLink) forgotLink.classList.remove('hidden');
       resetOtpState();
       submitText.textContent = 'Sign In';
       subtitle.textContent = 'Welcome back! Enter your credentials to continue';
@@ -1115,11 +1177,98 @@
       nameField.classList.remove('hidden');
       phoneField.classList.remove('hidden');
       disclaimerField.classList.remove('hidden');
+      if (forgotLink) forgotLink.classList.add('hidden');
       resetOtpState();
       submitText.textContent = 'Send SMS Verification Code';
-      subtitle.textContent = 'Create an account to activate your 20-minute free trial';
+      subtitle.textContent = 'Create an account to activate your 15-minute free trial';
       hideAuthError();
     };
+
+    if (googleBtn) {
+      googleBtn.onclick = () => {
+        const nextPath = `${window.location.pathname || '/'}${window.location.search || ''}${window.location.hash || ''}`;
+        const safeNext = nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/';
+        googleBtn.disabled = true;
+        const label = modal.querySelector('#authGoogleBtnText');
+        if (label) label.textContent = 'Redirecting to Google...';
+        window.location.href = `/api/auth/google?next=${encodeURIComponent(safeNext)}`;
+      };
+    }
+
+    if (forgotLink && forgotContainer) {
+      forgotLink.onclick = () => {
+        hideAuthError();
+        authForm.classList.add('hidden');
+        otpContainer.classList.add('hidden');
+        if (googleSection) googleSection.classList.add('hidden');
+        if (tabSwitcher) tabSwitcher.classList.add('hidden');
+        forgotContainer.classList.remove('hidden');
+        subtitle.textContent = 'Reset your Planck password via email';
+        const curEmail = modal.querySelector('#authEmailInput')?.value?.trim() || '';
+        const forgotEmailInput = modal.querySelector('#authForgotEmailInput');
+        if (forgotEmailInput) {
+          if (curEmail) forgotEmailInput.value = curEmail;
+          forgotEmailInput.focus();
+        }
+        const forgotSuccess = modal.querySelector('#authForgotSuccessBanner');
+        if (forgotSuccess) forgotSuccess.classList.add('hidden');
+        if (window.lucide) window.lucide.createIcons();
+      };
+    }
+
+    const backFromForgotBtn = modal.querySelector('#authBackFromForgotBtn');
+    if (backFromForgotBtn) {
+      backFromForgotBtn.onclick = () => {
+        tabSignIn.click();
+      };
+    }
+
+    async function handleForgotPasswordSubmit() {
+      const emailInput = modal.querySelector('#authForgotEmailInput');
+      const email = (emailInput?.value || '').trim();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showAuthError('Please enter a valid email address.');
+        return;
+      }
+      const btn = modal.querySelector('#authSendResetBtn');
+      const txt = modal.querySelector('#authSendResetText');
+      const successBanner = modal.querySelector('#authForgotSuccessBanner');
+      btn.disabled = true;
+      btn.classList.add('opacity-70');
+      const origTxt = txt.textContent;
+      txt.textContent = 'Sending Reset Link...';
+      try {
+        hideAuthError();
+        const res = await fetch('/api/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ email })
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          throw new Error(data.error || 'Could not send reset link');
+        }
+        if (successBanner) {
+          successBanner.textContent = data.message || 'If an account exists for that email, a password reset link has been sent.';
+          successBanner.classList.remove('hidden');
+        }
+      } catch (err) {
+        showAuthError(err.message || 'Failed to send password reset email.');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-70');
+        txt.textContent = origTxt;
+      }
+    }
+
+    modal.querySelector('#authSendResetBtn')?.addEventListener('click', handleForgotPasswordSubmit);
+    modal.querySelector('#authForgotEmailInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleForgotPasswordSubmit();
+      }
+    });
 
     // Step 1: Form submission (Sign In or Send SMS OTP)
     async function handleAuthSubmit(e) {
@@ -1184,6 +1333,7 @@
           pendingSignupPayload = { email, password, fullName, phone: data.phone };
           modal.querySelector('#otpTargetPhoneDisplay').textContent = data.phone;
           authForm.classList.add('hidden');
+          if (googleSection) googleSection.classList.add('hidden');
           otpContainer.classList.remove('hidden');
           modal.querySelector('#authOtpCodeInput').value = '';
           modal.querySelector('#authOtpCodeInput').focus();
@@ -2961,10 +3111,231 @@
     }
   }
 
+  // 1-Time US +1 SMS Verification Modal for Brand-New Google Signups (Unlocks 15 Free Trial Mins)
+  function ensureGooglePhoneVerifyModal() {
+    let modal = document.getElementById('planckGooglePhoneVerifyModal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'planckGooglePhoneVerifyModal';
+    modal.className = 'fixed inset-0 z-[9999] hidden flex items-center justify-center bg-black/85 backdrop-blur-sm p-4';
+    modal.innerHTML = `
+      <div class="relative w-full max-w-md bg-black border border-white/20 rounded-3xl p-6 sm:p-7 shadow-2xl font-sans">
+        <button id="googlePhoneCloseBtn" type="button" class="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-white/10 transition cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+
+        <div class="text-center mb-5">
+          <div class="inline-flex w-11 h-11 rounded-2xl bg-cyan-500/15 border border-cyan-400/30 items-center justify-center text-cyan-300 mb-3">
+            <i data-lucide="smartphone" class="w-5 h-5"></i>
+          </div>
+          <h3 class="text-lg font-black text-white tracking-tight">Unlock Your 15 Free Trial Minutes</h3>
+          <p class="text-xs text-slate-400 mt-1">Verify a unique US (+1) mobile number once to activate 10m Live Interview + 5m Phone Recruiter.</p>
+        </div>
+
+        <div id="googlePhoneErrorBanner" class="hidden mb-4 p-3 bg-rose-950/80 border border-rose-800/80 rounded-xl text-xs text-rose-300"></div>
+
+        <div id="googlePhoneStep1" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">US Mobile Number</label>
+            <div class="relative">
+              <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold">🇺🇸 +1</div>
+              <input id="googlePhoneInput" type="tel" placeholder="(555) 000-0000" class="w-full bg-slate-950 border border-white/20 rounded-xl pl-16 pr-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 transition">
+            </div>
+          </div>
+          <button id="googlePhoneSendBtn" type="button" class="w-full py-3 btn-planck-cta text-white font-bold rounded-xl text-xs transition flex items-center justify-center gap-2 cursor-pointer">
+            <span id="googlePhoneSendText">Send 6-Digit SMS Code</span>
+          </button>
+        </div>
+
+        <div id="googlePhoneStep2" class="hidden space-y-3.5">
+          <p class="text-xs text-slate-300 text-center">Enter the 6-digit code sent to <span id="googlePhoneTargetDisplay" class="font-mono font-bold text-cyan-300"></span></p>
+          <input id="googlePhoneOtpInput" type="text" maxlength="6" inputmode="numeric" placeholder="••••••" class="w-full text-center text-2xl font-mono tracking-[0.4em] font-black bg-slate-950 border border-cyan-500/50 rounded-2xl py-3 text-emerald-400 placeholder-slate-700 focus:outline-none focus:border-emerald-400 transition">
+          <button id="googlePhoneVerifyBtn" type="button" class="w-full py-3 btn-planck-cta text-white font-bold rounded-xl text-xs transition flex items-center justify-center gap-2 cursor-pointer">
+            <span id="googlePhoneVerifyText">Verify &amp; Activate 15 Free Mins</span>
+          </button>
+          <button id="googlePhoneBackBtn" type="button" class="w-full py-1.5 text-xs text-slate-400 hover:text-white transition cursor-pointer">← Change Number</button>
+        </div>
+
+        <div class="mt-4 pt-3.5 border-t border-white/10 text-center">
+          <button id="googlePhoneSkipToPaidBtn" type="button" class="text-[11px] font-semibold text-slate-400 hover:text-cyan-300 transition cursor-pointer">
+            Skip phone verification &amp; choose a paid plan →
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    let pendingGooglePhone = '';
+    const errEl = modal.querySelector('#googlePhoneErrorBanner');
+    const step1 = modal.querySelector('#googlePhoneStep1');
+    const step2 = modal.querySelector('#googlePhoneStep2');
+    const phoneInput = modal.querySelector('#googlePhoneInput');
+    const otpInput = modal.querySelector('#googlePhoneOtpInput');
+
+    const showErr = (msg) => { errEl.textContent = msg; errEl.classList.remove('hidden'); };
+    const hideErr = () => { errEl.classList.add('hidden'); };
+
+    if (phoneInput) {
+      phoneInput.addEventListener('input', (e) => {
+        let nums = e.target.value.replace(/\D/g, '');
+        if (nums.length === 11 && nums.startsWith('1')) nums = nums.slice(1);
+        nums = nums.slice(0, 10);
+        if (nums.length === 0) e.target.value = '';
+        else if (nums.length <= 3) e.target.value = `(${nums}`;
+        else if (nums.length <= 6) e.target.value = `(${nums.slice(0, 3)}) ${nums.slice(3)}`;
+        else e.target.value = `(${nums.slice(0, 3)}) ${nums.slice(3, 6)}-${nums.slice(6, 10)}`;
+      });
+    }
+
+    modal.querySelector('#googlePhoneCloseBtn').onclick = () => closeGooglePhoneVerifyModal();
+    modal.querySelector('#googlePhoneBackBtn').onclick = () => {
+      hideErr();
+      step2.classList.add('hidden');
+      step1.classList.remove('hidden');
+    };
+    modal.querySelector('#googlePhoneSkipToPaidBtn').onclick = () => {
+      closeGooglePhoneVerifyModal();
+      openPricingModal();
+    };
+
+    modal.querySelector('#googlePhoneSendBtn').onclick = async () => {
+      const rawPhone = (phoneInput.value || '').trim();
+      if (!rawPhone) return showErr('Please enter your 10-digit US mobile number.');
+      const btn = modal.querySelector('#googlePhoneSendBtn');
+      const txt = modal.querySelector('#googlePhoneSendText');
+      btn.disabled = true;
+      const orig = txt.textContent;
+      txt.textContent = 'Sending SMS...';
+      try {
+        hideErr();
+        const headers = { 'Content-Type': 'application/json' };
+        const tok = getToken();
+        const ref = getRefreshToken();
+        if (tok) headers['Authorization'] = `Bearer ${tok}`;
+        if (ref) headers['x-refresh-token'] = ref;
+        const res = await fetch('/api/auth/google/send-phone-otp', {
+          method: 'POST',
+          headers,
+          credentials: 'same-origin',
+          body: JSON.stringify({ phone: rawPhone })
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || 'Failed to send code');
+        pendingGooglePhone = data.phone;
+        modal.querySelector('#googlePhoneTargetDisplay').textContent = data.phone;
+        step1.classList.add('hidden');
+        step2.classList.remove('hidden');
+        otpInput.value = '';
+        otpInput.focus();
+      } catch (err) {
+        showErr(err.message || 'Could not dispatch SMS code.');
+      } finally {
+        btn.disabled = false;
+        txt.textContent = orig;
+      }
+    };
+
+    modal.querySelector('#googlePhoneVerifyBtn').onclick = async () => {
+      const otp = (otpInput.value || '').trim();
+      if (otp.length !== 6) return showErr('Please enter the 6-digit SMS code.');
+      const btn = modal.querySelector('#googlePhoneVerifyBtn');
+      const txt = modal.querySelector('#googlePhoneVerifyText');
+      btn.disabled = true;
+      const orig = txt.textContent;
+      txt.textContent = 'Activating Trial...';
+      try {
+        hideErr();
+        const headers = { 'Content-Type': 'application/json' };
+        const tok = getToken();
+        const ref = getRefreshToken();
+        if (tok) headers['Authorization'] = `Bearer ${tok}`;
+        if (ref) headers['x-refresh-token'] = ref;
+        const res = await fetch('/api/auth/google/verify-phone-otp', {
+          method: 'POST',
+          headers,
+          credentials: 'same-origin',
+          body: JSON.stringify({ phone: pendingGooglePhone, otp })
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || 'Verification failed');
+        closeGooglePhoneVerifyModal();
+        await checkSession({ forceSync: true });
+        showStealthToast(data.message || '15 free trial minutes unlocked!', 'success', 4500);
+      } catch (err) {
+        showErr(err.message || 'Invalid verification code.');
+      } finally {
+        btn.disabled = false;
+        txt.textContent = orig;
+      }
+    };
+
+    if (window.lucide) window.lucide.createIcons();
+    return modal;
+  }
+
+  function openGooglePhoneVerifyModal() {
+    const modal = ensureGooglePhoneVerifyModal();
+    modal.classList.remove('hidden');
+    const step1 = modal.querySelector('#googlePhoneStep1');
+    const step2 = modal.querySelector('#googlePhoneStep2');
+    const err = modal.querySelector('#googlePhoneErrorBanner');
+    if (err) err.classList.add('hidden');
+    if (step2) step2.classList.add('hidden');
+    if (step1) step1.classList.remove('hidden');
+  }
+
+  function closeGooglePhoneVerifyModal() {
+    const modal = document.getElementById('planckGooglePhoneVerifyModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function checkAuthUrlFeedback() {
+    try {
+      const urlObj = new URL(window.location.href);
+      const authError = urlObj.searchParams.get('auth_error');
+      const authAction = urlObj.searchParams.get('auth');
+      const resetState = urlObj.searchParams.get('reset');
+      const verifyTrial = urlObj.searchParams.get('verify_trial');
+      let dirty = false;
+
+      if (authError) {
+        showStealthToast(`Sign-in error: ${authError.replace(/_/g, ' ')}`, 'error', 5000);
+        urlObj.searchParams.delete('auth_error');
+        dirty = true;
+      }
+      if (resetState === 'success') {
+        showStealthToast('Password updated! Sign in with your new password.', 'success', 5000);
+        urlObj.searchParams.delete('reset');
+        dirty = true;
+      }
+      if (authAction === 'signin') {
+        urlObj.searchParams.delete('auth');
+        dirty = true;
+        setTimeout(() => openAuthModal('signin'), 150);
+      }
+      if (verifyTrial === '1') {
+        urlObj.searchParams.delete('verify_trial');
+        dirty = true;
+        setTimeout(() => openGooglePhoneVerifyModal(), 250);
+      }
+      if (dirty && window.history && window.history.replaceState) {
+        const qs = urlObj.searchParams.toString();
+        window.history.replaceState({}, document.title, `${urlObj.pathname}${qs ? '?' + qs : ''}${urlObj.hash || ''}`);
+      }
+    } catch (e) {}
+  }
+
   // Auto initialize immediately and on DOMContentLoaded + sync every 60s
   function initAuthSession() {
     renderNavAuthUI();
-    checkSession();
+    checkAuthUrlFeedback();
+    checkSession().then((sessionData) => {
+      if (sessionData?.user?.requiresPhoneVerification && !sessionStorage.getItem('planck_google_otp_prompted')) {
+        sessionStorage.setItem('planck_google_otp_prompted', '1');
+        openGooglePhoneVerifyModal();
+      }
+    });
     checkPaymentReturn();
   }
 
@@ -3039,6 +3410,8 @@
     logout,
     openAuthModal,
     closeAuthModal,
+    openGooglePhoneVerifyModal,
+    closeGooglePhoneVerifyModal,
     showAuthError,
     openPricingModal,
     closePricingModal,
