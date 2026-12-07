@@ -3,11 +3,12 @@
 @tailwind utilities;
 
 :root {
-  --bg-obsidian: #08080a;
-  --bg-surface: #0e0e11;
-  --bg-elevated: #141418;
-  --border-hairline: rgba(255, 255, 255, 0.075);
-  --border-hover: rgba(255, 255, 255, 0.16);
+  --bg-canvas: #ffffff;
+  --bg-subtle: #f8fafc;
+  --ink-primary: #09090b;
+  --ink-secondary: #52525b;
+  --border-hairline: rgba(9, 9, 11, 0.08);
+  --border-hover: rgba(9, 9, 11, 0.16);
 }
 
 * {
@@ -17,9 +18,9 @@
 }
 
 html, body {
-  background-color: #08080a !important;
-  color: #f4f4f5;
-  color-scheme: dark;
+  background-color: #ffffff !important;
+  color: #09090b;
+  color-scheme: light;
   scroll-behavior: smooth;
 }
 
@@ -34,113 +35,185 @@ code, kbd, pre, samp, .font-mono {
   letter-spacing: -0.02em;
 }
 
-/* Crisp Editorial Metallic Headline Gradient */
+/* Crisp Editorial Ink Headline Gradient (Deep Obsidian -> Slate) */
 .text-metallic {
-  background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 55%, #8b8b96 100%);
+  background: linear-gradient(180deg, #09090b 0%, #18181b 62%, #52525b 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-/* Linear / Raycast Monochrome Glass Surface */
+/* Elevated Light Studio Glass Frame (Stripe / Vercel / Apple Style) */
 .glass-panel {
   position: relative;
-  background: linear-gradient(180deg, rgba(22, 22, 26, 0.78) 0%, rgba(12, 12, 15, 0.94) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.98) 100%);
+  border: 1px solid rgba(9, 9, 11, 0.09);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 24px 64px -20px rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-}
-
-.dev-card, .bento-card {
-  position: relative;
-  background: linear-gradient(180deg, rgba(20, 20, 24, 0.72) 0%, rgba(11, 11, 14, 0.92) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 12px 36px -14px rgba(0, 0, 0, 0.75);
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 1px 2px rgba(9, 9, 11, 0.04),
+    0 24px 64px -20px rgba(15, 23, 42, 0.13);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease, background 0.22s ease;
+}
+
+/* Elevated White Bento & Pricing Cards */
+.dev-card, .bento-card {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid rgba(9, 9, 11, 0.085);
+  box-shadow:
+    0 1px 2px rgba(9, 9, 11, 0.04),
+    0 10px 30px -14px rgba(15, 23, 42, 0.09);
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
 }
 
 .dev-card:hover, .bento-card:hover {
-  border-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(9, 9, 11, 0.16);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.11),
-    0 24px 48px -18px rgba(0, 0, 0, 0.9);
+    0 2px 4px rgba(9, 9, 11, 0.05),
+    0 22px 46px -16px rgba(15, 23, 42, 0.14);
   transform: translateY(-2px);
 }
 
-/* Featured Executive Pricing Card (Subtle Silver-White Rim Light) */
+/* Featured Pro Pricing Card: Deep Obsidian Contrast Pillar on Light Canvas */
 .pricing-card-featured {
   position: relative;
-  background: linear-gradient(180deg, rgba(28, 28, 34, 0.92) 0%, rgba(12, 12, 15, 0.98) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(180deg, #111115 0%, #09090b 100%);
+  border: 1px solid rgba(9, 9, 11, 0.9);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 32px 80px -24px rgba(0, 0, 0, 0.95),
-    0 0 0 1px rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 28px 70px -18px rgba(9, 9, 11, 0.42),
+    0 0 0 1px rgba(9, 9, 11, 0.08);
 }
 
-/* Subtle Architectural Hairline Grid */
+/* Subtle Architectural Hairline Grid on White Canvas */
 .bg-grid-subtle {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.032) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+    linear-gradient(to right, rgba(9, 9, 11, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(9, 9, 11, 0.045) 1px, transparent 1px);
   background-size: 56px 56px;
 }
 
-/* Refined Monochrome Code Syntax Tokens */
-.token-kw { color: #d4d4d8; font-weight: 600; }
-.token-fn { color: #93c5fd; }
+/* Code Syntax Tokens (Used inside Dark Obsidian Product Showcase Frames) */
+.token-kw { color: #c4b5fd; font-weight: 600; }
+.token-fn { color: #7dd3fc; }
 .token-str { color: #6ee7b7; }
 .token-num { color: #fde68a; }
-.token-type { color: #c4b5fd; font-weight: 500; }
+.token-type { color: #93c5fd; font-weight: 500; }
 .token-com { color: #71717a; font-style: italic; }
 .token-op { color: #a1a1aa; }
 
-/* Live Equalizer Wave Animation (Subtle Silver/Emerald) */
+/* Live Equalizer Wave Animation */
 @keyframes soundwaveBounce {
-  0%, 100% { height: 4px; opacity: 0.35; }
-  50% { height: 18px; opacity: 0.95; }
+  0%, 100% { height: 4px; opacity: 0.45; }
+  50% { height: 18px; opacity: 1; }
 }
 
 .wave-bar {
   width: 2.5px;
   border-radius: 9999px;
-  background: linear-gradient(to top, rgba(255, 255, 255, 0.4), #34d399);
+  background: linear-gradient(to top, #4f46e5, #10b981);
   animation: soundwaveBounce 1.15s ease-in-out infinite alternate;
 }
 
-/* Crisp Primary Button Subtle Hover Sheen */
+/* Primary Jet-Black Ink CTA (On Light Canvas) */
+.btn-primary-dark {
+  background: linear-gradient(180deg, #18181b 0%, #09090b 100%);
+  color: #ffffff;
+  border: 1px solid rgba(9, 9, 11, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 1px 2px rgba(9, 9, 11, 0.18),
+    0 10px 26px -8px rgba(9, 9, 11, 0.35);
+  transition: background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.btn-primary-dark:hover {
+  background: linear-gradient(180deg, #27272a 0%, #18181b 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 4px 12px rgba(9, 9, 11, 0.2),
+    0 14px 32px -8px rgba(9, 9, 11, 0.42);
+}
+
+/* Crisp White Primary CTA (Used inside Obsidian Featured Pro Card) */
 .btn-primary-white {
   background: #ffffff;
   color: #09090b;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px -6px rgba(255, 255, 255, 0.18);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 24px -6px rgba(255, 255, 255, 0.22);
   transition: background-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
 }
 .btn-primary-white:hover {
-  background: #e4e4e7;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6), 0 12px 30px -6px rgba(255, 255, 255, 0.25);
+  background: #f4f4f5;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 12px 28px -6px rgba(255, 255, 255, 0.28);
 }
 
-/* Custom Dark Monochrome Scrollbars */
+/* Light-Theme Scoped Adaptation for Shared auth.js Navbar & Hero Hooks */
+.landing-light #heroBannerHeading .text-emerald-400 {
+  color: #059669 !important;
+  font-weight: 600;
+}
+.landing-light #heroBannerHeading .text-rose-400 {
+  color: #e11d48 !important;
+  font-weight: 600;
+}
+
+.landing-light #navbarAuthContainer button[title="View Pricing & Plans"] {
+  background: #ffffff !important;
+  color: #09090b !important;
+  border-color: rgba(9, 9, 11, 0.12) !important;
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.05) !important;
+}
+.landing-light #navbarAuthContainer button[title="View Pricing & Plans"]:hover {
+  background: #f4f4f5 !important;
+  border-color: rgba(9, 9, 11, 0.22) !important;
+}
+.landing-light #navbarAuthContainer button[title="View Pricing & Plans"] span {
+  color: #09090b !important;
+}
+.landing-light #navbarAuthContainer button[title="View Pricing & Plans"] svg {
+  color: #4f46e5 !important;
+}
+
+.landing-light #navbarAuthContainer button[onclick*="openAuthModal"] {
+  background: #09090b !important;
+  color: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.16), 0 6px 16px -6px rgba(9, 9, 11, 0.35) !important;
+}
+.landing-light #navbarAuthContainer button[onclick*="openAuthModal"]:hover {
+  background: #27272a !important;
+}
+
+.landing-light #navbarAuthContainer button[onclick*="toggleUserDropdown"] {
+  background: #ffffff !important;
+  border-color: rgba(9, 9, 11, 0.12) !important;
+  color: #09090b !important;
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.05) !important;
+}
+.landing-light #navbarAuthContainer button[onclick*="toggleUserDropdown"]:hover {
+  background: #f4f4f5 !important;
+}
+
+.landing-light #navbarAuthContainer button[onclick*="openSubscriptionDetailsModal"] {
+  background: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+  color: #065f46 !important;
+}
+.landing-light #navbarAuthContainer button[onclick*="openSubscriptionDetailsModal"] svg {
+  color: #059669 !important;
+}
+
+/* Subtle Light Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #08080a;
+  background: #f4f4f5;
 }
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: #d4d4d8;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: #a1a1aa;
 }
