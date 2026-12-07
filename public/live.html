@@ -1246,7 +1246,7 @@
               <p class="text-[11px] text-slate-400">Saved permanently to your account &bull; never asked again once set</p>
             </div>
           </div>
-          <button onclick="closeLiveContextModal()" class="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer">
+          <button id="liveContextCloseXBtn" onclick="closeLiveContextModal()" class="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
           </button>
         </div>
@@ -1356,7 +1356,7 @@
         <div class="flex items-center justify-between pt-1">
           <span id="liveContextStatus" class="text-xs text-emerald-400 font-medium"></span>
           <div class="flex items-center gap-2">
-            <button onclick="closeLiveContextModal()" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer">Cancel</button>
+            <button id="liveContextCancelBtn" onclick="closeLiveContextModal()" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer">Cancel</button>
             <button onclick="saveLiveContext()" id="saveLiveContextBtn" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/30 transition flex items-center gap-1.5 cursor-pointer">
               <span>Save to Account</span>
             </button>
@@ -3427,8 +3427,14 @@
       return false;
     }
 
-    // Silently check once on load so returning users with a saved resume are NEVER prompted
-    setTimeout(() => { preloadLiveAccountContext(); }, 400);
+    // Check once on load: returning users with a saved resume are NEVER prompted; new signed-in users are prompted immediately
+    setTimeout(async () => {
+      const data = await preloadLiveAccountContext();
+      const isSignedIn = Boolean(window.PlanckAuth && window.PlanckAuth.getUser && window.PlanckAuth.getUser());
+      if (isSignedIn && data && !data.hasValidResume) {
+        openLiveContextModal({ requiredGate: true });
+      }
+    }, 450);
 
     async function openLiveContextModal(opts = {}) {
       const modal = document.getElementById('liveContextModal');
@@ -3437,11 +3443,16 @@
       const jdInput = document.getElementById('liveJobDescriptionInput');
       const jdTag = document.getElementById('liveJdSavedTag');
       const gateBanner = document.getElementById('liveResumeGateBanner');
+      const closeXBtn = document.getElementById('liveContextCloseXBtn');
+      const cancelBtn = document.getElementById('liveContextCancelBtn');
       const previewBox = document.getElementById('liveDistilledPreviewBox');
       const previewText = document.getElementById('liveDistilledPreviewText');
       const status = document.getElementById('liveContextStatus');
+      const mustBlockClose = Boolean(opts.requiredGate && !accountHasValidResume);
       if (status) { status.textContent = ''; status.className = 'text-xs text-emerald-400 font-medium'; }
       if (gateBanner) gateBanner.classList.toggle('hidden', !opts.requiredGate);
+      if (closeXBtn) closeXBtn.classList.toggle('hidden', mustBlockClose);
+      if (cancelBtn) cancelBtn.classList.toggle('hidden', mustBlockClose);
       hideLiveRescueBar();
       if (modal) modal.classList.remove('hidden');
 
@@ -3477,7 +3488,15 @@
       updateContextWordCount();
     }
 
-    function closeLiveContextModal() {
+    function closeLiveContextModal(force = false) {
+      if (!force && accountHasValidResume === false) {
+        const status = document.getElementById('liveContextStatus');
+        if (status) {
+          status.className = 'text-xs text-amber-300 font-medium';
+          status.textContent = 'Upload your resume or fill Quick Profile once to continue.';
+        }
+        return;
+      }
       const modal = document.getElementById('liveContextModal');
       if (modal) modal.classList.add('hidden');
       pendingAfterResumeSave = null;
@@ -3680,7 +3699,7 @@
           const resumeCallback = pendingAfterResumeSave;
           pendingAfterResumeSave = null;
           setTimeout(() => {
-            closeLiveContextModal();
+            closeLiveContextModal(true);
             if (saveBtn) saveBtn.disabled = false;
             if (typeof resumeCallback === 'function') resumeCallback();
           }, 900);

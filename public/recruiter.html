@@ -691,8 +691,8 @@
         </button>
       </div>
 
-      <div id="recruiterResumeGateBanner" class="hidden rounded-xl bg-indigo-950/50 border border-indigo-500/40 px-3 py-2 text-[11px] text-indigo-200 leading-relaxed">
-        <strong class="text-indigo-300">Quick Optional Setup:</strong> Upload your resume or fill Quick Profile once for tailored recruiter answers &mdash; or tap <strong>Skip for Now</strong> to take sudden recruiter calls immediately.
+      <div id="recruiterResumeGateBanner" class="hidden rounded-xl bg-amber-950/60 border border-amber-500/50 px-3 py-2 text-[11px] text-amber-200 leading-relaxed">
+        <strong class="text-amber-300">Resume Required (One-Time Setup):</strong> Upload your resume or fill Quick Profile once &mdash; Planck extracts your exact tech stack keywords so phone transcription and answers stay accurate.
       </div>
 
       <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
@@ -733,9 +733,6 @@
       <div class="flex items-center justify-between gap-2 pt-1">
         <span id="recResumeStatus" class="text-xs text-emerald-400 font-medium truncate"></span>
         <div class="flex items-center gap-2 shrink-0">
-          <button type="button" id="skipResumeModalBtn" onclick="dismissRecruiterResumePrompt()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white font-semibold px-3 py-2 rounded-xl text-xs transition cursor-pointer">
-            Skip for Now
-          </button>
           <button id="saveResumeBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-xl text-xs transition shadow-md cursor-pointer">
             Save to Account
           </button>
@@ -1480,7 +1477,9 @@
       })
       .catch(() => {});
 
-    // Resume, Quick-Fill & JD Modal Logic (Persisted Once Per Account)
+    // Resume, Quick-Fill & JD Modal Logic (Mandatory Once Per Account)
+    let recruiterHasValidResume = null;
+    let pendingAfterRecruiterResumeSave = null;
     let recActiveProfileTab = 'upload';
     let recLastUploadedFile = null;
     let recLastUploadedBuffer = null;
@@ -1543,16 +1542,37 @@
     }
 
     function dismissRecruiterResumePrompt() {
+      if (!recruiterHasValidResume) {
+        const statusEl = document.getElementById('recResumeStatus');
+        if (statusEl) {
+          statusEl.className = 'text-xs text-amber-300 font-medium';
+          statusEl.textContent = 'Upload your resume or fill Quick Profile once to continue.';
+        }
+        return;
+      }
       markRecruiterResumePrompted();
       if (resumeModal) resumeModal.classList.add('hidden');
     }
     window.dismissRecruiterResumePrompt = dismissRecruiterResumePrompt;
+
+    async function ensureRecruiterResumeReady(onReadyAfterSave) {
+      if (recruiterHasValidResume === true) return true;
+      const d = await loadRecruiterAccountContext(false);
+      if (d && d.hasValidResume) {
+        recruiterHasValidResume = true;
+        return true;
+      }
+      pendingAfterRecruiterResumeSave = typeof onReadyAfterSave === 'function' ? onReadyAfterSave : null;
+      openResumeModal(true);
+      return false;
+    }
 
     async function loadRecruiterAccountContext(promptOnFirstVisit = false) {
       if (!window.PlanckResumeHelper) return null;
       try {
         const d = await window.PlanckResumeHelper.fetchAccountContext(roomId);
         if (d) {
+          recruiterHasValidResume = !!d.hasValidResume;
           if (d.context && resumeTextarea) resumeTextarea.value = d.context;
           const jdEl = document.getElementById('recJobDescriptionInput');
           if (jdEl && d.jobDescription) jdEl.value = d.jobDescription;
@@ -1564,16 +1584,12 @@
             if (document.getElementById('recQuickStack')) document.getElementById('recQuickStack').value = qp.techStack || '';
             if (document.getElementById('recQuickHighlights')) document.getElementById('recQuickHighlights').value = qp.highlights || '';
           }
-          // First visit only: softly prompt once to upload resume/quick-fill, but never hard-block sudden recruiter calls
-          if (promptOnFirstVisit && !d.hasValidResume) {
-            let alreadyPrompted = false;
-            try { alreadyPrompted = localStorage.getItem(getRecruiterResumePromptKey()) === '1'; } catch (e) {}
+          // Mandatory one-time setup: prompt immediately if signed-in account has no saved resume / quick profile
+          const isSignedIn = Boolean(window.PlanckAuth && window.PlanckAuth.getUser && window.PlanckAuth.getUser());
+          if (promptOnFirstVisit && isSignedIn && !d.hasValidResume) {
             const isIncomingVisible = incomingCallModal && !incomingCallModal.classList.contains('hidden');
-            if (!alreadyPrompted && !activeCallControlId && !isIncomingVisible) {
-              markRecruiterResumePrompted();
-              const banner = document.getElementById('recruiterResumeGateBanner');
-              if (banner) banner.classList.remove('hidden');
-              if (resumeModal) resumeModal.classList.remove('hidden');
+            if (!activeCallControlId && !isIncomingVisible) {
+              openResumeModal(true);
             }
           }
         }
@@ -1624,10 +1640,17 @@
         try {
           const { ok, data } = await window.PlanckResumeHelper.saveAccountContext(payload);
           if (ok) {
+            recruiterHasValidResume = true;
             markRecruiterResumePrompted();
             if (resumeTextarea && data.context) resumeTextarea.value = data.context;
             if (statusEl) { statusEl.className = 'text-xs text-emerald-400 font-medium'; statusEl.textContent = '✓ Saved permanently to your account!'; }
-            setTimeout(() => { resumeModal.classList.add('hidden'); saveResumeBtn.disabled = false; }, 700);
+            const resumeCb = pendingAfterRecruiterResumeSave;
+            pendingAfterRecruiterResumeSave = null;
+            setTimeout(() => {
+              resumeModal.classList.add('hidden');
+              saveResumeBtn.disabled = false;
+              if (typeof resumeCb === 'function') resumeCb();
+            }, 600);
           } else {
             if (statusEl) { statusEl.className = 'text-xs text-rose-400 font-medium'; statusEl.textContent = (data && data.error) || 'Failed to save.'; }
             saveResumeBtn.disabled = false;
@@ -1691,9 +1714,11 @@
     function openResumeModal(requiredGate = false) {
       const modal = document.getElementById('resumeModal');
       const banner = document.getElementById('recruiterResumeGateBanner');
+      const mustBlockClose = Boolean(requiredGate && !recruiterHasValidResume);
       if (banner) banner.classList.toggle('hidden', !requiredGate);
+      if (closeResumeModalBtn) closeResumeModalBtn.classList.toggle('hidden', mustBlockClose);
       if (modal) modal.classList.remove('hidden');
-      loadRecruiterAccountContext();
+      loadRecruiterAccountContext(false);
     }
     window.openResumeModal = openResumeModal;
 
@@ -3042,6 +3067,10 @@
     async function startMicListening() {
       if (isMicListening) return;
 
+      // Mandatory one-time Resume / Quick Profile gate
+      const hasRecResume = await ensureRecruiterResumeReady(() => startMicListening());
+      if (!hasRecResume) return;
+
       // Compliance gate check
       try {
         const storedUser = localStorage.getItem('planck_user');
@@ -3239,6 +3268,8 @@
     }
 
     async function generateAnswerNow(explicitStyle, overrideText) {
+      const hasRecResume = await ensureRecruiterResumeReady(() => generateAnswerNow(explicitStyle, overrideText));
+      if (!hasRecResume) return;
       if (window.innerWidth < 1024 && typeof setMobilePane === 'function') {
         setMobilePane('prompter');
       }
@@ -3620,6 +3651,10 @@
     // Outbound Recruiter Call Button (2-Way Phone Bridge)
     if (startOutboundCallBtn && outboundNumberInput) {
       startOutboundCallBtn.onclick = async () => {
+        // Mandatory one-time Resume / Quick Profile gate so Deepgram keyterms match candidate stack
+        const hasRecResume = await ensureRecruiterResumeReady(() => startOutboundCallBtn.click());
+        if (!hasRecResume) return;
+
         // Compliance gate check
         try {
           const storedUser = localStorage.getItem('planck_user');

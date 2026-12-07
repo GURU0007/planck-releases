@@ -7220,7 +7220,22 @@ app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
     });
   }
 
+  // 2b. Mandatory Resume / Quick Profile Gate: ensures stack-specific Deepgram keyterms and accurate 8kHz STT repair
   const uId = req.user?.id;
+  if (!isTestEnv && uId) {
+    const userCtx = userContextMap.get(uId);
+    const meta = req.user?.user_metadata || {};
+    const resumeText = userCtx?.compressedProfile || userCtx?.context || meta.candidate_context || '';
+    const quickProf = userCtx?.quickProfile || meta.quick_profile || null;
+    const resumeQuality = validateResumeQuality(resumeText, quickProf);
+    if (!resumeQuality.isValid) {
+      return res.status(400).json({
+        error: 'Please upload your resume or fill Quick Profile once before starting a recruiter call so keyword transcription matches your tech stack.',
+        requiresResume: true
+      });
+    }
+  }
+
   if (normalizedCandidate && uId) {
     registerUserPhone(uId, normalizedCandidate, req.user.email);
   }
@@ -10255,12 +10270,12 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     (room && room.category === 'recruiter')
   );
   const profileQuality = validateResumeQuality(activeCompressedProfile || activeContext);
-  if (!profileQuality.isValid && !isRecruiterSession) {
-    console.log(`[Resume Gate] Blocked answer generation for room "${roomId}" — no valid resume/quick profile saved.`);
+  if (!profileQuality.isValid) {
+    console.log(`[Resume Gate] Blocked answer generation for room "${roomId}" (recruiter=${isRecruiterSession}) — no valid resume/quick profile saved.`);
     broadcast({
       type: 'resume_required',
       question: question,
-      message: 'Please upload your resume or fill Quick Profile once to unlock personalized AI answers.'
+      message: 'Please upload your resume or fill Quick Profile once to unlock accurate stack keyword transcription and personalized AI answers.'
     });
     return '';
   }
@@ -10278,9 +10293,7 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
     language: spokenCodeLang
   });
 
-  const rawOptimizedContext = (!profileQuality.isValid && isRecruiterSession)
-    ? 'No personal resume uploaded yet. Answer directly, naturally, and concisely in first person for a live recruiter phone screen without inventing specific employer names, exact dates, or fake metrics.'
-    : getOptimizedCandidateContext(activeContext, activeTargetRole, activeCompressedProfile);
+  const rawOptimizedContext = getOptimizedCandidateContext(activeContext, activeTargetRole, activeCompressedProfile);
   const profileCompanyNames = extractProfileCompanyNames(`${activeCompressedProfile}\n${activeContext}`);
   const allowCompanyNames = shouldIncludeCompanyNames(question, profileCompanyNames);
   const optimizedContext = allowCompanyNames

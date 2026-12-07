@@ -963,7 +963,7 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
     }
   });
 
-  await t.test('Recruiter Copilot Resume Flexibility: allows sudden recruiter calls without resume while keeping Live Interview gated', async () => {
+  await t.test('Recruiter Copilot Mandatory Resume Gate: blocks recruiter calls without resume with resume_required and zero LLM calls', async () => {
     const recRoomId = 'recruiter_no_resume_' + Date.now();
     liveRooms.set(recRoomId, { hostWs: null, spectators: new Set(), history: [], narrativeLedger: [], currentQuestion: '', currentAnswer: '', answerStyle: 'short', candidateContext: '' });
     const sentFrames = [];
@@ -975,6 +975,7 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
         'Are you open to a senior backend contract role on W2?',
         mockWs, null, recRoomId, null, 'short', false,
         {
+          isRecruiter: true,
           tiers: [{
             label: 'MockRecNoResume', model: 'qwen-3.8-27b',
             client: {
@@ -983,7 +984,7 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
                   create: async () => {
                     llmCalled++;
                     return (async function* () {
-                      yield { choices: [{ delta: { content: 'Yes, I am open to senior backend W2 roles depending on scope and rate.' } }] };
+                      yield { choices: [{ delta: { content: 'Should never be called without resume.' } }] };
                     })();
                   }
                 }
@@ -992,11 +993,109 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
           }]
         }
       );
-      assert.equal(llmCalled, 1, 'Recruiter Copilot MUST generate answer even without uploaded resume');
-      assert.equal(sentFrames.some(f => f.type === 'resume_required'), false, 'Recruiter Copilot MUST NOT emit resume_required');
-      assert.ok(ans.includes('W2'), 'Recruiter answer must return cleanly');
+      assert.equal(llmCalled, 0, 'Recruiter Copilot MUST block LLM calls when no resume/quick profile is saved');
+      assert.equal(sentFrames.some(f => f.type === 'resume_required'), true, 'Recruiter Copilot MUST emit resume_required when no resume is saved');
+      assert.equal(ans, '', 'Blocked answer must return empty string');
     } finally {
       liveRooms.delete(recRoomId);
+    }
+  });
+
+  await t.test('Prefix Caching: keeps static core + Candidate Profile byte-identical across turns/modes and sets Cerebras-only prompt_cache_key', async () => {
+    const roomId = 'test_prefix_cache_' + Date.now();
+    liveRooms.set(roomId, {
+      hostWs: null,
+      spectators: new Set(),
+      history: [],
+      narrativeLedger: [{ q: 'Previous Q', a: 'Previous A' }],
+      currentQuestion: '',
+      currentAnswer: '',
+      answerStyle: 'short',
+      candidateContext: MOCK_VALID_PROFILE,
+      jobDescription: 'Looking for a Senior Backend Engineer skilled in Kafka and AWS.'
+    });
+
+    const capturedCerebrasReqs = [];
+    const capturedGroqReqs = [];
+
+    const mockCerebrasTier = {
+      label: 'MockCerebras',
+      model: 'qwen-3.8-27b',
+      isCerebras: true,
+      client: {
+        chat: {
+          completions: {
+            create: async (req) => {
+              capturedCerebrasReqs.push(req);
+              return (async function* () {
+                yield { choices: [{ delta: { content: 'Kafka partitions scale throughput horizontally while preserving per-key ordering.' } }] };
+              })();
+            }
+          }
+        }
+      }
+    };
+
+    const mockGroqTier = {
+      label: 'MockGroq',
+      model: 'qwen/qwen3.8-27b',
+      isCerebras: false,
+      client: {
+        chat: {
+          completions: {
+            create: async (req) => {
+              capturedGroqReqs.push(req);
+              return (async function* () {
+                yield { choices: [{ delta: { content: 'Redis uses single-threaded event loops for predictable sub-millisecond reads.' } }] };
+              })();
+            }
+          }
+        }
+      }
+    };
+
+    try {
+      await generateInstantAnswer(
+        'How does Kafka guarantee message ordering across partitions in your experience?',
+        null, null, roomId, null, 'short', false,
+        { tiers: [mockCerebrasTier] }
+      );
+      await generateInstantAnswer(
+        'Explain optimistic vs pessimistic locking in PostgreSQL.',
+        null, null, roomId, null, 'deep', false,
+        { tiers: [mockCerebrasTier] }
+      );
+      await generateInstantAnswer(
+        'How does Redis handle eviction policies?',
+        null, null, roomId, null, 'short', false,
+        { tiers: [mockGroqTier] }
+      );
+
+      assert.equal(capturedCerebrasReqs.length, 2);
+      assert.equal(capturedGroqReqs.length, 1);
+
+      const sys1 = capturedCerebrasReqs[0].messages[0].content;
+      const sys2 = capturedCerebrasReqs[1].messages[0].content;
+
+      const profileIdx1 = sys1.indexOf('Candidate Profile:');
+      const modeIdx1 = sys1.indexOf('ACTIVE LENGTH MODE');
+      const jdIdx1 = sys1.indexOf('TARGET JOB DESCRIPTION');
+      const ledgerIdx1 = sys1.indexOf('ESTABLISHED INTERVIEW TURNS');
+
+      assert.ok(profileIdx1 > 0, 'Must contain Candidate Profile');
+      assert.ok(modeIdx1 > profileIdx1, 'Candidate Profile must precede ACTIVE LENGTH MODE for prefix caching');
+      assert.ok(jdIdx1 > modeIdx1, 'Dynamic Job Description must come after ACTIVE LENGTH MODE');
+      assert.ok(ledgerIdx1 > modeIdx1, 'Dynamic Narrative Ledger must come after ACTIVE LENGTH MODE');
+
+      const prefix1 = sys1.slice(0, sys1.indexOf('ACTIVE LENGTH MODE'));
+      const prefix2 = sys2.slice(0, sys2.indexOf('ACTIVE LENGTH MODE'));
+      assert.equal(prefix1, prefix2, 'Static prefix (core rules + Candidate Profile) must be byte-for-byte identical across different domains and Short/Deep modes');
+
+      assert.equal(capturedCerebrasReqs[0].prompt_cache_key, `planck:${roomId}:qa`, 'Cerebras request must set stable session prompt_cache_key');
+      assert.equal(capturedCerebrasReqs[1].prompt_cache_key, capturedCerebrasReqs[0].prompt_cache_key, 'Cerebras prompt_cache_key must match across turns');
+      assert.equal(capturedGroqReqs[0].prompt_cache_key, undefined, 'Groq request must NOT receive Cerebras-only prompt_cache_key');
+    } finally {
+      liveRooms.delete(roomId);
     }
   });
 });
