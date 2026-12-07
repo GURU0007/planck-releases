@@ -857,7 +857,7 @@
           const tierName = tier.charAt(0).toUpperCase() + tier.slice(1);
           if (heroBtn) heroBtn.textContent = 'Launch Copilot';
           if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
-          if (heroSubBadge) heroSubBadge.innerHTML = `${tier.toUpperCase()} PLAN &bull; ${bal} MINS READY`;
+          if (heroSubBadge) heroSubBadge.classList.add('hidden');
           if (heroHeading) heroHeading.innerHTML = `${tierName} Plan Active &mdash; <span class="text-emerald-400">${bal} Mins Ready</span>`;
           if (heroDesc) heroDesc.textContent = `Your ${tierName} plan is active with ${bal} minutes remaining. Select your copilot workspace below to launch immediately.`;
           if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
@@ -865,14 +865,14 @@
           if (bal > 0) {
             if (heroBtn) heroBtn.textContent = 'Launch Copilot';
             if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
-            if (heroSubBadge) heroSubBadge.innerHTML = `TRIAL ACTIVE &bull; ${bal} MINS READY`;
+            if (heroSubBadge) heroSubBadge.classList.add('hidden');
             if (heroHeading) heroHeading.innerHTML = `Free Trial Active &mdash; <span class="text-emerald-400">${bal} Mins Ready</span>`;
             if (heroDesc) heroDesc.textContent = `Your free trial is active with ${bal} minutes available (${Math.max(0, bal - recBal)}m Live Interview / ${recBal}m Phone Recruiter). Select your copilot workspace below to launch immediately.`;
             if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
           } else {
             if (heroBtn) heroBtn.textContent = 'Get 30-Day Pass';
             if (heroBtnMobile) heroBtnMobile.textContent = 'Get 30-Day Pass';
-            if (heroSubBadge) heroSubBadge.innerHTML = 'TRIAL ENDED &bull; 0 MINS';
+            if (heroSubBadge) heroSubBadge.classList.add('hidden');
             if (heroHeading) heroHeading.innerHTML = 'Free Trial Ended &mdash; <span class="text-rose-400">Top Up a 30-Day Pass</span>';
             if (heroDesc) heroDesc.textContent = 'Your 15-minute free trial (10m Live + 5m Phone) has ended. Pick a one-time 30-day pass below—no auto-renewal.';
             if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
@@ -882,8 +882,11 @@
     } else {
       if (heroBtn) heroBtn.textContent = 'Claim 15 Free Minutes';
       if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 15 Free Minutes';
-      if (heroSubBadge) heroSubBadge.innerHTML = '15 Mins Free <span class="hidden sm:inline">&bull; No Credit Card Required</span>';
-      if (heroHeading) heroHeading.innerHTML = 'Get <span class="text-emerald-400">15 Mins Free Trial</span><span class="hidden sm:inline"> &mdash; 10m Live + 5m Phone</span>';
+      if (heroSubBadge) {
+        heroSubBadge.classList.remove('hidden');
+        heroSubBadge.textContent = 'No card required';
+      }
+      if (heroHeading) heroHeading.innerHTML = '<span class="text-emerald-400">15 Mins Free Trial</span><span class="hidden sm:inline"> &mdash; 10m Live + 5m Phone</span>';
       if (heroDesc) heroDesc.textContent = 'Experience real-time AI spoken reference, low-distraction desktop HUD, and 1-click coding problem solving with zero commitment.';
       if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
     }
