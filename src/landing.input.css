@@ -112,6 +112,7 @@ html, body {
 #pricingNoticeActionBtn,
 #modalLaunchBtn,
 #navbarAuthContainer button[onclick*="openAuthModal"],
+#mobileNavbarAuthContainer button[onclick*="openAuthModal"],
 a[onclick*="handleFeatureAccess"] {
   background: linear-gradient(135deg, #059669 0%, #0d9488 100%) !important;
   color: #ffffff !important;
@@ -130,6 +131,7 @@ a[onclick*="handleFeatureAccess"] {
 #pricingNoticeActionBtn:hover,
 #modalLaunchBtn:hover,
 #navbarAuthContainer button[onclick*="openAuthModal"]:hover,
+#mobileNavbarAuthContainer button[onclick*="openAuthModal"]:hover,
 a[onclick*="handleFeatureAccess"]:hover {
   background: linear-gradient(135deg, #047857 0%, #0f766e 100%) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 12px 30px -8px rgba(16, 185, 129, 0.65) !important;

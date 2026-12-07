@@ -462,7 +462,7 @@ app.use((req, res, next) => {
   const isPublicStatic = /\.(?:css|js|svg|png|jpe?g|webp|woff2?|ico|wav|json|txt)$/i.test(req.path) && !req.path.startsWith('/api/');
   const isPublicLanding = req.path === '/' || req.path === '/landing' || req.path === '/privacy' || req.path === '/terms' || req.path === '/refund';
   if (isPublicLanding) {
-    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
   } else if (!isPublicStatic) {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
@@ -1341,11 +1341,11 @@ app.use(express.static(path.join(__dirname, 'public'), {
   etag: true,
   setHeaders: (res, filePath) => {
     const base = path.basename(filePath).toLowerCase();
-    if (base === 'sw.js' || base.endsWith('.html')) {
-      res.setHeader('Cache-Control', 'no-cache');
+    if (base === 'sw.js' || base.endsWith('.html') || /\.(?:css|js|svg)$/i.test(base)) {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
     } else if (base === 'robots.txt' || base === 'manifest.json') {
       res.setHeader('Cache-Control', 'public, max-age=86400');
-    } else if (/\.(?:css|js|svg|png|jpe?g|webp|woff2?|ico|wav)$/i.test(base)) {
+    } else if (/\.(?:png|jpe?g|webp|woff2?|ico|wav)$/i.test(base)) {
       res.setHeader('Cache-Control', 'public, max-age=2592000');
     }
   }
