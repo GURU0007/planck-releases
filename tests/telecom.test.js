@@ -295,9 +295,10 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
 
     const recruiterKeyterms = buildDeepgramKeyterms({ mode: 'recruiter', resumeText: sampleResume });
     const estTokens = recruiterKeyterms.join(' ').split(/[\s/.-]+/).filter(Boolean).length;
-    assert.ok(recruiterKeyterms.length <= 45, `Recruiter keyterms (${recruiterKeyterms.length}) must stay <= 45 to prevent 8kHz English over-biasing`);
-    assert.ok(estTokens <= 120, `Keyterm token count (${estTokens}) must stay focused well under Deepgram Nova-3 cap`);
+    assert.ok(recruiterKeyterms.length <= 55, `Recruiter keyterms (${recruiterKeyterms.length}) must stay <= 55 to prevent 8kHz English over-biasing`);
+    assert.ok(estTokens <= 140, `Keyterm token count (${estTokens}) must stay focused well under Deepgram Nova-3 cap`);
     assert.ok(recruiterKeyterms.includes('W2') && recruiterKeyterms.includes('C2C'), 'Recruiter keyterms must include screening terms');
+    assert.ok(recruiterKeyterms.includes('AWS') && recruiterKeyterms.includes('Azure') && recruiterKeyterms.includes('Micro-frontends') && recruiterKeyterms.includes('Playwright'), 'Recruiter keyterms must include core cloud/frontend/testing terms');
     assert.ok(!recruiterKeyterms.includes('S3') && !recruiterKeyterms.includes('RAG'), 'Short noisy acronyms must be excluded from 8kHz phone keyterms');
     assert.ok(recruiterKeyterms.indexOf('Snowflake') < recruiterKeyterms.indexOf('W2'), 'Resume stack terms must be prioritized ahead of base list');
 
@@ -314,6 +315,10 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
     assert.equal(autocorrectTechTerms('Do you deploy AWS easy to instances and S free buckets?'), 'Do you deploy AWS EC2 instances and S3 buckets?');
     assert.equal(autocorrectTechTerms('Are you open to see to see or double you two?'), 'Are you open to C2C or W2?');
     assert.equal(autocorrectTechTerms('We use graph cool, terror form, data dog, and my crow services.'), 'We use GraphQL, Terraform, Datadog, and microservices.');
+    assert.equal(autocorrectTechTerms('Can you explain microservices and microphone?'), 'Can you explain microservices and micro-frontends?');
+    assert.equal(autocorrectTechTerms('Explain the microservices and Microsoft system.'), 'Explain the microservices and micro-frontends.');
+    assert.equal(autocorrectTechTerms('Explain the difference between Spring Boot and Spring Boot.'), 'Explain the difference between Spring Boot and Spring.');
+    assert.equal(autocorrectTechTerms('Experience situation where you fix production work.'), 'Experience situation where you fix a production bug.');
 
     // Context-gated safety: normal English must NOT be corrupted
     assert.equal(autocorrectTechTerms('My college GPA was 3.9 and it is easy to learn.'), 'My college GPA was 3.9 and it is easy to learn.');

@@ -1445,15 +1445,16 @@ const CS_TECH_KEYTERMS = [
   'REST API', 'GraphQL', 'gRPC', 'JWT', 'OAuth', 'WebSockets', 'WebRTC', 'Protobuf'
 ];
 
-// Recruiter-Focused Unambiguous Software, Cloud & Screening Terms for Deepgram Nova-3 8kHz Telephony
-// Intentionally excludes short 2-3 char acronyms (S3/ECS/EKS/SNS/SQS/GCP/RAG/SSO/JWT/OPT/JPA/SQL/AWS)
-// that cause false-positive keyterm over-biasing against everyday English on narrowband 8kHz phone lines.
+// Recruiter-Focused High-Signal Software, Cloud & Screening Terms for Deepgram Nova-3 8kHz Telephony
+// Includes core cloud/framework terms (AWS/Azure/Spring/Micro-frontends/Playwright) while still excluding
+// noisy 2-3 char acronyms (S3/ECS/EKS/SNS/SQS/GCP/RAG/SSO/JWT/OPT/JPA) that hijack plain English on 8kHz phone lines.
 const RECRUITER_BASE_KEYTERMS = [
-  'Spring Boot', 'Hibernate', 'Microservices', 'Distributed Systems', 'Kubernetes', 'Docker',
-  'PostgreSQL', 'MongoDB', 'Elasticsearch', 'Snowflake', 'Databricks', 'PySpark', 'Kafka', 'Redis',
-  'TypeScript', 'JavaScript', 'React', 'Next.js', 'Angular', 'Node.js', 'FastAPI', 'Django', 'Golang',
+  'Spring', 'Spring Boot', 'Hibernate', 'Microservices', 'Micro-frontends', 'Distributed Systems',
+  'AWS', 'Azure', 'Kubernetes', 'Docker', 'PostgreSQL', 'MongoDB', 'Elasticsearch', 'Snowflake',
+  'Databricks', 'PySpark', 'Kafka', 'Redis', 'Java', 'Python', 'Golang', 'TypeScript', 'JavaScript',
+  'React', 'Next.js', 'Angular', 'Node.js', 'FastAPI', 'Django', 'Playwright', 'Cypress',
   'GraphQL', 'gRPC', 'REST API', 'OAuth2', 'Terraform', 'Datadog', 'Prometheus', 'Grafana', 'ArgoCD',
-  'W2', 'C2C', 'Corp-to-Corp', '1099', 'H1B', 'Green Card'
+  'DevOps', 'W2', 'C2C', 'Corp-to-Corp', '1099', 'H1B', 'Green Card'
 ];
 
 // Curated technical dictionary for extracting candidate-specific stack terms from uploaded resume / JD
@@ -1493,22 +1494,23 @@ function extractResumeKeyterms(resumeText) {
   return found;
 }
 
-// Builds a focused Deepgram Nova-3 keyterm list (strictly <= 45 terms for recruiter 8kHz telephony to prevent
-// over-biasing normal English while still boosting the candidate's actual resume stack & screening terms)
+// Builds a focused Deepgram Nova-3 keyterm list (strictly <= 55 terms for recruiter 8kHz telephony to prevent
+// over-biasing normal English while still boosting the candidate's actual resume stack & core cloud/screening terms)
 function buildDeepgramKeyterms({ mode = 'recruiter', resumeText = '' } = {}) {
   const isRecruiter = mode === 'recruiter';
-  const MAX_TOKENS = isRecruiter ? 120 : 340;
-  const MAX_TERMS = isRecruiter ? 45 : 100;
+  const MAX_TOKENS = isRecruiter ? 140 : 340;
+  const MAX_TERMS = isRecruiter ? 55 : 100;
   const resumeTerms = extractResumeKeyterms(resumeText);
   const baseList = isRecruiter ? RECRUITER_BASE_KEYTERMS : CS_TECH_KEYTERMS;
   const merged = [];
   const seen = new Set();
   let tokenCount = 0;
 
+  const ALLOW_SHORT_RECRUITER = new Set(['aws', 'w2', 'c2c', 'h1b']);
   const tryAdd = (term, allowShort = false) => {
     const clean = String(term || '').trim();
     if (!clean) return;
-    // Skip noisy 2-3 char acronyms on 8kHz phone audio unless explicitly allowed (e.g. W2/C2C/H1B)
+    // Skip noisy 2-3 char acronyms on 8kHz phone audio unless explicitly whitelisted (AWS/W2/C2C/H1B)
     if (isRecruiter && !allowShort && clean.length <= 3) return;
     const norm = clean.toLowerCase();
     if (seen.has(norm)) return;
@@ -1520,9 +1522,8 @@ function buildDeepgramKeyterms({ mode = 'recruiter', resumeText = '' } = {}) {
   };
 
   // Prioritize the candidate's actual resume/JD stack first, then fill with high-value unambiguous base terms
-  for (const t of resumeTerms) tryAdd(t, false);
-  const ALLOW_SHORT_SCREENING = new Set(['w2', 'c2c', 'h1b']);
-  for (const t of baseList) tryAdd(t, ALLOW_SHORT_SCREENING.has(t.toLowerCase()));
+  for (const t of resumeTerms) tryAdd(t, ALLOW_SHORT_RECRUITER.has(t.toLowerCase()));
+  for (const t of baseList) tryAdd(t, ALLOW_SHORT_RECRUITER.has(t.toLowerCase()));
   return merged;
 }
 
@@ -1733,6 +1734,11 @@ function autocorrectTechTerms(text) {
   corrected = corrected.replace(/\b(starting|entry|cycle|head|tail|next|prev|previous|final)\s+note\b/gi, '$1 node');
   corrected = corrected.replace(/\bidempotent\s+rights\b/gi, 'idempotent writes');
   corrected = corrected.replace(/\bshared\s+databases?\s+with\s+read\s+replicas\b/gi, 'sharded database with read replicas');
+
+  // Real-world 8kHz phone recruiter STT fixes (narrowband consonant-loss & keyterm duplication)
+  corrected = corrected.replace(/\bmicroservices\s+(and|vs\.?|versus)\s+(microphone|micro\s*phone|microsoft(?:\s+systems?)?|micro\s+friends?)\b/gi, 'microservices $1 micro-frontends');
+  corrected = corrected.replace(/\b(difference(?:s)?\s+between)\s+spring\s+boot\s+(and|vs\.?|versus)\s+spring\s+boot\b/gi, '$1 Spring Boot $2 Spring');
+  corrected = corrected.replace(/\b(fix|fixed|fixing|solve|solved|debug|debugged|resolve|resolved|troubleshoot)\s+(?:a\s+)?production\s+work\b/gi, '$1 a production bug');
 
   return corrected;
 }
@@ -6031,6 +6037,22 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) =>
       }
     }
 
+    // Pre-hydrate candidate resume/JD context from Supabase while phone is ringing (0ms added to answer)
+    // so Deepgram Nova-3 immediately receives the candidate's actual resume keyterms even right after a server deploy.
+    if (effectiveUserId && supabase && !userContextMap.has(effectiveUserId)) {
+      supabase.auth.admin.getUserById(effectiveUserId).then(({ data: uData }) => {
+        const meta = uData?.user?.user_metadata;
+        if (meta && (meta.resume_context || meta.compressed_profile || meta.target_role || meta.job_description)) {
+          userContextMap.set(effectiveUserId, {
+            context: meta.resume_context || '',
+            compressedProfile: meta.compressed_profile || '',
+            targetRole: meta.target_role || '',
+            jobDescription: meta.job_description || ''
+          });
+        }
+      }).catch(() => {});
+    }
+
     // ANSWER-ON-CLICK ARCHITECTURE (Zero charges for unpicked rings)
     // Hold the HTTP response open. While pending, Twilio plays real carrier network ringing to the caller.
     // CRITICAL: Twilio enforces a strict 15-second HTTP webhook read timeout (Error 11200 -> plays
@@ -9287,7 +9309,7 @@ NATURAL HUMAN SPEECH (MANDATORY):
 - VOICE CADENCE EXAMPLES:
   * "Pessimistic locking grabs a row lock right when you read it, so nobody else can touch that row until you commit. It's great for payments where collisions get messy. Optimistic doesn't lock up front—it checks a version column on save and rejects stale writes. You get way better throughput that way, as long as you handle retries."
   * "First thing I put in front of flaky downstream calls is a circuit breaker with short timeouts and bounded retries with jitter. If the dependency starts timing out, the breaker trips fast instead of tying up app connections. From there I'll serve a cached fallback or return a clean degraded response until it recovers."
-- STT & BLEED-OVER: Infer obvious phonetic glitches from engineering context. If the transcript contains a leftover fragment of a previous question, ignore the stale prefix and answer ONLY the latest question directly—never stall by asking a clarification question unless the prompt is completely unintelligible.
+- STT & BLEED-OVER: Infer obvious phonetic glitches or duplicated terms from engineering context (e.g., "Spring Boot and Spring Boot" -> Spring Boot vs Spring; "microservices and microphone/Microsoft" -> microservices vs micro-frontends). Answer the intended technical question directly in first person—NEVER call out a typo/trick question and NEVER ask the interviewer/recruiter for clarification unless the input is completely unintelligible gibberish.
 
 ${activeLengthModeBlock}
 ${ecosystemGuardrails}
