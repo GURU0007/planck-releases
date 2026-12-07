@@ -310,13 +310,14 @@ body.landing-light #planckPricingModal :is(#pricingBtn_starter, #pricingBtn_elit
 }
 
 /* ============================================================
-   PART B: OBSIDIAN BLACK + JEWEL EMERALD WORKSPACE THEME
+   PART B: PURE BLACK (#000000) + JEWEL EMERALD WORKSPACE THEME
    Applied to /live, /recruiter, and /app (body.planck-app-dark)
    ============================================================ */
 html:has(body.planck-app-dark),
 body.planck-app-dark {
-  background-color: #050807 !important;
-  background-image: radial-gradient(ellipse 80% 45% at 50% 0%, rgba(6, 95, 70, 0.16) 0%, transparent 70%) !important;
+  background: #000000 !important;
+  background-color: #000000 !important;
+  background-image: none !important;
   color: #f4f4f5 !important;
   color-scheme: only dark !important;
 }
@@ -327,10 +328,10 @@ body.planck-app-dark ::selection {
 }
 
 body.planck-app-dark ::-webkit-scrollbar-track {
-  background: #050807 !important;
+  background: #000000 !important;
 }
 body.planck-app-dark ::-webkit-scrollbar-thumb {
-  background: #14332a !important;
+  background: #27272a !important;
   border-radius: 9999px;
 }
 body.planck-app-dark ::-webkit-scrollbar-thumb:hover {
@@ -339,7 +340,7 @@ body.planck-app-dark ::-webkit-scrollbar-thumb:hover {
 
 /* Range slider (Live HUD Opacity Control) */
 body.planck-app-dark input[type="range"] {
-  background: #132520 !important;
+  background: #18181b !important;
 }
 body.planck-app-dark input[type="range"]::-webkit-slider-thumb {
   background: #10b981 !important;
@@ -350,42 +351,50 @@ body.planck-app-dark input[type="range"]::-moz-range-thumb {
   box-shadow: 0 0 10px rgba(16, 185, 129, 0.65) !important;
 }
 
-/* Pure Obsidian Black Surfaces (Replaces Bluish Tailwind Slate-950/900/800) */
+/* Pure #000000 Black Canvas & Neutral Near-Black Cards (ZERO Bluish Slate!) */
+body.planck-app-dark main,
 body.planck-app-dark main.bg-slate-950,
-body.planck-app-dark .bg-slate-950 {
-  background-color: #050807 !important;
-}
-body.planck-app-dark header,
-body.planck-app-dark [class*="bg-slate-950/"] {
-  background-color: rgba(7, 11, 10, 0.94) !important;
+body.planck-app-dark .bg-slate-950,
+body.planck-app-dark [class*="bg-slate-950/"],
+body.planck-app-dark header {
+  background-color: #000000 !important;
+  background-image: none !important;
 }
 body.planck-app-dark .bg-slate-900,
-body.planck-app-dark [class*="bg-slate-900/"] {
-  background-color: #0c1210 !important;
+body.planck-app-dark [class*="bg-slate-900/"],
+body.planck-app-dark [class*="from-slate-900"] {
+  background-color: #09090b !important;
+  background-image: none !important;
 }
 body.planck-app-dark .bg-slate-800,
-body.planck-app-dark [class*="bg-slate-800/"] {
-  background-color: #131d1a !important;
+body.planck-app-dark [class*="bg-slate-800/"],
+body.planck-app-dark .bg-slate-700 {
+  background-color: #141417 !important;
 }
 body.planck-app-dark :is(.hover\:bg-slate-800, [class*="hover:bg-slate-800/"], .hover\:bg-slate-700, [class*="hover:bg-slate-700/"]):hover {
-  background-color: #192924 !important;
+  background-color: #1f1f24 !important;
 }
 
-/* Obsidian Modal Backdrops */
+/* Hide legacy bluish/purple/cyan ambient background blur blobs completely */
+body.planck-app-dark .fixed.inset-0.pointer-events-none {
+  display: none !important;
+}
+
+/* Pure Black Dimmed Modal Backdrops */
 body.planck-app-dark .fixed.inset-0:not(.pointer-events-none) {
-  background-color: rgba(2, 5, 4, 0.82) !important;
+  background-color: rgba(0, 0, 0, 0.85) !important;
   backdrop-filter: blur(10px) !important;
 }
 
-/* Crisp Hairline Borders (Neutral Dark + Subtle Emerald Sheen) */
+/* Crisp Neutral Hairline Borders */
 body.planck-app-dark :is(.border-slate-800, [class*="border-slate-800/"], .border-slate-700, [class*="border-slate-700/"]) {
-  border-color: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
 }
-body.planck-app-dark :is([class*="border-indigo-"], [class*="border-purple-"], [class*="border-cyan-"]) {
-  border-color: rgba(16, 185, 129, 0.34) !important;
+body.planck-app-dark :is([class*="border-indigo-"], [class*="border-purple-"], [class*="border-cyan-"], [class*="border-blue-"]) {
+  border-color: rgba(16, 185, 129, 0.36) !important;
 }
 
-/* Re-theme Legacy Indigo/Purple/Cyan Accents -> Rich Jewel Emerald-Teal */
+/* Re-theme Legacy Indigo/Purple/Cyan/Blue Solid Buttons -> Rich Jewel Emerald-Teal */
 body.planck-app-dark :is(
   .bg-indigo-600,
   .bg-indigo-500,
@@ -395,6 +404,7 @@ body.planck-app-dark :is(
   .bg-emerald-500,
   .bg-teal-600,
   .bg-cyan-600,
+  .bg-blue-600,
   [class*="bg-gradient-to-"].from-indigo-600,
   [class*="bg-gradient-to-"].from-indigo-500,
   [class*="bg-gradient-to-"].from-purple-600,
@@ -424,24 +434,25 @@ body.planck-app-dark :is(
   background-image: linear-gradient(135deg, #059669 0%, #047857 48%, #0d9488 100%) !important;
 }
 
-/* Soft Dark Emerald Pills & Banners (Replaces Indigo/Purple/Cyan 950 Tints) */
+/* Soft Dark Emerald Pills & Banners on Pure Black */
 body.planck-app-dark :is(
   .bg-indigo-950, [class*="bg-indigo-950/"],
   .bg-indigo-900, [class*="bg-indigo-900/"],
   .bg-purple-950, [class*="bg-purple-950/"],
   .bg-cyan-950, [class*="bg-cyan-950/"],
   .bg-cyan-900, [class*="bg-cyan-900/"],
+  .bg-blue-950, [class*="bg-blue-950/"],
   .bg-emerald-950, [class*="bg-emerald-950/"],
   [class*="from-cyan-950"],
   [class*="from-indigo-950"],
   [class*="from-emerald-950"]
 ) {
-  background-color: rgba(6, 44, 34, 0.72) !important;
-  background-image: linear-gradient(135deg, rgba(6, 44, 34, 0.85) 0%, rgba(11, 18, 16, 0.94) 100%) !important;
+  background-color: #091310 !important;
+  background-image: none !important;
   border-color: rgba(16, 185, 129, 0.34) !important;
 }
 
-/* Text Accents on Black Obsidian -> Crisp Luminous Emerald */
+/* Text Accents on Pure Black -> Crisp Luminous Emerald */
 body.planck-app-dark :is(
   .text-indigo-400,
   .text-indigo-300,
@@ -450,7 +461,9 @@ body.planck-app-dark :is(
   .text-purple-300,
   .text-cyan-400,
   .text-cyan-300,
-  .text-cyan-200
+  .text-cyan-200,
+  .text-blue-400,
+  .text-blue-300
 ) {
   color: #34d399 !important;
 }
@@ -459,16 +472,11 @@ body.planck-app-dark .rounded-full.bg-indigo-400 {
   background-color: #10b981 !important;
 }
 
-/* Ambient Blobs -> Subtle Deep Emerald Mist */
-body.planck-app-dark .blur-3xl:is(.bg-indigo-600\/10, .bg-indigo-600\/15, .bg-purple-600\/10, .bg-purple-600\/15, .bg-cyan-600\/10) {
-  background-color: rgba(16, 185, 129, 0.08) !important;
-}
-
-/* Dark Workspace Inputs */
+/* Pure Black Workspace Inputs */
 body.planck-app-dark :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
-  background-color: #070b0a !important;
+  background-color: #000000 !important;
   color: #f4f4f5 !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
 }
 body.planck-app-dark :is(input, textarea, select):focus {
   border-color: #10b981 !important;
