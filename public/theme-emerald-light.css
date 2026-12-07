@@ -1,7 +1,7 @@
 /*
- * Planck.ai Unified Emerald-Teal Light Studio Theme
- * Shared across /live, /recruiter, /app, /terms, /privacy, /refund
- * and all shared auth.js / qa_history.js / code_snapper.js modals & dropdowns.
+ * Planck.ai Unified Brand Theme System
+ * - Light Studio Emerald-Teal: landing.html (.landing-light) & legal pages (.planck-app-light)
+ * - Obsidian Black + Jewel Emerald-Teal: /live, /recruiter, /app (.planck-app-dark)
  */
 
 :root {
@@ -18,7 +18,7 @@
 }
 
 /* ============================================================
-   1. ROOT CANVAS & SCROLLBARS (Non-Landing Light App Pages)
+   PART A: LIGHT STUDIO THEME (Legal Pages + Landing Shared Modals)
    ============================================================ */
 html:has(body.planck-app-light),
 body.planck-app-light {
@@ -44,59 +44,6 @@ body.planck-app-light ::-webkit-scrollbar-thumb:hover {
   background: #34d399 !important;
 }
 
-/* Range slider (Live HUD Opacity Control) */
-body.planck-app-light input[type="range"] {
-  background: #d1fae5 !important;
-}
-body.planck-app-light input[type="range"]::-webkit-slider-thumb {
-  background: #059669 !important;
-  box-shadow: 0 0 8px rgba(5, 150, 105, 0.5) !important;
-}
-body.planck-app-light input[type="range"]::-moz-range-thumb {
-  background: #059669 !important;
-  box-shadow: 0 0 8px rgba(5, 150, 105, 0.5) !important;
-}
-
-/* ============================================================
-   2. SHARED SCOPE: APP PAGES + ALL SHARED MODALS & DROPDOWNS
-   ============================================================ */
-:is(
-  body.planck-app-light,
-  #planckUserDropdownMenu,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckMaintenanceModal,
-  #planckTermsModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckCancelAutoRenewalModal,
-  #planckQaArchiveModal,
-  #planckCodeModal,
-  #snapStartRequiredModal
-) {
-  color: #09090b;
-}
-
-/* Modal Backdrops: Soft Frosted Dark Dimmer */
-:is(
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckMaintenanceModal,
-  #planckTermsModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckCancelAutoRenewalModal,
-  #planckQaArchiveModal,
-  #planckCodeModal,
-  #snapStartRequiredModal
-) {
-  background-color: rgba(9, 15, 13, 0.45) !important;
-  backdrop-filter: blur(8px) !important;
-}
-
-/* ============================================================
-   3. SURFACES: DARK SLATE -> CRISP ELEVATED WHITE / SOFT MINT
-   ============================================================ */
 body.planck-app-light header,
 body.planck-app-light footer {
   background-color: rgba(255, 255, 255, 0.92) !important;
@@ -109,8 +56,8 @@ body.planck-app-light .bg-slate-950 {
   background-color: #f4faf7 !important;
 }
 
-:is(
-  body.planck-app-light,
+/* Scoped Light Surfaces: Legal Pages + Shared Modals ONLY when opened on Light Pages */
+:is(body.planck-app-light, body.landing-light :is(
   #planckUserDropdownMenu,
   #planckAuthModal,
   #planckPricingModal,
@@ -122,19 +69,44 @@ body.planck-app-light .bg-slate-950 {
   #planckQaArchiveModal,
   #planckCodeModal,
   #snapStartRequiredModal
-) :is(
-  .bg-slate-950,
-  [class*="bg-slate-950/"],
-  .bg-slate-900,
-  [class*="bg-slate-900/"]
+)) {
+  color: #09090b;
+}
+
+:is(body.landing-light, body.planck-app-light) :is(
+  #planckAuthModal,
+  #planckPricingModal,
+  #planckMaintenanceModal,
+  #planckTermsModal,
+  #planckPhoneUpdateModal,
+  #planckSubscriptionDetailsModal,
+  #planckCancelAutoRenewalModal,
+  #planckQaArchiveModal,
+  #planckCodeModal,
+  #snapStartRequiredModal
 ) {
+  background-color: rgba(9, 15, 13, 0.5) !important;
+  backdrop-filter: blur(8px) !important;
+}
+
+:is(body.planck-app-light, body.landing-light :is(
+  #planckUserDropdownMenu,
+  #planckAuthModal,
+  #planckPricingModal,
+  #planckMaintenanceModal,
+  #planckTermsModal,
+  #planckPhoneUpdateModal,
+  #planckSubscriptionDetailsModal,
+  #planckCancelAutoRenewalModal,
+  #planckQaArchiveModal,
+  #planckCodeModal,
+  #snapStartRequiredModal
+)) :is(.bg-slate-950, [class*="bg-slate-950/"], .bg-slate-900, [class*="bg-slate-900/"]) {
   background-color: #ffffff !important;
   box-shadow: 0 2px 12px -4px rgba(6, 78, 59, 0.08);
 }
 
-/* Secondary nested slate-800 / dark gradient banners -> whisper emerald tint */
-:is(
-  body.planck-app-light,
+:is(body.planck-app-light, body.landing-light :is(
   #planckUserDropdownMenu,
   #planckAuthModal,
   #planckPricingModal,
@@ -146,31 +118,11 @@ body.planck-app-light .bg-slate-950 {
   #planckQaArchiveModal,
   #planckCodeModal,
   #snapStartRequiredModal
-) :is(.bg-slate-800, [class*="bg-slate-800/"]) {
+)) :is(.bg-slate-800, [class*="bg-slate-800/"]) {
   background-color: #e6f5ee !important;
 }
 
-/* Dark gradient banners/cards (e.g. #mockPracticeNoticeBanner, #incomingCallModal inner card, Setup button) */
-body.planck-app-light :is(
-  [class*="from-cyan-950"],
-  [class*="from-slate-900"],
-  [class*="from-emerald-950"],
-  [class*="from-indigo-950"]
-) {
-  background-image: linear-gradient(135deg, #ecfdf5 0%, #ffffff 55%, #f0fdfa 100%) !important;
-  background-color: #ecfdf5 !important;
-  border-color: rgba(4, 120, 87, 0.28) !important;
-}
-
-/* Full-screen Modal Backdrops MUST stay dimmed translucent dark (never solid white!) */
-body.planck-app-light .fixed.inset-0:not(.pointer-events-none) {
-  background-color: rgba(9, 15, 13, 0.54) !important;
-  backdrop-filter: blur(8px) !important;
-  box-shadow: none !important;
-}
-
-:is(
-  body.planck-app-light,
+:is(body.planck-app-light, body.landing-light :is(
   #planckUserDropdownMenu,
   #planckAuthModal,
   #planckPricingModal,
@@ -182,55 +134,24 @@ body.planck-app-light .fixed.inset-0:not(.pointer-events-none) {
   #planckQaArchiveModal,
   #planckCodeModal,
   #snapStartRequiredModal
-) :is(.hover\:bg-slate-800, [class*="hover:bg-slate-800/"], .hover\:bg-slate-700, [class*="hover:bg-slate-700/"]):hover {
+)) :is(.hover\:bg-slate-800, [class*="hover:bg-slate-800/"], .hover\:bg-slate-700, [class*="hover:bg-slate-700/"]):hover {
   background-color: #dcfce7 !important;
 }
 
-/* Recessed inputs, textareas, selects */
-:is(
-  body.planck-app-light,
+:is(body.planck-app-light, body.landing-light :is(
   #planckAuthModal,
   #planckPricingModal,
   #planckPhoneUpdateModal,
   #planckSubscriptionDetailsModal,
   #planckQaArchiveModal,
   #planckCodeModal
-) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
+)) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
   background-color: #ffffff !important;
   color: #09090b !important;
-  border-color: rgba(5, 150, 105, 0.24) !important;
+  border-color: rgba(4, 120, 87, 0.28) !important;
 }
 
-:is(
-  body.planck-app-light,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckQaArchiveModal,
-  #planckCodeModal
-) :is(input, textarea, select)::placeholder {
-  color: #71717a !important;
-}
-
-:is(
-  body.planck-app-light,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckQaArchiveModal,
-  #planckCodeModal
-) :is(input, textarea, select):focus {
-  border-color: #059669 !important;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16) !important;
-}
-
-/* ============================================================
-   4. BORDERS: CLEAN EMERALD-TINTED HAIRLINES
-   ============================================================ */
-:is(
-  body.planck-app-light,
+:is(body.planck-app-light, body.landing-light :is(
   #planckUserDropdownMenu,
   #planckAuthModal,
   #planckPricingModal,
@@ -242,26 +163,11 @@ body.planck-app-light .fixed.inset-0:not(.pointer-events-none) {
   #planckQaArchiveModal,
   #planckCodeModal,
   #snapStartRequiredModal
-) :is(
-  .border-slate-800,
-  [class*="border-slate-800/"],
-  .border-slate-700,
-  [class*="border-slate-700/"],
-  .border-indigo-900,
-  [class*="border-indigo-800"],
-  [class*="border-indigo-700"],
-  [class*="border-indigo-500"],
-  [class*="border-purple-800"],
-  [class*="border-purple-500"]
-) {
-  border-color: rgba(5, 150, 105, 0.2) !important;
+)) :is(.border-slate-800, [class*="border-slate-800/"], .border-slate-700, [class*="border-slate-700/"], [class*="border-indigo-"], [class*="border-purple-"]) {
+  border-color: rgba(4, 120, 87, 0.22) !important;
 }
 
-/* ============================================================
-   5. TYPOGRAPHY: DEEP OBSIDIAN INK ON LIGHT SURFACES
-   ============================================================ */
-:is(
-  body.planck-app-light,
+:is(body.planck-app-light, body.landing-light :is(
   #planckUserDropdownMenu,
   #planckAuthModal,
   #planckPricingModal,
@@ -273,12 +179,11 @@ body.planck-app-light .fixed.inset-0:not(.pointer-events-none) {
   #planckQaArchiveModal,
   #planckCodeModal,
   #snapStartRequiredModal
-) :is(.text-slate-100, .text-slate-200) {
+)) :is(.text-slate-100, .text-slate-200, .text-white) {
   color: #09090b !important;
 }
 
-:is(
-  body.planck-app-light,
+:is(body.planck-app-light, body.landing-light :is(
   #planckUserDropdownMenu,
   #planckAuthModal,
   #planckPricingModal,
@@ -290,12 +195,11 @@ body.planck-app-light .fixed.inset-0:not(.pointer-events-none) {
   #planckQaArchiveModal,
   #planckCodeModal,
   #snapStartRequiredModal
-) .text-slate-300 {
+)) .text-slate-300 {
   color: #27272a !important;
 }
 
-:is(
-  body.planck-app-light,
+:is(body.planck-app-light, body.landing-light :is(
   #planckUserDropdownMenu,
   #planckAuthModal,
   #planckPricingModal,
@@ -307,12 +211,11 @@ body.planck-app-light .fixed.inset-0:not(.pointer-events-none) {
   #planckQaArchiveModal,
   #planckCodeModal,
   #snapStartRequiredModal
-) .text-slate-400 {
+)) .text-slate-400 {
   color: #52525b !important;
 }
 
-:is(
-  body.planck-app-light,
+:is(body.planck-app-light, body.landing-light :is(
   #planckUserDropdownMenu,
   #planckAuthModal,
   #planckPricingModal,
@@ -324,48 +227,11 @@ body.planck-app-light .fixed.inset-0:not(.pointer-events-none) {
   #planckQaArchiveModal,
   #planckCodeModal,
   #snapStartRequiredModal
-) .text-slate-500 {
-  color: #71717a !important;
-}
-
-/* Convert text-white to deep ink on light surfaces (buttons & solid badges restored below!) */
-:is(
-  body.planck-app-light,
-  #planckUserDropdownMenu,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckMaintenanceModal,
-  #planckTermsModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckCancelAutoRenewalModal,
-  #planckQaArchiveModal,
-  #planckCodeModal,
-  #snapStartRequiredModal
-) .text-white {
-  color: #09090b !important;
-}
-
-:is(
-  body.planck-app-light,
-  #planckUserDropdownMenu,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckMaintenanceModal,
-  #planckTermsModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckCancelAutoRenewalModal,
-  #planckQaArchiveModal,
-  #planckCodeModal,
-  #snapStartRequiredModal
-) .hover\:text-white:hover {
+)) :is(.text-indigo-400, .text-indigo-300, .text-indigo-200, .text-purple-400, .text-purple-300, .text-cyan-400, .text-cyan-300, .text-emerald-400, .text-emerald-300) {
   color: #047857 !important;
 }
 
-/* Brand accent texts (Indigo / Purple / Cyan / Light Emerald -> Deep Emerald/Teal Ink) */
-:is(
-  body.planck-app-light,
+:is(body.planck-app-light, body.landing-light :is(
   #planckUserDropdownMenu,
   #planckAuthModal,
   #planckPricingModal,
@@ -377,365 +243,255 @@ body.planck-app-light .fixed.inset-0:not(.pointer-events-none) {
   #planckQaArchiveModal,
   #planckCodeModal,
   #snapStartRequiredModal
-) :is(
+)) :is(.bg-indigo-950, [class*="bg-indigo-950/"], .bg-indigo-900, [class*="bg-indigo-900/"], .bg-purple-950, [class*="bg-purple-950/"], .bg-emerald-950, [class*="bg-emerald-950/"]) {
+  background-color: #d1fae5 !important;
+  border-color: #059669 !important;
+  color: #064e3b !important;
+}
+
+:is(body.planck-app-light, body.landing-light :is(
+  #planckUserDropdownMenu,
+  #planckAuthModal,
+  #planckPricingModal,
+  #planckMaintenanceModal,
+  #planckTermsModal,
+  #planckPhoneUpdateModal,
+  #planckSubscriptionDetailsModal,
+  #planckCancelAutoRenewalModal,
+  #planckQaArchiveModal,
+  #planckCodeModal,
+  #snapStartRequiredModal
+)) :is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-emerald-600, .bg-emerald-500, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-indigo-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-800) {
+  background-image: linear-gradient(135deg, #065f46 0%, #047857 48%, #0f766e 100%) !important;
+  color: #ffffff !important;
+}
+
+:is(body.planck-app-light, body.landing-light :is(
+  #planckUserDropdownMenu,
+  #planckAuthModal,
+  #planckPricingModal,
+  #planckMaintenanceModal,
+  #planckTermsModal,
+  #planckPhoneUpdateModal,
+  #planckSubscriptionDetailsModal,
+  #planckCancelAutoRenewalModal,
+  #planckQaArchiveModal,
+  #planckCodeModal,
+  #snapStartRequiredModal
+)) :is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-emerald-600, .bg-emerald-500, .bg-rose-600, .bg-red-600, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-indigo-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-800) :is(span, svg, i, p, div, .text-white) {
+  color: #ffffff !important;
+}
+
+/* Light Pricing Modal Featured Obsidian Pro Card + Deep Forest Starter/Elite Buttons */
+body.landing-light #planckPricingModal #modalCard_pro {
+  background: linear-gradient(165deg, #0d1614 0%, #090c0b 65%, #0a1715 100%) !important;
+  border: 1px solid rgba(16, 185, 129, 0.45) !important;
+  color: #ffffff !important;
+}
+body.landing-light #planckPricingModal #modalCard_pro :is(.text-white, .font-black, .font-bold) {
+  color: #ffffff !important;
+}
+body.landing-light #planckPricingModal #modalCard_pro :is(.text-slate-200, .text-slate-300) {
+  color: #e4e4e7 !important;
+}
+body.landing-light #planckPricingModal #modalCard_pro .text-slate-400 {
+  color: #a1a1aa !important;
+}
+body.landing-light #planckPricingModal #modalCard_pro :is(.text-indigo-300, .text-indigo-400, .text-emerald-400) {
+  color: #34d399 !important;
+}
+body.landing-light #planckPricingModal :is(#pricingBtn_starter, #pricingBtn_elite) {
+  background: linear-gradient(135deg, #064e3b 0%, #065f46 52%, #115e59 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(52, 211, 153, 0.3) !important;
+}
+body.landing-light #planckPricingModal :is(#pricingBtn_starter, #pricingBtn_elite) * {
+  color: #ffffff !important;
+}
+
+/* ============================================================
+   PART B: OBSIDIAN BLACK + JEWEL EMERALD WORKSPACE THEME
+   Applied to /live, /recruiter, and /app (body.planck-app-dark)
+   ============================================================ */
+html:has(body.planck-app-dark),
+body.planck-app-dark {
+  background-color: #050807 !important;
+  background-image: radial-gradient(ellipse 80% 45% at 50% 0%, rgba(6, 95, 70, 0.16) 0%, transparent 70%) !important;
+  color: #f4f4f5 !important;
+  color-scheme: only dark !important;
+}
+
+body.planck-app-dark ::selection {
+  background-color: #059669 !important;
+  color: #ffffff !important;
+}
+
+body.planck-app-dark ::-webkit-scrollbar-track {
+  background: #050807 !important;
+}
+body.planck-app-dark ::-webkit-scrollbar-thumb {
+  background: #14332a !important;
+  border-radius: 9999px;
+}
+body.planck-app-dark ::-webkit-scrollbar-thumb:hover {
+  background: #059669 !important;
+}
+
+/* Range slider (Live HUD Opacity Control) */
+body.planck-app-dark input[type="range"] {
+  background: #132520 !important;
+}
+body.planck-app-dark input[type="range"]::-webkit-slider-thumb {
+  background: #10b981 !important;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.65) !important;
+}
+body.planck-app-dark input[type="range"]::-moz-range-thumb {
+  background: #10b981 !important;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.65) !important;
+}
+
+/* Pure Obsidian Black Surfaces (Replaces Bluish Tailwind Slate-950/900/800) */
+body.planck-app-dark main.bg-slate-950,
+body.planck-app-dark .bg-slate-950 {
+  background-color: #050807 !important;
+}
+body.planck-app-dark header,
+body.planck-app-dark [class*="bg-slate-950/"] {
+  background-color: rgba(7, 11, 10, 0.94) !important;
+}
+body.planck-app-dark .bg-slate-900,
+body.planck-app-dark [class*="bg-slate-900/"] {
+  background-color: #0c1210 !important;
+}
+body.planck-app-dark .bg-slate-800,
+body.planck-app-dark [class*="bg-slate-800/"] {
+  background-color: #131d1a !important;
+}
+body.planck-app-dark :is(.hover\:bg-slate-800, [class*="hover:bg-slate-800/"], .hover\:bg-slate-700, [class*="hover:bg-slate-700/"]):hover {
+  background-color: #192924 !important;
+}
+
+/* Obsidian Modal Backdrops */
+body.planck-app-dark .fixed.inset-0:not(.pointer-events-none) {
+  background-color: rgba(2, 5, 4, 0.82) !important;
+  backdrop-filter: blur(10px) !important;
+}
+
+/* Crisp Hairline Borders (Neutral Dark + Subtle Emerald Sheen) */
+body.planck-app-dark :is(.border-slate-800, [class*="border-slate-800/"], .border-slate-700, [class*="border-slate-700/"]) {
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+body.planck-app-dark :is([class*="border-indigo-"], [class*="border-purple-"], [class*="border-cyan-"]) {
+  border-color: rgba(16, 185, 129, 0.34) !important;
+}
+
+/* Re-theme Legacy Indigo/Purple/Cyan Accents -> Rich Jewel Emerald-Teal */
+body.planck-app-dark :is(
+  .bg-indigo-600,
+  .bg-indigo-500,
+  .bg-purple-600,
+  .bg-violet-600,
+  .bg-emerald-600,
+  .bg-emerald-500,
+  .bg-teal-600,
+  .bg-cyan-600,
+  [class*="bg-gradient-to-"].from-indigo-600,
+  [class*="bg-gradient-to-"].from-indigo-500,
+  [class*="bg-gradient-to-"].from-purple-600,
+  [class*="bg-gradient-to-"].from-emerald-600,
+  [class*="bg-gradient-to-"].from-emerald-500,
+  [class*="bg-gradient-to-"].from-emerald-800
+) {
+  background-image: linear-gradient(135deg, #065f46 0%, #047857 48%, #0f766e 100%) !important;
+  background-color: #047857 !important;
+  color: #ffffff !important;
+  border-color: rgba(52, 211, 153, 0.32) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 8px 22px -8px rgba(5, 150, 105, 0.55) !important;
+}
+body.planck-app-dark :is(
+  button.bg-indigo-600,
+  button.bg-indigo-500,
+  button.bg-emerald-600,
+  button.bg-emerald-500,
+  a.bg-indigo-600,
+  a.bg-emerald-600,
+  button[class*="bg-gradient-to-"].from-indigo-600,
+  button[class*="bg-gradient-to-"].from-emerald-600,
+  button[class*="bg-gradient-to-"].from-emerald-500
+):hover {
+  background-image: linear-gradient(135deg, #059669 0%, #047857 48%, #0d9488 100%) !important;
+}
+
+/* Soft Dark Emerald Pills & Banners (Replaces Indigo/Purple/Cyan 950 Tints) */
+body.planck-app-dark :is(
+  .bg-indigo-950, [class*="bg-indigo-950/"],
+  .bg-indigo-900, [class*="bg-indigo-900/"],
+  .bg-purple-950, [class*="bg-purple-950/"],
+  .bg-cyan-950, [class*="bg-cyan-950/"],
+  .bg-cyan-900, [class*="bg-cyan-900/"],
+  .bg-emerald-950, [class*="bg-emerald-950/"],
+  [class*="from-cyan-950"],
+  [class*="from-indigo-950"],
+  [class*="from-emerald-950"]
+) {
+  background-color: rgba(6, 44, 34, 0.72) !important;
+  background-image: linear-gradient(135deg, rgba(6, 44, 34, 0.85) 0%, rgba(11, 18, 16, 0.94) 100%) !important;
+  border-color: rgba(16, 185, 129, 0.34) !important;
+}
+
+/* Text Accents on Black Obsidian -> Crisp Luminous Emerald */
+body.planck-app-dark :is(
   .text-indigo-400,
   .text-indigo-300,
   .text-indigo-200,
   .text-purple-400,
   .text-purple-300,
-  .text-violet-400,
-  .text-violet-300,
   .text-cyan-400,
   .text-cyan-300,
-  .text-emerald-400,
-  .text-emerald-300,
-  .text-teal-400,
-  .text-teal-300
+  .text-cyan-200
 ) {
-  color: #059669 !important;
+  color: #34d399 !important;
 }
 
-:is(
-  body.planck-app-light,
-  #planckUserDropdownMenu,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckQaArchiveModal
-) :is(.text-amber-300, .text-amber-200, .text-amber-400) {
-  color: #b45309 !important;
-}
-
-:is(
-  body.planck-app-light,
-  #planckUserDropdownMenu,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckCancelAutoRenewalModal,
-  #planckQaArchiveModal
-) :is(.text-rose-400, .text-rose-300, .text-red-400, .text-red-300) {
-  color: #be123c !important;
-}
-
-/* ============================================================
-   6. DARK TINTED PILLS & CALLOUTS -> SOFT LIGHT TINTED PILLS
-   ============================================================ */
-:is(
-  body.planck-app-light,
-  #planckUserDropdownMenu,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckMaintenanceModal,
-  #planckTermsModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckCancelAutoRenewalModal,
-  #planckQaArchiveModal,
-  #planckCodeModal,
-  #snapStartRequiredModal
-) :is(
-  .bg-indigo-950, [class*="bg-indigo-950/"],
-  .bg-indigo-900, [class*="bg-indigo-900/"],
-  .bg-purple-950, [class*="bg-purple-950/"],
-  .bg-cyan-950, [class*="bg-cyan-950/"],
-  .bg-emerald-950, [class*="bg-emerald-950/"],
-  .bg-teal-950, [class*="bg-teal-950/"],
-  [class*="bg-indigo-500/1"], [class*="bg-indigo-600/1"], [class*="bg-indigo-500/2"],
-  [class*="bg-emerald-500/1"], [class*="bg-emerald-500/2"]
-) {
-  background-color: #d1fae5 !important;
-  border-color: #059669 !important;
-  color: #064e3b !important;
-}
-
-:is(
-  body.planck-app-light,
-  #planckUserDropdownMenu,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckQaArchiveModal
-) :is(.bg-amber-950, [class*="bg-amber-950/"], [class*="bg-amber-500/1"], [class*="bg-amber-500/2"]) {
-  background-color: #fffbeb !important;
-  border-color: #fcd34d !important;
-  color: #92400e !important;
-}
-
-:is(
-  body.planck-app-light,
-  #planckUserDropdownMenu,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckCancelAutoRenewalModal,
-  #planckQaArchiveModal
-) :is(.bg-rose-950, [class*="bg-rose-950/"], .bg-red-950, [class*="bg-red-950/"], [class*="bg-rose-500/1"], [class*="bg-rose-500/2"]) {
-  background-color: #fff1f2 !important;
-  border-color: #fda4af !important;
-  color: #9f1239 !important;
-}
-
-/* ============================================================
-   7. SOLID & GRADIENT BUTTONS: EMERALD -> JADE -> TEAL + WHITE TEXT
-   (Placed AFTER general rules so solid CTAs always stay vivid & legible!)
-   ============================================================ */
-:is(
-  body.planck-app-light,
-  #planckUserDropdownMenu,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckMaintenanceModal,
-  #planckTermsModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckCancelAutoRenewalModal,
-  #planckQaArchiveModal,
-  #planckCodeModal,
-  #snapStartRequiredModal
-) :is(
-  .bg-indigo-600,
-  .bg-indigo-500,
-  .bg-purple-600,
-  .bg-violet-600,
-  .bg-emerald-600,
-  .bg-emerald-500,
-  .bg-teal-600,
-  .bg-cyan-600,
-  .bg-blue-600,
-  [class*="bg-gradient-to-"].from-indigo-600,
-  [class*="bg-gradient-to-"].from-indigo-500,
-  [class*="bg-gradient-to-"].from-emerald-600,
-  [class*="bg-gradient-to-"].from-emerald-500,
-  [class*="bg-gradient-to-"].from-purple-600,
-  [class*="bg-gradient-to-"].from-cyan-600,
-  .btn-primary-brand,
-  .bg-brand-gradient
-) {
-  background-image: linear-gradient(135deg, #065f46 0%, #047857 48%, #0f766e 100%) !important;
-  background-color: #047857 !important;
-  color: #ffffff !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 8px 20px -8px rgba(6, 95, 70, 0.52) !important;
-}
-
-:is(
-  body.planck-app-light,
-  #planckUserDropdownMenu,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckMaintenanceModal,
-  #planckTermsModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckCancelAutoRenewalModal,
-  #planckQaArchiveModal,
-  #planckCodeModal,
-  #snapStartRequiredModal
-) :is(
-  button.bg-indigo-600,
-  button.bg-indigo-500,
-  button.bg-purple-600,
-  button.bg-emerald-600,
-  button.bg-emerald-500,
-  button.bg-teal-600,
-  a.bg-indigo-600,
-  a.bg-emerald-600,
-  button[class*="bg-gradient-to-"].from-indigo-600,
-  button[class*="bg-gradient-to-"].from-emerald-600,
-  button[class*="bg-gradient-to-"].from-emerald-500,
-  .btn-primary-brand
-):hover {
-  background-image: linear-gradient(135deg, #064e3b 0%, #065f46 48%, #115e59 100%) !important;
-  filter: brightness(1.03);
-}
-
-/* Preserve crisp white text & icons inside ANY solid/gradient button or badge */
-:is(
-  body.planck-app-light,
-  #planckUserDropdownMenu,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckMaintenanceModal,
-  #planckTermsModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckCancelAutoRenewalModal,
-  #planckQaArchiveModal,
-  #planckCodeModal,
-  #snapStartRequiredModal
-) :is(
-  .bg-indigo-600,
-  .bg-indigo-500,
-  .bg-purple-600,
-  .bg-violet-600,
-  .bg-emerald-600,
-  .bg-emerald-500,
-  .bg-teal-600,
-  .bg-cyan-600,
-  .bg-blue-600,
-  .bg-rose-600,
-  .bg-rose-500,
-  .bg-red-600,
-  .bg-red-500,
-  .bg-green-600,
-  .bg-amber-600,
-  [class*="bg-gradient-to-"].from-indigo-600,
-  [class*="bg-gradient-to-"].from-indigo-500,
-  [class*="bg-gradient-to-"].from-emerald-600,
-  [class*="bg-gradient-to-"].from-emerald-500,
-  [class*="bg-gradient-to-"].from-rose-600,
-  [class*="bg-gradient-to-"].from-red-600,
-  [class*="bg-gradient-to-"].from-purple-600,
-  .btn-primary-brand,
-  .bg-brand-gradient
-),
-:is(
-  body.planck-app-light,
-  #planckUserDropdownMenu,
-  #planckAuthModal,
-  #planckPricingModal,
-  #planckMaintenanceModal,
-  #planckTermsModal,
-  #planckPhoneUpdateModal,
-  #planckSubscriptionDetailsModal,
-  #planckCancelAutoRenewalModal,
-  #planckQaArchiveModal,
-  #planckCodeModal,
-  #snapStartRequiredModal
-) :is(
-  .bg-indigo-600,
-  .bg-indigo-500,
-  .bg-purple-600,
-  .bg-violet-600,
-  .bg-emerald-600,
-  .bg-emerald-500,
-  .bg-teal-600,
-  .bg-cyan-600,
-  .bg-blue-600,
-  .bg-rose-600,
-  .bg-rose-500,
-  .bg-red-600,
-  .bg-red-500,
-  .bg-green-600,
-  .bg-amber-600,
-  [class*="bg-gradient-to-"].from-indigo-600,
-  [class*="bg-gradient-to-"].from-indigo-500,
-  [class*="bg-gradient-to-"].from-emerald-600,
-  [class*="bg-gradient-to-"].from-emerald-500,
-  [class*="bg-gradient-to-"].from-rose-600,
-  [class*="bg-gradient-to-"].from-red-600,
-  [class*="bg-gradient-to-"].from-purple-600,
-  .btn-primary-brand,
-  .bg-brand-gradient
-) :is(span, svg, i, p, div, .text-white, .text-indigo-200, .text-emerald-200) {
-  color: #ffffff !important;
-}
-
-/* Keep destructive Red/Rose buttons vivid red/rose with white text */
-:is(
-  body.planck-app-light,
-  #planckCancelAutoRenewalModal,
-  #planckAuthModal,
-  #planckQaArchiveModal
-) :is(.bg-rose-600, .bg-red-600) {
-  background-image: linear-gradient(135deg, #e11d48 0%, #f43f5e 100%) !important;
-  color: #ffffff !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
-  box-shadow: 0 8px 20px -8px rgba(225, 29, 72, 0.42) !important;
-}
-
-/* Status Dots: Preserve vibrant solid indicator dot fills */
-body.planck-app-light .rounded-full.w-2.h-2.bg-emerald-400,
-body.planck-app-light .rounded-full.w-2\.5.h-2\.5.bg-emerald-400,
-body.planck-app-light .rounded-full.bg-indigo-400 {
+body.planck-app-dark .rounded-full.bg-indigo-400 {
   background-color: #10b981 !important;
 }
 
-/* ============================================================
-   8. SECONDARY CLICKABLE BUTTONS ON LIGHT WORKSPACES
-   (Rich tinted emerald surfaces so mobile & desktop buttons pop!)
-   ============================================================ */
-body.planck-app-light header button:not([class*="bg-emerald-6"]):not([class*="bg-indigo-6"]):not([class*="bg-rose-6"]):not([class*="bg-red-6"]):not([class*="bg-gradient-to-"]),
-body.planck-app-light header a[title*="Back"],
-body.planck-app-light header a[title*="Modes"],
-body.planck-app-light #bottomActionBarContainer button[onclick*="openResumeModal"] {
-  background-color: #ecfdf5 !important;
-  border-color: rgba(4, 120, 87, 0.34) !important;
-  color: #064e3b !important;
-  box-shadow: 0 1px 3px rgba(6, 78, 59, 0.1) !important;
-}
-body.planck-app-light header button:not([class*="bg-emerald-6"]):not([class*="bg-indigo-6"]):not([class*="bg-rose-6"]):not([class*="bg-red-6"]):not([class*="bg-gradient-to-"]):hover,
-body.planck-app-light header a[title*="Back"]:hover,
-body.planck-app-light header a[title*="Modes"]:hover,
-body.planck-app-light #bottomActionBarContainer button[onclick*="openResumeModal"]:hover {
-  background-color: #d1fae5 !important;
-  border-color: rgba(4, 120, 87, 0.55) !important;
-  color: #064e3b !important;
+/* Ambient Blobs -> Subtle Deep Emerald Mist */
+body.planck-app-dark .blur-3xl:is(.bg-indigo-600\/10, .bg-indigo-600\/15, .bg-purple-600\/10, .bg-purple-600\/15, .bg-cyan-600\/10) {
+  background-color: rgba(16, 185, 129, 0.08) !important;
 }
 
-/* Profile Avatar Circle & Auth Controls: Deep Rich Emerald-Teal on BOTH Desktop & Mobile */
-:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[onclick*="toggleUserDropdown"] > div.rounded-full {
+/* Dark Workspace Inputs */
+body.planck-app-dark :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
+  background-color: #070b0a !important;
+  color: #f4f4f5 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+body.planck-app-dark :is(input, textarea, select):focus {
+  border-color: #10b981 !important;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22) !important;
+}
+
+/* Profile Avatar Circle & Auth Controls on Dark Workspaces (Desktop & Mobile) */
+body.planck-app-dark :is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[onclick*="toggleUserDropdown"] > div.rounded-full {
+  background: linear-gradient(135deg, #065f46 0%, #047857 50%, #0f766e 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.45) !important;
+}
+body.planck-app-dark :is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[onclick*="openSubscriptionDetailsModal"] {
+  background: rgba(6, 78, 59, 0.45) !important;
+  border-color: rgba(16, 185, 129, 0.48) !important;
+  color: #6ee7b7 !important;
+}
+
+/* Landing Light Profile Avatar (Desktop & Mobile) */
+body.landing-light :is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[onclick*="toggleUserDropdown"] > div.rounded-full {
   background: linear-gradient(135deg, #064e3b 0%, #047857 52%, #0f766e 100%) !important;
   color: #ffffff !important;
   box-shadow: 0 2px 6px rgba(6, 78, 59, 0.38) !important;
-}
-:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[onclick*="openSubscriptionDetailsModal"] {
-  background: #d1fae5 !important;
-  border-color: #047857 !important;
-  color: #064e3b !important;
-  box-shadow: 0 1px 3px rgba(6, 78, 59, 0.14) !important;
-}
-:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[onclick*="openSubscriptionDetailsModal"] :is(span, svg) {
-  color: #064e3b !important;
-}
-:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[title="View Pricing & Plans"] {
-  background: #ecfdf5 !important;
-  border-color: rgba(4, 120, 87, 0.36) !important;
-  color: #064e3b !important;
-}
-:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[title="View Pricing & Plans"] span {
-  color: #064e3b !important;
-}
-:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[title="View Pricing & Plans"] svg {
-  color: #047857 !important;
-}
-:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[onclick*="openAuthModal"] {
-  background: linear-gradient(135deg, #065f46 0%, #047857 48%, #0f766e 100%) !important;
-  color: #ffffff !important;
-}
-:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[onclick*="openAuthModal"] * {
-  color: #ffffff !important;
-}
-
-/* ============================================================
-   9. DARK PRESERVED ZONES: CODE BLOCKS & LIVE VIDEO STREAM
-   ============================================================ */
-:is(body.planck-app-light, #planckCodeModal, #planckQaArchiveModal) pre,
-:is(body.planck-app-light, #planckCodeModal, #planckQaArchiveModal) pre code {
-  background-color: #0b1210 !important;
-  color: #ecfdf5 !important;
-  border-color: #134e4a !important;
-}
-
-body.planck-app-light #p2pVideoWrapper,
-body.planck-app-light #p2pVideoWrapper video {
-  background-color: #000000 !important;
-}
-
-/* ============================================================
-   10. AMBIENT BLOBS: INDIGO/PURPLE/CYAN -> SOFT EMERALD/TEAL
-   ============================================================ */
-body.planck-app-light .blur-3xl.bg-indigo-600\/10,
-body.planck-app-light .blur-3xl.bg-indigo-600\/15,
-body.planck-app-light .blur-3xl.bg-purple-600\/10,
-body.planck-app-light .blur-3xl.bg-purple-600\/15,
-body.planck-app-light .blur-3xl.bg-cyan-600\/10 {
-  background-color: rgba(16, 185, 129, 0.09) !important;
 }
 
 /* Global Toasts */
@@ -744,45 +500,9 @@ body.planck-app-light .blur-3xl.bg-cyan-600\/10 {
   background: linear-gradient(135deg, #064e3b 0%, #0f766e 100%) !important;
   color: #ffffff !important;
   border-color: rgba(52, 211, 153, 0.45) !important;
-  box-shadow: 0 16px 40px -12px rgba(6, 78, 59, 0.45) !important;
+  box-shadow: 0 16px 40px -12px rgba(6, 78, 59, 0.5) !important;
 }
 #planckGlobalToast *,
 #planckStealthToast * {
   color: #ffffff !important;
 }
-
-/* Pricing Modal: Match Landing Page Featured Obsidian Pro Card + Clickable Deep-Teal Starter/Elite CTAs */
-#planckPricingModal #modalCard_pro {
-  background: linear-gradient(165deg, #0d1614 0%, #090c0b 65%, #0a1715 100%) !important;
-  border: 1px solid rgba(16, 185, 129, 0.45) !important;
-  box-shadow: 0 24px 60px -18px rgba(5, 150, 105, 0.36) !important;
-  color: #ffffff !important;
-}
-#planckPricingModal #modalCard_pro :is(.text-white, .font-black, .font-bold) {
-  color: #ffffff !important;
-}
-#planckPricingModal #modalCard_pro :is(.text-slate-200, .text-slate-300) {
-  color: #e4e4e7 !important;
-}
-#planckPricingModal #modalCard_pro .text-slate-400 {
-  color: #a1a1aa !important;
-}
-#planckPricingModal #modalCard_pro :is(.text-indigo-300, .text-indigo-400, .text-emerald-400) {
-  color: #34d399 !important;
-}
-#planckPricingModal #pricingBtn_starter,
-#planckPricingModal #pricingBtn_elite {
-  background: linear-gradient(135deg, #064e3b 0%, #065f46 52%, #0f766e 100%) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(16, 185, 129, 0.3) !important;
-  box-shadow: 0 10px 24px -8px rgba(6, 78, 59, 0.38) !important;
-}
-#planckPricingModal #pricingBtn_starter *,
-#planckPricingModal #pricingBtn_elite * {
-  color: #ffffff !important;
-}
-#planckPricingModal #pricingBtn_starter:hover,
-#planckPricingModal #pricingBtn_elite:hover {
-  background: linear-gradient(135deg, #059669 0%, #10b981 52%, #0d9488 100%) !important;
-}
-
