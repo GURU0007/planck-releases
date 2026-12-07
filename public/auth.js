@@ -775,7 +775,7 @@
           <!-- User Profile & Sign Out Dropdown -->
           <div class="relative group shrink-0">
             <button type="button" onclick="window.PlanckAuth.toggleUserDropdown(event)" class="flex items-center gap-1 sm:gap-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 p-1 sm:px-2 sm:py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer" title="${safeEmail}">
-              <div class="w-6 h-6 rounded-full bg-gradient-to-tr from-emerald-800 via-emerald-700 to-teal-700 flex items-center justify-center text-xs text-white font-bold uppercase shadow-sm">
+              <div class="w-6 h-6 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-xs text-white font-bold uppercase shadow-sm">
                 ${shortEmail.charAt(0)}
               </div>
               <i data-lucide="chevron-down" class="hidden sm:inline w-3 h-3 text-slate-400"></i>
@@ -857,23 +857,23 @@
           const tierName = tier.charAt(0).toUpperCase() + tier.slice(1);
           if (heroBtn) heroBtn.textContent = 'Launch Copilot';
           if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
-          if (heroSubBadge) heroSubBadge.classList.add('hidden');
-          if (heroHeading) heroHeading.innerHTML = `${tierName} Plan Active &mdash; <span class="text-emerald-400">${bal} Mins Ready</span>`;
+          if (heroSubBadge) heroSubBadge.innerHTML = `${tier.toUpperCase()} PLAN &bull; ${bal} MINS READY`;
+          if (heroHeading) heroHeading.innerHTML = `${tierName} Plan Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
           if (heroDesc) heroDesc.textContent = `Your ${tierName} plan is active with ${bal} minutes remaining. Select your copilot workspace below to launch immediately.`;
           if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
         } else {
           if (bal > 0) {
             if (heroBtn) heroBtn.textContent = 'Launch Copilot';
             if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
-            if (heroSubBadge) heroSubBadge.classList.add('hidden');
-            if (heroHeading) heroHeading.innerHTML = `Free Trial Active &mdash; <span class="text-emerald-400">${bal} Mins Ready</span>`;
+            if (heroSubBadge) heroSubBadge.innerHTML = `TRIAL ACTIVE &bull; ${bal} MINS READY`;
+            if (heroHeading) heroHeading.innerHTML = `Free Trial Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
             if (heroDesc) heroDesc.textContent = `Your free trial is active with ${bal} minutes available (${Math.max(0, bal - recBal)}m Live Interview / ${recBal}m Phone Recruiter). Select your copilot workspace below to launch immediately.`;
             if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
           } else {
             if (heroBtn) heroBtn.textContent = 'Get 30-Day Pass';
             if (heroBtnMobile) heroBtnMobile.textContent = 'Get 30-Day Pass';
-            if (heroSubBadge) heroSubBadge.classList.add('hidden');
-            if (heroHeading) heroHeading.innerHTML = 'Free Trial Ended &mdash; <span class="text-rose-400">Top Up a 30-Day Pass</span>';
+            if (heroSubBadge) heroSubBadge.innerHTML = 'TRIAL ENDED &bull; 0 MINS';
+            if (heroHeading) heroHeading.innerHTML = 'Free Trial Ended &mdash; <span class="bg-gradient-to-r from-rose-300 via-amber-200 to-indigo-300 bg-clip-text text-transparent">Top Up a 30-Day Pass</span>';
             if (heroDesc) heroDesc.textContent = 'Your 15-minute free trial (10m Live + 5m Phone) has ended. Pick a one-time 30-day pass below—no auto-renewal.';
             if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
           }
@@ -882,13 +882,10 @@
     } else {
       if (heroBtn) heroBtn.textContent = 'Claim 15 Free Minutes';
       if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 15 Free Minutes';
-      if (heroSubBadge) {
-        heroSubBadge.classList.remove('hidden');
-        heroSubBadge.textContent = 'No card required';
-      }
-      if (heroHeading) heroHeading.innerHTML = '<span class="text-emerald-400">15 Mins Free Trial</span><span class="hidden sm:inline"> &mdash; 10m Live + 5m Phone</span>';
+      if (heroSubBadge) heroSubBadge.innerHTML = '15 Mins Free <span class="hidden sm:inline">&bull; No Credit Card Required</span>';
+      if (heroHeading) heroHeading.innerHTML = 'Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">15 Mins Free Trial</span><span class="hidden sm:inline"> &mdash; 10m Live + 5m Phone</span>';
       if (heroDesc) heroDesc.textContent = 'Experience real-time AI spoken reference, low-distraction desktop HUD, and 1-click coding problem solving with zero commitment.';
-      if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
+      if (heroIcon) heroIcon.setAttribute('data-lucide', 'gift');
     }
 
     const mobileAuthContainer = document.getElementById('mobileNavbarAuthContainer');
@@ -1440,8 +1437,8 @@
             <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('starter')" id="modalPlanTab_starter" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
               Starter
             </button>
-            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('pro')" id="modalPlanTab_pro" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-700 text-white shadow">
-              Pro
+            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('pro')" id="modalPlanTab_pro" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow">
+              Pro 🔥
             </button>
             <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('elite')" id="modalPlanTab_elite" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
               Elite
@@ -1499,8 +1496,8 @@
 
           <!-- TIER 2: PRO PASS (MOST POPULAR) -->
           <div id="modalCard_pro" class="flex bg-gradient-to-b from-indigo-950/60 to-slate-900/90 border-2 border-indigo-500 shadow-xl shadow-indigo-600/20 rounded-2xl p-5 flex-col justify-between relative transform md:-translate-y-1 transition">
-            <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-700 text-white text-[10px] font-black uppercase tracking-wider px-3 py-0.5 rounded-full shadow-md whitespace-nowrap">
-              Most Popular &bull; One-Time
+            <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-[10px] font-black uppercase tracking-wider px-3 py-0.5 rounded-full shadow-md">
+              🔥 Most Popular &bull; One-Time
             </div>
 
             <div>
@@ -1664,7 +1661,7 @@
       if (mElite) mElite.innerHTML = `<span>Get Elite Pass ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
 
       if (lStarter) lStarter.innerHTML = `<span>Get Starter Pass ($19.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
-      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
       if (lElite) lElite.innerHTML = `<span>Get Elite Pass ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
     } else if (rawTier === 'starter') {
       if (mStarter) mStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
@@ -1672,7 +1669,7 @@
       if (mElite) mElite.innerHTML = `<span>Top Up Elite: +360m / +60m ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
 
       if (lStarter) lStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
       if (lElite) lElite.innerHTML = `<span>Get Elite Pass ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
     } else if (rawTier === 'pro') {
       if (mStarter) mStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
@@ -1681,7 +1678,7 @@
 
       if (lStarter) lStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
       if (lPro) lPro.innerHTML = `<span>Top Up Pro ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (lElite) lElite.innerHTML = `<span>Top Up Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
+      if (lElite) lElite.innerHTML = `<span>Top Up Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
     } else if (rawTier === 'elite') {
       if (mStarter) mStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
       if (mPro) mPro.innerHTML = `<span>Top Up Pro ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;

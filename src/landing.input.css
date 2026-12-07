@@ -2,255 +2,103 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --bg-canvas: #ffffff;
-  --bg-subtle: #f8fafc;
-  --ink-primary: #09090b;
-  --ink-secondary: #52525b;
-  --border-hairline: rgba(9, 9, 11, 0.08);
-  --border-hover: rgba(4, 120, 87, 0.36);
-  --brand-gradient: linear-gradient(135deg, #065f46 0%, #047857 48%, #0f766e 100%);
-  --brand-gradient-hover: linear-gradient(135deg, #064e3b 0%, #065f46 48%, #115e59 100%);
-}
-
 * {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
-html, body {
-  background-color: #ffffff !important;
-  color: #09090b;
-  color-scheme: only light;
-  scroll-behavior: smooth;
-}
-
 body, button, input, textarea, select {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'calt';
-  letter-spacing: -0.012em;
+  letter-spacing: -0.011em;
 }
 
-code, kbd, pre, samp, .font-mono {
+code, kbd, pre, samp {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
   letter-spacing: -0.02em;
 }
 
-/* Deep Obsidian Editorial Ink (Primary Headline Base) */
-.text-metallic {
-  color: #09090b;
+@keyframes pulseGlow {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50% { opacity: 0.9; transform: scale(1.03); }
 }
 
-/* Unified Flagship Brand Gradient Text (Deep Forest -> Rich Emerald -> Deep Teal) */
-.text-brand-gradient {
-  background: linear-gradient(135deg, #064e3b 0%, #047857 50%, #0f766e 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+.glow-bg {
+  animation: pulseGlow 6s ease-in-out infinite;
 }
 
-/* Brand Gradient Surface (Logo Marks, Badges, Active Pills) */
-.bg-brand-gradient {
-  background: linear-gradient(135deg, #065f46 0%, #047857 48%, #0f766e 100%);
-}
+/* Developer Code Syntax Highlighting Tokens */
+.token-kw { color: #c084fc; font-weight: 600; }
+.token-fn { color: #38bdf8; }
+.token-str { color: #34d399; }
+.token-num { color: #fbbf24; }
+.token-type { color: #818cf8; font-weight: 500; }
+.token-com { color: #94a3b8; font-style: italic; }
+.token-op { color: #f43f5e; }
 
-/* Elevated Light Studio Glass Frame */
-.glass-panel {
+.btn-sheen {
   position: relative;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.98) 100%);
-  border: 1px solid rgba(9, 9, 11, 0.09);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 1px 2px rgba(9, 9, 11, 0.04),
-    0 24px 64px -20px rgba(5, 150, 105, 0.14);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
 }
 
-/* Elevated White-to-Mint Bento & Pricing Cards with Crisp Emerald Top Accent */
-.dev-card, .bento-card {
-  position: relative;
-  background: linear-gradient(180deg, #ffffff 0%, #f1fcf6 100%);
-  border: 1px solid rgba(4, 120, 87, 0.18);
-  border-top: 2px solid rgba(4, 120, 87, 0.55);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 2px 6px rgba(6, 78, 59, 0.06),
-    0 16px 36px -16px rgba(6, 78, 59, 0.16);
-  transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
+.btn-breathe-glow {
+  display: none;
 }
-
-.dev-card:hover, .bento-card:hover {
-  border-color: rgba(4, 120, 87, 0.42);
-  border-top-color: #047857;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 4px 12px rgba(6, 78, 59, 0.1),
-    0 24px 48px -16px rgba(6, 95, 70, 0.24);
-  transform: translateY(-2px);
-}
-
-/* Featured Pro Pricing Card: Deep Obsidian Contrast Pillar with Subtle Emerald Rim Glow */
-.pricing-card-featured {
-  position: relative;
-  background: linear-gradient(165deg, #0d1614 0%, #090c0b 65%, #0a1715 100%);
-  border: 1px solid rgba(16, 185, 129, 0.42);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 30px 72px -18px rgba(5, 150, 105, 0.34),
-    0 0 0 1px rgba(16, 185, 129, 0.12);
-}
-
-/* Subtle Architectural Hairline Grid on White Canvas */
-.bg-grid-subtle {
-  background-image:
-    linear-gradient(to right, rgba(9, 9, 11, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(9, 9, 11, 0.045) 1px, transparent 1px);
-  background-size: 56px 56px;
-}
-
-/* Code Syntax Tokens (Used inside Dark Obsidian Product Showcase Frames) */
-.token-kw { color: #6ee7b7; font-weight: 600; }
-.token-fn { color: #5eead4; }
-.token-str { color: #a7f3d0; }
-.token-num { color: #fde68a; }
-.token-type { color: #99f6e4; font-weight: 500; }
-.token-com { color: #71717a; font-style: italic; }
-.token-op { color: #a1a1aa; }
 
 /* Live Equalizer Wave Animation */
 @keyframes soundwaveBounce {
-  0%, 100% { height: 4px; opacity: 0.45; }
-  50% { height: 18px; opacity: 1; }
+  0%, 100% { height: 4px; opacity: 0.4; }
+  50% { height: 20px; opacity: 1; }
 }
 
 .wave-bar {
-  width: 2.5px;
+  width: 3px;
   border-radius: 9999px;
-  background: linear-gradient(to top, #047857, #10b981, #2dd4bf);
-  animation: soundwaveBounce 1.15s ease-in-out infinite alternate;
+  background: linear-gradient(to top, #06b6d4, #818cf8);
+  animation: soundwaveBounce 1.2s ease-in-out infinite alternate;
 }
 
-/* Primary Flagship Deep Jewel Emerald -> Rich Emerald -> Deep Teal CTA Button */
-.btn-primary-brand, .btn-primary-dark, .btn-primary-white {
-  background: linear-gradient(135deg, #065f46 0%, #047857 48%, #0f766e 100%);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 2px 5px rgba(6, 78, 59, 0.28),
-    0 12px 28px -8px rgba(6, 95, 70, 0.52);
-  transition: background 0.2s ease, transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease;
-}
-.btn-primary-brand:hover, .btn-primary-dark:hover, .btn-primary-white:hover {
-  background: linear-gradient(135deg, #064e3b 0%, #065f46 48%, #115e59 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 4px 12px rgba(6, 78, 59, 0.34),
-    0 16px 36px -8px rgba(6, 95, 70, 0.62);
-  transform: translateY(-1px);
+/* Glassmorphic Bento & Developer Cards */
+.dev-card, .bento-card {
+  position: relative;
+  background: linear-gradient(180deg, rgba(17, 24, 39, 0.72) 0%, rgba(9, 13, 24, 0.90) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
 }
 
-/* Deep Forest-Teal Gradient Secondary CTA (Starter & Elite Cards — Unmistakably Clickable) */
-.btn-secondary-brand {
-  background: linear-gradient(135deg, #064e3b 0%, #065f46 52%, #115e59 100%);
-  color: #ffffff;
-  border: 1px solid rgba(52, 211, 153, 0.28);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 2px 4px rgba(6, 78, 59, 0.25),
-    0 10px 24px -8px rgba(6, 78, 59, 0.44);
-  transition: all 0.2s ease;
-}
-.btn-secondary-brand svg {
-  color: #a7f3d0 !important;
-}
-.btn-secondary-brand:hover {
-  background: linear-gradient(135deg, #065f46 0%, #047857 48%, #0f766e 100%);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.22);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.26),
-    0 14px 30px -8px rgba(6, 95, 70, 0.55);
-  transform: translateY(-1px);
-}
-.btn-secondary-brand:hover svg {
-  color: #ffffff !important;
+.dev-card:hover, .bento-card:hover {
+  border-color: rgba(129, 140, 248, 0.38);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 22px 44px -16px rgba(79, 70, 229, 0.22);
+  transform: translateY(-2px);
 }
 
-/* Light-Theme Scoped Adaptation for Shared auth.js Navbar & Hero Hooks */
-.landing-light #heroBannerHeading .text-emerald-400 {
-  background: linear-gradient(135deg, #047857 0%, #059669 50%, #0f766e 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent !important;
-  font-weight: 600;
-}
-.landing-light #heroBannerHeading .text-rose-400 {
-  color: #e11d48 !important;
-  font-weight: 600;
+/* Subtle Architectural Dot Grid Texture */
+.bg-grid-subtle {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
-.landing-light #navbarAuthContainer button[title="View Pricing & Plans"] {
-  background: #ecfdf5 !important;
-  color: #064e3b !important;
-  border-color: rgba(4, 120, 87, 0.34) !important;
-  box-shadow: 0 1px 3px rgba(6, 78, 59, 0.1) !important;
-}
-.landing-light #navbarAuthContainer button[title="View Pricing & Plans"]:hover {
-  background: #d1fae5 !important;
-  border-color: rgba(4, 120, 87, 0.55) !important;
-}
-.landing-light #navbarAuthContainer button[title="View Pricing & Plans"] span {
-  color: #064e3b !important;
-}
-.landing-light #navbarAuthContainer button[title="View Pricing & Plans"] svg {
-  color: #047857 !important;
+/* Pure Deep Obsidian Background Guarantee for Mobile & Web */
+html, body {
+  background-color: #05070e !important;
+  color-scheme: dark;
 }
 
-.landing-light #navbarAuthContainer button[onclick*="openAuthModal"] {
-  background: linear-gradient(135deg, #065f46 0%, #047857 48%, #0f766e 100%) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 20px -6px rgba(6, 95, 70, 0.5) !important;
-}
-.landing-light #navbarAuthContainer button[onclick*="openAuthModal"]:hover {
-  background: linear-gradient(135deg, #064e3b 0%, #065f46 48%, #115e59 100%) !important;
-}
-
-.landing-light #navbarAuthContainer button[onclick*="toggleUserDropdown"] {
-  background: #ecfdf5 !important;
-  border-color: rgba(4, 120, 87, 0.34) !important;
-  color: #064e3b !important;
-  box-shadow: 0 1px 3px rgba(6, 78, 59, 0.1) !important;
-}
-.landing-light #navbarAuthContainer button[onclick*="toggleUserDropdown"]:hover {
-  background: #d1fae5 !important;
-}
-
-.landing-light #navbarAuthContainer button[onclick*="openSubscriptionDetailsModal"] {
-  background: #d1fae5 !important;
-  border-color: #059669 !important;
-  color: #064e3b !important;
-  box-shadow: 0 1px 3px rgba(6, 78, 59, 0.1) !important;
-}
-.landing-light #navbarAuthContainer button[onclick*="openSubscriptionDetailsModal"] svg {
-  color: #047857 !important;
-}
-
-/* Subtle Light Scrollbars */
+/* Custom scrollbars (Dark Theme) */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #f4f4f5;
+  background: #05070e;
 }
 ::-webkit-scrollbar-thumb {
-  background: #a7f3d0;
+  background: #273247;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #34d399;
+  background: #475569;
 }
