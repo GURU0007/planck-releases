@@ -3393,9 +3393,21 @@
       }
     }
 
-    // Accept Inbound Call (starts 2-way browser voice immediately within user click gesture)
+    // Accept Inbound Call (fires /api/telecom/answer immediately so recruiter ringback stops in <150ms,
+    // while starting 2-way browser voice within the same user click gesture)
     if (acceptCallBtn) {
       acceptCallBtn.onclick = async () => {
+        const answerCallId = activeCallControlId;
+        const answerPromise = answerCallId
+          ? fetch('/api/telecom/answer', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ callControlId: answerCallId, roomId })
+            }).catch((e) => {
+              console.error('[Answer Call Error]', e);
+            })
+          : Promise.resolve();
+
         isOutboundCellBridgeCall = false;
         initAudioContext();
         stopRingtoneLoop();
@@ -3404,17 +3416,7 @@
         startCallTimer();
         startBrowserVoiceReturn(true).finally(() => updateResumeAudioBannerVisibility());
         saveRecruiterStateSnapshot();
-        if (activeCallControlId) {
-          try {
-            await fetch('/api/telecom/answer', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ callControlId: activeCallControlId, roomId })
-            });
-          } catch (e) {
-            console.error('[Answer Call Error]', e);
-          }
-        }
+        await answerPromise;
       };
     }
 

@@ -1445,26 +1445,15 @@ const CS_TECH_KEYTERMS = [
   'REST API', 'GraphQL', 'gRPC', 'JWT', 'OAuth', 'WebSockets', 'WebRTC', 'Protobuf'
 ];
 
-// Recruiter-Focused High-Priority Software, Cloud & Screening Terms for Deepgram Nova-3 8kHz Telephony
+// Recruiter-Focused Unambiguous Software, Cloud & Screening Terms for Deepgram Nova-3 8kHz Telephony
+// Intentionally excludes short 2-3 char acronyms (S3/ECS/EKS/SNS/SQS/GCP/RAG/SSO/JWT/OPT/JPA/SQL/AWS)
+// that cause false-positive keyterm over-biasing against everyday English on narrowband 8kHz phone lines.
 const RECRUITER_BASE_KEYTERMS = [
-  // Core Languages, Frameworks & Web
-  'Java', 'Spring Boot', 'Spring Security', 'Spring Cloud', 'Spring Data JPA', 'JPA', 'Hibernate', 'WebFlux',
-  'JavaScript', 'TypeScript', 'Node.js', 'React', 'Next.js', 'Angular', 'RxJS', 'NgRx', 'Vue.js', 'Redux', 'NestJS',
-  'Python', 'FastAPI', 'Django', 'Flask', 'Golang', 'Goroutines', 'Rust', 'C#', '.NET Core', 'ASP.NET', 'C++',
-  // Architecture, Concurrency & Messaging
-  'Microservices', 'Micro-frontends', 'Distributed Systems', 'Event-Driven', 'Kafka', 'RabbitMQ', 'Pub/Sub',
-  'SQS', 'SNS', 'Redis', 'Memcached', 'Caching', 'Idempotency', 'Circuit Breaker', 'Rate Limiting', 'CQRS',
-  'Saga Pattern', 'Multithreading', 'Concurrency', 'Thread Pool', 'Deadlock', 'Race Condition', 'Event Loop',
-  // Databases & Data Engineering
-  'PostgreSQL', 'MySQL', 'Oracle', 'SQL Server', 'MongoDB', 'NoSQL', 'SQL', 'DynamoDB', 'Cassandra',
-  'Elasticsearch', 'Snowflake', 'Databricks', 'PySpark', 'Spark', 'Airflow', 'BigQuery',
-  // Cloud, DevOps & Observability
-  'AWS', 'EC2', 'EKS', 'ECS', 'S3', 'Lambda', 'CloudWatch', 'Azure', 'GCP', 'Kubernetes', 'K8s', 'Docker',
-  'Terraform', 'Helm', 'ArgoCD', 'Jenkins', 'GitHub Actions', 'CI/CD', 'Datadog', 'Prometheus', 'Grafana',
-  'Splunk', 'OpenTelemetry', 'Maven', 'Gradle', 'JUnit', 'Mockito',
-  // APIs, Auth, AI & Recruiter Screening Terms
-  'REST API', 'GraphQL', 'gRPC', 'Protobuf', 'WebSockets', 'WebRTC', 'JSON', 'JWT', 'OAuth2', 'SAML', 'Okta', 'SSO',
-  'LangChain', 'RAG', 'PyTorch', 'W2', 'C2C', 'Corp-to-Corp', '1099', 'H1B', 'OPT', 'Green Card'
+  'Spring Boot', 'Hibernate', 'Microservices', 'Distributed Systems', 'Kubernetes', 'Docker',
+  'PostgreSQL', 'MongoDB', 'Elasticsearch', 'Snowflake', 'Databricks', 'PySpark', 'Kafka', 'Redis',
+  'TypeScript', 'JavaScript', 'React', 'Next.js', 'Angular', 'Node.js', 'FastAPI', 'Django', 'Golang',
+  'GraphQL', 'gRPC', 'REST API', 'OAuth2', 'Terraform', 'Datadog', 'Prometheus', 'Grafana', 'ArgoCD',
+  'W2', 'C2C', 'Corp-to-Corp', '1099', 'H1B', 'Green Card'
 ];
 
 // Curated technical dictionary for extracting candidate-specific stack terms from uploaded resume / JD
@@ -1504,19 +1493,23 @@ function extractResumeKeyterms(resumeText) {
   return found;
 }
 
-// Builds a deduplicated Deepgram Nova-3 keyterm list (strictly <= 350 tokens, well under Nova-3's 500-token hard limit)
+// Builds a focused Deepgram Nova-3 keyterm list (strictly <= 45 terms for recruiter 8kHz telephony to prevent
+// over-biasing normal English while still boosting the candidate's actual resume stack & screening terms)
 function buildDeepgramKeyterms({ mode = 'recruiter', resumeText = '' } = {}) {
-  const MAX_TOKENS = 340;
-  const MAX_TERMS = 140;
+  const isRecruiter = mode === 'recruiter';
+  const MAX_TOKENS = isRecruiter ? 120 : 340;
+  const MAX_TERMS = isRecruiter ? 45 : 100;
   const resumeTerms = extractResumeKeyterms(resumeText);
-  const baseList = mode === 'recruiter' ? RECRUITER_BASE_KEYTERMS : CS_TECH_KEYTERMS;
+  const baseList = isRecruiter ? RECRUITER_BASE_KEYTERMS : CS_TECH_KEYTERMS;
   const merged = [];
   const seen = new Set();
   let tokenCount = 0;
 
-  const tryAdd = (term) => {
+  const tryAdd = (term, allowShort = false) => {
     const clean = String(term || '').trim();
     if (!clean) return;
+    // Skip noisy 2-3 char acronyms on 8kHz phone audio unless explicitly allowed (e.g. W2/C2C/H1B)
+    if (isRecruiter && !allowShort && clean.length <= 3) return;
     const norm = clean.toLowerCase();
     if (seen.has(norm)) return;
     const estTokens = clean.split(/[\s/.-]+/).filter(Boolean).length || 1;
@@ -1526,9 +1519,10 @@ function buildDeepgramKeyterms({ mode = 'recruiter', resumeText = '' } = {}) {
     tokenCount += estTokens;
   };
 
-  // Prioritize the candidate's actual resume/JD stack first, then fill with high-value base terms
-  for (const t of resumeTerms) tryAdd(t);
-  for (const t of baseList) tryAdd(t);
+  // Prioritize the candidate's actual resume/JD stack first, then fill with high-value unambiguous base terms
+  for (const t of resumeTerms) tryAdd(t, false);
+  const ALLOW_SHORT_SCREENING = new Set(['w2', 'c2c', 'h1b']);
+  for (const t of baseList) tryAdd(t, ALLOW_SHORT_SCREENING.has(t.toLowerCase()));
   return merged;
 }
 
@@ -6196,8 +6190,13 @@ app.post('/api/telecom/answer', async (req, res) => {
     pendingTwilioWebhookResponses.delete(callControlId);
     console.log(`[Twilio Answer-On-Click] Resolving webhook for call ${callControlId}!`);
     try {
-      pendingWebhookRes.setHeader('Content-Type', 'text/xml');
-      pendingWebhookRes.send(twiml);
+      if (pendingWebhookRes.socket && typeof pendingWebhookRes.socket.setNoDelay === 'function') {
+        pendingWebhookRes.socket.setNoDelay(true);
+      }
+      pendingWebhookRes.status(200);
+      pendingWebhookRes.setHeader('Content-Type', 'text/xml; charset=utf-8');
+      pendingWebhookRes.setHeader('Cache-Control', 'no-store');
+      pendingWebhookRes.end(twiml);
       resolvedViaPendingWebhook = true;
     } catch (e) {
       console.warn('[Pending Webhook Send Error]', e);
@@ -6820,7 +6819,8 @@ telecomWss.on('connection', (ws, req) => {
         punctuate: true,
         interim_results: true,
         vad_events: true,
-        endpointing: 300,
+        endpointing: 500,
+        utterance_end_ms: 1000,
         encoding: 'mulaw',
         sample_rate: 8000,
         channels: 1,
@@ -6860,8 +6860,15 @@ telecomWss.on('connection', (ws, req) => {
 
       nextDg.on(LiveTranscriptionEvents.Transcript, async (data) => {
         if (myEpoch !== telecomDgEpoch) return;
-        const rawText = data.channel.alternatives[0]?.transcript || '';
+        const alt = data.channel?.alternatives?.[0];
+        const rawText = alt?.transcript || '';
         if (!rawText.trim()) return;
+
+        // Drop ultra-low-confidence 1-2 word carrier static/ringback blips on 8kHz telephony
+        const wordCount = rawText.trim().split(/\s+/).length;
+        if (data.is_final && wordCount <= 2 && typeof alt?.confidence === 'number' && alt.confidence < 0.40) {
+          return;
+        }
 
         const corrected = autocorrectTechTerms(rawText);
         const isFinal = data.is_final;
@@ -6963,6 +6970,17 @@ telecomWss.on('connection', (ws, req) => {
           });
         }
         if (streamSid) {
+          // Immediately prime Twilio's return RTP media path with 100ms (5 x 20ms) of G.711 mulaw silence (0xFF)
+          // so the caller's carrier immediately stops playing residual ringback tone even before browser mic initializes
+          const silencePayload = Buffer.alloc(160, 0xFF).toString('base64');
+          const silenceFrame = buildTwilioMediaFrame(streamSid, silencePayload);
+          if (silenceFrame && ws.readyState === WebSocket.OPEN) {
+            const encodedSilence = JSON.stringify(silenceFrame);
+            for (let i = 0; i < 5; i++) {
+              try { ws.send(encodedSilence); } catch (e) { break; }
+            }
+          }
+
           const callMeta = activeTelecomCalls.get(callControlId);
           broadcastToRoom(roomId, {
             type: 'telecom_stream_ready',
@@ -7189,7 +7207,8 @@ telecomWss.on('connection', (ws, req) => {
         }
         if (dgConnection && dgConnection.getReadyState() === 1) {
           dgConnection.send(audioBuffer);
-        } else if (pendingAudioQueue.length < 50) {
+        } else if (pendingAudioQueue.length < 250) {
+          // Up to 5 seconds (250 x 20ms) pre-buffer so opening recruiter sentences are never dropped during Deepgram handshake/reconnect
           pendingAudioQueue.push(audioBuffer);
         }
         // Forward audio chunk strictly to candidate's dedicated room

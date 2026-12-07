@@ -295,9 +295,19 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
 
     const recruiterKeyterms = buildDeepgramKeyterms({ mode: 'recruiter', resumeText: sampleResume });
     const estTokens = recruiterKeyterms.join(' ').split(/[\s/.-]+/).filter(Boolean).length;
-    assert.ok(estTokens <= 400, `Keyterm token count (${estTokens}) must stay safely under Deepgram Nova-3 500-token hard limit`);
+    assert.ok(recruiterKeyterms.length <= 45, `Recruiter keyterms (${recruiterKeyterms.length}) must stay <= 45 to prevent 8kHz English over-biasing`);
+    assert.ok(estTokens <= 120, `Keyterm token count (${estTokens}) must stay focused well under Deepgram Nova-3 cap`);
     assert.ok(recruiterKeyterms.includes('W2') && recruiterKeyterms.includes('C2C'), 'Recruiter keyterms must include screening terms');
+    assert.ok(!recruiterKeyterms.includes('S3') && !recruiterKeyterms.includes('RAG'), 'Short noisy acronyms must be excluded from 8kHz phone keyterms');
     assert.ok(recruiterKeyterms.indexOf('Snowflake') < recruiterKeyterms.indexOf('W2'), 'Resume stack terms must be prioritized ahead of base list');
+
+    // Verify telephony STT tuning & instant ringback-killing RTP comfort-silence priming
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert.ok(serverSrc.includes('endpointing: 500') && serverSrc.includes('utterance_end_ms: 1000'), '8kHz telephony Deepgram must use 500ms endpointing + utterance_end_ms');
+    assert.ok(serverSrc.includes('pendingAudioQueue.length < 250'), 'Must pre-buffer up to 5s of opening recruiter audio during Deepgram handshake');
+    assert.ok(serverSrc.includes('Buffer.alloc(160, 0xFF).toString(\'base64\')'), 'Must prime Twilio return RTP path with 100ms mulaw silence on start to stop caller ringback immediately');
 
     // 2. 8kHz narrowband phone phonetic corrections work with full sentence context without false positives
     assert.equal(autocorrectTechTerms('Have you used Spring Boot with GPA and high bernate?'), 'Have you used Spring Boot with JPA and Hibernate?');
