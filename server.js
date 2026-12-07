@@ -1490,10 +1490,6 @@ const RESUME_NON_TECH_STOPWORDS = new Set([
   'testing', 'deployment', 'monitoring', 'security', 'performance', 'architecture', 'infrastructure', 'agile', 'scrum'
 ]);
 
-function normalizeSttLanguage(lang) {
-  return String(lang || '').trim().toLowerCase() === 'en-in' ? 'en-IN' : 'en';
-}
-
 function extractResumeKeyterms(resumeText) {
   if (!resumeText || typeof resumeText !== 'string') return [];
   const found = [];
@@ -6753,14 +6749,12 @@ telecomWss.on('connection', (ws, req) => {
     }
     if (targetRoom && targetRoom.sendTelecomAudio === sendOutboundMulawToTwilio) {
       targetRoom.sendTelecomAudio = null;
-      targetRoom.switchTelecomSttLanguage = null;
       targetRoom.telecomStreamSid = null;
       targetRoom.activeTelecomMicWs = null;
       targetRoom.activeTelecomMicLastMs = 0;
     }
     if (activeRoom && activeRoom.sendTelecomAudio === sendOutboundMulawToTwilio) {
       activeRoom.sendTelecomAudio = null;
-      activeRoom.switchTelecomSttLanguage = null;
       activeRoom.telecomStreamSid = null;
       activeRoom.activeTelecomMicWs = null;
       activeRoom.activeTelecomMicLastMs = 0;
@@ -6878,28 +6872,6 @@ telecomWss.on('connection', (ws, req) => {
 
   const pendingAudioQueue = [];
   let telecomKeyterms = buildDeepgramKeyterms({ mode: 'recruiter' });
-  let telecomLanguage = normalizeSttLanguage(activeRoom?.sttLanguage);
-
-  function switchTelecomSttLanguage(newLang) {
-    const normalized = normalizeSttLanguage(newLang);
-    if (normalized === telecomLanguage) return;
-    telecomLanguage = normalized;
-    console.log(`[Telecom STT Accent Switch] Switching live phone call ${callControlId} Deepgram language -> ${telecomLanguage}`);
-    telecomDgEpoch += 1;
-    telecomDgIsConnecting = false;
-    if (telecomDgReconnectTimer) {
-      clearTimeout(telecomDgReconnectTimer);
-      telecomDgReconnectTimer = null;
-    }
-    if (dgConnection) {
-      try { dgConnection.finish(); } catch (e) {}
-      dgConnection = null;
-    }
-    if (!hasCallCleanedUp && ws.readyState === WebSocket.OPEN) {
-      startTelecomDeepgramSession();
-    }
-  }
-  activeRoom.switchTelecomSttLanguage = switchTelecomSttLanguage;
 
   function scheduleTelecomDgReconnect(reason = 'closed') {
     if (hasCallCleanedUp || ws.readyState !== WebSocket.OPEN) return;
@@ -6933,7 +6905,7 @@ telecomWss.on('connection', (ws, req) => {
     try {
       const nextDg = deepgram.listen.live({
         model: 'nova-3',
-        language: telecomLanguage,
+        language: 'en',
         smart_format: true,
         punctuate: true,
         interim_results: true,
@@ -6954,7 +6926,7 @@ telecomWss.on('connection', (ws, req) => {
         }
         telecomDgIsConnecting = false;
         telecomDgReconnectAttempts = 0;
-        console.log(`[Telecom STT] Deepgram Nova-3 active for phone call ${callControlId} (8000Hz mulaw, lang=${telecomLanguage}, ${telecomKeyterms.length} keyterms)`);
+        console.log(`[Telecom STT] Deepgram Nova-3 active for phone call ${callControlId} (8000Hz mulaw, ${telecomKeyterms.length} keyterms)`);
         while (pendingAudioQueue.length > 0) {
           const chunk = pendingAudioQueue.shift();
           try { nextDg.send(chunk); } catch (e) {}
@@ -7065,9 +7037,7 @@ telecomWss.on('connection', (ws, req) => {
         }
         targetRoom.telecomUtterances = recruiterTurnUtterances;
         targetRoom.sendTelecomAudio = sendOutboundMulawToTwilio;
-        targetRoom.switchTelecomSttLanguage = switchTelecomSttLanguage;
         targetRoom.telecomStreamSid = streamSid;
-        telecomLanguage = normalizeSttLanguage(targetRoom.sttLanguage || activeRoom?.sttLanguage);
         targetRoom.hasActiveCall = true;
         targetRoom.activeCallControlId = callControlId;
         if (activeTelecomCalls.has(callControlId)) {
@@ -7714,14 +7684,6 @@ wss.on('connection', async (ws, req) => {
         }
         if (parsed.type === 'set_answer_style' && room) {
           room.answerStyle = (parsed.style === 'deep' || parsed.style === 'detailed') ? 'deep' : 'short';
-        }
-        if (parsed.type === 'set_stt_language' && room) {
-          const nextLang = normalizeSttLanguage(parsed.language);
-          room.sttLanguage = nextLang;
-          if (typeof room.switchTelecomSttLanguage === 'function') {
-            room.switchTelecomSttLanguage(nextLang);
-          }
-          broadcastToRoom(roomId, { type: 'stt_language_updated', language: nextLang }, ws);
         }
         if (parsed.type === 'set_generation_mode' && room) {
           room.generationMode = (parsed.mode === 'manual') ? 'manual' : 'auto';
@@ -8391,10 +8353,9 @@ wss.on('connection', async (ws, req) => {
         hostCtx?.context || '',
         hostCtx?.jobDescription || ''
       ].filter(Boolean).join('\n');
-      const hostRoomObj = liveRooms.get(roomId);
       const dgOptions = {
         model: 'nova-3',
-        language: currentCategory === 'recruiter' ? normalizeSttLanguage(hostRoomObj?.sttLanguage) : 'en',
+        language: 'en',
         smart_format: true,
         punctuate: true,
         interim_results: true,
@@ -10490,7 +10451,6 @@ module.exports = {
   autocorrectTechTerms,
   buildDeepgramKeyterms,
   extractResumeKeyterms,
-  normalizeSttLanguage,
   isSpokenCodingRequest,
   detectSpokenCodingLanguage,
   extractProfileCompanyNames,

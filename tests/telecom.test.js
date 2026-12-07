@@ -277,11 +277,10 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
     }
   });
 
-  await t.test('Deepgram Recruiter STT: dynamic stack-agnostic resume extraction, en/en-IN accent switching & 8kHz phonetic autocorrection', () => {
+  await t.test('Deepgram Recruiter STT: dynamic stack-agnostic resume extraction & 8kHz phonetic autocorrection', () => {
     const {
       buildDeepgramKeyterms,
       extractResumeKeyterms,
-      normalizeSttLanguage,
       autocorrectTechTerms
     } = require('../server.js');
 
@@ -302,13 +301,6 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
     assert.ok(extracted.includes('ClickHouse') && extracted.includes('Temporal'), 'Must dynamically extract ClickHouse & Temporal');
     assert.ok(extracted.includes('MuleSoft') && extracted.includes('PowerBI'), 'Must dynamically extract MuleSoft & PowerBI');
     assert.ok(!extracted.includes('Senior') && !extracted.includes('Engineer'), 'Must exclude generic resume stopwords');
-
-    // 1b. Accent normalization supports Global EN ('en') and Indian EN ('en-IN') safely
-    assert.equal(normalizeSttLanguage('en-IN'), 'en-IN');
-    assert.equal(normalizeSttLanguage('en-in'), 'en-IN');
-    assert.equal(normalizeSttLanguage('en'), 'en');
-    assert.equal(normalizeSttLanguage('invalid'), 'en');
-    assert.equal(normalizeSttLanguage(''), 'en');
 
     const recruiterKeyterms = buildDeepgramKeyterms({ mode: 'recruiter', resumeText: sampleResume });
     const estTokens = recruiterKeyterms.join(' ').split(/[\s/.-]+/).filter(Boolean).length;

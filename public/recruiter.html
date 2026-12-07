@@ -245,14 +245,8 @@
               Auto-Answer: Off
             </button>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <button id="sttAccentToggleBtn" type="button" onclick="toggleRecruiterSttAccent()" class="px-2 py-0.5 rounded-md bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-[10px] sm:text-[11px] font-bold text-slate-200 transition cursor-pointer flex items-center gap-1 shrink-0" title="Switch phone speech accent model live (Global EN vs Indian EN)">
-              <span class="text-indigo-400">STT:</span>
-              <span id="sttAccentToggleLabel">Global EN</span>
-            </button>
-            <div class="hidden sm:flex text-[11px] text-slate-400 items-center gap-1.5 shrink-0">
-              <span>Hit <kbd class="px-1.5 py-0.5 bg-slate-800 rounded font-mono text-white text-[10px] border border-slate-700">Space</kbd> or <kbd class="px-1.5 py-0.5 bg-slate-800 rounded font-mono text-white text-[10px] border border-slate-700">Enter</kbd> to generate answer</span>
-            </div>
+          <div class="hidden sm:flex text-[11px] text-slate-400 items-center gap-1.5 shrink-0">
+            <span>Hit <kbd class="px-1.5 py-0.5 bg-slate-800 rounded font-mono text-white text-[10px] border border-slate-700">Space</kbd> or <kbd class="px-1.5 py-0.5 bg-slate-800 rounded font-mono text-white text-[10px] border border-slate-700">Enter</kbd> to generate answer</span>
           </div>
         </div>
       </div>
@@ -1730,9 +1724,8 @@
           phoneStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
           phoneStatusText.textContent = 'Carrier Bridge Ready';
         }
-        // Register current answer style & STT accent preference with server
+        // Register current answer style with server (default: short / concise)
         socket.send(JSON.stringify({ type: 'set_answer_style', style: currentStyle || 'short', roomId }));
-        socket.send(JSON.stringify({ type: 'set_stt_language', language: currentRecruiterSttLang, roomId }));
       };
 
       socket.onmessage = (event) => {
@@ -1765,50 +1758,6 @@
     window.addEventListener('online', () => {
       if (!socket || socket.readyState !== WebSocket.OPEN) connectSocket();
     });
-
-    // =========================================================================
-    // RECRUITER ACCENT / STT LANGUAGE TOGGLE (Global EN <-> Indian EN, Live Mid-Call Switch)
-    // =========================================================================
-    const RECRUITER_STT_LANG_STORAGE_KEY = 'planck_recruiter_stt_lang';
-    let currentRecruiterSttLang = (() => {
-      try {
-        return localStorage.getItem(RECRUITER_STT_LANG_STORAGE_KEY) === 'en-IN' ? 'en-IN' : 'en';
-      } catch (e) {
-        return 'en';
-      }
-    })();
-
-    function updateRecruiterSttAccentUI() {
-      const btn = document.getElementById('sttAccentToggleBtn');
-      const label = document.getElementById('sttAccentToggleLabel');
-      const isIndian = currentRecruiterSttLang === 'en-IN';
-      if (label) label.textContent = isIndian ? 'Indian EN' : 'Global EN';
-      if (btn) {
-        btn.className = isIndian
-          ? 'px-2 py-0.5 rounded-md bg-indigo-950/90 hover:bg-indigo-900 border border-indigo-500/70 text-[10px] sm:text-[11px] font-bold text-indigo-200 transition cursor-pointer flex items-center gap-1 shrink-0'
-          : 'px-2 py-0.5 rounded-md bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-[10px] sm:text-[11px] font-bold text-slate-200 transition cursor-pointer flex items-center gap-1 shrink-0';
-      }
-    }
-
-    function toggleRecruiterSttAccent() {
-      currentRecruiterSttLang = currentRecruiterSttLang === 'en-IN' ? 'en' : 'en-IN';
-      try { localStorage.setItem(RECRUITER_STT_LANG_STORAGE_KEY, currentRecruiterSttLang); } catch (e) {}
-      updateRecruiterSttAccentUI();
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        try { socket.send(JSON.stringify({ type: 'set_stt_language', language: currentRecruiterSttLang, roomId })); } catch (e) {}
-      }
-      if (typeof window.showStealthToast === 'function') {
-        window.showStealthToast(
-          currentRecruiterSttLang === 'en-IN'
-            ? 'Phone STT tuned for Indian English (en-IN) — active immediately.'
-            : 'Phone STT tuned for Global English (en) — active immediately.',
-          'info',
-          2600
-        );
-      }
-    }
-    window.toggleRecruiterSttAccent = toggleRecruiterSttAccent;
-    updateRecruiterSttAccentUI();
 
     // =========================================================================
     // REFRESH-SAFE CALL & PROMPTER STATE PERSISTENCE (sessionStorage + Server Sync)
@@ -2540,11 +2489,6 @@
       }
 
       // 3.5 Clear Live Speech Buffer (Sync with server & manual answer generation)
-      if (data.type === 'stt_language_updated' && data.language) {
-        currentRecruiterSttLang = data.language === 'en-IN' ? 'en-IN' : 'en';
-        try { localStorage.setItem(RECRUITER_STT_LANG_STORAGE_KEY, currentRecruiterSttLang); } catch (e) {}
-        updateRecruiterSttAccentUI();
-      }
       if (data.type === 'clear_speech') {
         clearSpeechBox(false);
       }
