@@ -12,9 +12,9 @@
   --planck-ink-muted: #52525b;
   --planck-border: rgba(5, 150, 105, 0.16);
   --planck-border-strong: rgba(5, 150, 105, 0.34);
-  --planck-brand-gradient: linear-gradient(135deg, #059669 0%, #10b981 52%, #0d9488 100%);
-  --planck-brand-gradient-hover: linear-gradient(135deg, #047857 0%, #059669 52%, #0f766e 100%);
-  --planck-deep-gradient: linear-gradient(135deg, #064e3b 0%, #065f46 52%, #0f766e 100%);
+  --planck-brand-gradient: linear-gradient(135deg, #065f46 0%, #047857 48%, #0f766e 100%);
+  --planck-brand-gradient-hover: linear-gradient(135deg, #064e3b 0%, #065f46 48%, #115e59 100%);
+  --planck-deep-gradient: linear-gradient(135deg, #064e3b 0%, #065f46 52%, #115e59 100%);
 }
 
 /* ============================================================
@@ -22,10 +22,10 @@
    ============================================================ */
 html:has(body.planck-app-light),
 body.planck-app-light {
-  background: linear-gradient(180deg, #ffffff 0%, #f3faf6 100%) !important;
-  background-color: #f6fbf8 !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f9f5 100%) !important;
+  background-color: #f4faf7 !important;
   color: #09090b !important;
-  color-scheme: light !important;
+  color-scheme: only light !important;
 }
 
 body.planck-app-light ::selection {
@@ -132,7 +132,7 @@ body.planck-app-light .bg-slate-950 {
   box-shadow: 0 2px 12px -4px rgba(6, 78, 59, 0.08);
 }
 
-/* Secondary nested slate-800 surfaces -> whisper emerald tint */
+/* Secondary nested slate-800 / dark gradient banners -> whisper emerald tint */
 :is(
   body.planck-app-light,
   #planckUserDropdownMenu,
@@ -147,7 +147,26 @@ body.planck-app-light .bg-slate-950 {
   #planckCodeModal,
   #snapStartRequiredModal
 ) :is(.bg-slate-800, [class*="bg-slate-800/"]) {
-  background-color: #edf7f2 !important;
+  background-color: #e6f5ee !important;
+}
+
+/* Dark gradient banners/cards (e.g. #mockPracticeNoticeBanner, #incomingCallModal inner card, Setup button) */
+body.planck-app-light :is(
+  [class*="from-cyan-950"],
+  [class*="from-slate-900"],
+  [class*="from-emerald-950"],
+  [class*="from-indigo-950"]
+) {
+  background-image: linear-gradient(135deg, #ecfdf5 0%, #ffffff 55%, #f0fdfa 100%) !important;
+  background-color: #ecfdf5 !important;
+  border-color: rgba(4, 120, 87, 0.28) !important;
+}
+
+/* Full-screen Modal Backdrops MUST stay dimmed translucent dark (never solid white!) */
+body.planck-app-light .fixed.inset-0:not(.pointer-events-none) {
+  background-color: rgba(9, 15, 13, 0.54) !important;
+  backdrop-filter: blur(8px) !important;
+  box-shadow: none !important;
 }
 
 :is(
@@ -427,9 +446,9 @@ body.planck-app-light .bg-slate-950 {
   [class*="bg-indigo-500/1"], [class*="bg-indigo-600/1"], [class*="bg-indigo-500/2"],
   [class*="bg-emerald-500/1"], [class*="bg-emerald-500/2"]
 ) {
-  background-color: #ecfdf5 !important;
-  border-color: #a7f3d0 !important;
-  color: #065f46 !important;
+  background-color: #d1fae5 !important;
+  border-color: #059669 !important;
+  color: #064e3b !important;
 }
 
 :is(
@@ -495,13 +514,13 @@ body.planck-app-light .bg-slate-950 {
   .btn-primary-brand,
   .bg-brand-gradient
 ) {
-  background-image: linear-gradient(135deg, #059669 0%, #10b981 52%, #0d9488 100%) !important;
-  background-color: #059669 !important;
+  background-image: linear-gradient(135deg, #065f46 0%, #047857 48%, #0f766e 100%) !important;
+  background-color: #047857 !important;
   color: #ffffff !important;
-  border-color: rgba(255, 255, 255, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 8px 20px -8px rgba(5, 150, 105, 0.48) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 8px 20px -8px rgba(6, 95, 70, 0.52) !important;
 }
 
 :is(
@@ -531,7 +550,7 @@ body.planck-app-light .bg-slate-950 {
   button[class*="bg-gradient-to-"].from-emerald-500,
   .btn-primary-brand
 ):hover {
-  background-image: linear-gradient(135deg, #047857 0%, #059669 52%, #0f766e 100%) !important;
+  background-image: linear-gradient(135deg, #064e3b 0%, #065f46 48%, #115e59 100%) !important;
   filter: brightness(1.03);
 }
 
@@ -639,22 +658,58 @@ body.planck-app-light .rounded-full.bg-indigo-400 {
 
 /* ============================================================
    8. SECONDARY CLICKABLE BUTTONS ON LIGHT WORKSPACES
-   (Make secondary toolbar buttons clearly recognizable as buttons!)
+   (Rich tinted emerald surfaces so mobile & desktop buttons pop!)
    ============================================================ */
 body.planck-app-light header button:not([class*="bg-emerald-6"]):not([class*="bg-indigo-6"]):not([class*="bg-rose-6"]):not([class*="bg-red-6"]):not([class*="bg-gradient-to-"]),
 body.planck-app-light header a[title*="Back"],
-body.planck-app-light header a[title*="Modes"] {
-  background-color: #ffffff !important;
-  border-color: rgba(5, 150, 105, 0.22) !important;
+body.planck-app-light header a[title*="Modes"],
+body.planck-app-light #bottomActionBarContainer button[onclick*="openResumeModal"] {
+  background-color: #ecfdf5 !important;
+  border-color: rgba(4, 120, 87, 0.34) !important;
   color: #064e3b !important;
-  box-shadow: 0 1px 3px rgba(6, 78, 59, 0.08) !important;
+  box-shadow: 0 1px 3px rgba(6, 78, 59, 0.1) !important;
 }
 body.planck-app-light header button:not([class*="bg-emerald-6"]):not([class*="bg-indigo-6"]):not([class*="bg-rose-6"]):not([class*="bg-red-6"]):not([class*="bg-gradient-to-"]):hover,
 body.planck-app-light header a[title*="Back"]:hover,
-body.planck-app-light header a[title*="Modes"]:hover {
-  background-color: #ecfdf5 !important;
-  border-color: rgba(5, 150, 105, 0.42) !important;
+body.planck-app-light header a[title*="Modes"]:hover,
+body.planck-app-light #bottomActionBarContainer button[onclick*="openResumeModal"]:hover {
+  background-color: #d1fae5 !important;
+  border-color: rgba(4, 120, 87, 0.55) !important;
+  color: #064e3b !important;
+}
+
+/* Profile Avatar Circle & Auth Controls: Deep Rich Emerald-Teal on BOTH Desktop & Mobile */
+:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[onclick*="toggleUserDropdown"] > div.rounded-full {
+  background: linear-gradient(135deg, #064e3b 0%, #047857 52%, #0f766e 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(6, 78, 59, 0.38) !important;
+}
+:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[onclick*="openSubscriptionDetailsModal"] {
+  background: #d1fae5 !important;
+  border-color: #047857 !important;
+  color: #064e3b !important;
+  box-shadow: 0 1px 3px rgba(6, 78, 59, 0.14) !important;
+}
+:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[onclick*="openSubscriptionDetailsModal"] :is(span, svg) {
+  color: #064e3b !important;
+}
+:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[title="View Pricing & Plans"] {
+  background: #ecfdf5 !important;
+  border-color: rgba(4, 120, 87, 0.36) !important;
+  color: #064e3b !important;
+}
+:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[title="View Pricing & Plans"] span {
+  color: #064e3b !important;
+}
+:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[title="View Pricing & Plans"] svg {
   color: #047857 !important;
+}
+:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[onclick*="openAuthModal"] {
+  background: linear-gradient(135deg, #065f46 0%, #047857 48%, #0f766e 100%) !important;
+  color: #ffffff !important;
+}
+:is(#navbarAuthContainer, #mobileNavbarAuthContainer) button[onclick*="openAuthModal"] * {
+  color: #ffffff !important;
 }
 
 /* ============================================================
