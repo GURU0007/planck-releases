@@ -19,7 +19,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <!-- Pre-compiled Tailwind & Custom Landing Styles (zero runtime JIT overhead) -->
-  <link rel="stylesheet" href="/landing.css?v=1.1">
+  <link rel="stylesheet" href="/landing.css?v=1.2">
   <!-- Non-blocking Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,7 +29,7 @@
   <!-- Deferred Slim Icons (9KB vs 487KB lucide.min.js), Store & Auth -->
   <script defer src="/landing-icons.js?v=1.0"></script>
   <script defer src="/store.js?v=2.0"></script>
-  <script defer src="/auth.js?v=5.7"></script>
+  <script defer src="/auth.js?v=5.9"></script>
 </head>
 <body class="bg-black text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500 selection:text-white flex flex-col overflow-x-hidden" style="background-color: #000000;">
 
@@ -787,7 +787,7 @@
       <!-- Mobile Bento Feature Switcher Tabs (Only visible on mobile/tablet < lg, matching Pricing switcher) -->
       <div class="lg:hidden flex items-center justify-center mb-5">
         <div class="inline-flex p-1 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-xl w-full max-w-md gap-0.5">
-          <button type="button" onclick="switchBentoMobileFeature('voice')" id="bentoTab_voice" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30 whitespace-nowrap cursor-pointer">
+          <button type="button" onclick="switchBentoMobileFeature('voice')" id="bentoTab_voice" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/30 whitespace-nowrap cursor-pointer">
             Voice
           </button>
           <button type="button" onclick="switchBentoMobileFeature('hud')" id="bentoTab_hud" class="flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all text-slate-400 hover:text-white whitespace-nowrap cursor-pointer">
@@ -1001,7 +1001,7 @@
           <button type="button" onclick="switchLandingMobilePlan('starter')" id="mobilePlanTab_starter" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white">
             Starter
           </button>
-          <button type="button" onclick="switchLandingMobilePlan('pro')" id="mobilePlanTab_pro" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30">
+          <button type="button" onclick="switchLandingMobilePlan('pro')" id="mobilePlanTab_pro" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/30">
             Pro 🔥
           </button>
           <button type="button" onclick="switchLandingMobilePlan('elite')" id="mobilePlanTab_elite" class="flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white">
@@ -1061,9 +1061,9 @@
         </div>
 
         <!-- PRO CARD (FEATURED) -->
-        <div id="landingCard_pro" class="flex bg-gradient-to-b from-indigo-950/65 via-[#0f1629]/95 to-[#090d18]/95 border border-indigo-400/50 shadow-[0_24px_64px_-16px_rgba(79,70,229,0.35)] rounded-3xl p-7 flex-col justify-between relative transform md:-translate-y-2 transition backdrop-blur-xl">
-          <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-[11px] font-black uppercase tracking-wider px-3.5 py-0.5 rounded-full shadow-lg">
-            🔥 Most Popular &bull; One-Time
+        <div id="landingCard_pro" class="flex bg-gradient-to-b from-emerald-950/35 via-[#09090b] to-[#050507] border border-emerald-500/45 shadow-[0_24px_64px_-16px_rgba(5,150,105,0.28)] rounded-3xl p-7 flex-col justify-between relative transform md:-translate-y-2 transition backdrop-blur-xl">
+          <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[11px] font-black uppercase tracking-wider px-3.5 py-0.5 rounded-full shadow-lg whitespace-nowrap">
+            Most Popular &bull; One-Time
           </div>
 
           <div>
@@ -1630,7 +1630,7 @@
           card.classList.remove('hidden');
           card.classList.add('flex');
           tab.className = m === 'recruiter'
-            ? 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30 flex items-center justify-center gap-1.5'
+            ? 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/30 flex items-center justify-center gap-1.5'
             : 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/30 flex items-center justify-center gap-1.5';
         } else {
           card.classList.add('hidden');
@@ -1650,7 +1650,7 @@
         if (f === feature) {
           card.classList.remove('hidden');
           card.classList.add('flex');
-          tab.className = 'flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30 whitespace-nowrap cursor-pointer';
+          tab.className = 'flex-1 py-2 px-1.5 text-center rounded-xl text-[11px] font-bold transition-all bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/30 whitespace-nowrap cursor-pointer';
         } else {
           card.classList.add('hidden');
           card.classList.remove('flex');
@@ -1668,7 +1668,7 @@
         if (p === plan) {
           card.classList.remove('hidden');
           card.classList.add('flex');
-          tab.className = 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30';
+          tab.className = 'flex-1 py-2 px-2 text-center rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/30';
         } else {
           card.classList.add('hidden');
           card.classList.remove('flex');

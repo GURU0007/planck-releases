@@ -827,7 +827,7 @@
       authContainer.innerHTML = `
         <div class="flex items-center gap-1.5 sm:gap-2">
           ${pricingBtnHtml}
-          <button onclick="window.PlanckAuth.openAuthModal('signin')" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition shrink-0 cursor-pointer">
+          <button onclick="window.PlanckAuth.openAuthModal('signin')" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-95 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition shrink-0 cursor-pointer">
             <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
             <span>Sign In</span>
           </button>
@@ -857,7 +857,7 @@
           const tierName = tier.charAt(0).toUpperCase() + tier.slice(1);
           if (heroBtn) heroBtn.textContent = 'Launch Copilot';
           if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
-          if (heroSubBadge) heroSubBadge.innerHTML = `${tier.toUpperCase()} PLAN &bull; ${bal} MINS READY`;
+          if (heroSubBadge) heroSubBadge.classList.add('hidden');
           if (heroHeading) heroHeading.innerHTML = `${tierName} Plan Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
           if (heroDesc) heroDesc.textContent = `Your ${tierName} plan is active with ${bal} minutes remaining. Select your copilot workspace below to launch immediately.`;
           if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
@@ -865,14 +865,14 @@
           if (bal > 0) {
             if (heroBtn) heroBtn.textContent = 'Launch Copilot';
             if (heroBtnMobile) heroBtnMobile.textContent = 'Launch Copilot';
-            if (heroSubBadge) heroSubBadge.innerHTML = `TRIAL ACTIVE &bull; ${bal} MINS READY`;
+            if (heroSubBadge) heroSubBadge.classList.add('hidden');
             if (heroHeading) heroHeading.innerHTML = `Free Trial Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
             if (heroDesc) heroDesc.textContent = `Your free trial is active with ${bal} minutes available (${Math.max(0, bal - recBal)}m Live Interview / ${recBal}m Phone Recruiter). Select your copilot workspace below to launch immediately.`;
             if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
           } else {
             if (heroBtn) heroBtn.textContent = 'Get 30-Day Pass';
             if (heroBtnMobile) heroBtnMobile.textContent = 'Get 30-Day Pass';
-            if (heroSubBadge) heroSubBadge.innerHTML = 'TRIAL ENDED &bull; 0 MINS';
+            if (heroSubBadge) heroSubBadge.classList.add('hidden');
             if (heroHeading) heroHeading.innerHTML = 'Free Trial Ended &mdash; <span class="bg-gradient-to-r from-rose-300 via-amber-200 to-indigo-300 bg-clip-text text-transparent">Top Up a 30-Day Pass</span>';
             if (heroDesc) heroDesc.textContent = 'Your 15-minute free trial (10m Live + 5m Phone) has ended. Pick a one-time 30-day pass below—no auto-renewal.';
             if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
@@ -882,10 +882,13 @@
     } else {
       if (heroBtn) heroBtn.textContent = 'Claim 15 Free Minutes';
       if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 15 Free Minutes';
-      if (heroSubBadge) heroSubBadge.innerHTML = '15 Mins Free <span class="hidden sm:inline">&bull; No Credit Card Required</span>';
+      if (heroSubBadge) {
+        heroSubBadge.classList.remove('hidden');
+        heroSubBadge.textContent = 'No card required';
+      }
       if (heroHeading) heroHeading.innerHTML = 'Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">15 Mins Free Trial</span><span class="hidden sm:inline"> &mdash; 10m Live + 5m Phone</span>';
       if (heroDesc) heroDesc.textContent = 'Experience real-time AI spoken reference, low-distraction desktop HUD, and 1-click coding problem solving with zero commitment.';
-      if (heroIcon) heroIcon.setAttribute('data-lucide', 'gift');
+      if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
     }
 
     const mobileAuthContainer = document.getElementById('mobileNavbarAuthContainer');
@@ -1437,8 +1440,8 @@
             <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('starter')" id="modalPlanTab_starter" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
               Starter
             </button>
-            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('pro')" id="modalPlanTab_pro" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow">
-              Pro 🔥
+            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('pro')" id="modalPlanTab_pro" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow">
+              Pro
             </button>
             <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('elite')" id="modalPlanTab_elite" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
               Elite
@@ -1488,7 +1491,7 @@
               </div>
             </div>
 
-            <button id="pricingBtn_starter" onclick="window.PlanckAuth.upgradePlan('starter')" class="mt-6 w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition shadow cursor-pointer flex items-center justify-center gap-1.5">
+            <button id="pricingBtn_starter" onclick="window.PlanckAuth.upgradePlan('starter')" class="mt-6 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs transition shadow cursor-pointer flex items-center justify-center gap-1.5">
               <span>Choose Starter ($19.99)</span>
               <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
             </button>
@@ -1496,8 +1499,8 @@
 
           <!-- TIER 2: PRO PASS (MOST POPULAR) -->
           <div id="modalCard_pro" class="flex bg-gradient-to-b from-indigo-950/60 to-slate-900/90 border-2 border-indigo-500 shadow-xl shadow-indigo-600/20 rounded-2xl p-5 flex-col justify-between relative transform md:-translate-y-1 transition">
-            <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-[10px] font-black uppercase tracking-wider px-3 py-0.5 rounded-full shadow-md">
-              🔥 Most Popular &bull; One-Time
+            <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[10px] font-black uppercase tracking-wider px-3 py-0.5 rounded-full shadow-md whitespace-nowrap">
+              Most Popular &bull; One-Time
             </div>
 
             <div>
@@ -1541,7 +1544,7 @@
               </div>
             </div>
 
-            <button id="pricingBtn_pro" onclick="window.PlanckAuth.upgradePlan('pro')" class="mt-6 w-full py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-extrabold text-xs transition shadow-lg shadow-indigo-600/30 cursor-pointer flex items-center justify-center gap-1.5 active:scale-95">
+            <button id="pricingBtn_pro" onclick="window.PlanckAuth.upgradePlan('pro')" class="mt-6 w-full py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold text-xs transition shadow-lg shadow-emerald-600/30 cursor-pointer flex items-center justify-center gap-1.5 active:scale-95">
               <span>Get Pro Pass ($29.99)</span>
               <i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>
             </button>
@@ -1590,7 +1593,7 @@
               </div>
             </div>
 
-            <button id="pricingBtn_elite" onclick="window.PlanckAuth.upgradePlan('elite')" class="mt-6 w-full py-2.5 px-4 rounded-xl bg-purple-700 hover:bg-purple-600 text-white font-bold text-xs transition shadow cursor-pointer flex items-center justify-center gap-1.5">
+            <button id="pricingBtn_elite" onclick="window.PlanckAuth.upgradePlan('elite')" class="mt-6 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs transition shadow cursor-pointer flex items-center justify-center gap-1.5">
               <span>Choose Elite ($39.99)</span>
               <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
             </button>
