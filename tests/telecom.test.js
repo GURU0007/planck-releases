@@ -133,7 +133,7 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
     assert.ok(workletSrc.includes("registerProcessor('telecom-mic-processor'"), 'AudioWorklet must register off-main-thread mic mulaw encoder');
     assert.ok(workletSrc.includes('PREBUFFER_SAMPLES = 480'), 'Playback worklet must use a 60ms jitter pre-buffer');
     assert.ok(workletSrc.includes('this.FRAME_BYTES = 320'), 'Mic worklet must pack 40ms (320-byte) frames for low-overhead binary WS uplink');
-    assert.ok(recruiterHtml.includes('/telecom-audio-worklet.js?v=2'), 'recruiter.html must load latest telecom-audio-worklet.js');
+    assert.ok(recruiterHtml.includes('/telecom-audio-worklet.js?v=3'), 'recruiter.html must load latest telecom-audio-worklet.js');
     assert.ok(recruiterHtml.includes('socket.bufferedAmount > 4096'), 'recruiter.html must enforce tight 4KB uplink backpressure cap');
     assert.ok(recruiterHtml.includes('browserCallMicLpf1.frequency.value = 3400'), 'Mic chain must apply 3.4kHz anti-aliasing low-pass filter before 8kHz downsampling');
     assert.ok(recruiterHtml.includes('telecomPlaybackFilter.frequency.value = 3500'), 'Playback chain must apply 3.5kHz anti-imaging filter');
@@ -469,5 +469,83 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
       recruiterHtml.includes('data.isRepaired && (questionAnsweredPendingNextTurn || document.activeElement === speechBox)'),
       'recruiter.html must ignore late in-flight repair packets after Generate Answer or during manual edits'
     );
+  });
+
+  await t.test('Option 1 Browser Call Audio DSP: Cubic Hermite upsampling, click-free jitter trim crossfade, and speaker/mic EQ+compressor chains', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const workletSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'telecom-audio-worklet.js'), 'utf8');
+    const processors = {};
+    const sandbox = {
+      sampleRate: 48000,
+      Float32Array,
+      Uint8Array,
+      Math,
+      AudioWorkletProcessor: class {
+        constructor() { this.port = { onmessage: null, postMessage() {} }; }
+      },
+      registerProcessor(name, ctor) { processors[name] = ctor; }
+    };
+    vm.runInNewContext(workletSrc, sandbox);
+    assert.ok(processors['telecom-playback-processor'], 'Must register telecom-playback-processor');
+    assert.ok(processors['telecom-mic-processor'], 'Must register telecom-mic-processor');
+
+    // 1. Verify Cubic Hermite upsampling accurately reconstructs a smooth 1kHz sine wave at 48kHz from 8kHz input
+    const player = new processors['telecom-playback-processor']();
+    const inSamples = new Float32Array(640); // 80ms @ 8kHz (> 60ms prebuffer)
+    for (let i = 0; i < inSamples.length; i++) {
+      inSamples[i] = 0.5 * Math.sin((2 * Math.PI * 1000 * i) / 8000);
+    }
+    player.port.onmessage({ data: inSamples });
+
+    const outFrames = [];
+    for (let block = 0; block < 8; block++) {
+      const buf = new Float32Array(128);
+      player.process([], [[buf]]);
+      outFrames.push(...buf);
+    }
+    const maxAbs = outFrames.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    assert.ok(maxAbs > 0.45 && maxAbs <= 0.55, `Upsampled 1kHz tone peak (${maxAbs.toFixed(3)}) must preserve amplitude without overshoot/clipping`);
+
+    // 2. Verify click-free jitter trim crossfade blends smoothly when overflowing MAX_DELAY_SAMPLES (1600)
+    player.port.onmessage({ data: { type: 'reset' } });
+    const burst = new Float32Array(1800); // Forces overflow trim back to TARGET_TRIM_SAMPLES (640)
+    for (let i = 0; i < burst.length; i++) {
+      burst[i] = i < 1000 ? 0.6 : -0.6; // Deliberate polarity jump across trimmed region
+    }
+    player.port.onmessage({ data: burst });
+    assert.equal(player.available(), player.TARGET_TRIM_SAMPLES, 'Overflow burst must trim cleanly to TARGET_TRIM_SAMPLES');
+    const postTrimStart = player.ring[player.readPos];
+    const postTrimEnd = player.ring[(player.readPos + player.TRIM_XFADE_SAMPLES - 1) & player.RING_MASK];
+    assert.ok(postTrimStart > 0.4, `Trim crossfade start (${postTrimStart.toFixed(2)}) must preserve outgoing polarity`);
+    assert.ok(postTrimEnd < -0.4, `Trim crossfade end (${postTrimEnd.toFixed(2)}) must smoothly transition to incoming polarity`);
+    // Adjacent samples across the crossfade must never have a hard 1.2 step discontinuity
+    let maxStep = 0;
+    for (let k = 1; k < player.TRIM_XFADE_SAMPLES; k++) {
+      const a = player.ring[(player.readPos + k - 1) & player.RING_MASK];
+      const b = player.ring[(player.readPos + k) & player.RING_MASK];
+      maxStep = Math.max(maxStep, Math.abs(b - a));
+    }
+    assert.ok(maxStep < 0.08, `Trim crossfade max sample-to-sample step (${maxStep.toFixed(3)}) must stay click-free (< 0.08)`);
+
+    // 3. Verify reset clears Cubic Hermite state cleanly
+    player.port.onmessage({ data: { type: 'reset' } });
+    assert.equal(player.isPlaying, false);
+    assert.equal(player.s0, 0);
+    assert.equal(player.s3, 0);
+
+    // 4. Verify recruiter.html wires both Speaker (Receiver) & Mic (Sender) Web Audio DSP chains & cache-busts worklet v=3
+    const recruiterHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'recruiter.html'), 'utf8');
+    assert.ok(recruiterHtml.includes("'/telecom-audio-worklet.js?v=3'"), 'Worklet module URL must be bumped to v=3');
+    assert.ok(recruiterHtml.includes('function ensureTelecomPlaybackChain()'), 'Must define reusable speaker DSP chain for both worklet & fallback');
+    assert.ok(recruiterHtml.includes('telecomPlaybackHpf.frequency.value = 220'), 'Speaker chain must include 220Hz high-pass rumble filter');
+    assert.ok(recruiterHtml.includes('telecomPlaybackPresenceEq.frequency.value = 2600') && recruiterHtml.includes('telecomPlaybackPresenceEq.gain.value = 3.5'), 'Speaker chain must include +3.5dB @ 2.6kHz presence EQ');
+    assert.ok(recruiterHtml.includes('telecomPlaybackCompressor = livePlaybackAudioCtx.createDynamicsCompressor()'), 'Speaker chain must include broadcast dynamics compressor');
+    assert.ok(recruiterHtml.includes('browserCallMicPresenceEq.frequency.value = 2500') && recruiterHtml.includes('browserCallMicPresenceEq.gain.value = 2.5'), 'Mic chain must include +2.5dB @ 2.5kHz vocal presence EQ');
+    assert.ok(recruiterHtml.includes('browserCallMicCompressor = ctx.createDynamicsCompressor()'), 'Mic chain must include dynamics compressor ahead of 4th-order 3.4kHz LPF');
+    assert.ok(recruiterHtml.includes('browserCallMicMakeupGain.connect(browserCallMicLpf1)'), 'Mic dynamics must sit strictly BEFORE 4th-order 3.4kHz anti-aliasing LPF');
+    assert.ok(recruiterHtml.includes('browserCallMicCompressor.disconnect()') && recruiterHtml.includes('browserCallMicPresenceEq.disconnect()'), 'stopBrowserVoiceReturn must cleanly disconnect new mic DSP nodes');
   });
 });

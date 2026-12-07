@@ -1994,7 +1994,11 @@
     let livePlaybackAudioCtx = null;
     let telecomWorkletReadyPromise = null;
     let telecomPlaybackNode = null;
+    let telecomPlaybackHpf = null;
+    let telecomPlaybackPresenceEq = null;
     let telecomPlaybackFilter = null;
+    let telecomPlaybackCompressor = null;
+    let telecomPlaybackMakeupGain = null;
     let nextAudioPlaybackTime = 0; // Fallback scheduler only if AudioWorklet unavailable
     const muLawTable = new Float32Array(256);
     for (let i = 0; i < 256; i++) {
@@ -2007,13 +2011,55 @@
       muLawTable[i] = (sign * sample) / 32768.0;
     }
 
+    function ensureTelecomPlaybackChain() {
+      if (!livePlaybackAudioCtx) return null;
+      if (!telecomPlaybackHpf) {
+        // 1. 220Hz High-Pass removes phone-line hum, road/car rumble, and muddy bass on mobile speakers
+        telecomPlaybackHpf = livePlaybackAudioCtx.createBiquadFilter();
+        telecomPlaybackHpf.type = 'highpass';
+        telecomPlaybackHpf.frequency.value = 220;
+        telecomPlaybackHpf.Q.value = 0.707;
+
+        // 2. Speech Presence EQ (+3.5dB @ 2.6kHz) restores consonant intelligibility inside narrowband telephony
+        telecomPlaybackPresenceEq = livePlaybackAudioCtx.createBiquadFilter();
+        telecomPlaybackPresenceEq.type = 'peaking';
+        telecomPlaybackPresenceEq.frequency.value = 2600;
+        telecomPlaybackPresenceEq.Q.value = 1.1;
+        telecomPlaybackPresenceEq.gain.value = 3.5;
+
+        // 3. Smooth 3.5kHz anti-imaging low-pass removes residual 8kHz upper-band harshness
+        telecomPlaybackFilter = livePlaybackAudioCtx.createBiquadFilter();
+        telecomPlaybackFilter.type = 'lowpass';
+        telecomPlaybackFilter.frequency.value = 3500;
+        telecomPlaybackFilter.Q.value = 0.707;
+
+        // 4. Broadcast Dynamics Compressor + Makeup Gain lifts quiet recruiters cleanly without clipping loud bursts
+        telecomPlaybackCompressor = livePlaybackAudioCtx.createDynamicsCompressor();
+        telecomPlaybackCompressor.threshold.value = -24;
+        telecomPlaybackCompressor.knee.value = 18;
+        telecomPlaybackCompressor.ratio.value = 4;
+        telecomPlaybackCompressor.attack.value = 0.005;
+        telecomPlaybackCompressor.release.value = 0.14;
+
+        telecomPlaybackMakeupGain = livePlaybackAudioCtx.createGain();
+        telecomPlaybackMakeupGain.gain.value = 1.35;
+
+        telecomPlaybackHpf.connect(telecomPlaybackPresenceEq);
+        telecomPlaybackPresenceEq.connect(telecomPlaybackFilter);
+        telecomPlaybackFilter.connect(telecomPlaybackCompressor);
+        telecomPlaybackCompressor.connect(telecomPlaybackMakeupGain);
+        telecomPlaybackMakeupGain.connect(livePlaybackAudioCtx.destination);
+      }
+      return telecomPlaybackHpf;
+    }
+
     function ensureTelecomAudioWorklet() {
       if (!livePlaybackAudioCtx || !livePlaybackAudioCtx.audioWorklet) {
         return Promise.resolve(false);
       }
       if (!telecomWorkletReadyPromise) {
         telecomWorkletReadyPromise = livePlaybackAudioCtx.audioWorklet
-          .addModule('/telecom-audio-worklet.js?v=2')
+          .addModule('/telecom-audio-worklet.js?v=3')
           .then(() => {
             if (!telecomPlaybackNode && livePlaybackAudioCtx) {
               telecomPlaybackNode = new AudioWorkletNode(livePlaybackAudioCtx, 'telecom-playback-processor', {
@@ -2021,13 +2067,8 @@
                 numberOfOutputs: 1,
                 outputChannelCount: [1]
               });
-              // Smooth 3.5kHz anti-imaging low-pass filter removes metallic 8kHz stairstep harshness
-              telecomPlaybackFilter = livePlaybackAudioCtx.createBiquadFilter();
-              telecomPlaybackFilter.type = 'lowpass';
-              telecomPlaybackFilter.frequency.value = 3500;
-              telecomPlaybackFilter.Q.value = 0.707;
-              telecomPlaybackNode.connect(telecomPlaybackFilter);
-              telecomPlaybackFilter.connect(livePlaybackAudioCtx.destination);
+              const playbackInput = ensureTelecomPlaybackChain();
+              telecomPlaybackNode.connect(playbackInput || livePlaybackAudioCtx.destination);
             }
             return true;
           })
@@ -2108,7 +2149,8 @@
 
         const source = livePlaybackAudioCtx.createBufferSource();
         source.buffer = audioBuffer;
-        source.connect(livePlaybackAudioCtx.destination);
+        const playbackInput = ensureTelecomPlaybackChain();
+        source.connect(playbackInput || livePlaybackAudioCtx.destination);
 
         const now = livePlaybackAudioCtx.currentTime;
         if (nextAudioPlaybackTime < now) {
@@ -2131,6 +2173,9 @@
     let browserCallMicStream = null;
     let browserCallMicSource = null;
     let browserCallMicHpf = null;
+    let browserCallMicPresenceEq = null;
+    let browserCallMicCompressor = null;
+    let browserCallMicMakeupGain = null;
     let browserCallMicLpf1 = null;
     let browserCallMicLpf2 = null;
     let browserCallMicWorklet = null;
@@ -2225,13 +2270,29 @@
         const ctx = livePlaybackAudioCtx;
         browserCallMicSource = ctx.createMediaStreamSource(browserCallMicStream);
 
-        // Telephony Voice Conditioning Chain:
-        // 120Hz High-Pass removes rumble/breathing + cascaded 4th-order 3400Hz Butterworth Low-Pass
-        // eliminates 4kHz-24kHz Nyquist aliasing distortion BEFORE 8kHz downsampling!
+        // Telephony Voice Conditioning Chain (Sender -> Recruiter's Phone):
+        // 150Hz High-Pass removes rumble/plosives -> +2.5dB @ 2.5kHz Presence EQ -> Soft Broadcast Compressor + Makeup Gain
+        // -> cascaded 4th-order 3400Hz Butterworth Low-Pass (placed AFTER dynamics so zero >3.4kHz harmonics alias during 8kHz downsampling)
         browserCallMicHpf = ctx.createBiquadFilter();
         browserCallMicHpf.type = 'highpass';
-        browserCallMicHpf.frequency.value = 120;
+        browserCallMicHpf.frequency.value = 150;
         browserCallMicHpf.Q.value = 0.707;
+
+        browserCallMicPresenceEq = ctx.createBiquadFilter();
+        browserCallMicPresenceEq.type = 'peaking';
+        browserCallMicPresenceEq.frequency.value = 2500;
+        browserCallMicPresenceEq.Q.value = 1.1;
+        browserCallMicPresenceEq.gain.value = 2.5;
+
+        browserCallMicCompressor = ctx.createDynamicsCompressor();
+        browserCallMicCompressor.threshold.value = -20;
+        browserCallMicCompressor.knee.value = 16;
+        browserCallMicCompressor.ratio.value = 3.5;
+        browserCallMicCompressor.attack.value = 0.005;
+        browserCallMicCompressor.release.value = 0.12;
+
+        browserCallMicMakeupGain = ctx.createGain();
+        browserCallMicMakeupGain.gain.value = 1.2;
 
         browserCallMicLpf1 = ctx.createBiquadFilter();
         browserCallMicLpf1.type = 'lowpass';
@@ -2248,7 +2309,10 @@
         browserCallMicMuteGain.gain.value = 0.00001;
 
         browserCallMicSource.connect(browserCallMicHpf);
-        browserCallMicHpf.connect(browserCallMicLpf1);
+        browserCallMicHpf.connect(browserCallMicPresenceEq);
+        browserCallMicPresenceEq.connect(browserCallMicCompressor);
+        browserCallMicCompressor.connect(browserCallMicMakeupGain);
+        browserCallMicMakeupGain.connect(browserCallMicLpf1);
         browserCallMicLpf1.connect(browserCallMicLpf2);
 
         if (workletLoaded && typeof AudioWorkletNode !== 'undefined') {
@@ -2339,6 +2403,18 @@
       if (browserCallMicLpf1) {
         try { browserCallMicLpf1.disconnect(); } catch (e) {}
         browserCallMicLpf1 = null;
+      }
+      if (browserCallMicMakeupGain) {
+        try { browserCallMicMakeupGain.disconnect(); } catch (e) {}
+        browserCallMicMakeupGain = null;
+      }
+      if (browserCallMicCompressor) {
+        try { browserCallMicCompressor.disconnect(); } catch (e) {}
+        browserCallMicCompressor = null;
+      }
+      if (browserCallMicPresenceEq) {
+        try { browserCallMicPresenceEq.disconnect(); } catch (e) {}
+        browserCallMicPresenceEq = null;
       }
       if (browserCallMicHpf) {
         try { browserCallMicHpf.disconnect(); } catch (e) {}

@@ -1,6 +1,6 @@
 // Real-Time Telephony AudioWorklet Processors (Dedicated Audio Thread — Zero UI Jank)
-// 1. telecom-playback-processor: Smooth 8kHz G.711 mulaw jitter-buffered continuous upsampler
-// 2. telecom-mic-processor: Steady 20ms (160-byte) 8kHz G.711 mulaw encoder (fed by anti-aliasing LPF)
+// 1. telecom-playback-processor: Smooth 8kHz G.711 mulaw jitter-buffered 4-point Cubic Hermite upsampler with click-free trim crossfade
+// 2. telecom-mic-processor: Steady 40ms (320-byte) 8kHz G.711 mulaw encoder (fed by voice EQ, compressor & 4th-order anti-aliasing LPF)
 
 class TelecomPlaybackProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -10,13 +10,17 @@ class TelecomPlaybackProcessor extends AudioWorkletProcessor {
     this.PREBUFFER_SAMPLES = 480;   // 60ms @ 8kHz (3 Twilio 20ms frames) absorbs TCP jitter cleanly
     this.MAX_DELAY_SAMPLES = 1600;  // 200ms @ 8kHz cap prevents multi-second lag buildup on bursts
     this.TARGET_TRIM_SAMPLES = 640; // Trim burst overflow back to ~80ms live latency
+    this.TRIM_XFADE_SAMPLES = 48;   // 6ms @ 8kHz crossfade eliminates clicks when trimming TCP bursts
 
     this.ring = new Float32Array(this.RING_SIZE);
     this.writePos = 0;
     this.readPos = 0;
     this.isPlaying = false;
-    this.currSample = 0;
-    this.nextSample = 0;
+    // 4-point Cubic Hermite (Catmull-Rom) sliding window (interpolates smoothly between s1 and s2)
+    this.s0 = 0;
+    this.s1 = 0;
+    this.s2 = 0;
+    this.s3 = 0;
     this.frac = 0;
     this.lastOut = 0;
     this.step = 8000 / sampleRate;
@@ -28,8 +32,10 @@ class TelecomPlaybackProcessor extends AudioWorkletProcessor {
         this.writePos = 0;
         this.readPos = 0;
         this.isPlaying = false;
-        this.currSample = 0;
-        this.nextSample = 0;
+        this.s0 = 0;
+        this.s1 = 0;
+        this.s2 = 0;
+        this.s3 = 0;
         this.frac = 0;
         this.lastOut = 0;
         return;
@@ -43,11 +49,24 @@ class TelecomPlaybackProcessor extends AudioWorkletProcessor {
             this.readPos = (this.readPos + 1) & this.RING_MASK;
           }
         }
-        // Keep live latency tight if TCP delivered a delayed burst of packets
+        // Keep live latency tight if TCP delivered a delayed burst of packets, using a 6ms crossfade so trimming never clicks
         const avail = this.available();
         if (avail > this.MAX_DELAY_SAMPLES) {
           const skip = avail - this.TARGET_TRIM_SAMPLES;
-          this.readPos = (this.readPos + skip) & this.RING_MASK;
+          const oldReadPos = this.readPos;
+          const newReadPos = (oldReadPos + skip) & this.RING_MASK;
+          const xfadeLen = Math.min(this.TRIM_XFADE_SAMPLES, skip, this.TARGET_TRIM_SAMPLES);
+          if (xfadeLen > 1) {
+            const denom = xfadeLen - 1;
+            for (let k = 0; k < xfadeLen; k++) {
+              const oldIdx = (oldReadPos + k) & this.RING_MASK;
+              const newIdx = (newReadPos + k) & this.RING_MASK;
+              // Equal-slope raised-cosine crossfade from outgoing audio to post-trim audio
+              const fadeIn = 0.5 - 0.5 * Math.cos((Math.PI * k) / denom);
+              this.ring[newIdx] = this.ring[oldIdx] * (1.0 - fadeIn) + this.ring[newIdx] * fadeIn;
+            }
+          }
+          this.readPos = newReadPos;
         }
       }
     };
@@ -72,8 +91,11 @@ class TelecomPlaybackProcessor extends AudioWorkletProcessor {
     for (let i = 0; i < len; i++) {
       if (!this.isPlaying) {
         if (this.available() >= this.PREBUFFER_SAMPLES) {
-          this.currSample = this.readSample();
-          this.nextSample = this.readSample();
+          // Anchor s0 & s1 at lastOut for click-free C1 startup out of silence/underrun
+          this.s0 = this.lastOut;
+          this.s1 = this.lastOut;
+          this.s2 = this.readSample();
+          this.s3 = this.readSample();
           this.frac = 0;
           this.isPlaying = true;
         } else {
@@ -86,8 +108,10 @@ class TelecomPlaybackProcessor extends AudioWorkletProcessor {
       while (this.frac >= 1.0) {
         this.frac -= 1.0;
         if (this.available() > 0) {
-          this.currSample = this.nextSample;
-          this.nextSample = this.readSample();
+          this.s0 = this.s1;
+          this.s1 = this.s2;
+          this.s2 = this.s3;
+          this.s3 = this.readSample();
         } else {
           this.isPlaying = false;
           break;
@@ -98,7 +122,19 @@ class TelecomPlaybackProcessor extends AudioWorkletProcessor {
         this.lastOut *= 0.92;
         out[i] = this.lastOut;
       } else {
-        const s = this.currSample + (this.nextSample - this.currSample) * this.frac;
+        // 4-point Catmull-Rom Cubic Hermite upsampling preserves 2–3.4kHz consonant crispness without stairstep buzz
+        const t = this.frac;
+        const s0 = this.s0;
+        const s1 = this.s1;
+        const s2 = this.s2;
+        const s3 = this.s3;
+        const c0 = s1;
+        const c1 = 0.5 * (s2 - s0);
+        const c2 = s0 - 2.5 * s1 + 2.0 * s2 - 0.5 * s3;
+        const c3 = 0.5 * (s3 - s0) + 1.5 * (s1 - s2);
+        let s = ((c3 * t + c2) * t + c1) * t + c0;
+        if (s > 1.0) s = 1.0;
+        else if (s < -1.0) s = -1.0;
         this.lastOut = s;
         out[i] = s;
         this.frac += this.step;
