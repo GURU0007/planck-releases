@@ -1475,22 +1475,84 @@ const RESUME_TECH_CATALOG = [
   'Microservices', 'Micro-frontends', 'CQRS', 'Event Sourcing', 'Saga Pattern', 'Stripe', 'Twilio', 'Salesforce', 'SAP', 'ServiceNow'
 ];
 
+const RESUME_NON_TECH_STOPWORDS = new Set([
+  'experience', 'summary', 'skills', 'technical', 'technologies', 'technology', 'frameworks', 'languages',
+  'databases', 'tools', 'libraries', 'platforms', 'cloud', 'projects', 'education', 'certifications',
+  'university', 'college', 'bachelor', 'master', 'degree', 'science', 'computer', 'engineering', 'engineer',
+  'senior', 'junior', 'staff', 'principal', 'lead', 'manager', 'architect', 'developer', 'specialist',
+  'analyst', 'consultant', 'intern', 'company', 'present', 'current', 'remote', 'hybrid', 'onsite',
+  'january', 'february', 'march', 'april', 'june', 'july', 'august', 'september', 'october', 'november', 'december',
+  'united', 'states', 'india', 'canada', 'london', 'texas', 'california', 'york', 'francisco', 'seattle',
+  'built', 'designed', 'developed', 'implemented', 'managed', 'created', 'improved', 'reduced', 'increased',
+  'using', 'with', 'from', 'that', 'this', 'their', 'these', 'those', 'into', 'over', 'across', 'under',
+  'system', 'systems', 'service', 'services', 'application', 'applications', 'platform', 'solution', 'solutions',
+  'backend', 'frontend', 'fullstack', 'software', 'product', 'team', 'teams', 'client', 'clients', 'business',
+  'testing', 'deployment', 'monitoring', 'security', 'performance', 'architecture', 'infrastructure', 'agile', 'scrum'
+]);
+
+function normalizeSttLanguage(lang) {
+  return String(lang || '').trim().toLowerCase() === 'en-in' ? 'en-IN' : 'en';
+}
+
 function extractResumeKeyterms(resumeText) {
   if (!resumeText || typeof resumeText !== 'string') return [];
   const found = [];
   const seen = new Set();
-  const sample = resumeText.slice(0, 12000);
+  const sample = resumeText.slice(0, 14000);
+
+  const pushTerm = (raw) => {
+    const clean = String(raw || '').trim().replace(/^[,;:|•·\-()[\]{}]+|[,;:|•·\-()[\]{}]+$/g, '').trim();
+    if (!clean || clean.length < 2 || clean.length > 36) return;
+    if (/^\d+$/.test(clean)) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key) || RESUME_NON_TECH_STOPWORDS.has(key)) return;
+    seen.add(key);
+    found.push(clean);
+  };
+
+  // Pass 1: Known multi-word & canonical tech catalog hits (preserves "Spring WebFlux", "React Native", "Entity Framework")
   for (const term of RESUME_TECH_CATALOG) {
     const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const rx = new RegExp(`(?:^|[^a-zA-Z0-9+#.])${escaped}(?:$|[^a-zA-Z0-9+#.])`, 'i');
     if (rx.test(sample)) {
-      const key = term.toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        found.push(term);
+      pushTerm(term);
+    }
+  }
+
+  // Pass 2: Dynamic universal extractor (works for ANY stack: C++, .NET, SAP, Salesforce, Embedded, ML, QA, etc.)
+  // 2a. CamelCase / PascalCase / mixed-case tech identifiers (e.g. ClickHouse, FastAPI, PowerBI, FreeRTOS, MuleSoft, Blazor, SignalR)
+  const camelMatches = sample.match(/\b(?:[a-z]+[A-Z][A-Za-z0-9]*|[A-Z][a-z]+[A-Z][A-Za-z0-9]*|[A-Z]{2,}[a-z]+[A-Za-z0-9]*)\b/g) || [];
+  for (const m of camelMatches) pushTerm(m);
+
+  // 2b. Dot / Plus / Hash / Slash technical tokens (e.g. ASP.NET, .NET, Node.js, Vue.js, C++, C#, F#, PL/SQL, T-SQL, Objective-C)
+  const symbolMatches = sample.match(/(?:^|[\s,(/|])(\.?[A-Za-z][A-Za-z0-9]*(?:[+#]{1,2}|\.(?:js|ts|py|net|io|ai|rb)|\/[A-Za-z0-9]+|-[A-Za-z0-9]+))/gi) || [];
+  for (const rawM of symbolMatches) {
+    const cleaned = rawM.replace(/^[\s,(/|]+/, '');
+    if (cleaned.includes('.') && /\.(com|org|edu|gov|gmail|yahoo|outlook|linkedin|github)$/i.test(cleaned)) continue;
+    if (/^[a-z]+-[a-z]+$/i.test(cleaned) && !/(micro-frontends?|event-driven|corp-to-corp|full-stack|real-time|ci\/cd|t-sql|pl\/sql|objective-c|scikit-learn|spring-boot)/i.test(cleaned)) continue;
+    pushTerm(cleaned);
+  }
+
+  // 2c. Explicit Skills / Tech Stack lines (captures arbitrary comma/pipe/bullet listed tools like CMake, Boost, ZeroMQ, Blazor, ABAP, Apex, Pydantic, Temporal)
+  const lines = sample.split(/\r?\n/);
+  for (const line of lines) {
+    if (!/\b(skills?|tech\s*stack|technologies|frameworks?|languages?|databases?|cloud|tools?|libraries?|devops|testing|stack)\b\s*[:\-–]/i.test(line)) {
+      continue;
+    }
+    const afterColon = line.replace(/^[^:\-–]+[:\-–]\s*/, '');
+    const items = afterColon.split(/[,|•·;/]+/);
+    for (const item of items) {
+      const token = item.trim().replace(/\([^)]*\)/g, '').trim();
+      if (!token) continue;
+      const words = token.split(/\s+/);
+      if (words.length <= 2 && token.length >= 3 && token.length <= 28) {
+        if (words.every(w => !RESUME_NON_TECH_STOPWORDS.has(w.toLowerCase()))) {
+          pushTerm(token);
+        }
       }
     }
   }
+
   return found;
 }
 
@@ -1521,8 +1583,19 @@ function buildDeepgramKeyterms({ mode = 'recruiter', resumeText = '' } = {}) {
     tokenCount += estTokens;
   };
 
-  // Prioritize the candidate's actual resume/JD stack first, then fill with high-value unambiguous base terms
-  for (const t of resumeTerms) tryAdd(t, ALLOW_SHORT_RECRUITER.has(t.toLowerCase()));
+  // 1. Prioritize the candidate's actual resume/JD stack first (cap at 35 so screening/base terms always fit)
+  const maxResumeTerms = isRecruiter ? 35 : MAX_TERMS;
+  for (const t of resumeTerms) {
+    if (merged.length >= maxResumeTerms) break;
+    tryAdd(t, ALLOW_SHORT_RECRUITER.has(t.toLowerCase()));
+  }
+  // 2. Guarantee core recruiter screening terms (W2/C2C/Corp-to-Corp/H1B/Green Card) always fit
+  if (isRecruiter) {
+    for (const sTerm of ['W2', 'C2C', 'Corp-to-Corp', '1099', 'H1B', 'Green Card']) {
+      tryAdd(sTerm, ALLOW_SHORT_RECRUITER.has(sTerm.toLowerCase()));
+    }
+  }
+  // 3. Fill remaining slots with high-value unambiguous base terms
   for (const t of baseList) tryAdd(t, ALLOW_SHORT_RECRUITER.has(t.toLowerCase()));
   return merged;
 }
@@ -6680,12 +6753,14 @@ telecomWss.on('connection', (ws, req) => {
     }
     if (targetRoom && targetRoom.sendTelecomAudio === sendOutboundMulawToTwilio) {
       targetRoom.sendTelecomAudio = null;
+      targetRoom.switchTelecomSttLanguage = null;
       targetRoom.telecomStreamSid = null;
       targetRoom.activeTelecomMicWs = null;
       targetRoom.activeTelecomMicLastMs = 0;
     }
     if (activeRoom && activeRoom.sendTelecomAudio === sendOutboundMulawToTwilio) {
       activeRoom.sendTelecomAudio = null;
+      activeRoom.switchTelecomSttLanguage = null;
       activeRoom.telecomStreamSid = null;
       activeRoom.activeTelecomMicWs = null;
       activeRoom.activeTelecomMicLastMs = 0;
@@ -6803,6 +6878,28 @@ telecomWss.on('connection', (ws, req) => {
 
   const pendingAudioQueue = [];
   let telecomKeyterms = buildDeepgramKeyterms({ mode: 'recruiter' });
+  let telecomLanguage = normalizeSttLanguage(activeRoom?.sttLanguage);
+
+  function switchTelecomSttLanguage(newLang) {
+    const normalized = normalizeSttLanguage(newLang);
+    if (normalized === telecomLanguage) return;
+    telecomLanguage = normalized;
+    console.log(`[Telecom STT Accent Switch] Switching live phone call ${callControlId} Deepgram language -> ${telecomLanguage}`);
+    telecomDgEpoch += 1;
+    telecomDgIsConnecting = false;
+    if (telecomDgReconnectTimer) {
+      clearTimeout(telecomDgReconnectTimer);
+      telecomDgReconnectTimer = null;
+    }
+    if (dgConnection) {
+      try { dgConnection.finish(); } catch (e) {}
+      dgConnection = null;
+    }
+    if (!hasCallCleanedUp && ws.readyState === WebSocket.OPEN) {
+      startTelecomDeepgramSession();
+    }
+  }
+  activeRoom.switchTelecomSttLanguage = switchTelecomSttLanguage;
 
   function scheduleTelecomDgReconnect(reason = 'closed') {
     if (hasCallCleanedUp || ws.readyState !== WebSocket.OPEN) return;
@@ -6836,7 +6933,7 @@ telecomWss.on('connection', (ws, req) => {
     try {
       const nextDg = deepgram.listen.live({
         model: 'nova-3',
-        language: 'en',
+        language: telecomLanguage,
         smart_format: true,
         punctuate: true,
         interim_results: true,
@@ -6857,7 +6954,7 @@ telecomWss.on('connection', (ws, req) => {
         }
         telecomDgIsConnecting = false;
         telecomDgReconnectAttempts = 0;
-        console.log(`[Telecom STT] Deepgram Nova-3 active for phone call ${callControlId} (8000Hz mulaw, ${telecomKeyterms.length} keyterms)`);
+        console.log(`[Telecom STT] Deepgram Nova-3 active for phone call ${callControlId} (8000Hz mulaw, lang=${telecomLanguage}, ${telecomKeyterms.length} keyterms)`);
         while (pendingAudioQueue.length > 0) {
           const chunk = pendingAudioQueue.shift();
           try { nextDg.send(chunk); } catch (e) {}
@@ -6968,7 +7065,9 @@ telecomWss.on('connection', (ws, req) => {
         }
         targetRoom.telecomUtterances = recruiterTurnUtterances;
         targetRoom.sendTelecomAudio = sendOutboundMulawToTwilio;
+        targetRoom.switchTelecomSttLanguage = switchTelecomSttLanguage;
         targetRoom.telecomStreamSid = streamSid;
+        telecomLanguage = normalizeSttLanguage(targetRoom.sttLanguage || activeRoom?.sttLanguage);
         targetRoom.hasActiveCall = true;
         targetRoom.activeCallControlId = callControlId;
         if (activeTelecomCalls.has(callControlId)) {
@@ -7615,6 +7714,14 @@ wss.on('connection', async (ws, req) => {
         }
         if (parsed.type === 'set_answer_style' && room) {
           room.answerStyle = (parsed.style === 'deep' || parsed.style === 'detailed') ? 'deep' : 'short';
+        }
+        if (parsed.type === 'set_stt_language' && room) {
+          const nextLang = normalizeSttLanguage(parsed.language);
+          room.sttLanguage = nextLang;
+          if (typeof room.switchTelecomSttLanguage === 'function') {
+            room.switchTelecomSttLanguage(nextLang);
+          }
+          broadcastToRoom(roomId, { type: 'stt_language_updated', language: nextLang }, ws);
         }
         if (parsed.type === 'set_generation_mode' && room) {
           room.generationMode = (parsed.mode === 'manual') ? 'manual' : 'auto';
@@ -8284,9 +8391,10 @@ wss.on('connection', async (ws, req) => {
         hostCtx?.context || '',
         hostCtx?.jobDescription || ''
       ].filter(Boolean).join('\n');
+      const hostRoomObj = liveRooms.get(roomId);
       const dgOptions = {
         model: 'nova-3',
-        language: 'en',
+        language: currentCategory === 'recruiter' ? normalizeSttLanguage(hostRoomObj?.sttLanguage) : 'en',
         smart_format: true,
         punctuate: true,
         interim_results: true,
@@ -10382,6 +10490,7 @@ module.exports = {
   autocorrectTechTerms,
   buildDeepgramKeyterms,
   extractResumeKeyterms,
+  normalizeSttLanguage,
   isSpokenCodingRequest,
   detectSpokenCodingLanguage,
   extractProfileCompanyNames,

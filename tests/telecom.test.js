@@ -277,21 +277,38 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
     }
   });
 
-  await t.test('Deepgram Recruiter STT: dynamic resume keyterms (<=500 token cap) & 8kHz phonetic autocorrection', () => {
+  await t.test('Deepgram Recruiter STT: dynamic stack-agnostic resume extraction, en/en-IN accent switching & 8kHz phonetic autocorrection', () => {
     const {
       buildDeepgramKeyterms,
       extractResumeKeyterms,
+      normalizeSttLanguage,
       autocorrectTechTerms
     } = require('../server.js');
 
-    // 1. Dynamic resume tech extraction prioritizes candidate stack and stays safely under Nova-3 500-token cap
-    const sampleResume = 'Senior Full Stack Engineer with Angular, RxJS, Spring WebFlux, Snowflake, PySpark, ArgoCD, Datadog, and LangChain on AWS EKS.';
+    // 1. Dynamic resume tech extraction works for ANY stack (even terms NOT in hardcoded catalog: C++/Embedded, .NET, Salesforce, AI)
+    const sampleResume = `
+      Senior Full Stack Engineer with Angular, RxJS, Spring WebFlux, Snowflake, PySpark, ArgoCD, Datadog, and LangChain on AWS EKS.
+      Skills: CMake, FreeRTOS, ZeroMQ, Blazor, SignalR, ClickHouse, Temporal, Pydantic, MuleSoft, PowerBI, ASP.NET, PL/SQL
+    `;
     const extracted = extractResumeKeyterms(sampleResume);
     assert.ok(extracted.includes('Angular'), 'Must extract Angular from resume');
     assert.ok(extracted.includes('Spring WebFlux'), 'Must extract Spring WebFlux from resume');
     assert.ok(extracted.includes('Snowflake'), 'Must extract Snowflake from resume');
     assert.ok(extracted.includes('ArgoCD'), 'Must extract ArgoCD from resume');
     assert.ok(extracted.includes('LangChain'), 'Must extract LangChain from resume');
+    assert.ok(extracted.includes('CMake'), 'Must dynamically extract C++ CMake without hardcoded catalog');
+    assert.ok(extracted.includes('FreeRTOS'), 'Must dynamically extract Embedded FreeRTOS without hardcoded catalog');
+    assert.ok(extracted.includes('Blazor') && extracted.includes('SignalR'), 'Must dynamically extract .NET Blazor & SignalR');
+    assert.ok(extracted.includes('ClickHouse') && extracted.includes('Temporal'), 'Must dynamically extract ClickHouse & Temporal');
+    assert.ok(extracted.includes('MuleSoft') && extracted.includes('PowerBI'), 'Must dynamically extract MuleSoft & PowerBI');
+    assert.ok(!extracted.includes('Senior') && !extracted.includes('Engineer'), 'Must exclude generic resume stopwords');
+
+    // 1b. Accent normalization supports Global EN ('en') and Indian EN ('en-IN') safely
+    assert.equal(normalizeSttLanguage('en-IN'), 'en-IN');
+    assert.equal(normalizeSttLanguage('en-in'), 'en-IN');
+    assert.equal(normalizeSttLanguage('en'), 'en');
+    assert.equal(normalizeSttLanguage('invalid'), 'en');
+    assert.equal(normalizeSttLanguage(''), 'en');
 
     const recruiterKeyterms = buildDeepgramKeyterms({ mode: 'recruiter', resumeText: sampleResume });
     const estTokens = recruiterKeyterms.join(' ').split(/[\s/.-]+/).filter(Boolean).length;
