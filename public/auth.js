@@ -850,7 +850,6 @@
     const heroHeading = document.getElementById('heroBannerHeading');
     const heroSubBadge = document.getElementById('heroBannerSubBadge');
     const heroDesc = document.getElementById('heroBannerDesc');
-    const heroIcon = document.getElementById('heroBannerIcon');
 
     if (isAuthenticated && currentUser) {
       const activeSub = currentSubscription || getSubscription();
@@ -868,7 +867,6 @@
           if (heroSubBadge) heroSubBadge.classList.add('hidden');
           if (heroHeading) heroHeading.innerHTML = `${tierName} Plan Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
           if (heroDesc) heroDesc.textContent = `Your ${tierName} plan is active with ${bal} minutes remaining. Select your copilot workspace below to launch immediately.`;
-          if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
         } else {
           if (bal > 0) {
             if (heroBtn) heroBtn.textContent = 'Launch Copilot';
@@ -876,21 +874,18 @@
             if (heroSubBadge) heroSubBadge.classList.add('hidden');
             if (heroHeading) heroHeading.innerHTML = `Free Trial Active &mdash; <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">${bal} Mins Ready</span>`;
             if (heroDesc) heroDesc.textContent = `Your free trial is active with ${bal} minutes available (${Math.max(0, bal - recBal)}m Live Interview / ${recBal}m Phone Recruiter). Select your copilot workspace below to launch immediately.`;
-            if (heroIcon) heroIcon.setAttribute('data-lucide', 'zap');
           } else if (currentUser.requiresPhoneVerification) {
             if (heroBtn) heroBtn.textContent = 'Claim 15 Free Minutes';
             if (heroBtnMobile) heroBtnMobile.textContent = 'Claim 15 Free Minutes';
             if (heroSubBadge) heroSubBadge.classList.add('hidden');
             if (heroHeading) heroHeading.innerHTML = 'Unlock Your <span class="bg-gradient-to-r from-cyan-300 via-emerald-200 to-indigo-300 bg-clip-text text-transparent">15 Free Trial Minutes</span>';
             if (heroDesc) heroDesc.textContent = 'Verify your US (+1) phone number once to claim 10m Live Interview + 5m Phone Recruiter free — or pick a one-time 30-day pass below.';
-            if (heroIcon) heroIcon.setAttribute('data-lucide', 'smartphone');
           } else {
             if (heroBtn) heroBtn.textContent = 'Get 30-Day Pass';
             if (heroBtnMobile) heroBtnMobile.textContent = 'Get 30-Day Pass';
             if (heroSubBadge) heroSubBadge.classList.add('hidden');
             if (heroHeading) heroHeading.innerHTML = 'Free Trial Ended &mdash; <span class="bg-gradient-to-r from-rose-300 via-amber-200 to-indigo-300 bg-clip-text text-transparent">Top Up a 30-Day Pass</span>';
             if (heroDesc) heroDesc.textContent = 'Your 15-minute free trial (10m Live + 5m Phone) has ended. Pick a one-time 30-day pass below—no auto-renewal.';
-            if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
           }
         }
       }
@@ -903,7 +898,6 @@
       }
       if (heroHeading) heroHeading.innerHTML = 'Get <span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">15 Mins Free Trial</span><span class="hidden sm:inline"> &mdash; 10m Live + 5m Phone</span>';
       if (heroDesc) heroDesc.textContent = 'Experience real-time AI spoken reference, low-distraction desktop HUD, and 1-click coding problem solving with zero commitment.';
-      if (heroIcon) heroIcon.setAttribute('data-lucide', 'sparkles');
     }
 
     const mobileAuthContainer = document.getElementById('mobileNavbarAuthContainer');
