@@ -343,13 +343,28 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
       repairTelecomTranscriptWithLLM
     } = require('../server.js');
 
-    // 1. Pre-filter guardrails: skip tiny acknowledgments & literal audio/mic checks
+    // 1. Pre-filter guardrails: skip tiny conversational acks & literal audio/mic checks, allow 2+ word technical prompts
     assert.equal(shouldAttemptTelecomTranscriptRepair(''), false);
-    assert.equal(shouldAttemptTelecomTranscriptRepair('Sounds good okay'), false, 'Must skip < 4 words');
+    assert.equal(shouldAttemptTelecomTranscriptRepair('Sounds good okay'), false, 'Must skip short filler acks');
+    assert.equal(shouldAttemptTelecomTranscriptRepair('Used memo.'), true, 'Must allow 2-word technical prompts like Used memo');
     assert.equal(shouldAttemptTelecomTranscriptRepair('Can you hear my microphone clearly?'), false, 'Must skip literal microphone audio checks');
     assert.equal(shouldAttemptTelecomTranscriptRepair('Is my mic working okay right now?'), false, 'Must skip literal mic working checks');
     assert.equal(shouldAttemptTelecomTranscriptRepair('Have you built microphone architecture in React?'), true, 'Must allow technical sentence with phonetic mishearing');
     assert.equal(shouldAttemptTelecomTranscriptRepair('Have you built microphone services in Spring Boot?'), true, 'Must allow backend sentence with phonetic mishearing');
+
+    // 1b. Live-call observed 0ms deterministic phonetic fixes (from real 8kHz call logs)
+    const { autocorrectTechTerms } = require('../server.js');
+    assert.equal(autocorrectTechTerms('Hello? Can you explain me microservices and microfinance.'), 'Hello? Can you explain me microservices and micro-frontends.');
+    assert.equal(autocorrectTechTerms('How do you differentiate between microservices and micro content?'), 'How do you differentiate between microservices and micro-frontends?');
+    assert.equal(autocorrectTechTerms('Microservices and micro company.'), 'microservices and micro-frontends.');
+    assert.equal(autocorrectTechTerms('Used memo.'), 'useMemo.');
+    assert.equal(autocorrectTechTerms('How do you use ref?'), 'How do you useRef?');
+    assert.equal(autocorrectTechTerms('How can you integrate React and access with front end?'), 'How can you integrate React and Axios with front end?');
+    assert.equal(autocorrectTechTerms('Next year is a different Next. Js with frontend.'), 'Next.js is a different Next.js with frontend.');
+    assert.equal(autocorrectTechTerms('Explain a critical action bug.'), 'Explain a critical production bug.');
+    assert.equal(autocorrectTechTerms('React or Next. Yes.'), 'React or Next.js.');
+    assert.equal(autocorrectTechTerms('What is it you cook? What is a React hook?'), 'What is it React hook? What is a React hook?');
+    assert.equal(sanitizeRepairedTelecomTranscript('Used memo.', 'useMemo.'), 'useMemo.', 'Sanitizer must accept camelCase collapse Used memo -> useMemo');
 
     // 2. Output sanitizer: accept phonetic repairs (including multi-word phonetic collapse) & reject LLM answers/chatter
     assert.equal(
@@ -461,7 +476,7 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
     const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     assert.ok(serverSrc.includes('function scheduleTelecomTranscriptRepair'), 'server.js must schedule non-blocking background telecom transcript repair');
     assert.ok(serverSrc.includes('target.telecomTurnVersion = (target.telecomTurnVersion || 0) + 1'), 'clearRoomSpeechBuffer must bump telecomTurnVersion to reject stale repairs');
-    assert.ok(serverSrc.includes('8KHZ PHONE STT DISAMBIGUATION (RECRUITER CALL)'), 'generateInstantAnswer must include 8kHz phonetic disambiguation safety net for Recruiter sessions');
+    assert.ok(serverSrc.includes('8KHZ PHONE STT DISAMBIGUATION (SOFTWARE ENGINEERING RECRUITER CALL)'), 'generateInstantAnswer must include 8kHz phonetic disambiguation safety net for Recruiter sessions');
     assert.ok(serverSrc.includes('isRepaired: true'), 'Repaired transcript broadcast must tag isRepaired: true');
 
     const recruiterHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'recruiter.html'), 'utf8');

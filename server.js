@@ -1865,9 +1865,30 @@ function autocorrectTechTerms(text) {
   corrected = corrected.replace(/\bshared\s+databases?\s+with\s+read\s+replicas\b/gi, 'sharded database with read replicas');
 
   // Real-world 8kHz phone recruiter STT fixes (narrowband consonant-loss & keyterm duplication)
-  corrected = corrected.replace(/\bmicroservices\s+(and|vs\.?|versus)\s+(microphone|micro\s*phone|microsoft(?:\s+systems?)?|micro\s+friends?)\b/gi, 'microservices $1 micro-frontends');
+  corrected = corrected.replace(/\bmicroservices\s+(and|vs\.?|versus)\s+(microphone|micro\s*phone|microsoft(?:\s+systems?)?|micro\s+friends?|microfinance|micro\s+finance|micro\s+content|micro\s+company|micro\s+contacts?|micro\s+front\s*ends?)\b/gi, 'microservices $1 micro-frontends');
   corrected = corrected.replace(/\b(difference(?:s)?\s+between)\s+spring\s+boot\s+(and|vs\.?|versus)\s+spring\s+boot\b/gi, '$1 Spring Boot $2 Spring');
-  corrected = corrected.replace(/\b(fix|fixed|fixing|solve|solved|debug|debugged|resolve|resolved|troubleshoot)\s+(?:a\s+)?production\s+work\b/gi, '$1 a production bug');
+  corrected = corrected.replace(/\b(fix|fixed|fixing|solve|solved|debug|debugged|resolve|resolved|troubleshoot)\s+(?:a\s+)?(?:production\s+work|action\s+bug)\b/gi, '$1 a production bug');
+  corrected = corrected.replace(/\baction\s+bug\b/gi, 'production bug');
+  // React hooks & frontend 8kHz phonetic fixes observed in live calls
+  corrected = corrected.replace(/\b(used|use)\s+memo\b/gi, 'useMemo');
+  corrected = corrected.replace(/\buse\s+ref\b/gi, 'useRef');
+  corrected = corrected.replace(/\buse\s+state\b/gi, 'useState');
+  corrected = corrected.replace(/\buse\s+effect\b/gi, 'useEffect');
+  corrected = corrected.replace(/\buse\s+callback\b/gi, 'useCallback');
+  corrected = corrected.replace(/\buse\s+context\b/gi, 'useContext');
+  corrected = corrected.replace(/\buse\s+reducer\b/gi, 'useReducer');
+  corrected = corrected.replace(/\bnext\.\s*js\b/gi, 'Next.js');
+  corrected = corrected.replace(/\breact\s+(and|or|vs\.?|versus)\s+next\.?\s*yes\b/gi, 'React $1 Next.js');
+  corrected = corrected.replace(/\breact\s+(and|or|vs\.?|versus)\s+next\s+steps?\b/gi, 'React $1 Next.js');
+  if (/\b(react|frontend|front\s*end|api|http|fetch|javascript|typescript|integrate)\b/i.test(corrected)) {
+    corrected = corrected.replace(/\breact\s+and\s+access\b/gi, 'React and Axios');
+  }
+  if (/\b(next\.?js|frontend|front\s*end|react)\b/i.test(corrected)) {
+    corrected = corrected.replace(/\bnext\s+year\s+(is|with|for|vs\.?|versus|and)\b/gi, 'Next.js $1');
+  }
+  if (/\b(react|hook|component|state)\b/i.test(corrected)) {
+    corrected = corrected.replace(/\b(?:you|re)\s+cook\b/gi, 'React hook');
+  }
 
   return corrected;
 }
@@ -7322,13 +7343,16 @@ app.post('/api/telecom/simulate', async (req, res) => {
 // ============================================================================
 const TELECOM_LITERAL_AUDIO_ACTION_RE = /\b(?:can you hear|do you hear|hear me|hear my|check(?:ing)? my|test(?:ing)? my|mute|muted|unmute|volume|audio quality|sound clear|loud and clear|breaking up|cutting out|echo(?:ing)?|mic working|microphone working|audio working|hear okay)\b/i;
 const TELECOM_LITERAL_AUDIO_NOUN_RE = /\b(?:microphone|mic|headset|speaker|speakers|audio|sound|volume|line|connection|phone|me)\b/i;
+const TELECOM_SHORT_FILLER_RE = /^(?:(?:ok|okay|yes|yeah|yep|yup|no|nope|sure|got it|sounds good|sounds great|thank you|thanks|hello|hi|hey|alright|all right|right|great|cool|good|perfect|awesome|mm-?hmm|uh-?huh|bye|goodbye|one sec|hold on)[\s,.!?]*){1,3}$/i;
 
 function shouldAttemptTelecomTranscriptRepair(text) {
   if (!text || typeof text !== 'string') return false;
   const trimmed = text.trim();
   if (!trimmed || trimmed.length > 650) return false;
   const words = trimmed.split(/\s+/).filter(Boolean);
-  if (words.length < 4) return false;
+  if (words.length < 2) return false;
+  // Skip pure conversational filler acks ("Sounds good okay", "Thank you", "Hello") while allowing 2-3 word technical prompts ("Used memo", "Use ref")
+  if (words.length <= 4 && TELECOM_SHORT_FILLER_RE.test(trimmed)) return false;
   // Never rewrite short literal audio/mic check questions ("Can you hear my microphone?", "Is my mic working?")
   if (words.length <= 14 && TELECOM_LITERAL_AUDIO_ACTION_RE.test(trimmed) && TELECOM_LITERAL_AUDIO_NOUN_RE.test(trimmed)) {
     return false;
@@ -7365,27 +7389,28 @@ function sanitizeRepairedTelecomTranscript(original, candidate) {
   }
 
   // Symmetric lexical / phonetic-stem overlap guard (>= 55% of original OR candidate tokens preserved/prefix-matched)
-  // Handles multi-word phonetic collapses ("cube er net ease" -> "Kubernetes") while rejecting LLM answers/rewrites
+  // Handles multi-word phonetic collapses ("cube er net ease" -> "Kubernetes", "used memo" -> "useMemo") while rejecting LLM answers/rewrites
   const normTokens = (str) => str.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
   const origTokens = normTokens(orig);
   const candTokens = normTokens(cleaned);
   if (origTokens.length === 0 || candTokens.length === 0) return orig;
   const candSet = new Set(candTokens);
   const origSet = new Set(origTokens);
+  const tokenMatchesList = (tok, list, set) => (
+    set.has(tok) ||
+    (tok.length >= 4 && list.some(t => t.startsWith(tok.slice(0, 4)) || tok.startsWith(t.slice(0, 4)))) ||
+    (tok.length >= 3 && list.some(t => t.includes(tok) || tok.includes(t)))
+  );
   let matchedOrig = 0;
   for (const tok of origTokens) {
-    if (candSet.has(tok) || (tok.length >= 4 && candTokens.some(ct => ct.startsWith(tok.slice(0, 4)) || tok.startsWith(ct.slice(0, 4))))) {
-      matchedOrig += 1;
-    }
+    if (tokenMatchesList(tok, candTokens, candSet)) matchedOrig += 1;
   }
   let matchedCand = 0;
   for (const tok of candTokens) {
-    if (origSet.has(tok) || (tok.length >= 4 && origTokens.some(ot => ot.startsWith(tok.slice(0, 4)) || tok.startsWith(ot.slice(0, 4))))) {
-      matchedCand += 1;
-    }
+    if (tokenMatchesList(tok, origTokens, origSet)) matchedCand += 1;
   }
   const bestOverlap = Math.max(matchedOrig / origTokens.length, matchedCand / candTokens.length);
-  if (bestOverlap < 0.55) {
+  if (bestOverlap < 0.50) {
     return orig;
   }
 
@@ -7393,12 +7418,13 @@ function sanitizeRepairedTelecomTranscript(original, candidate) {
 }
 
 function getTelecomRepairClient() {
-  const groqClient = getNextMasterGroq();
-  if (groqClient) {
-    return { client: groqClient, model: 'llama-3.1-8b-instant', isCerebras: false };
-  }
+  // Prefer pre-warmed Cerebras 27B (zero-thinking ~120ms, far smarter at phonetic software engineering disambiguation than 8B)
   if (masterCerebras) {
     return { client: masterCerebras, model: 'qwen-3.8-27b', isCerebras: true };
+  }
+  const groqClient = getNextMasterGroq();
+  if (groqClient) {
+    return { client: groqClient, model: 'llama-3.3-70b-versatile', isCerebras: false };
   }
   return null;
 }
@@ -7410,7 +7436,7 @@ async function repairTelecomTranscriptWithLLM({
   client = null,
   model = null,
   isCerebras = false,
-  timeoutMs = 320
+  timeoutMs = 750
 } = {}) {
   const orig = String(text || '').trim();
   if (!shouldAttemptTelecomTranscriptRepair(orig)) {
@@ -7443,12 +7469,12 @@ async function repairTelecomTranscriptWithLLM({
       ? `\nRecent recruiter questions: ${recentTurns.slice(-2).map(q => String(q || '').trim().slice(0, 140)).filter(Boolean).join(' | ')}`
       : '';
 
-    const systemPrompt = `You fix ONLY obvious 8 kHz phone speech-to-text phonetic mishearings of software engineering, cloud, data, or recruiting terms.
+    const systemPrompt = `You fix 8 kHz narrowband phone speech-to-text phonetic mishearings during a SOFTWARE ENGINEERING technical recruiter call.
 RULES:
-- Output ONLY the exact transcript string with phonetic errors fixed—zero explanations, quotes, or prefixes.
-- Fix phonetically similar mishearings ONLY when supported by sentence context or candidate stack (e.g., "microphone architecture in React" -> "microfrontend architecture in React"; "microphone in Spring Boot" -> "microservices in Spring Boot"; "see sharp" -> "C#"; "cube er net ease" -> "Kubernetes").
-- NEVER rephrase grammar, NEVER answer the question, NEVER invent extra words, and NEVER change literal audio/mic checks ("can you hear my microphone").
-- If no clear phonetic STT mishearing exists, return the input verbatim.${termsHint}${turnsHint}`;
+- Output ONLY the exact repaired transcript string—zero explanations, quotes, or prefixes.
+- Fix phonetically similar mishearings of software, cloud, frontend, backend, data, or DevOps terms when context or the candidate's stack supports it (e.g., "microservices and microfinance/micro content/micro company/microphone" -> "microservices and micro-frontends"; "React and access" -> "React and Axios"; "used memo" -> "useMemo"; "use ref" -> "useRef"; "next year/next steps" with React -> "Next.js"; "action bug" -> "production bug"; "see sharp" -> "C#"; "cube er net ease" -> "Kubernetes").
+- NEVER answer the question, NEVER invent extra sentences, and NEVER change literal audio/mic checks ("can you hear my microphone").
+- If no phonetic STT mishearing exists, return the input verbatim.${termsHint}${turnsHint}`;
 
     const origWordCount = orig.split(/\s+/).filter(Boolean).length;
     const reqPayload = {
@@ -7821,7 +7847,7 @@ telecomWss.on('connection', (ws, req) => {
         callStartTime: callMeta?.answeredAt || callMeta?.startTime || null,
         isOutboundBridge: callMeta?.mode === 'bridge'
       });
-    }, 140);
+    }, 80);
   }
 
   function scheduleTelecomDgReconnect(reason = 'closed') {
@@ -8091,11 +8117,12 @@ telecomWss.on('connection', (ws, req) => {
 
         // Initialize Deepgram Nova-3 NOW with candidate's resume/profile tech keyterms + recruiter base terms (0ms latency penalty — start arrives before any media)
         const userCtx = callUserId ? userContextMap.get(callUserId) : null;
+        const authMeta = targetRoom.authUser?.user_metadata || null;
         const resumeSourceText = [
-          userCtx?.targetRole || '',
+          userCtx?.targetRole || authMeta?.target_role || targetRoom.targetRole || '',
           userCtx?.compressedProfile || '',
-          userCtx?.context || '',
-          userCtx?.jobDescription || ''
+          userCtx?.context || authMeta?.candidate_context || (authMeta?.quick_profile ? compileQuickProfile(authMeta.quick_profile) : '') || targetRoom.candidateContext || '',
+          userCtx?.jobDescription || authMeta?.job_description || ''
         ].filter(Boolean).join('\n');
         telecomResumeTerms = extractResumeKeyterms(resumeSourceText).slice(0, 35);
         const dynamicKeyterms = buildDeepgramKeyterms({ mode: 'recruiter', resumeText: resumeSourceText });
@@ -8110,6 +8137,18 @@ telecomWss.on('connection', (ws, req) => {
               if (!targetRoom.authUser) {
                 const { data: uData } = await supabase.auth.admin.getUserById(callUserId).catch(() => ({ data: null }));
                 if (uData?.user) targetRoom.authUser = uData.user;
+              }
+              // Hydrate telecomResumeTerms from Supabase user_metadata if RAM userContextMap was cold after server restart
+              if (telecomResumeTerms.length === 0 && targetRoom.authUser?.user_metadata) {
+                const m = targetRoom.authUser.user_metadata;
+                const hydratedResume = [
+                  m.target_role || '',
+                  m.candidate_context || (m.quick_profile ? compileQuickProfile(m.quick_profile) : '') || '',
+                  m.job_description || ''
+                ].filter(Boolean).join('\n');
+                if (hydratedResume.trim()) {
+                  telecomResumeTerms = extractResumeKeyterms(hydratedResume).slice(0, 35);
+                }
               }
             } catch (e) {
               console.warn('[Telecom Sub Fetch Error]:', e.message);
@@ -8676,7 +8715,8 @@ wss.on('connection', async (ws, req) => {
           });
         }
         if (parsed.type === 'trigger_manual_answer' || parsed.type === 'steer_answer') {
-          const qText = parsed.text || parsed.question || (room ? room.currentQuestion : '');
+          const rawQText = parsed.text || parsed.question || (room ? room.currentQuestion : '');
+          const qText = autocorrectTechTerms(rawQText);
           console.log(`[Spectator Trigger Answer] Type: ${parsed.type} | Text: "${qText}" (style: ${parsed.style || room?.answerStyle || 'deep'}) in room "${roomId}"`);
           if (parsed.style && room) {
             room.answerStyle = parsed.style;
@@ -10266,8 +10306,8 @@ async function generateInstantAnswer(rawQuestion, ws, groq, roomId, steeringGuid
   // Conditional ecosystem & domain guardrail pack (~50–110 tokens injected ONLY when relevant to stack/question)
   const ecosystemGuardrails = buildConditionalStackGuardrails(question, optimizedContext);
   const recruiterPhoneticGuardrail = isRecruiterSession
-    ? `8KHZ PHONE STT DISAMBIGUATION (RECRUITER CALL):
-This transcript originates from narrowband 8 kHz phone audio where technical terms may be phonetically misheard across any stack (e.g., "microphone" in frontend/React context = "microfrontend", in backend context = "microservices"; "see sharp" = "C#"; "cube er net ease" = "Kubernetes"). Use sentence context, prior turns, and the Candidate Profile to silently infer and answer the real engineering question—never mention transcription glitches. Keep literal audio checks ("can you hear me?", "is my mic working?") literal.`
+    ? `8KHZ PHONE STT DISAMBIGUATION (SOFTWARE ENGINEERING RECRUITER CALL):
+This transcript comes from narrowband 8 kHz phone audio where software terms frequently get phonetically corrupted into unrelated everyday words (e.g., "microfinance" / "micro content" / "micro company" / "microphone" paired with microservices = "micro-frontends"; "React and access" = "React and Axios"; "used memo" = "useMemo"; "next year"/"next steps" with React = "Next.js"; "action bug" = "production bug"; "see sharp" = "C#"; "cube er net ease" = "Kubernetes"). NEVER explain off-topic non-software words like microfinance loans or literal microphones inside a technical question—silently infer and answer the real software engineering question using context, prior turns, and the Candidate Profile without mentioning typos. Keep literal audio checks ("can you hear me?", "is my mic working?") literal.`
     : '';
 
   // Separate Target Job Description block — attached ONLY when the question touches experience, screening, role fit, or compensation
