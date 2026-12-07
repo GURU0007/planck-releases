@@ -214,4 +214,129 @@ test('Batch 1 Security Hardening Suite', async (t) => {
       assert.ok(overlaySrc.includes('window.prompt = function'), `${overlayPath} must override window.prompt at Electron dom-ready`);
     }
   });
+
+  await t.test('Batch 2 Critical Security Hardening: Twilio signature, signed stream tokens, /api/diagnostic lockdown, CSRF fail-closed, HSTS, cross-user hangup prevention & per-user billing lock', async () => {
+    const http = require('node:http');
+    const {
+      app,
+      activeTelecomCalls,
+      computeTwilioSignature,
+      createTelecomStreamToken,
+      verifyTelecomStreamToken,
+      withUserBillingLock
+    } = require('../server.js');
+
+    const srv = http.createServer(app);
+    await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    const port = srv.address().port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const prevTwilioAuth = process.env.TWILIO_AUTH_TOKEN;
+
+    try {
+      // 1. /api/diagnostic must return 404 to unauthenticated callers (no Deepgram DoS, no key prefix leak)
+      const diagRes = await fetch(`${baseUrl}/api/diagnostic`);
+      assert.equal(diagRes.status, 404, '/api/diagnostic must return 404 to non-admins');
+
+      // 2. HSTS header set on HTTPS proxy requests
+      const hstsRes = await fetch(`${baseUrl}/healthz`, {
+        headers: { 'x-forwarded-proto': 'https' }
+      });
+      assert.equal(hstsRes.status, 200);
+      assert.ok(
+        (hstsRes.headers.get('strict-transport-security') || '').includes('max-age=31536000'),
+        'Must emit Strict-Transport-Security over HTTPS'
+      );
+
+      // 3. CSRF middleware must fail closed on cookie-authenticated POST missing Origin/Referer and Bearer
+      const csrfBlockedRes = await fetch(`${baseUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Cookie: 'auth_token=fake_session_cookie'
+        }
+      });
+      assert.equal(csrfBlockedRes.status, 403, 'Cookie-authenticated POST missing Origin/Referer must be blocked by CSRF guard');
+
+      // Same cookie-authenticated POST with valid same-origin Origin header must pass CSRF guard
+      const csrfAllowedRes = await fetch(`${baseUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Cookie: 'auth_token=fake_session_cookie',
+          Origin: baseUrl
+        }
+      });
+      assert.equal(csrfAllowedRes.status, 200, 'Same-origin POST with matching Origin must pass CSRF guard');
+
+      // 4. Twilio X-Twilio-Signature validation blocks forged webhooks and accepts valid HMAC-SHA1 signatures
+      process.env.TWILIO_AUTH_TOKEN = 'test_twilio_secret_token_987654';
+      const forgedTwilioRes = await fetch(`${baseUrl}/api/twilio/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'CallSid=CA_forged_1&CallStatus=completed'
+      });
+      assert.equal(forgedTwilioRes.status, 403, 'Unsigned Twilio webhook must be rejected with 403 when TWILIO_AUTH_TOKEN is configured');
+
+      const statusUrl = `${baseUrl}/api/twilio/status`;
+      const validParams = { CallSid: 'CA_valid_1', CallStatus: 'ringing' };
+      const validSig = computeTwilioSignature(process.env.TWILIO_AUTH_TOKEN, statusUrl, validParams);
+      const validTwilioRes = await fetch(statusUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'x-twilio-signature': validSig
+        },
+        body: new URLSearchParams(validParams).toString()
+      });
+      assert.equal(validTwilioRes.status, 200, 'Validly signed Twilio webhook must succeed');
+
+      // 5. Signed Twilio Media Stream tokens reject tampering, wrong roomId, and expiry
+      const validStreamTok = createTelecomStreamToken('recruiter_room_alpha', 60000);
+      assert.ok(validStreamTok.includes('.'), 'Stream token must be formatted as exp.sig');
+      assert.equal(verifyTelecomStreamToken(validStreamTok, 'recruiter_room_alpha'), true);
+      assert.equal(verifyTelecomStreamToken(validStreamTok, 'recruiter_room_beta'), false, 'Stream token must be bound to exact roomId');
+      assert.equal(verifyTelecomStreamToken(`${validStreamTok}tamper`, 'recruiter_room_alpha'), false, 'Tampered stream token must fail');
+      const expiredStreamTok = createTelecomStreamToken('recruiter_room_alpha', -1000);
+      assert.equal(verifyTelecomStreamToken(expiredStreamTok, 'recruiter_room_alpha'), false, 'Expired stream token must fail');
+
+      // 6. /api/telecom/hangup must NEVER fall back to hanging up another user's active call when callControlId is omitted
+      activeTelecomCalls.set('CA_victim_call_1', {
+        callControlId: 'CA_victim_call_1',
+        roomId: 'recruiter_victim_room',
+        userId: '00000000-0000-4000-8000-000000000099',
+        status: 'in-progress'
+      });
+      await fetch(`${baseUrl}/api/telecom/hangup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify({})
+      });
+      assert.equal(activeTelecomCalls.has('CA_victim_call_1'), true, 'Empty hangup payload must NOT terminate another user active call');
+
+      // 7. Shared per-user billing mutex serializes overlapping async read-modify-write tasks cleanly
+      const order = [];
+      let balance = 100;
+      await Promise.all([
+        withUserBillingLock('user_lock_test', async () => {
+          const snapshot = balance;
+          order.push('t1_start');
+          await new Promise(r => setTimeout(r, 25));
+          balance = snapshot + 60;
+          order.push('t1_end');
+        }),
+        withUserBillingLock('user_lock_test', async () => {
+          const snapshot = balance;
+          order.push('t2_start');
+          await new Promise(r => setTimeout(r, 10));
+          balance = snapshot - 10;
+          order.push('t2_end');
+        })
+      ]);
+      assert.deepEqual(order, ['t1_start', 't1_end', 't2_start', 't2_end'], 'Per-user billing lock must serialize concurrent mutations');
+      assert.equal(balance, 150, 'Serialized read-modify-write must preserve both credit (+60) and deduction (-10) with zero lost update');
+    } finally {
+      activeTelecomCalls.delete('CA_victim_call_1');
+      if (prevTwilioAuth === undefined) delete process.env.TWILIO_AUTH_TOKEN;
+      else process.env.TWILIO_AUTH_TOKEN = prevTwilioAuth;
+      await new Promise((resolve) => srv.close(resolve));
+    }
+  });
 });

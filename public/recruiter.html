@@ -3211,9 +3211,15 @@
               const dialBtn = document.getElementById('startOutboundCallBtn');
               if (dialBtn) dialBtn.click();
             } else {
+              const simHeaders = { 'Content-Type': 'application/json' };
+              const simTok = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+              const simRef = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
+              if (simTok) simHeaders['Authorization'] = `Bearer ${simTok}`;
+              if (simRef) simHeaders['x-refresh-token'] = simRef;
               const res = await fetch('/api/telecom/simulate', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: simHeaders,
+                credentials: 'same-origin',
                 body: JSON.stringify({ roomId })
               });
               const d = await res.json();
@@ -3462,9 +3468,15 @@
       }
 
       try {
+        const hangHeaders = { 'Content-Type': 'application/json' };
+        const hangTok = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+        const hangRef = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
+        if (hangTok) hangHeaders['Authorization'] = `Bearer ${hangTok}`;
+        if (hangRef) hangHeaders['x-refresh-token'] = hangRef;
         await fetch('/api/telecom/hangup', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: hangHeaders,
+          credentials: 'same-origin',
           body: JSON.stringify({ 
             callControlId: activeCallControlId,
             roomId: roomId 
@@ -3537,10 +3549,16 @@
     if (acceptCallBtn) {
       acceptCallBtn.onclick = async () => {
         const answerCallId = activeCallControlId;
+        const ansHeaders = { 'Content-Type': 'application/json' };
+        const ansTok = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+        const ansRef = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
+        if (ansTok) ansHeaders['Authorization'] = `Bearer ${ansTok}`;
+        if (ansRef) ansHeaders['x-refresh-token'] = ansRef;
         const answerPromise = answerCallId
           ? fetch('/api/telecom/answer', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: ansHeaders,
+              credentials: 'same-origin',
               body: JSON.stringify({ callControlId: answerCallId, roomId })
             }).catch((e) => {
               console.error('[Answer Call Error]', e);
@@ -3579,10 +3597,16 @@
         updateResumeAudioBannerVisibility();
         if (activeCallControlId) {
           try {
+            const endHeaders = { 'Content-Type': 'application/json' };
+            const endTok = window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function' ? window.PlanckAuth.getToken() : '';
+            const endRef = window.PlanckAuth && typeof window.PlanckAuth.getRefreshToken === 'function' ? window.PlanckAuth.getRefreshToken() : '';
+            if (endTok) endHeaders['Authorization'] = `Bearer ${endTok}`;
+            if (endRef) endHeaders['x-refresh-token'] = endRef;
             await fetch('/api/telecom/hangup', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ callControlId: activeCallControlId })
+              headers: endHeaders,
+              credentials: 'same-origin',
+              body: JSON.stringify({ callControlId: activeCallControlId, roomId })
             });
           } catch (e) {}
           activeCallControlId = null;

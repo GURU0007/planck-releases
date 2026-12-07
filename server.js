@@ -297,7 +297,26 @@ if (REDIS_URL) {
 const pendingSubscriptionUpdates = new Map(); // userId -> updatePayload
 const pendingTransactionInserts = []; // Array of transaction objects
 const userSubscriptionCache = new Map(); // userId -> { sub, timestamp }
+const userBillingInFlightLocks = new Map(); // Per-user async mutex shared across batch flush, Dodo credits & refunds/disputes
 let isFlushingBatchBilling = false;
+
+async function withUserBillingLock(userId, fn) {
+  if (!userId) return fn();
+  const prevLock = userBillingInFlightLocks.get(userId) || Promise.resolve();
+  let releaseLock;
+  const currentLock = new Promise(resolve => { releaseLock = resolve; });
+  const chainedLock = prevLock.then(() => currentLock);
+  userBillingInFlightLocks.set(userId, chainedLock);
+  await prevLock;
+  try {
+    return await fn();
+  } finally {
+    releaseLock();
+    if (userBillingInFlightLocks.get(userId) === chainedLock) {
+      userBillingInFlightLocks.delete(userId);
+    }
+  }
+}
 
 function queueSubscriptionDeduction(userId, updatePayload, transactionPayload) {
   pendingSubscriptionUpdates.set(userId, updatePayload);
@@ -323,7 +342,7 @@ async function flushBatchBilling() {
       const CHUNK_SIZE = 20;
       for (let i = 0; i < updatesToProcess.length; i += CHUNK_SIZE) {
         const chunk = updatesToProcess.slice(i, i + CHUNK_SIZE);
-        await Promise.allSettled(chunk.map(async ([uId, payload]) => {
+        await Promise.allSettled(chunk.map(([uId, payload]) => withUserBillingLock(uId, async () => {
           const { data: upData, error: upErr } = await supabase.from('user_subscriptions')
             .update(payload)
             .eq('user_id', uId)
@@ -360,7 +379,7 @@ async function flushBatchBilling() {
               userSubscriptionCache.set(uId, { sub: { ...entry.sub, ...payload }, timestamp: Date.now() });
             }
           }
-        }));
+        })));
       }
 
       // 2. Flush pending credit transactions in bulk INSERT query (up to 100 per insert)
@@ -469,6 +488,9 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (req.secure || req.headers?.['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   const isPublicStatic = /\.(?:css|js|svg|png|jpe?g|webp|woff2?|ico|wav|json|txt)$/i.test(req.path) && !req.path.startsWith('/api/');
   const isPublicLanding = req.path === '/' || req.path === '/landing' || req.path === '/privacy' || req.path === '/terms' || req.path === '/refund';
   if (isPublicLanding) {
@@ -501,11 +523,17 @@ app.use((req, res, next) => {
   }
 
   // Extract Origin or Referer header
-  const origin = req.headers.origin || (req.headers.referer ? new URL(req.headers.referer).origin : null);
+  const origin = req.headers.origin || (req.headers.referer ? (() => { try { return new URL(req.headers.referer).origin; } catch (e) { return null; } })() : null);
   if (!origin) {
-    // If no Origin/Referer, allow if client supplies valid Bearer token
-    const hasBearer = req.headers.authorization && req.headers.authorization.startsWith('Bearer ');
-    if (hasBearer) return next();
+    // If no Origin/Referer, allow if client supplies Bearer token OR is an unauthenticated request (no session cookies)
+    const hasBearer = Boolean(req.headers.authorization && req.headers.authorization.startsWith('Bearer '));
+    const rawCookie = req.headers.cookie || '';
+    const hasSessionCookie = /(?:^|;\s*)(?:auth_token|refresh_token)=/.test(rawCookie);
+    const isSameOriginFetch = req.headers['sec-fetch-site'] === 'same-origin';
+    if (!hasBearer && hasSessionCookie && !isSameOriginFetch) {
+      console.warn(`[CSRF Blocked] Rejected cookie-authenticated ${req.method} request missing Origin/Referer to: "${req.path}"`);
+      return res.status(403).json({ error: 'Forbidden: Missing Origin header on authenticated request (CSRF Protection)' });
+    }
   } else {
     try {
       const originHost = new URL(origin).hostname.toLowerCase();
@@ -537,8 +565,27 @@ app.get(['/healthz', '/health', '/ping'], (req, res) => {
   res.status(200).send('OK');
 });
 
-// Diagnostic probe endpoint
+// Diagnostic probe endpoint (Strictly Admin-Gated — 404 to non-admins to prevent Deepgram DoS & key probing)
+const DIAGNOSTIC_ADMIN_EMAILS = (process.env.ADMIN_EMAILS || 'reddygarigsr@gmail.com')
+  .split(',')
+  .map(e => e.trim().toLowerCase())
+  .filter(Boolean);
+
 app.get('/api/diagnostic', async (req, res) => {
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const token = bearerToken || req.cookies?.auth_token;
+  const refreshToken = req.headers['x-refresh-token'] || req.cookies?.refresh_token;
+  const authData = (token || refreshToken) ? await getAuthenticatedUser(token, refreshToken) : null;
+  const email = (authData?.user?.email || '').toLowerCase();
+  const isAdmin = Boolean(
+    authData?.user &&
+    (DIAGNOSTIC_ADMIN_EMAILS.includes(email) || authData.user.user_metadata?.role === 'admin')
+  );
+  if (!isAdmin) {
+    return res.status(404).send('Not Found');
+  }
+
   const dgKey = process.env.DEEPGRAM_API_KEY || '';
   const groqKey = process.env.GROQ_API_KEY || '';
   let dgStatus = 'untested';
@@ -570,9 +617,8 @@ app.get('/api/diagnostic', async (req, res) => {
   }
 
   res.json({
-    dgKeyLength: dgKey.length,
-    dgKeyPrefix: dgKey ? (dgKey.slice(0, 4) + '...') : 'missing',
-    groqKeyLength: groqKey.length,
+    deepgramConfigured: Boolean(dgKey),
+    groqConfigured: Boolean(groqKey),
     dgStatus,
     dgError,
     activeRooms: liveRooms.size
@@ -4998,7 +5044,8 @@ const DODO_PRODUCTS = {
 };
 
 const processedDodoWebhookIds = new Set();
-const dodoCreditInFlightLocks = new Map();
+// Share the single per-user billing mutex across Dodo credits, refunds/disputes, and batch minute flushes
+const dodoCreditInFlightLocks = userBillingInFlightLocks;
 const completedDodoCreditKeys = new Set();
 const DODO_ID_SAFE_REGEX = /^[A-Za-z0-9_-]{3,128}$/;
 
@@ -6009,120 +6056,122 @@ app.post('/api/dodo/webhook', async (req, res) => {
           }
 
           if (subUserId && isValidUuid(subUserId)) {
-            // Persistent refund/dispute idempotency guard across server restarts
-            // Deduplicating on dispute_id across dispute.opened + dispute.lost guarantees a single deduction per chargeback
-            const reversalDedupKeys = [eventData.dispute_id, eventData.refund_id, webhookId].filter(Boolean);
-            let reversalAlreadyProcessed = false;
-            if (reversalDedupKeys.length > 0) {
-              try {
-                const { data: existingReversalTx } = await supabase
-                  .from('credit_transactions')
-                  .select('id, session_id')
-                  .eq('user_id', subUserId)
-                  .in('transaction_type', ['subscription_refund', 'subscription_dispute'])
-                  .in('session_id', reversalDedupKeys)
-                  .limit(1)
-                  .maybeSingle();
-                if (existingReversalTx) {
-                  reversalAlreadyProcessed = true;
-                  console.log(`[Dodo Webhook ${eventType} Idempotent] Reversal ${existingReversalTx.session_id} already deducted for user ${subUserId}.`);
-                }
-              } catch (refCheckErr) {}
-            }
-
-            if (!reversalAlreadyProcessed) {
-              const { data: currentSub, error: subReadErr } = await supabase
-                .from('user_subscriptions')
-                .select('*')
-                .eq('user_id', subUserId)
-                .maybeSingle();
-              if (subReadErr) throw new Error(`Supabase subscription read failed: ${subReadErr.message}`);
-
-              const refundCalc = computeDodoRefundDeduction({
-                currentSub,
-                planTier,
-                metadata,
-                refundAmountCents: eventData.amount,
-                originalTotalAmountCents: originalTotalAmount,
-                paymentId: eventData.payment_id || null
-              });
-
-              const {
-                prevBalance,
-                minutesToDeduct,
-                deductInterview,
-                deductRecruiter,
-                finalBalance,
-                finalInterview,
-                finalRecruiter,
-                remainingTier,
-                newTotalGranted
-              } = refundCalc;
-
-              const updatedData = {
-                plan_tier: remainingTier,
-                minutes_balance: finalBalance,
-                minutes_interview: finalInterview,
-                minutes_recruiter: finalRecruiter,
-                total_minutes_granted: newTotalGranted,
-                updated_at: new Date().toISOString()
-              };
-              if (remainingTier === 'free') {
-                updatedData.dodo_subscription_id = null;
-                updatedData.dodo_payment_id = null;
-                updatedData.stripe_subscription_id = null;
-              } else if (refundCalc.isFullRefund && eventData.payment_id && currentSub?.dodo_payment_id === eventData.payment_id) {
-                // Never leave dodo_payment_id pointing at a fully refunded/disputed top-up while earlier paid passes remain active
-                updatedData.dodo_payment_id = null;
-                if (currentSub.dodo_subscription_id === eventData.payment_id) {
-                  updatedData.dodo_subscription_id = null;
-                }
-                if (currentSub.stripe_subscription_id === eventData.payment_id) {
-                  updatedData.stripe_subscription_id = null;
-                }
+            await withUserBillingLock(subUserId, async () => {
+              // Persistent refund/dispute idempotency guard across server restarts
+              // Deduplicating on dispute_id across dispute.opened + dispute.lost guarantees a single deduction per chargeback
+              const reversalDedupKeys = [eventData.dispute_id, eventData.refund_id, webhookId].filter(Boolean);
+              let reversalAlreadyProcessed = false;
+              if (reversalDedupKeys.length > 0) {
+                try {
+                  const { data: existingReversalTx } = await supabase
+                    .from('credit_transactions')
+                    .select('id, session_id')
+                    .eq('user_id', subUserId)
+                    .in('transaction_type', ['subscription_refund', 'subscription_dispute'])
+                    .in('session_id', reversalDedupKeys)
+                    .limit(1)
+                    .maybeSingle();
+                  if (existingReversalTx) {
+                    reversalAlreadyProcessed = true;
+                    console.log(`[Dodo Webhook ${eventType} Idempotent] Reversal ${existingReversalTx.session_id} already deducted for user ${subUserId}.`);
+                  }
+                } catch (refCheckErr) {}
               }
 
-              const { error: subUpdateErr } = await supabase
-                .from('user_subscriptions')
-                .update(updatedData)
-                .eq('user_id', subUserId);
-              if (subUpdateErr) throw new Error(`Supabase subscription update failed: ${subUpdateErr.message}`);
+              if (!reversalAlreadyProcessed) {
+                const { data: currentSub, error: subReadErr } = await supabase
+                  .from('user_subscriptions')
+                  .select('*')
+                  .eq('user_id', subUserId)
+                  .maybeSingle();
+                if (subReadErr) throw new Error(`Supabase subscription read failed: ${subReadErr.message}`);
 
-              pendingSubscriptionUpdates.delete(subUserId);
-              const updatedSubSnap = { ...(currentSub || {}), ...updatedData };
-              userSubscriptionCache.set(subUserId, {
-                sub: updatedSubSnap,
-                timestamp: Date.now()
-              });
-              notifyClusterSubscriptionUpdated(subUserId, updatedSubSnap);
-
-              const txType = isDisputeEvent ? 'subscription_dispute' : 'subscription_refund';
-              const txSessionId = (isDisputeEvent ? eventData.dispute_id : eventData.refund_id) ||
-                webhookId || eventData.payment_id || `${isDisputeEvent ? 'dispute' : 'refund'}_${Date.now()}`;
-              const txLabel = isDisputeEvent ? `Chargeback (${eventType})` : 'Refund processed';
-
-              try {
-                await supabase.from('credit_transactions').insert({
-                  user_id: subUserId,
-                  amount_minutes: -minutesToDeduct,
-                  balance_after: finalBalance,
-                  transaction_type: txType,
-                  session_id: txSessionId,
-                  description: `${txLabel}: ${minutesToDeduct}m deducted (${deductInterview}m interview, ${deductRecruiter}m recruiter; Plan: ${remainingTier})`
+                const refundCalc = computeDodoRefundDeduction({
+                  currentSub,
+                  planTier,
+                  metadata,
+                  refundAmountCents: eventData.amount,
+                  originalTotalAmountCents: originalTotalAmount,
+                  paymentId: eventData.payment_id || null
                 });
-              } catch (tErr) {}
 
-              posthog.capture(subUserId, isDisputeEvent ? 'chargeback_processed' : 'refund_processed', {
-                event_type: eventType,
-                minutes_deducted: minutesToDeduct,
-                interview_deducted: deductInterview,
-                recruiter_deducted: deductRecruiter,
-                remaining_balance: finalBalance,
-                remaining_tier: remainingTier
-              });
+                const {
+                  prevBalance,
+                  minutesToDeduct,
+                  deductInterview,
+                  deductRecruiter,
+                  finalBalance,
+                  finalInterview,
+                  finalRecruiter,
+                  remainingTier,
+                  newTotalGranted
+                } = refundCalc;
 
-              console.log(`[Dodo Webhook ${eventType}] Deducted ${minutesToDeduct}m (${deductInterview}i + ${deductRecruiter}r) from user ${subUserId} (Balance: ${prevBalance}m -> ${finalBalance}m [${finalInterview}i + ${finalRecruiter}r], Plan: ${remainingTier})`);
-            }
+                const updatedData = {
+                  plan_tier: remainingTier,
+                  minutes_balance: finalBalance,
+                  minutes_interview: finalInterview,
+                  minutes_recruiter: finalRecruiter,
+                  total_minutes_granted: newTotalGranted,
+                  updated_at: new Date().toISOString()
+                };
+                if (remainingTier === 'free') {
+                  updatedData.dodo_subscription_id = null;
+                  updatedData.dodo_payment_id = null;
+                  updatedData.stripe_subscription_id = null;
+                } else if (refundCalc.isFullRefund && eventData.payment_id && currentSub?.dodo_payment_id === eventData.payment_id) {
+                  // Never leave dodo_payment_id pointing at a fully refunded/disputed top-up while earlier paid passes remain active
+                  updatedData.dodo_payment_id = null;
+                  if (currentSub.dodo_subscription_id === eventData.payment_id) {
+                    updatedData.dodo_subscription_id = null;
+                  }
+                  if (currentSub.stripe_subscription_id === eventData.payment_id) {
+                    updatedData.stripe_subscription_id = null;
+                  }
+                }
+
+                const { error: subUpdateErr } = await supabase
+                  .from('user_subscriptions')
+                  .update(updatedData)
+                  .eq('user_id', subUserId);
+                if (subUpdateErr) throw new Error(`Supabase subscription update failed: ${subUpdateErr.message}`);
+
+                pendingSubscriptionUpdates.delete(subUserId);
+                const updatedSubSnap = { ...(currentSub || {}), ...updatedData };
+                userSubscriptionCache.set(subUserId, {
+                  sub: updatedSubSnap,
+                  timestamp: Date.now()
+                });
+                notifyClusterSubscriptionUpdated(subUserId, updatedSubSnap);
+
+                const txType = isDisputeEvent ? 'subscription_dispute' : 'subscription_refund';
+                const txSessionId = (isDisputeEvent ? eventData.dispute_id : eventData.refund_id) ||
+                  webhookId || eventData.payment_id || `${isDisputeEvent ? 'dispute' : 'refund'}_${Date.now()}`;
+                const txLabel = isDisputeEvent ? `Chargeback (${eventType})` : 'Refund processed';
+
+                try {
+                  await supabase.from('credit_transactions').insert({
+                    user_id: subUserId,
+                    amount_minutes: -minutesToDeduct,
+                    balance_after: finalBalance,
+                    transaction_type: txType,
+                    session_id: txSessionId,
+                    description: `${txLabel}: ${minutesToDeduct}m deducted (${deductInterview}m interview, ${deductRecruiter}m recruiter; Plan: ${remainingTier})`
+                  });
+                } catch (tErr) {}
+
+                posthog.capture(subUserId, isDisputeEvent ? 'chargeback_processed' : 'refund_processed', {
+                  event_type: eventType,
+                  minutes_deducted: minutesToDeduct,
+                  interview_deducted: deductInterview,
+                  recruiter_deducted: deductRecruiter,
+                  remaining_balance: finalBalance,
+                  remaining_tier: remainingTier
+                });
+
+                console.log(`[Dodo Webhook ${eventType}] Deducted ${minutesToDeduct}m (${deductInterview}i + ${deductRecruiter}r) from user ${subUserId} (Balance: ${prevBalance}m -> ${finalBalance}m [${finalInterview}i + ${finalRecruiter}r], Plan: ${remainingTier})`);
+              }
+            });
           } else {
             console.warn(`[Dodo Webhook ${eventType}] Could not resolve user_id: email=${targetEmail}`);
           }
@@ -6593,8 +6642,118 @@ app.get('/api/telecom/config', async (req, res) => {
   });
 });
 
+// ============================================================================
+// Twilio Webhook X-Twilio-Signature Verification & Signed Media Stream Tokens
+// ============================================================================
+function computeTwilioSignature(authToken, fullUrl, params = {}) {
+  let payload = String(fullUrl || '');
+  if (params && typeof params === 'object' && !Array.isArray(params)) {
+    const sortedKeys = Object.keys(params).sort();
+    for (const key of sortedKeys) {
+      const val = params[key];
+      payload += key + (val === undefined || val === null ? '' : String(val));
+    }
+  }
+  return crypto.createHmac('sha1', authToken).update(payload, 'utf8').digest('base64');
+}
+
+function verifyTwilioWebhookSignature(req, authTokenOverride = null) {
+  const token = (authTokenOverride !== null ? authTokenOverride : (process.env.TWILIO_AUTH_TOKEN || TWILIO_AUTH || '')).trim();
+  if (!token) {
+    // Allow unsigned requests ONLY in isolated test mode when TWILIO_AUTH_TOKEN is intentionally unset
+    return Boolean(isTestEnv);
+  }
+  const providedSig = String(req.headers?.['x-twilio-signature'] || '').trim();
+  if (!providedSig) return false;
+
+  const host = (req.headers?.['x-forwarded-host'] || req.get?.('host') || req.headers?.host || '').split(',')[0].trim();
+  const originalUrl = req.originalUrl || req.url || '';
+  const candidateUrls = new Set();
+  if (host) {
+    const primaryOrigin = getPublicBaseOrigin(req);
+    candidateUrls.add(`${primaryOrigin}${originalUrl}`);
+    candidateUrls.add(`https://${host}${originalUrl}`);
+  }
+
+  const providedBuf = Buffer.from(providedSig, 'utf8');
+  for (const candidateUrl of candidateUrls) {
+    const expected = computeTwilioSignature(token, candidateUrl, req.body || {});
+    const expectedBuf = Buffer.from(expected, 'utf8');
+    if (providedBuf.length === expectedBuf.length && crypto.timingSafeEqual(providedBuf, expectedBuf)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function requireTwilioWebhookSignature(req, res, next) {
+  if (!verifyTwilioWebhookSignature(req)) {
+    console.warn(`[Twilio Signature Blocked] Rejected forged/unsigned request to ${req.path}`);
+    return res.status(403).type('text/plain').send('Forbidden: Invalid Twilio signature');
+  }
+  return next();
+}
+
+function getTelecomStreamSigningSecret() {
+  return (process.env.TWILIO_AUTH_TOKEN || TWILIO_AUTH || process.env.SUPABASE_SECRET_KEY || supabaseKey || '').trim();
+}
+
+function createTelecomStreamToken(roomId, ttlMs = 15 * 60 * 1000) {
+  const secret = getTelecomStreamSigningSecret();
+  if (!secret) return '';
+  const exp = Date.now() + ttlMs;
+  const cleanRoom = String(roomId || 'main_room').trim();
+  const sig = crypto.createHmac('sha256', secret).update(`${cleanRoom}:${exp}`).digest('base64url');
+  return `${exp}.${sig}`;
+}
+
+function verifyTelecomStreamToken(token, roomId, nowMs = Date.now()) {
+  const secret = getTelecomStreamSigningSecret();
+  if (!secret) return Boolean(isTestEnv);
+  if (!token || typeof token !== 'string' || !token.includes('.')) return false;
+  const [expStr, providedSig] = token.split('.');
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || exp < nowMs || !providedSig) return false;
+  const cleanRoom = String(roomId || 'main_room').trim();
+  const expectedSig = crypto.createHmac('sha256', secret).update(`${cleanRoom}:${exp}`).digest('base64url');
+  const a = Buffer.from(providedSig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+async function verifyTelecomActionAccess(req, targetRoomId, callData = null) {
+  const authHeader = req.headers?.authorization;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const token = bearerToken || req.cookies?.auth_token;
+  const refreshToken = req.headers?.['x-refresh-token'] || req.cookies?.refresh_token;
+
+  if (isTestEnv && !token && !refreshToken) {
+    return { ok: true, user: null };
+  }
+
+  const authData = (token || refreshToken) ? await getAuthenticatedUser(token, refreshToken) : null;
+  if (!authData || !authData.user) {
+    return { ok: false, status: 401, error: 'Authentication required for telecom actions' };
+  }
+  const uid = authData.user.id;
+  const myUserRoom = getAccountRoomId(uid, 'user');
+  const myRecruiterRoom = getAccountRoomId(uid, 'recruiter');
+  if (
+    targetRoomId &&
+    (targetRoomId.startsWith('user_') || targetRoomId.startsWith('recruiter_')) &&
+    targetRoomId !== myUserRoom &&
+    targetRoomId !== myRecruiterRoom
+  ) {
+    return { ok: false, status: 403, error: 'Access Denied: You do not own this private telecom room' };
+  }
+  if (callData && callData.userId && callData.userId !== uid) {
+    return { ok: false, status: 403, error: 'Access Denied: This call belongs to another account' };
+  }
+  return { ok: true, user: authData.user };
+}
+
 // Twilio Incoming Call Webhook (Ringing Stage - Waits for candidate to click Answer Call button)
-app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) => {
+app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], requireTwilioWebhookSignature, async (req, res) => {
   const webhookStartMs = Date.now();
   try {
     const from = req.body?.From || 'Recruiter Call';
@@ -6736,7 +6895,7 @@ app.post(['/api/twilio/voice', '/api/telecom/twilio/voice'], async (req, res) =>
 });
 
 // Twilio Status Callback
-app.post(['/api/twilio/status', '/api/telecom/twilio/status'], (req, res) => {
+app.post(['/api/twilio/status', '/api/telecom/twilio/status'], requireTwilioWebhookSignature, (req, res) => {
   const callSid = req.body?.CallSid;
   const callStatus = req.body?.CallStatus;
   const callDuration = parseInt(req.body?.CallDuration, 10) || 0;
@@ -6790,11 +6949,15 @@ app.post('/api/telecom/answer', async (req, res) => {
   if (!callControlId) return res.status(400).json({ error: 'callControlId is required' });
 
   const callData = activeTelecomCalls.get(callControlId);
+  const targetRoomId = (roomId && roomId !== 'main_room') ? roomId.trim() : (callData?.roomId || 'main_room');
+  const access = await verifyTelecomActionAccess(req, targetRoomId, callData);
+  if (!access.ok) {
+    return res.status(access.status).json({ error: access.error });
+  }
   if (callData && callData.ringTimeoutTimer) {
     clearTimeout(callData.ringTimeoutTimer);
     callData.ringTimeoutTimer = null;
   }
-  const targetRoomId = (roomId && roomId !== 'main_room') ? roomId.trim() : (callData?.roomId || 'main_room');
   if (callData) {
     callData.roomId = targetRoomId;
     callData.status = 'answered';
@@ -6809,12 +6972,14 @@ app.post('/api/telecom/answer', async (req, res) => {
 
   const host = req.headers.host || process.env.RENDER_EXTERNAL_HOSTNAME || 'planck-ai.onrender.com';
   const streamUrl = (process.env.PUBLIC_WS_URL || `wss://${host}`) + `/telecom-stream`;
+  const streamToken = createTelecomStreamToken(targetRoomId);
+  const streamTokenParam = streamToken ? `\n      <Parameter name="streamToken" value="${streamToken}" />` : '';
   const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect>
     <Stream url="${streamUrl}" track="inbound_track">
       <Parameter name="callSid" value="${callControlId}" />
-      <Parameter name="roomId" value="${targetRoomId}" />
+      <Parameter name="roomId" value="${targetRoomId}" />${streamTokenParam}
     </Stream>
   </Connect>
 </Response>`;
@@ -6879,7 +7044,7 @@ app.post('/api/telecom/answer', async (req, res) => {
 app.post('/api/telecom/hangup', async (req, res) => {
   let { callControlId, roomId } = req.body;
 
-  // If no explicit callControlId provided, match active call in room
+  // If no explicit callControlId provided, match active call strictly within caller's room (never another user's call!)
   if (!callControlId && roomId) {
     for (const [id, call] of activeTelecomCalls.entries()) {
       if (call.roomId === roomId) {
@@ -6889,12 +7054,12 @@ app.post('/api/telecom/hangup', async (req, res) => {
     }
   }
 
-  // Fallback to latest active telecom call
-  if (!callControlId && activeTelecomCalls.size > 0) {
-    callControlId = activeTelecomCalls.keys().next().value;
-  }
-
   const callData = callControlId ? activeTelecomCalls.get(callControlId) : null;
+  const targetRoomCheck = callData?.roomId || roomId || '';
+  const access = await verifyTelecomActionAccess(req, targetRoomCheck, callData);
+  if (!access.ok) {
+    return res.status(access.status).json({ error: access.error });
+  }
   if (callData && callData.ringTimeoutTimer) {
     clearTimeout(callData.ringTimeoutTimer);
     callData.ringTimeoutTimer = null;
@@ -6958,10 +7123,12 @@ app.post('/api/telecom/hangup', async (req, res) => {
 });
 
 // Twilio Bridge TwiML (Candidate picks up phone -> Connects to Recruiter while streaming audio to Planck)
-app.post(['/api/twilio/bridge-twiml', '/api/telecom/twilio/bridge-twiml'], (req, res) => {
+app.post(['/api/twilio/bridge-twiml', '/api/telecom/twilio/bridge-twiml'], requireTwilioWebhookSignature, (req, res) => {
   const recruiterPhone = (req.query.recruiter || req.body?.recruiter || '').trim();
   const targetRoomId = (req.query.roomId || req.body?.roomId || 'main_room').trim();
   const streamWsUrl = (process.env.PUBLIC_WS_URL || 'wss://planck-ai.onrender.com') + '/telecom-stream';
+  const streamToken = createTelecomStreamToken(targetRoomId);
+  const streamTokenParam = streamToken ? `\n      <Parameter name="streamToken" value="${streamToken}" />` : '';
 
   // Strict Domestic US Phone Validation on Bridge Destination (Blocks Toll Fraud)
   const normalizedRecruiter = validateAndNormalizeUSPhone(recruiterPhone);
@@ -6982,7 +7149,7 @@ app.post(['/api/twilio/bridge-twiml', '/api/telecom/twilio/bridge-twiml'], (req,
   <Say voice="Polly.Joanna-Neural">Connecting you to the recruiter now.</Say>
   <Start>
     <Stream url="${streamWsUrl}">
-      <Parameter name="roomId" value="${targetRoomId}" />
+      <Parameter name="roomId" value="${targetRoomId}" />${streamTokenParam}
     </Stream>
   </Start>
   <Dial callerId="${TWILIO_MASTER_DID}" timeout="35">
@@ -7117,10 +7284,15 @@ app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
 app.post('/api/telecom/simulate', async (req, res) => {
   const { roomId } = req.body;
   const targetRoomId = (roomId || 'main_room').trim();
+  const access = await verifyTelecomActionAccess(req, targetRoomId, null);
+  if (!access.ok) {
+    return res.status(access.status).json({ error: access.error });
+  }
   const demoCallId = 'demo_' + Date.now();
 
   activeTelecomCalls.set(demoCallId, {
     callControlId: demoCallId,
+    userId: access.user?.id || null,
     from: '+1 (415) 555-0199',
     callerName: 'Amazon Technical Recruiter',
     to: '+1 (408) 555-0123',
@@ -7792,6 +7964,18 @@ telecomWss.on('connection', (ws, req) => {
     }
   }
 
+  const telecomStreamAuthRequired = Boolean(!isTestEnv && getTelecomStreamSigningSecret());
+  let isTelecomStreamAuthenticated = !telecomStreamAuthRequired;
+  const unauthenticatedStartTimer = telecomStreamAuthRequired
+    ? setTimeout(() => {
+        if (!isTelecomStreamAuthenticated && ws.readyState === WebSocket.OPEN) {
+          console.warn(`[Telecom Stream Blocked] Closed unauthenticated socket (no valid Twilio start token within 5s)`);
+          try { ws.close(4001, 'Unauthorized telecom stream'); } catch (e) {}
+        }
+      }, 5000)
+    : null;
+  if (unauthenticatedStartTimer && unauthenticatedStartTimer.unref) unauthenticatedStartTimer.unref();
+
   ws.on('message', (msg) => {
     try {
       const data = JSON.parse(msg.toString());
@@ -7805,6 +7989,17 @@ telecomWss.on('connection', (ws, req) => {
           if (data.start.customParameters?.callSid) callControlId = data.start.customParameters.callSid;
           if (data.start.customParameters?.roomId) roomId = data.start.customParameters.roomId.trim();
         }
+        const incomingStreamToken = data.start?.customParameters?.streamToken || '';
+        if (telecomStreamAuthRequired || incomingStreamToken) {
+          if (!verifyTelecomStreamToken(incomingStreamToken, roomId)) {
+            console.warn(`[Telecom Stream Blocked] Invalid or expired streamToken for room "${roomId}" (CallSid=${callControlId})`);
+            if (unauthenticatedStartTimer) clearTimeout(unauthenticatedStartTimer);
+            try { ws.close(4001, 'Unauthorized telecom stream'); } catch (e) {}
+            return;
+          }
+          isTelecomStreamAuthenticated = true;
+        }
+        if (unauthenticatedStartTimer) clearTimeout(unauthenticatedStartTimer);
         if (prevCallId && prevCallId !== callControlId) {
           activeCallMeters.delete(prevCallId);
         }
@@ -8072,6 +8267,7 @@ telecomWss.on('connection', (ws, req) => {
           }, 1000);
         })();
       } else if (data.event === 'media' && data.media && data.media.payload) {
+        if (!isTelecomStreamAuthenticated) return;
         // Base64 mulaw payload from Twilio media stream
         const audioBuffer = Buffer.from(data.media.payload, 'base64');
         if (!dgConnection && !telecomDgIsConnecting && !hasCallCleanedUp) {
@@ -11202,6 +11398,11 @@ module.exports = {
   supabase,
   getEphemeralSupabaseAuthClient,
   isValidUuid,
+  computeTwilioSignature,
+  verifyTwilioWebhookSignature,
+  createTelecomStreamToken,
+  verifyTelecomStreamToken,
+  withUserBillingLock,
   sanitizeAuthRedirectPath,
   generatePkcePair,
   isGoogleUserRequiringPhoneTrialGate,
