@@ -827,7 +827,7 @@
       authContainer.innerHTML = `
         <div class="flex items-center gap-1.5 sm:gap-2">
           ${pricingBtnHtml}
-          <button onclick="window.PlanckAuth.openAuthModal('signin')" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-95 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition shrink-0 cursor-pointer">
+          <button onclick="window.PlanckAuth.openAuthModal('signin')" class="bg-white hover:bg-zinc-200 active:scale-95 text-zinc-950 font-bold px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow-md transition shrink-0 cursor-pointer">
             <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
             <span>Sign In</span>
           </button>
@@ -1440,7 +1440,7 @@
             <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('starter')" id="modalPlanTab_starter" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
               Starter
             </button>
-            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('pro')" id="modalPlanTab_pro" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow">
+            <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('pro')" id="modalPlanTab_pro" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all bg-white text-zinc-950 shadow">
               Pro
             </button>
             <button type="button" onclick="window.PlanckAuth.switchModalMobilePlan('elite')" id="modalPlanTab_elite" class="flex-1 py-1.5 px-2 text-center rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
@@ -1491,7 +1491,7 @@
               </div>
             </div>
 
-            <button id="pricingBtn_starter" onclick="window.PlanckAuth.upgradePlan('starter')" class="mt-6 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs transition shadow cursor-pointer flex items-center justify-center gap-1.5">
+            <button id="pricingBtn_starter" onclick="window.PlanckAuth.upgradePlan('starter')" class="mt-6 w-full py-2.5 px-4 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-bold text-xs transition shadow cursor-pointer flex items-center justify-center gap-1.5">
               <span>Choose Starter ($19.99)</span>
               <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
             </button>
@@ -1499,7 +1499,7 @@
 
           <!-- TIER 2: PRO PASS (MOST POPULAR) -->
           <div id="modalCard_pro" class="flex bg-gradient-to-b from-indigo-950/60 to-slate-900/90 border-2 border-indigo-500 shadow-xl shadow-indigo-600/20 rounded-2xl p-5 flex-col justify-between relative transform md:-translate-y-1 transition">
-            <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[10px] font-black uppercase tracking-wider px-3 py-0.5 rounded-full shadow-md whitespace-nowrap">
+            <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-white text-zinc-950 text-[10px] font-black uppercase tracking-wider px-3 py-0.5 rounded-full shadow-md whitespace-nowrap">
               Most Popular &bull; One-Time
             </div>
 
@@ -1544,7 +1544,7 @@
               </div>
             </div>
 
-            <button id="pricingBtn_pro" onclick="window.PlanckAuth.upgradePlan('pro')" class="mt-6 w-full py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold text-xs transition shadow-lg shadow-emerald-600/30 cursor-pointer flex items-center justify-center gap-1.5 active:scale-95">
+            <button id="pricingBtn_pro" onclick="window.PlanckAuth.upgradePlan('pro')" class="mt-6 w-full py-3 px-4 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-extrabold text-xs transition shadow-lg cursor-pointer flex items-center justify-center gap-1.5 active:scale-95">
               <span>Get Pro Pass ($29.99)</span>
               <i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>
             </button>
@@ -1593,7 +1593,7 @@
               </div>
             </div>
 
-            <button id="pricingBtn_elite" onclick="window.PlanckAuth.upgradePlan('elite')" class="mt-6 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs transition shadow cursor-pointer flex items-center justify-center gap-1.5">
+            <button id="pricingBtn_elite" onclick="window.PlanckAuth.upgradePlan('elite')" class="mt-6 w-full py-2.5 px-4 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-bold text-xs transition shadow cursor-pointer flex items-center justify-center gap-1.5">
               <span>Choose Elite ($39.99)</span>
               <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
             </button>
@@ -1660,28 +1660,28 @@
 
     if (isFree) {
       if (mStarter) mStarter.innerHTML = `<span>Get Starter Pass ($19.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
-      if (mPro) mPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (mPro) mPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
       if (mElite) mElite.innerHTML = `<span>Get Elite Pass ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
 
       if (lStarter) lStarter.innerHTML = `<span>Get Starter Pass ($19.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
-      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
       if (lElite) lElite.innerHTML = `<span>Get Elite Pass ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
     } else if (rawTier === 'starter') {
       if (mStarter) mStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (mPro) mPro.innerHTML = `<span>Top Up Pro: +240m / +30m ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (mPro) mPro.innerHTML = `<span>Top Up Pro: +240m / +30m ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
       if (mElite) mElite.innerHTML = `<span>Top Up Elite: +360m / +60m ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
 
       if (lStarter) lStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (lPro) lPro.innerHTML = `<span>Get Pro Pass ($29.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
       if (lElite) lElite.innerHTML = `<span>Get Elite Pass ($39.99)</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
     } else if (rawTier === 'pro') {
       if (mStarter) mStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
       if (mPro) mPro.innerHTML = `<span>Top Up +240m Live / +30m Phone ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (mElite) mElite.innerHTML = `<span>Top Up Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (mElite) mElite.innerHTML = `<span>Top Up Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
 
       if (lStarter) lStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
       if (lPro) lPro.innerHTML = `<span>Top Up Pro ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
-      if (lElite) lElite.innerHTML = `<span>Top Up Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-white"></i>`;
+      if (lElite) lElite.innerHTML = `<span>Top Up Elite ($39.99)</span><i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>`;
     } else if (rawTier === 'elite') {
       if (mStarter) mStarter.innerHTML = `<span>Top Up +120m Live ($19.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;
       if (mPro) mPro.innerHTML = `<span>Top Up Pro ($29.99)</span><i data-lucide="plus" class="w-3.5 h-3.5"></i>`;

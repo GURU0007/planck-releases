@@ -44,7 +44,7 @@
   <!-- Persistent Past Questions Archive & Downloader -->
   <script defer src="/qa_history.js?v=1.0"></script>
   <!-- Planck Auth & Subscription Manager -->
-  <script src="/auth.js?v=7.0"></script>
+  <script src="/auth.js?v=7.1"></script>
   <!-- Mobile Pull-To-Refresh -->
   <script src="/pull_to_refresh.js"></script>
 
@@ -80,14 +80,18 @@
     .bg-slate-800, [class*="bg-slate-800/"] {
       background-color: #141417 !important;
     }
-    /* Unified Deep Emerald -> Teal Primary Action Buttons */
+    /* Unified Crisp Pure White Primary Action Buttons on Pure #000000 Black */
     :is(button, a):is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-purple-700, .bg-emerald-600, .bg-emerald-500, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-cyan-600) {
-      background: linear-gradient(135deg, #059669 0%, #0d9488 100%) !important;
-      color: #ffffff !important;
-      border-color: rgba(52, 211, 153, 0.35) !important;
+      background: #ffffff !important;
+      background-image: none !important;
+      color: #09090b !important;
+      border-color: rgba(255, 255, 255, 0.9) !important;
+    }
+    :is(button, a):is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-purple-700, .bg-emerald-600, .bg-emerald-500, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-cyan-600) :is(span, svg, i) {
+      color: #09090b !important;
     }
     :is(button, a):is(.bg-indigo-600, .bg-indigo-500, .bg-purple-600, .bg-purple-700, .bg-emerald-600, .bg-emerald-500, [class*="bg-gradient-to-"].from-indigo-600, [class*="bg-gradient-to-"].from-emerald-500, [class*="bg-gradient-to-"].from-emerald-600, [class*="bg-gradient-to-"].from-cyan-600):hover {
-      background: linear-gradient(135deg, #047857 0%, #0f766e 100%) !important;
+      background: #e4e4e7 !important;
     }
     ::-webkit-scrollbar {
       width: 6px;
