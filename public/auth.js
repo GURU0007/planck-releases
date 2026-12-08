@@ -134,18 +134,7 @@
         changed = true;
       }
 
-      const handoffAuthToken = hashAuthToken || queryAuthToken;
-      const handoffRefreshToken = hashRefreshToken || queryRefreshToken;
-
-      if (handoffAuthToken) {
-        localStorage.setItem('planck_auth_token', handoffAuthToken);
-        document.cookie = `auth_token=${encodeURIComponent(handoffAuthToken)}; path=/; max-age=31536000; SameSite=Lax`;
-      }
-      if (handoffRefreshToken) {
-        localStorage.setItem('planck_refresh_token', handoffRefreshToken);
-        document.cookie = `refresh_token=${encodeURIComponent(handoffRefreshToken)}; path=/; max-age=31536000; SameSite=Lax`;
-      }
-
+      // Scrub any legacy tokens from URL fragment/query without storing them in JS-readable storage
       if (changed) {
         const cleanSearch = currentUrl.searchParams.toString() ? `?${currentUrl.searchParams.toString()}` : '';
         const cleanUrl = `${currentUrl.pathname}${cleanSearch}${cleanHash}`;
@@ -157,14 +146,11 @@
   }
 
   // -------------------------------------------------------------------------
-  // Zero-Bloat JWT Guard: Purge legacy oversized tokens (>4KB) that trigger HTTP 431 on Cloudflare/Render
+  // HttpOnly Cookie Migration: Purge any legacy JWT / refresh tokens from localStorage
   // -------------------------------------------------------------------------
   try {
-    const legacyToken = localStorage.getItem('planck_auth_token');
-    if (legacyToken && legacyToken.length > 4000) {
-      console.warn('[PlanckAuth] Purged oversized legacy token (' + legacyToken.length + ' bytes) from localStorage');
-      localStorage.removeItem('planck_auth_token');
-    }
+    localStorage.removeItem('planck_auth_token');
+    localStorage.removeItem('planck_refresh_token');
   } catch (e) {}
 
   function escapeHtml(str) {
@@ -268,24 +254,9 @@
     }
     const forceSync = Boolean(opts && opts.forceSync);
     try {
-      let storedToken = localStorage.getItem('planck_auth_token') || '';
-      const storedRefreshToken = localStorage.getItem('planck_refresh_token') || '';
-      if (storedToken && storedToken.length > 4000) {
-        console.warn('[PlanckAuth] Clearing oversized legacy auth token (' + storedToken.length + ' bytes)');
-        localStorage.removeItem('planck_auth_token');
-        storedToken = '';
-      }
-      const headers = { 'Accept': 'application/json' };
-      if (storedToken) {
-        headers['Authorization'] = `Bearer ${storedToken}`;
-      }
-      if (storedRefreshToken) {
-        headers['x-refresh-token'] = storedRefreshToken;
-      }
-
       const res = await fetch(`/api/auth/me?t=${Date.now()}`, {
         method: 'GET',
-        headers,
+        headers: { 'Accept': 'application/json' },
         cache: 'no-store',
         credentials: 'same-origin'
       });
@@ -300,14 +271,14 @@
       if (data.authenticated) {
         // Anti-Downgrade Circuit Breaker:
         // If client was previously on a verified paid plan (Pro/Elite with >20 mins)
-        // and server unexpectedly returns 'free' with exactly 20 mins and no createdAt, reject the downgrade!
+        // and server unexpectedly returns 'free' with exactly 20 mins and isPersisted === false, reject the downgrade!
         const prevSub = currentSubscription || getSubscription();
         const prevTier = (prevSub?.planTier || '').toLowerCase();
         const prevBal = prevSub?.minutesBalance || 0;
         const incomingTier = (data.subscription?.planTier || '').toLowerCase();
         const incomingBal = data.subscription?.minutesBalance || 0;
 
-        if (prevTier !== 'free' && prevBal > 20 && incomingTier === 'free' && incomingBal === 20 && !data.subscription?.createdAt) {
+        if (prevTier !== 'free' && prevBal > 20 && incomingTier === 'free' && incomingBal === 20 && data.subscription?.isPersisted === false) {
           console.warn('[PlanckAuth Protection] Blocked anomalous transient server downgrade from', prevTier, `${prevBal}m`, 'to free 20m');
           data.subscription = prevSub;
         }
@@ -332,12 +303,6 @@
 
         currentUser = data.user;
         currentSubscription = data.subscription;
-        if (data.token) {
-          localStorage.setItem('planck_auth_token', data.token);
-        }
-        if (data.refreshToken) {
-          localStorage.setItem('planck_refresh_token', data.refreshToken);
-        }
         if (data.user) {
           localStorage.setItem('planck_user', JSON.stringify(data.user));
           if (data.user.accountRoomId) {
@@ -361,39 +326,27 @@
           currentUser &&
           currentUser.id &&
           currentSubscription &&
-          (currentSubscription.planTier !== 'free' || currentSubscription.dodoCustomerId) &&
+          (currentSubscription.planTier !== 'free' || currentSubscription.hasPaymentProfile) &&
           shouldRunSubscriptionSync(forceSync)
         ) {
           markSubscriptionSynced();
-          const syncToken = localStorage.getItem('planck_auth_token') || storedToken || '';
-          const syncRefreshToken = localStorage.getItem('planck_refresh_token') || storedRefreshToken || '';
-          const syncHeaders = { 'Content-Type': 'application/json' };
-          if (syncToken) syncHeaders['Authorization'] = `Bearer ${syncToken}`;
-          if (syncRefreshToken) syncHeaders['x-refresh-token'] = syncRefreshToken;
-
           fetch('/api/subscription/sync', {
             method: 'POST',
-            headers: syncHeaders,
+            headers: { 'Content-Type': 'application/json' },
             credentials: 'same-origin',
-            body: JSON.stringify({ token: syncToken, refreshToken: syncRefreshToken })
+            body: JSON.stringify({})
           })
             .then(r => r.json())
             .then(syncData => {
               if (syncData.ok && syncData.reconciled && syncData.subscription) {
-                console.log('[PlanckAuth] Reconciled subscription on background sync:', syncData.subscription);
+                console.log('[PlanckAuth] Reconciled subscription on background sync');
                 const s = syncData.subscription;
                 currentSubscription = {
-                  planTier: s.plan_tier || s.planTier,
-                  minutesBalance: s.minutes_balance !== undefined ? s.minutes_balance : (s.minutesBalance || 0),
-                  minutesInterview: s.minutes_interview !== undefined ? s.minutes_interview : (s.minutesInterview || 0),
-                  minutesRecruiter: s.minutes_recruiter !== undefined ? s.minutes_recruiter : (s.minutesRecruiter || 0),
-                  totalMinutesGranted: s.total_minutes_granted || s.totalMinutesGranted || 0,
-                  expiresAt: s.expires_at || s.expiresAt,
-                  isActive: Boolean(s.is_active !== undefined ? s.is_active : s.isActive),
-                  dodoSubscriptionId: s.dodo_subscription_id || s.dodoSubscriptionId || null,
-                  dodoPaymentId: s.dodo_payment_id || s.dodoPaymentId || null
+                  ...s,
+                  userId: currentUser.id
                 };
                 localStorage.setItem(`planck_subscription_${currentUser.id}`, JSON.stringify(currentSubscription));
+                localStorage.setItem('planck_subscription', JSON.stringify(currentSubscription));
                 renderNavAuthUI(true);
               }
             })
@@ -404,35 +357,7 @@
         const gate = document.getElementById('liveAuthGateModal');
         if (gate) gate.classList.add('hidden');
       } else {
-        // If /api/auth/me returned unauthenticated, attempt active refresh via storedRefreshToken before logging out!
-        if (storedRefreshToken) {
-          try {
-            const refreshRes = await fetch('/api/auth/refresh', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'x-refresh-token': storedRefreshToken
-              },
-              credentials: 'same-origin',
-              body: JSON.stringify({ refreshToken: storedRefreshToken })
-            });
-            if (refreshRes.ok) {
-              const refreshData = await refreshRes.json();
-              if (refreshData.ok && refreshData.token) {
-                localStorage.setItem('planck_auth_token', refreshData.token);
-                if (refreshData.refreshToken) {
-                  localStorage.setItem('planck_refresh_token', refreshData.refreshToken);
-                }
-                return await _runCheckSession(opts);
-              }
-            }
-          } catch (refErr) {
-            console.warn('[Auth Active Refresh Error]:', refErr);
-            return { user: currentUser || getUser(), subscription: currentSubscription || getSubscription() };
-          }
-        }
-
-        // Only clear state if no refresh token exists or refresh explicitly failed
+        // Server /api/auth/me already attempted silent HttpOnly cookie refresh; clear local display cache on unauthenticated
         const oldUserId = currentUser?.id;
         currentUser = null;
         currentSubscription = null;
@@ -482,12 +407,6 @@
         if (k && k.startsWith('planck_subscription_')) localStorage.removeItem(k);
       }
     } catch (e) {}
-    if (data.token) {
-      localStorage.setItem('planck_auth_token', data.token);
-    }
-    if (data.refreshToken) {
-      localStorage.setItem('planck_refresh_token', data.refreshToken);
-    }
     if (data.user) {
       localStorage.setItem('planck_user', JSON.stringify(data.user));
     }
@@ -528,12 +447,6 @@
         if (k && k.startsWith('planck_subscription_')) localStorage.removeItem(k);
       }
     } catch (e) {}
-    if (data.token) {
-      localStorage.setItem('planck_auth_token', data.token);
-    }
-    if (data.refreshToken) {
-      localStorage.setItem('planck_refresh_token', data.refreshToken);
-    }
     if (data.user) {
       localStorage.setItem('planck_user', JSON.stringify(data.user));
     }
@@ -1407,8 +1320,6 @@
           throw new Error(data.error || 'Verification failed');
         }
 
-        if (data.token) localStorage.setItem('planck_auth_token', data.token);
-        if (data.refreshToken) localStorage.setItem('planck_refresh_token', data.refreshToken);
         if (data.user) localStorage.setItem('planck_user', JSON.stringify(data.user));
 
         resetOtpState();
@@ -2555,8 +2466,8 @@
     const canceledNotice = modal.querySelector('#subModalCanceledNotice');
     const canceledNoticeText = modal.querySelector('#subModalCanceledNoticeText');
 
-    // Only show legacy cancel button if a legacy recurring Dodo subscription ID (sub_*) exists
-    const isLegacyRecurringSub = !isFree && typeof s.dodoSubscriptionId === 'string' && s.dodoSubscriptionId.startsWith('sub_') && s.autoRenew !== false;
+    // Only show legacy cancel button if server flags an active legacy recurring subscription
+    const isLegacyRecurringSub = !isFree && Boolean(s.isLegacyRecurringSub);
     if (cancelContainer) {
       if (!isLegacyRecurringSub) {
         cancelContainer.classList.add('hidden');
@@ -2774,24 +2685,14 @@
     });
 
     try {
-      const storedToken = localStorage.getItem('planck_auth_token') || '';
-      const storedRefreshToken = localStorage.getItem('planck_refresh_token') || '';
-      const headers = {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      };
-      if (storedToken) headers['Authorization'] = `Bearer ${storedToken}`;
-      if (storedRefreshToken) headers['x-refresh-token'] = storedRefreshToken;
-
       const res = await fetch('/api/subscription/upgrade', {
         method: 'POST',
-        headers,
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
         credentials: 'same-origin',
-        body: JSON.stringify({
-          planId: planKey,
-          token: storedToken,
-          refreshToken: storedRefreshToken
-        })
+        body: JSON.stringify({ planId: planKey })
       });
 
       const data = await res.json();
@@ -2900,16 +2801,11 @@
   }
 
   function getToken() {
-    const token = localStorage.getItem('planck_auth_token') || '';
-    if (token && token.length > 4000) {
-      try { localStorage.removeItem('planck_auth_token'); } catch (e) {}
-      return '';
-    }
-    return token;
+    return '';
   }
 
   function getRefreshToken() {
-    return localStorage.getItem('planck_refresh_token') || '';
+    return '';
   }
 
   function getSubscription() {
@@ -3054,46 +2950,34 @@
 
         // Immediately verify checkout and credit account synchronously via backend
         try {
-          const storedToken = localStorage.getItem('planck_auth_token') || '';
-          const storedRefreshToken = localStorage.getItem('planck_refresh_token') || '';
-          const headers = {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          };
-          if (storedToken) headers['Authorization'] = `Bearer ${storedToken}`;
-          if (storedRefreshToken) headers['x-refresh-token'] = storedRefreshToken;
-
           const verifyRes = await fetch('/api/subscription/verify-checkout', {
             method: 'POST',
-            headers,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
             credentials: 'same-origin',
             body: JSON.stringify({
               paymentId,
-              subscriptionId,
-              token: storedToken,
-              refreshToken: storedRefreshToken
+              subscriptionId
             })
           });
 
           if (verifyRes.ok) {
             const verifyData = await verifyRes.json();
             if (verifyData.ok && verifyData.subscription) {
-              console.log('[PlanckAuth] Checkout verified instantly:', verifyData);
               const vs = verifyData.subscription;
               const subObj = {
-                planTier: vs.plan_tier || vs.planTier || verifyData.planTier,
-                minutesBalance: vs.minutes_balance !== undefined ? vs.minutes_balance : (vs.minutesBalance || verifyData.minutesGranted),
-                minutesInterview: vs.minutes_interview !== undefined ? vs.minutes_interview : vs.minutesInterview,
-                minutesRecruiter: vs.minutes_recruiter !== undefined ? vs.minutes_recruiter : vs.minutesRecruiter,
-                totalMinutesGranted: vs.total_minutes_granted || vs.totalMinutesGranted || verifyData.minutesGranted,
-                expiresAt: vs.expires_at || vs.expiresAt,
-                isActive: true,
-                dodoPaymentId: vs.dodo_payment_id || vs.dodoPaymentId || paymentId,
-                dodoSubscriptionId: vs.dodo_subscription_id || vs.dodoSubscriptionId || subscriptionId
+                ...vs,
+                planTier: vs.planTier || verifyData.planTier,
+                minutesBalance: vs.minutesBalance !== undefined ? vs.minutesBalance : verifyData.minutesGranted,
+                totalMinutesGranted: vs.totalMinutesGranted || verifyData.minutesGranted,
+                isActive: true
               };
               currentSubscription = subObj;
               if (currentUser && currentUser.id) {
                 localStorage.setItem('planck_subscription_' + currentUser.id, JSON.stringify(subObj));
+                localStorage.setItem('planck_subscription', JSON.stringify(subObj));
               }
               renderNavAuthUI(currentUser, currentSubscription);
             }
@@ -3416,14 +3300,9 @@
     localStorage.setItem('planck_candidate_phone', phone);
     if (currentUser) currentUser.candidatePhone = phone;
     try {
-      const storedToken = localStorage.getItem('planck_auth_token') || '';
-      const storedRefreshToken = localStorage.getItem('planck_refresh_token') || '';
-      const headers = { 'Content-Type': 'application/json' };
-      if (storedToken) headers['Authorization'] = `Bearer ${storedToken}`;
-      if (storedRefreshToken) headers['x-refresh-token'] = storedRefreshToken;
       await fetch('/api/user/phone', {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         body: JSON.stringify({ phone })
       });

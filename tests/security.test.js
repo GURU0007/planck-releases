@@ -177,14 +177,15 @@ test('Batch 1 Security Hardening Suite', async (t) => {
     assert.equal(result.reason, 'auth_required');
   });
 
-  await t.test('Launcher Handoff Security: /download/stealth uses URL #hash fragment instead of ?query params', () => {
+  await t.test('Launcher Handoff Security: /download/stealth never embeds raw auth or refresh tokens in launcher scripts', () => {
     const serverSource = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     assert.equal(serverSource.includes('targetUrl += `&authToken='), false, 'Must not put authToken in URL query string');
     assert.equal(serverSource.includes('targetUrl += `&refreshToken='), false, 'Must not put refreshToken in URL query string');
-    assert.ok(serverSource.includes('targetUrl += `#${hashParts.join'), 'Must pass launcher tokens via URL fragment (#...)');
+    assert.equal(serverSource.includes('hashParts.push(`authToken='), false, 'Must not embed raw authToken in downloaded launcher script');
+    assert.equal(serverSource.includes('hashParts.push(`refreshToken='), false, 'Must not embed raw refreshToken in downloaded launcher script');
 
     const authJsSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'auth.js'), 'utf8');
-    assert.ok(authJsSource.includes("cleanHash.replace(/^#/, '')"), 'auth.js must extract tokens from URL fragment (#...)');
+    assert.ok(authJsSource.includes("cleanHash.replace(/^#/, '')"), 'auth.js must still scrub any legacy URL fragment tokens cleanly');
   });
 
   await t.test('Stealth Zero-Dialog Shield & Manual Solve Capture: zero native alert/confirm/prompt calls and live transcript priority', () => {
@@ -338,5 +339,100 @@ test('Batch 1 Security Hardening Suite', async (t) => {
       else process.env.TWILIO_AUTH_TOKEN = prevTwilioAuth;
       await new Promise((resolve) => srv.close(resolve));
     }
+  });
+
+  await t.test('API Data Minimization & Cookie-Only Auth Hardening: zero raw tokens, processor IDs, Twilio SIDs, or stack inventory leaks', async () => {
+    const http = require('node:http');
+    const {
+      app,
+      formatPublicUser,
+      formatPublicSubscription
+    } = require('../server.js');
+
+    // 1. Allowlist DTO serializers strip sensitive Supabase metadata & payment processor IDs
+    const rawUser = {
+      id: 'b577f203-5a85-4597-8a39-28c3b96e83bd',
+      email: 'candidate@example.com',
+      app_metadata: { provider: 'google' },
+      identities: [{ provider_id: '123456' }],
+      user_metadata: {
+        full_name: 'Jane Doe',
+        avatar_url: 'https://example.com/a.png',
+        candidate_phone: '+14155551234',
+        phone_verified: true,
+        compliance_certified: true,
+        compliance_ip: '70.123.77.99',
+        candidate_context: 'PRIVATE RESUME CONTENT'
+      }
+    };
+    const publicUser = formatPublicUser(rawUser, { requiresPhoneVerification: false });
+    assert.equal(publicUser.email, 'candidate@example.com');
+    assert.equal(publicUser.complianceCertified, true);
+    assert.equal('user_metadata' in publicUser, false);
+    assert.equal('app_metadata' in publicUser, false);
+    assert.equal('compliance_ip' in publicUser, false);
+    assert.equal('candidate_context' in publicUser, false);
+    assert.equal('token' in publicUser, false);
+    assert.equal('refreshToken' in publicUser, false);
+
+    const rawSub = {
+      id: '80c66b91-93b2-469e-9a93-a47b86179044',
+      user_id: 'b577f203-5a85-4597-8a39-28c3b96e83bd',
+      plan_tier: 'pro',
+      minutes_balance: 270,
+      minutes_interview: 240,
+      minutes_recruiter: 30,
+      minutes_practice: 0,
+      total_minutes_granted: 270,
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+      is_active: true,
+      stripe_customer_id: 'cus_secret123',
+      stripe_subscription_id: 'sub_secret123',
+      dodo_customer_id: 'cus_secret123',
+      dodo_subscription_id: 'sub_secret123',
+      dodo_payment_id: 'pay_secret123',
+      unbilled_seconds: 12,
+      created_at: '2026-11-22T20:28:09.056404+00:00',
+      updated_at: '2026-12-06T20:44:16.27+00:00'
+    };
+    const publicSub = formatPublicSubscription(rawSub);
+    assert.equal(publicSub.planTier, 'pro');
+    assert.equal(publicSub.minutesBalance, 270);
+    assert.equal(publicSub.hasPaymentProfile, true);
+    assert.equal(publicSub.isPersisted, true);
+    for (const forbidden of ['id', 'user_id', 'dodoCustomerId', 'dodoPaymentId', 'dodoSubscriptionId', 'dodo_customer_id', 'dodo_payment_id', 'dodo_subscription_id', 'stripe_customer_id', 'stripe_subscription_id', 'unbilledSeconds', 'unbilled_seconds', 'createdAt', 'updatedAt']) {
+      assert.equal(forbidden in publicSub, false, `Public subscription DTO must NOT expose ${forbidden}`);
+    }
+
+    // 2. Live HTTP check: /api/status hides stack & Twilio DID, and X-Powered-By is disabled
+    const srv = http.createServer(app);
+    await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    const baseUrl = `http://127.0.0.1:${srv.address().port}`;
+    try {
+      const statusRes = await fetch(`${baseUrl}/api/status`);
+      assert.equal(statusRes.status, 200);
+      assert.equal(statusRes.headers.get('x-powered-by'), null, 'X-Powered-By header must be disabled');
+      const statusBody = await statusRes.json();
+      assert.equal(statusBody.ok, true);
+      assert.equal(typeof statusBody.ready, 'boolean');
+      assert.equal('twilioNumber' in statusBody, false, '/api/status must NOT leak Twilio DID');
+      assert.equal('redisConnected' in statusBody, false, '/api/status must NOT leak internal stack state');
+      assert.equal('deepgramConfigured' in statusBody, false, '/api/status must NOT leak provider inventory');
+    } finally {
+      await new Promise((resolve) => srv.close(resolve));
+    }
+
+    // 3. Static verification: no localStorage token storage in auth.js, no query-string admin tokens, no raw Twilio object dump
+    const authJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'auth.js'), 'utf8');
+    assert.equal(authJs.includes("localStorage.setItem('planck_auth_token'"), false, 'auth.js must never write auth tokens to localStorage');
+    assert.equal(authJs.includes("localStorage.setItem('planck_refresh_token'"), false, 'auth.js must never write refresh tokens to localStorage');
+    assert.equal(authJs.includes('JSON.stringify({ token:'), false, 'auth.js must never send raw tokens in POST JSON bodies');
+
+    const adminSrc = fs.readFileSync(path.join(__dirname, '..', 'admin_service.js'), 'utf8');
+    assert.equal(adminSrc.includes('req.query?.authToken'), false, 'admin_service.js must reject query-string authToken');
+    assert.equal(adminSrc.includes('req.query?.refreshToken'), false, 'admin_service.js must reject query-string refreshToken');
+
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert.equal(serverSrc.includes('data: twilioData'), false, '/api/telecom/outbound must NOT return raw Twilio call object with account_sid');
   });
 });

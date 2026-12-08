@@ -1458,24 +1458,7 @@
     }
     window.copyCarrierCode = copyCarrierCode;
 
-    // Load Carrier Config & apply dynamic forwarding numbers
-    fetch('/api/telecom/config')
-      .then(r => r.json())
-      .then(cfg => {
-        if (cfg && cfg.carriers) {
-          const elV = document.getElementById('carrierAct_verizon');
-          const elGSM = document.getElementById('carrierAct_gsm');
-          const elG = document.getElementById('carrierAct_googlefi');
-          const elGV = document.getElementById('carrierAct_googlevoice');
-          if (elV && cfg.carriers.verizon?.activate) elV.textContent = cfg.carriers.verizon.activate;
-          if (elGSM && (cfg.carriers.gsm?.activate || cfg.carriers.tmobile?.activate || cfg.carriers.att?.activate)) {
-            elGSM.textContent = cfg.carriers.gsm?.activate || cfg.carriers.tmobile?.activate || cfg.carriers.att?.activate;
-          }
-          if (elG && cfg.carriers.googlefi?.activate) elG.textContent = cfg.carriers.googlefi.activate;
-          if (elGV && cfg.carriers.googlevoice?.activate) elGV.textContent = cfg.carriers.googlevoice.activate;
-        }
-      })
-      .catch(() => {});
+    // Carrier config is loaded once after auth via loadTelecomConfig() below (eliminates duplicate startup fetch)
 
     // Resume, Quick-Fill & JD Modal Logic (Mandatory Once Per Account)
     let recruiterHasValidResume = null;
@@ -1567,10 +1550,10 @@
       return false;
     }
 
-    async function loadRecruiterAccountContext(promptOnFirstVisit = false) {
+    async function loadRecruiterAccountContext(promptOnFirstVisit = false, includeFullContext = false) {
       if (!window.PlanckResumeHelper) return null;
       try {
-        const d = await window.PlanckResumeHelper.fetchAccountContext(roomId);
+        const d = await window.PlanckResumeHelper.fetchAccountContext(roomId, { summary: !includeFullContext });
         if (d) {
           recruiterHasValidResume = !!d.hasValidResume;
           if (d.context && resumeTextarea) resumeTextarea.value = d.context;
@@ -1597,7 +1580,12 @@
       } catch (e) { return null; }
     }
 
-    if (openResumeModalBtn) openResumeModalBtn.onclick = () => openResumeModal(false);
+    if (openResumeModalBtn) openResumeModalBtn.onclick = () => {
+      openResumeModal(false);
+      if (resumeTextarea && !resumeTextarea.value.trim()) {
+        loadRecruiterAccountContext(false, true);
+      }
+    };
     if (closeResumeModalBtn) closeResumeModalBtn.onclick = () => dismissRecruiterResumePrompt();
 
     loadRecruiterAccountContext(true);
@@ -3685,11 +3673,12 @@
           const res = await fetch('/api/telecom/outbound', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
             body: JSON.stringify({ to, candidatePhone, roomId })
           });
           const d = await res.json();
           if (d.ok) {
-            if (d.data?.sid) activeCallControlId = d.data.sid;
+            if (d.callSid || d.data?.sid) activeCallControlId = d.callSid || d.data.sid;
             isOutboundCellBridgeCall = (d.mode === 'bridge');
             setCallActiveUI(true);
             startCallTimer();
@@ -3723,13 +3712,8 @@
 
     async function loadTelecomConfig() {
       try {
-        const token = window.PlanckAuth ? window.PlanckAuth.getToken() : null;
-        const refreshToken = window.PlanckAuth ? window.PlanckAuth.getRefreshToken() : null;
-        const headers = {};
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (refreshToken) headers['x-refresh-token'] = refreshToken;
-
-        const res = await fetch('/api/telecom/config', { headers, credentials: 'same-origin' });
+        const res = await fetch('/api/telecom/config', { credentials: 'same-origin' });
+        if (!res.ok) return;
         const data = await res.json();
         if (data && data.configured) {
           if (data.carriers) {
@@ -3832,18 +3816,12 @@
       if (btn) btn.disabled = true;
       if (text) text.textContent = 'Certifying...';
 
-      const token = (window.PlanckAuth ? window.PlanckAuth.getToken() : null) || localStorage.getItem('planck_auth_token') || '';
-      const refreshToken = (window.PlanckAuth ? window.PlanckAuth.getRefreshToken() : null) || localStorage.getItem('planck_refresh_token') || '';
-      const headers = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      if (refreshToken) headers['x-refresh-token'] = refreshToken;
-
       try {
         const res = await fetch('/api/compliance/certify', {
           method: 'POST',
-          headers,
+          headers: { 'Content-Type': 'application/json' },
           credentials: 'same-origin',
-          body: JSON.stringify({ token, refreshToken })
+          body: JSON.stringify({})
         });
         const data = await res.json();
         if (data && data.ok) {

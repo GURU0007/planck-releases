@@ -330,8 +330,11 @@
     return data;
   }
 
-  async function fetchAccountContext(roomId) {
-    const qs = roomId ? `?roomId=${encodeURIComponent(roomId)}` : '';
+  async function fetchAccountContext(roomId, opts = {}) {
+    const params = new URLSearchParams();
+    if (roomId) params.set('roomId', roomId);
+    if (opts && opts.summary) params.set('summary', '1');
+    const qs = params.toString() ? `?${params.toString()}` : '';
     const res = await fetch(`/api/context${qs}`, {
       headers: getAuthHeaders(),
       credentials: 'same-origin'

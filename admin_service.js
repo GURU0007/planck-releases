@@ -42,8 +42,8 @@ function createAdminRouter({
   async function resolveAdminUser(req) {
     try {
       const cookies = parseCookies ? parseCookies(req.headers?.cookie) : {};
-      const token = cookies.auth_token || req.headers?.authorization?.replace(/^Bearer\s+/i, '') || req.query?.authToken;
-      const refreshToken = cookies.refresh_token || req.query?.refreshToken;
+      const token = cookies.auth_token || req.headers?.authorization?.replace(/^Bearer\s+/i, '');
+      const refreshToken = cookies.refresh_token;
       if (!token && !refreshToken) return null;
 
       const authData = await getAuthenticatedUser(token, refreshToken);

@@ -292,12 +292,9 @@ async function checkApiStatus() {
   try {
     const res = await fetch('/api/status');
     const data = await res.json();
-    if (!data.deepgramConfigured || !data.groqConfigured) {
+    if (data && data.ready === false) {
       apiBanner.classList.remove('hidden');
-      const missing = [];
-      if (!data.deepgramConfigured) missing.push('DEEPGRAM_API_KEY');
-      if (!data.groqConfigured) missing.push('GROQ_API_KEY');
-      apiBannerText.textContent = `Missing API keys: ${missing.join(', ')}. Please update .env and restart.`;
+      apiBannerText.textContent = 'Voice AI services are not fully configured on this server. Please check server environment variables.';
     }
   } catch (err) {
     console.error('Status check failed:', err);

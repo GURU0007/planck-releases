@@ -479,6 +479,7 @@ server.on('upgrade', (request, socket, head) => {
 });
 
 // Trust reverse proxy (Render / Cloudflare) so secure cookies & HTTPS protocols work properly
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(compression());
 
@@ -1302,14 +1303,9 @@ app.get(['/download/desktop', '/download/desktop-win', '/download/stealth', '/do
     roomId = req.user ? getAccountRoomId(req.user.id, 'user') : 'user_stealth';
   }
 
-  const token = req.cookies?.auth_token || '';
-  const refreshToken = req.cookies?.refresh_token || '';
-  let targetUrl = `${baseUrl}/live?room=${encodeURIComponent(roomId)}`;
-  // Pass handoff tokens strictly via URL fragment (#...) so browsers never transmit them to servers/proxy logs
-  const hashParts = [];
-  if (token) hashParts.push(`authToken=${encodeURIComponent(token)}`);
-  if (refreshToken) hashParts.push(`refreshToken=${encodeURIComponent(refreshToken)}`);
-  if (hashParts.length > 0) targetUrl += `#${hashParts.join('&')}`;
+  // Never embed raw session or refresh tokens in downloaded launcher scripts on disk;
+  // Chrome/Edge --app= reuses the user's existing HttpOnly browser session cookies cleanly.
+  const targetUrl = `${baseUrl}/live?room=${encodeURIComponent(roomId)}`;
   const isMac = req.query.os === 'mac' || req.path === '/download/stealth-mac';
 
   if (isMac) {
@@ -2545,8 +2541,9 @@ app.get('/api/context', async (req, res) => {
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
   const token = req.cookies?.auth_token || bearerToken;
-  const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'] || req.query.refreshToken;
+  const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'];
   const roomId = req.query.roomId;
+  const isSummary = req.query.summary === '1' || req.query.summary === 'true';
   let callerUser = null;
 
   const buildResponse = (ctx, role, source, isUserSpecific, extras = {}) => {
@@ -2556,8 +2553,8 @@ app.get('/api/context', async (req, res) => {
     const jobDescription = typeof extras.jobDescription === 'string' ? extras.jobDescription.trim() : '';
     const quality = validateResumeQuality(compressed || cleanCtx, quickProfile);
     return {
-      context: cleanCtx,
-      compressedProfile: compressed,
+      context: isSummary ? '' : cleanCtx,
+      compressedProfile: isSummary ? compressed.slice(0, 600) : compressed,
       targetRole: role || '',
       jobDescription,
       quickProfile,
@@ -2713,7 +2710,20 @@ app.post('/api/context', async (req, res) => {
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
   const token = req.cookies?.auth_token || bearerToken;
-  const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'] || req.query.refreshToken;
+  const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'];
+
+  // Authenticate BEFORE invoking paid LLM distillation to prevent unauthenticated quota burn
+  let authData = null;
+  if ((token || refreshToken) && supabase) {
+    try {
+      authData = await getAuthenticatedUser(token, refreshToken);
+    } catch (e) {
+      console.warn('[Post Context Auth Error]:', e.message);
+    }
+  }
+  if (!isTestEnv && supabase && !supabase.isMock && (!authData || !authData.user)) {
+    return res.status(401).json({ ok: false, error: 'Please sign in to save your resume or profile.' });
+  }
 
   const cleanQuickProfile = (quickProfile && typeof quickProfile === 'object') ? {
     name: typeof quickProfile.name === 'string' ? quickProfile.name.trim().slice(0, 120) : '',
@@ -2758,55 +2768,50 @@ app.post('/api/context', async (req, res) => {
   let userSaved = false;
   let activeUserId = null;
 
-  if ((token || refreshToken) && supabase) {
+  if (authData && authData.user) {
     try {
-      const authData = await getAuthenticatedUser(token, refreshToken);
-      if (authData && authData.user) {
-        activeUserId = authData.user.id;
-        const ctxEntry = {
-          context: cleanContext,
-          compressedProfile: compressed || '',
-          targetRole: cleanRole,
-          jobDescription: cleanJobDescription,
-          quickProfile: compiledQuick ? cleanQuickProfile : null,
-          updatedAt: Date.now()
-        };
-        userContextMap.set(activeUserId, ctxEntry);
-        broadcastUserContextToCluster(activeUserId, ctxEntry);
+      activeUserId = authData.user.id;
+      const ctxEntry = {
+        context: cleanContext,
+        compressedProfile: compressed || '',
+        targetRole: cleanRole,
+        jobDescription: cleanJobDescription,
+        quickProfile: compiledQuick ? cleanQuickProfile : null,
+        updatedAt: Date.now()
+      };
+      userContextMap.set(activeUserId, ctxEntry);
+      broadcastUserContextToCluster(activeUserId, ctxEntry);
 
-        // 1. Primary persistent storage: full resume + distilled profile in public.profiles (survives all deploys)
-        const savedToProfiles = await saveUserResumeToDb(activeUserId, {
-          resumeContext: cleanContext,
-          compressedProfile: compressed || undefined,
-          targetRole: cleanRole
+      // 1. Primary persistent storage: full resume + distilled profile in public.profiles (survives all deploys)
+      const savedToProfiles = await saveUserResumeToDb(activeUserId, {
+        resumeContext: cleanContext,
+        compressedProfile: compressed || undefined,
+        targetRole: cleanRole
+      });
+
+      // 2. Persist lightweight metadata only (purge candidate_context from user_metadata when saved in profiles DB to keep JWTs tiny)
+      try {
+        await supabase.auth.admin.updateUserById(activeUserId, {
+          user_metadata: {
+            ...authData.user.user_metadata,
+            candidate_context: savedToProfiles ? null : (compressed || cleanContext).slice(0, 600),
+            target_role: cleanRole,
+            job_description: cleanJobDescription.slice(0, 1500),
+            quick_profile: compiledQuick ? cleanQuickProfile : null
+          }
         });
-
-        // 2. Persist target_role, job_description, quick_profile (and compact resume fallback if needed) in user_metadata
-        try {
-          await supabase.auth.admin.updateUserById(activeUserId, {
-            user_metadata: {
-              ...authData.user.user_metadata,
-              candidate_context: savedToProfiles
-                ? (compressed || cleanContext).slice(0, 300)
-                : (compressed || cleanContext).slice(0, 1200),
-              target_role: cleanRole,
-              job_description: cleanJobDescription.slice(0, 2500),
-              quick_profile: compiledQuick ? cleanQuickProfile : null
-            }
-          });
-        } catch (metaErr) {
-          console.warn('[Supabase Metadata Update Warning]:', metaErr.message);
-        }
-
-        userSaved = true;
-        console.log(`[Resume Context Updated] User: ${authData.user.email} | Target: ${cleanRole || 'N/A'} | JD: ${cleanJobDescription ? cleanJobDescription.length + 'c' : 'none'} | PersistedToProfiles: ${savedToProfiles}`);
-        posthog.capture(authData.user.id, 'resume_uploaded', {
-          has_jd: Boolean(cleanJobDescription),
-          target_role: cleanRole || 'unspecified'
-        });
+      } catch (metaErr) {
+        console.warn('[Supabase Metadata Update Warning]:', metaErr.message);
       }
+
+      userSaved = true;
+      console.log(`[Resume Context Updated] User: ${authData.user.email} | Target: ${cleanRole || 'N/A'} | JD: ${cleanJobDescription ? cleanJobDescription.length + 'c' : 'none'} | PersistedToProfiles: ${savedToProfiles}`);
+      posthog.capture(authData.user.id, 'resume_uploaded', {
+        has_jd: Boolean(cleanJobDescription),
+        target_role: cleanRole || 'unspecified'
+      });
     } catch (e) {
-      console.warn('[Post Context Auth Error]:', e.message);
+      console.warn('[Post Context Save Error]:', e.message);
     }
   }
 
@@ -3538,21 +3543,17 @@ Do NOT solve the problem. Output only the clean, exact transcription.`;
   } catch (err) {
     console.error('[Code Solver Error]:', err.message);
     posthog.captureException(req.user?.id || roomId || 'anon', err, { component: 'code_snapper', has_images: hasImages });
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: 'Failed to solve coding problem. Please try again.' });
   }
 });
 
 
 app.get('/api/status', (req, res) => {
+  const deepgramReady = Boolean(process.env.DEEPGRAM_API_KEY && process.env.DEEPGRAM_API_KEY !== 'YOUR_DEEPGRAM_API_KEY');
+  const groqReady = Boolean(process.env.GROQ_API_KEY && process.env.GROQ_API_KEY !== 'YOUR_GROQ_API_KEY');
   res.json({
-    deepgramConfigured: Boolean(process.env.DEEPGRAM_API_KEY && process.env.DEEPGRAM_API_KEY !== 'YOUR_DEEPGRAM_API_KEY'),
-    groqConfigured: Boolean(process.env.GROQ_API_KEY && process.env.GROQ_API_KEY !== 'YOUR_GROQ_API_KEY'),
-    cerebrasConfigured: Boolean(masterCerebras),
-    twilioConfigured: Boolean(TWILIO_SID && TWILIO_AUTH),
-    twilioNumber: TWILIO_MASTER_DID,
-    authConfigured: Boolean(supabase),
-    redisConnected: isRedisConnected,
-    posthogConfigured: Boolean(posthog.enabled),
+    ok: true,
+    ready: deepgramReady && groqReady
   });
 });
 
@@ -4232,21 +4233,20 @@ app.post('/api/auth/signup', async (req, res) => {
       }
       return res.json({
         ok: true,
-        user: data.user,
-        hasSession: true,
-        token: data.session.access_token,
-        refreshToken: data.session.refresh_token || null
+        user: formatPublicUser(data.user),
+        hasSession: true
       });
     }
 
     return res.json({
       ok: true,
-      user: data.user,
+      user: formatPublicUser(data.user),
       hasSession: false,
       message: 'Account created! Please check your email to confirm your account or sign in.'
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    console.error('[Signup Exception]:', err?.message || err);
+    return res.status(500).json({ error: 'Account creation failed. Please try again.' });
   }
 });
 
@@ -4288,12 +4288,11 @@ app.post('/api/auth/login', async (req, res) => {
     }
     return res.json({
       ok: true,
-      user: data.user,
-      token: data.session.access_token,
-      refreshToken: data.session.refresh_token || null
+      user: formatPublicUser(data.user)
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    console.error('[Login Exception]:', err?.message || err);
+    return res.status(500).json({ error: 'Sign in failed. Please try again.' });
   }
 });
 
@@ -4429,8 +4428,6 @@ app.get('/auth/callback', async (req, res) => {
           window.location.replace('/?auth_error=' + encodeURIComponent(data.error || 'oauth_session_failed'));
           return;
         }
-        if (data.token) localStorage.setItem('planck_auth_token', data.token);
-        if (data.refreshToken) localStorage.setItem('planck_refresh_token', data.refreshToken);
         if (data.requiresPhoneVerification) {
           dest += (dest.indexOf('?') === -1 ? '?' : '&') + 'verify_trial=1';
         }
@@ -4682,6 +4679,55 @@ app.post('/api/auth/reset-password', async (req, res) => {
   }
 });
 
+// Strict Allowlist DTO Serializers: Never leak raw JWTs, refresh tokens, Supabase metadata blobs, or internal payment processor IDs
+function formatPublicUser(user, overrides = {}) {
+  if (!user || !user.id) return null;
+  const uId = user.id;
+  const meta = user.user_metadata || {};
+  const accountRoomId = overrides.accountRoomId || getAccountRoomId(uId, 'user');
+  const recruiterRoomId = overrides.recruiterRoomId || getAccountRoomId(uId, 'recruiter');
+  const candidatePhone = overrides.candidatePhone !== undefined
+    ? overrides.candidatePhone
+    : (meta.candidate_phone || userPhoneMap.get(uId) || '');
+  return {
+    id: uId,
+    email: user.email || '',
+    fullName: meta.full_name || meta.name || '',
+    avatarUrl: meta.avatar_url || '',
+    accountRoomId,
+    recruiterRoomId,
+    candidatePhone,
+    phoneVerified: Boolean(meta.phone_verified || candidatePhone),
+    requiresPhoneVerification: Boolean(overrides.requiresPhoneVerification),
+    complianceCertified: Boolean(meta.compliance_certified)
+  };
+}
+
+function formatPublicSubscription(sub) {
+  if (!sub) return null;
+  const effBalances = resolveEffectiveBalances(sub);
+  const hasPaymentProfile = Boolean(sub.dodo_customer_id || sub.stripe_customer_id || sub.dodo_payment_id);
+  const subId = sub.dodo_subscription_id || sub.stripe_subscription_id || '';
+  const isLegacyRecurringSub = Boolean(!effBalances.isFree && typeof subId === 'string' && subId.startsWith('sub_') && sub.auto_renew === true);
+  return {
+    planTier: effBalances.tier,
+    minutesBalance: effBalances.total,
+    minutesInterview: effBalances.interview,
+    minutesRecruiter: effBalances.recruiter,
+    remainingSeconds: effBalances.total * 60,
+    remainingFormatted: effBalances.isExpired ? 'Expired (Top Up)' : `${effBalances.total} mins`,
+    totalMinutesGranted: effBalances.isFree ? FREE_TRIAL_TOTAL_MINUTES : (sub.total_minutes_granted || effBalances.total),
+    expiresAt: sub.expires_at || null,
+    isExpired: effBalances.isExpired,
+    isActive: !effBalances.isExpired && (sub.is_active ?? true),
+    validityDays: PASS_VALIDITY_DAYS,
+    hasPaymentProfile,
+    isLegacyRecurringSub,
+    cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
+    isPersisted: Boolean(sub.created_at)
+  };
+}
+
 // POST /api/auth/session (Converts OAuth callback token to HttpOnly cookie)
 app.post('/api/auth/session', async (req, res) => {
   const { accessToken, refreshToken } = req.body;
@@ -4702,14 +4748,15 @@ app.post('/api/auth/session', async (req, res) => {
     }
     return res.json({
       ok: true,
-      user: authData.user,
-      subscription: authData.subscription,
-      requiresPhoneVerification: Boolean(gateResult.requiresPhoneVerification),
-      token: authData.token || accessToken,
-      refreshToken: authData.refreshToken || refreshToken || null
+      user: formatPublicUser(authData.user, {
+        requiresPhoneVerification: Boolean(gateResult.requiresPhoneVerification)
+      }),
+      subscription: formatPublicSubscription(authData.subscription),
+      requiresPhoneVerification: Boolean(gateResult.requiresPhoneVerification)
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    console.error('[Auth Session Exception]:', err?.message || err);
+    return res.status(500).json({ error: 'Session initialization failed. Please sign in again.' });
   }
 });
 
@@ -4808,23 +4855,21 @@ app.post('/api/auth/refresh', async (req, res) => {
 
     return res.json({
       ok: true,
-      token: data.session.access_token,
-      refreshToken: data.session.refresh_token,
-      user: data.user
+      user: formatPublicUser(data.user)
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    console.error('[Auth Refresh Exception]:', err?.message || err);
+    return res.status(500).json({ error: 'Session refresh failed. Please sign in again.' });
   }
 });
 
-// GET /api/auth/me (Returns user profile and real-time remaining minutes with auto session refresh)
+// GET /api/auth/me (Returns sanitized user profile and real-time remaining minutes with auto session refresh)
 app.get('/api/auth/me', async (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
-  const queryToken = req.query?.token || req.query?.authToken;
-  const token = bearerToken || queryToken || req.cookies?.auth_token;
-  const refreshToken = req.headers['x-refresh-token'] || req.query?.refreshToken || req.cookies?.refresh_token;
+  const token = req.cookies?.auth_token || bearerToken;
+  const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'];
 
   if (!token && !refreshToken) {
     return res.json({ authenticated: false });
@@ -4867,45 +4912,13 @@ app.get('/api/auth/me', async (req, res) => {
   );
   return res.json({
     authenticated: true,
-    token: authData.token || token,
-    refreshToken: authData.refreshToken || refreshToken || null,
-    accountRoomId,
-    recruiterRoomId,
-    candidatePhone,
-    user: {
-      id: uId,
-      email: authData.user.email,
-      fullName: authData.user.user_metadata?.full_name || authData.user.user_metadata?.name || '',
-      avatarUrl: authData.user.user_metadata?.avatar_url || '',
+    user: formatPublicUser(authData.user, {
       accountRoomId,
       recruiterRoomId,
       candidatePhone,
-      phoneVerified: Boolean(authData.user.user_metadata?.phone_verified || candidatePhone),
-      requiresPhoneVerification,
-      complianceCertified: Boolean(authData.user.user_metadata?.compliance_certified)
-    },
-    subscription: {
-      planTier: effBalances.tier,
-      minutesBalance: effBalances.total,
-      minutesInterview: effBalances.interview,
-      minutesRecruiter: effBalances.recruiter,
-      minutesPractice: 0,
-      unbilledSeconds: authData.subscription.unbilled_seconds || 0,
-      remainingSeconds: effBalances.total * 60,
-      remainingFormatted: effBalances.isExpired ? 'Expired (Top Up)' : `${effBalances.total} mins`,
-      totalMinutesGranted: effBalances.isFree ? FREE_TRIAL_TOTAL_MINUTES : (authData.subscription.total_minutes_granted || effBalances.total),
-      expiresAt: authData.subscription.expires_at,
-      isExpired: effBalances.isExpired,
-      isActive: !effBalances.isExpired && (authData.subscription.is_active ?? true),
-      validityDays: PASS_VALIDITY_DAYS,
-      autoRenew: false,
-      cancelAtPeriodEnd: Boolean(authData.subscription.cancel_at_period_end),
-      dodoSubscriptionId: authData.subscription.dodo_subscription_id || authData.subscription.stripe_subscription_id || null,
-      dodoCustomerId: authData.subscription.dodo_customer_id || authData.subscription.stripe_customer_id || null,
-      dodoPaymentId: authData.subscription.dodo_payment_id || null,
-      createdAt: authData.subscription.created_at || null,
-      updatedAt: authData.subscription.updated_at || null
-    }
+      requiresPhoneVerification
+    }),
+    subscription: formatPublicSubscription(authData.subscription)
   });
 });
 
@@ -4914,9 +4927,8 @@ app.post('/api/compliance/certify', async (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
-  const queryToken = req.query?.token || req.query?.authToken;
-  const token = bearerToken || queryToken || req.cookies?.auth_token;
-  const refreshToken = req.headers['x-refresh-token'] || req.query?.refreshToken || req.cookies?.refresh_token;
+  const token = req.cookies?.auth_token || bearerToken;
+  const refreshToken = req.cookies?.refresh_token || req.headers['x-refresh-token'];
 
   if (!token && !refreshToken) {
     return res.status(401).json({ error: 'Authentication required' });
@@ -4929,6 +4941,7 @@ app.post('/api/compliance/certify', async (req, res) => {
 
   const clientIp = req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
   const nowIso = new Date().toISOString();
+  console.log(`[Compliance Certified] User=${authData.user.id} IP=${clientIp} At=${nowIso}`);
 
   try {
     if (supabase && supabase.auth && supabase.auth.admin) {
@@ -4938,7 +4951,7 @@ app.post('/api/compliance/certify', async (req, res) => {
           compliance_certified: true,
           compliance_certified_at: nowIso,
           compliance_version: 'wiretap_telecom_certification_v1',
-          compliance_ip: clientIp
+          compliance_ip: null
         }
       });
     }
@@ -5753,7 +5766,7 @@ app.post('/api/subscription/verify-checkout', async (req, res) => {
       alreadyCredited: creditResult.alreadyCredited,
       planTier: planConfig.tier,
       minutesGranted: minutesToGrant,
-      subscription: creditResult.subscription
+      subscription: formatPublicSubscription(creditResult.subscription)
     });
   } catch (err) {
     console.error('[Verify Checkout Exception]:', err);
@@ -5786,7 +5799,7 @@ app.post('/api/subscription/sync', async (req, res) => {
     // 1. Reuse already-fetched subscription from getAuthenticatedUser (avoids duplicate DB round-trip)
     const currentSub = authData.subscription;
     if (!currentSub) {
-      return res.json({ ok: true, subscription: authData.subscription });
+      return res.json({ ok: true, subscription: null });
     }
 
     // 2. Fetch customer payments from Dodo Payments
@@ -5831,7 +5844,7 @@ app.post('/api/subscription/sync', async (req, res) => {
       return res.json({
         ok: true,
         reconciled: false,
-        subscription: repointedSub
+        subscription: formatPublicSubscription(repointedSub)
       });
     }
 
@@ -5879,7 +5892,7 @@ app.post('/api/subscription/sync', async (req, res) => {
         ok: true,
         reconciled: true,
         message: 'Account synchronized with refund status: Reverted to 0 minutes',
-        subscription: revertedSub
+        subscription: formatPublicSubscription(revertedSub)
       });
     }
 
@@ -5918,18 +5931,18 @@ app.post('/api/subscription/sync', async (req, res) => {
           ok: true,
           reconciled: true,
           message: `Account synchronized with active payment: Restored to ${planConfig.tier.toUpperCase()} Plan`,
-          subscription: creditResult.subscription
+          subscription: formatPublicSubscription(creditResult.subscription)
         });
       }
     }
 
     return res.json({
       ok: true,
-      subscription: currentSub
+      subscription: formatPublicSubscription(currentSub)
     });
   } catch (err) {
     console.error('[Subscription Sync Exception]:', err);
-    return res.status(500).json({ ok: false, error: err.message });
+    return res.status(500).json({ ok: false, error: 'Failed to synchronize subscription status.' });
   }
 });
 
@@ -6586,15 +6599,16 @@ app.post('/api/telecom/generate', async (req, res) => {
     return res.json({ ok: true, answer: isSilent ? genResult : (updatedRoom ? updatedRoom.currentAnswer : '') });
   } catch (err) {
     console.error('[REST Trigger Error]:', err.message);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: 'Failed to generate AI answer. Please try again.' });
   }
 });
 
-// Telecom Configuration & Dial-code info (Twilio Primary Bridge)
+// Telecom Configuration & Dial-code info (Twilio Primary Bridge - Authenticated Only)
 app.get('/api/telecom/config', async (req, res) => {
   let candidatePhone = '';
   let accountRoomId = 'user_default';
   let recruiterRoomId = 'recruiter_default';
+  let authedUser = null;
 
   try {
     const cookies = req.cookies || parseCookies(req.headers?.cookie);
@@ -6603,6 +6617,7 @@ app.get('/api/telecom/config', async (req, res) => {
     if (token || refreshToken) {
       const authData = await getAuthenticatedUser(token, refreshToken);
       if (authData && authData.user) {
+        authedUser = authData.user;
         accountRoomId = getAccountRoomId(authData.user.id, 'user');
         recruiterRoomId = getAccountRoomId(authData.user.id, 'recruiter');
         candidatePhone = authData.user.user_metadata?.candidate_phone || userPhoneMap.get(authData.user.id) || '';
@@ -6612,6 +6627,10 @@ app.get('/api/telecom/config', async (req, res) => {
       }
     }
   } catch (e) {}
+
+  if (!authedUser && !isTestEnv && supabase && !supabase.isMock) {
+    return res.status(401).json({ configured: false, error: 'Authentication required' });
+  }
 
   const cleanDigits = TWILIO_MASTER_DID.replace(/[^0-9]/g, '');
   const tenDigitNumber = cleanDigits.length === 11 && cleanDigits.startsWith('1') ? cleanDigits.slice(1) : cleanDigits;
@@ -7309,13 +7328,19 @@ app.post('/api/telecom/outbound', requirePaidSubscriber, async (req, res) => {
           outRoom.activeCallControlId = twilioData.sid;
         }
       }
-      return res.json({ ok: true, data: twilioData, provider: 'twilio', mode: normalizedCandidate ? 'bridge' : 'direct' });
+      return res.json({
+        ok: true,
+        callSid: twilioData.sid || null,
+        status: twilioData.status || 'queued',
+        provider: 'twilio',
+        mode: normalizedCandidate ? 'bridge' : 'direct'
+      });
     }
     console.error('[Twilio Dial Error]:', twilioData);
     return res.status(400).json({ error: twilioData.message || 'Twilio call dispatch failed' });
   } catch (twErr) {
     console.error('[Twilio Dial Exception]:', twErr.message);
-    return res.status(500).json({ error: twErr.message || 'Twilio outbound service error' });
+    return res.status(500).json({ error: 'Outbound call service temporarily unavailable. Please try again.' });
   }
 });
 
@@ -11532,5 +11557,7 @@ module.exports = {
   DODO_PRODUCTS,
   processedDodoWebhookIds,
   verifyDodoWebhookSignature,
-  applyDodoCredit
+  applyDodoCredit,
+  formatPublicUser,
+  formatPublicSubscription
 };

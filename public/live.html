@@ -4795,9 +4795,9 @@
       };
     }
 
-    // Load telecom config on startup
-    fetch('/api/telecom/config')
-      .then(r => r.json())
+    // Load telecom config on startup (cookie-authenticated)
+    fetch('/api/telecom/config', { credentials: 'same-origin' })
+      .then(r => (r.ok ? r.json() : null))
       .then(cfg => {
         if (cfg && cfg.carrierForwardCode && carrierDialCodeText) {
           carrierDialCodeText.textContent = cfg.carrierForwardCode;
@@ -4970,18 +4970,12 @@
       if (btn) btn.disabled = true;
       if (text) text.textContent = 'Certifying...';
 
-      const token = localStorage.getItem('planck_auth_token') || '';
-      const refreshToken = localStorage.getItem('planck_refresh_token') || '';
-      const headers = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      if (refreshToken) headers['x-refresh-token'] = refreshToken;
-
       try {
         const res = await fetch('/api/compliance/certify', {
           method: 'POST',
-          headers,
+          headers: { 'Content-Type': 'application/json' },
           credentials: 'same-origin',
-          body: JSON.stringify({ token, refreshToken })
+          body: JSON.stringify({})
         });
         const data = await res.json();
         if (data && data.ok) {

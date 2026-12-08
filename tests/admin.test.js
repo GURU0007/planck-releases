@@ -20,7 +20,12 @@ test('Isolated Admin Dashboard & Security Vault Tests', async (t) => {
     pendingSubscriptionUpdates: new Map(),
     queueSubscriptionDeduction: () => {},
     flushBatchBilling: async () => {},
-    parseCookies: () => ({}),
+    parseCookies: (h) => Object.fromEntries(
+      String(h || '').split(';').filter(Boolean).map((p) => {
+        const [k, ...v] = p.split('=');
+        return [k.trim(), v.join('=').trim()];
+      })
+    ),
     getAuthenticatedUser: async (token) => {
       if (token === 'valid_admin_token') {
         return {
@@ -66,12 +71,20 @@ test('Isolated Admin Dashboard & Security Vault Tests', async (t) => {
     assert.ok(responseBody.includes('404 Not Found'), 'Body must be generic 404');
   });
 
-  await t.test('Security Gate: Verified Admin user is redirected from /portal to secret slug', async () => {
+  await t.test('Security Gate: Verified Admin user is redirected from /portal to secret slug (cookie auth only)', async () => {
     let redirectedUrl = null;
 
+    // Query-string tokens must be rejected with 404 (no URL token leakage)
+    let queryStatus = 200;
+    const queryReq = { headers: {}, query: { authToken: 'valid_admin_token' } };
+    const queryRes = { status: (c) => { queryStatus = c; return queryRes; }, send: () => queryRes, redirect: () => {} };
+    const portalLayer = mockAdminRouter.router.stack.find(l => l.route && l.route.path === '/portal');
+    await portalLayer.route.stack[0].handle(queryReq, queryRes);
+    assert.equal(queryStatus, 404, 'Query-string authToken MUST be rejected with 404');
+
     const req = {
-      headers: {},
-      query: { authToken: 'valid_admin_token' }
+      headers: { cookie: 'auth_token=valid_admin_token' },
+      query: {}
     };
     const res = {
       status: () => res,
@@ -79,7 +92,6 @@ test('Isolated Admin Dashboard & Security Vault Tests', async (t) => {
       redirect: (url) => { redirectedUrl = url; }
     };
 
-    const portalLayer = mockAdminRouter.router.stack.find(l => l.route && l.route.path === '/portal');
     await portalLayer.route.stack[0].handle(req, res);
 
     assert.equal(redirectedUrl, `/${mockAdminRouter.ADMIN_SECRET_SLUG}/console`, 'Admin must be redirected to secret vault');
@@ -270,7 +282,12 @@ test('Isolated Admin Dashboard & Security Vault Tests', async (t) => {
       pendingSubscriptionUpdates: new Map(),
       queueSubscriptionDeduction: () => {},
       flushBatchBilling: async () => {},
-      parseCookies: () => ({}),
+      parseCookies: (h) => Object.fromEntries(
+      String(h || '').split(';').filter(Boolean).map((p) => {
+        const [k, ...v] = p.split('=');
+        return [k.trim(), v.join('=').trim()];
+      })
+    ),
       getAuthenticatedUser: async () => ({ user: { id: 'admin', email: 'reddygarigsr@gmail.com' } })
     });
 
