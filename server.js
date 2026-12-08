@@ -3183,17 +3183,63 @@ app.post('/api/code/solve', async (req, res) => {
   }
 
   // Resolve language: respect explicit selection, or auto-detect from user's context/starter code
-  let selectedLang = (language || '').trim();
-  if (!selectedLang || selectedLang === 'Auto' || selectedLang === 'auto') {
-    const uRole = (check.user?.user_metadata?.target_role || '').toLowerCase();
-    const uCtx = (check.user?.user_metadata?.candidate_context || '').toLowerCase();
+  const CODE_LANG_FENCE_MAP = {
+    'Java': 'java',
+    'Python': 'python',
+    'C': 'c',
+    'C++': 'cpp',
+    'C#': 'csharp',
+    'JavaScript': 'javascript',
+    'TypeScript': 'typescript',
+    'Go': 'go',
+    'Rust': 'rust',
+    'Kotlin': 'kotlin',
+    'Swift': 'swift',
+    'SQL': 'sql',
+    'PHP': 'php',
+    'Ruby': 'ruby',
+    'Scala': 'scala'
+  };
+  const CODE_LANG_CANONICAL = {
+    'auto': 'Auto',
+    'java': 'Java',
+    'python': 'Python', 'py': 'Python', 'python3': 'Python',
+    'c': 'C',
+    'c++': 'C++', 'cpp': 'C++', 'cxx': 'C++',
+    'c#': 'C#', 'csharp': 'C#', 'cs': 'C#',
+    'javascript': 'JavaScript', 'js': 'JavaScript',
+    'typescript': 'TypeScript', 'ts': 'TypeScript',
+    'go': 'Go', 'golang': 'Go',
+    'rust': 'Rust', 'rs': 'Rust',
+    'kotlin': 'Kotlin', 'kt': 'Kotlin',
+    'swift': 'Swift',
+    'sql': 'SQL',
+    'php': 'PHP',
+    'ruby': 'Ruby', 'rb': 'Ruby',
+    'scala': 'Scala'
+  };
+
+  const rawLang = String(language || '').trim();
+  let selectedLang = CODE_LANG_CANONICAL[rawLang.toLowerCase()] || rawLang;
+  if (!selectedLang || selectedLang === 'Auto') {
+    const cachedCtx = check.user?.id ? userContextMap.get(check.user.id) : null;
+    const uRole = (cachedCtx?.targetRole || check.user?.user_metadata?.target_role || '').toLowerCase();
+    const uCtx = (cachedCtx?.compressedProfile || cachedCtx?.context || check.user?.user_metadata?.candidate_context || '').toLowerCase();
     const combined = `${uRole} ${uCtx}`;
     if (/\bjava\b/i.test(combined) && !/\bjavascript\b/i.test(combined)) {
       selectedLang = 'Java';
+    } else if (/\b(c#|csharp|\.net|dotnet)\b/i.test(combined)) {
+      selectedLang = 'C#';
     } else if (/\b(c\+\+|cpp)\b/i.test(combined)) {
       selectedLang = 'C++';
     } else if (/\b(golang|go)\b/i.test(combined)) {
       selectedLang = 'Go';
+    } else if (/\brust\b/i.test(combined)) {
+      selectedLang = 'Rust';
+    } else if (/\bkotlin\b/i.test(combined)) {
+      selectedLang = 'Kotlin';
+    } else if (/\bswift\b/i.test(combined)) {
+      selectedLang = 'Swift';
     } else if (/\b(typescript|ts)\b/i.test(combined)) {
       selectedLang = 'TypeScript';
     } else if (/\b(python|django|flask|fastapi)\b/i.test(combined)) {
@@ -3204,6 +3250,7 @@ app.post('/api/code/solve', async (req, res) => {
   }
 
   const isAutoDetect = (selectedLang === 'Auto');
+  const selectedLangFence = CODE_LANG_FENCE_MAP[selectedLang] || selectedLang.toLowerCase();
   const hasImages = Array.isArray(images) && images.length > 0;
 
   let combinedText = '';
@@ -3237,17 +3284,13 @@ app.post('/api/code/solve', async (req, res) => {
     const isMultiPart = screenshotCount > 1;
     const langRule = isAutoDetect
       ? `AUTO-DETECT & MATCH SCREEN STARTER CODE:
-- Carefully inspect the LeetCode editor / starter code and language dropdown in the screenshot(s).
-- If the starter code is Java (e.g., 'class Solution { public int ... }', 'public List<...>', 'import java.util.*'), write the solution in Java.
-- If the starter code is Python (e.g., 'class Solution: def ...'), write the solution in Python.
-- If the starter code is C++ (e.g., 'class Solution { public: ... }', 'vector<int>'), write in C++.
-- If the starter code is TypeScript/JavaScript, write in TypeScript.
-- If the starter code is Go, write in Go.
-- Match the EXACT language and method signature shown in the starter code on the user's screen.`
+- Carefully inspect the LeetCode/HackerRank editor starter code and language dropdown in the screenshot(s).
+- Match the EXACT language shown on screen (Java, Python, C, C++, C#, JavaScript, TypeScript, Go, Rust, Kotlin, Swift, SQL, PHP, Ruby, Scala).
+- Match the EXACT class/function/method signature shown in the starter code on the user's screen.`
       : `STRICT LANGUAGE REQUIREMENT:
 - You MUST write the solution strictly in ${selectedLang}.
 - Use idiomatic ${selectedLang} syntax and standard libraries.
-- If starter code is in another language, adapt the signature to standard ${selectedLang} naming and types (e.g. 'class Solution { public int ... }' in Java).`;
+- If starter code on screen is in another language, adapt the signature to idiomatic ${selectedLang} naming and types.`;
 
     const systemPrompt = `You are a Principal Software Engineer & Competitive Programming Master at Google/Meta.
 Analyze the provided problem or interview question and provide the optimal, bug-free solution.
@@ -3267,7 +3310,7 @@ ${langRule}
 50 to 60 words of natural spoken English (3 to 4 conversational sentences, single paragraph, no quotes or bullet points) that the candidate can read aloud to explain the optimal algorithm, why it beats brute force, and any critical edge case it handles.
 
 ### OPTIMAL CODE
-\`\`\`${isAutoDetect ? '<language>' : selectedLang.toLowerCase()}
+\`\`\`${isAutoDetect ? '<language>' : selectedLangFence}
 // Complete, clean, compilable optimal code with exact starter signature preserved
 \`\`\`
 
@@ -3279,7 +3322,7 @@ ${langRule}
 50 to 60 words of natural spoken English (3 to 4 conversational sentences, single paragraph, no quotes or bullet points) that the candidate can read aloud to walk through the straightforward naive baseline step-by-step and call out its time/space bottleneck before optimizing.
 
 ### BRUTE FORCE CODE
-\`\`\`${isAutoDetect ? '<language>' : selectedLang.toLowerCase()}
+\`\`\`${isAutoDetect ? '<language>' : selectedLangFence}
 // Short, clean, compilable naive brute-force baseline
 \`\`\`
 
@@ -3507,19 +3550,14 @@ Do NOT solve the problem. Output only the clean, exact transcription.`;
 
     const solution = completion.choices[0]?.message?.content || '';
 
-    // Extract the actual language from the markdown code fence (e.g. ```java -> Java, ```python -> Python)
+    // Extract the actual language from the markdown code fence (e.g. ```java -> Java, ```cpp -> C++, ```csharp -> C#, ```c -> C)
     let finalLanguage = (selectedLang && selectedLang !== 'Auto') ? selectedLang : 'Java';
     const fenceMatch = solution.match(/```([a-zA-Z0-9_+#]+)/);
     if (fenceMatch && fenceMatch[1]) {
-      const codeFence = fenceMatch[1].toLowerCase();
-      if (codeFence === 'java') finalLanguage = 'Java';
-      else if (codeFence === 'python' || codeFence === 'py') finalLanguage = 'Python';
-      else if (codeFence === 'cpp' || codeFence === 'c++') finalLanguage = 'C++';
-      else if (codeFence === 'typescript' || codeFence === 'ts') finalLanguage = 'TypeScript';
-      else if (codeFence === 'javascript' || codeFence === 'js') finalLanguage = 'JavaScript';
-      else if (codeFence === 'go' || codeFence === 'golang') finalLanguage = 'Go';
-      else if (codeFence === 'sql') finalLanguage = 'SQL';
-      else if (codeFence === 'csharp' || codeFence === 'cs' || codeFence === 'c#') finalLanguage = 'C#';
+      const mappedFence = CODE_LANG_CANONICAL[fenceMatch[1].toLowerCase()];
+      if (mappedFence && mappedFence !== 'Auto') {
+        finalLanguage = mappedFence;
+      }
     }
 
     // Broadcast to room if connected

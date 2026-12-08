@@ -12,28 +12,59 @@
 
   const MAX_SCREENSHOTS = 5;
 
+  const SUPPORTED_LANGUAGES = [
+    { value: 'Auto', label: 'Auto-Detect (Match Screen)' },
+    { value: 'Java', label: 'Java' },
+    { value: 'Python', label: 'Python' },
+    { value: 'C', label: 'C' },
+    { value: 'C++', label: 'C++' },
+    { value: 'C#', label: 'C#' },
+    { value: 'JavaScript', label: 'JavaScript' },
+    { value: 'TypeScript', label: 'TypeScript' },
+    { value: 'Go', label: 'Go' },
+    { value: 'Rust', label: 'Rust' },
+    { value: 'Kotlin', label: 'Kotlin' },
+    { value: 'Swift', label: 'Swift' },
+    { value: 'SQL', label: 'SQL' },
+    { value: 'PHP', label: 'PHP' },
+    { value: 'Ruby', label: 'Ruby' },
+    { value: 'Scala', label: 'Scala' }
+  ];
+
+  function buildLanguageOptionsHtml(selectedValue, compact = false) {
+    return SUPPORTED_LANGUAGES.map((item) => {
+      const lbl = compact && item.value === 'Auto' ? 'Auto' : item.label;
+      const sel = item.value === selectedValue ? ' selected' : '';
+      return `<option value="${item.value}"${sel}>${lbl}</option>`;
+    }).join('');
+  }
+
   function resolveDefaultLanguage() {
     const saved = localStorage.getItem('planck_code_lang');
-    if (saved && saved !== 'Python') return saved;
+    if (saved && SUPPORTED_LANGUAGES.some((l) => l.value === saved)) return saved;
 
-    // Check candidate target role or context
+    // Fallback: infer from candidate target role or resume context
     const context = (localStorage.getItem('planck_candidate_context') || '').toLowerCase();
     const role = (localStorage.getItem('planck_target_role') || '').toLowerCase();
     const combined = `${role} ${context}`;
 
     if (/\bjava\b/i.test(combined) && !/\bjavascript\b/i.test(combined)) return 'Java';
+    if (/\b(c#|csharp|\.net|dotnet)\b/i.test(combined)) return 'C#';
     if (/\b(c\+\+|cpp)\b/i.test(combined)) return 'C++';
     if (/\b(golang|go)\b/i.test(combined)) return 'Go';
+    if (/\brust\b/i.test(combined)) return 'Rust';
+    if (/\bkotlin\b/i.test(combined)) return 'Kotlin';
+    if (/\bswift\b/i.test(combined)) return 'Swift';
     if (/\b(typescript|ts)\b/i.test(combined)) return 'TypeScript';
     if (/\b(python|django|flask|fastapi)\b/i.test(combined)) return 'Python';
 
-    // If user explicitly saved Python previously, keep it, otherwise default to Auto-Detect from screen
-    return saved || 'Auto';
+    return 'Auto';
   }
 
   let currentLanguage = resolveDefaultLanguage();
   let capturedScreenshots = []; // Array of { id, dataUrl, timestamp }
   let lastExtractedTexts = [];   // Array of strings from OCR
+  let lastSubmittedProblemText = ''; // Preserves original manual problem text for language re-solve
   let lastCombinedText = '';
   let isProcessing = false;
   let activeApproachMode = 'optimal'; // 'brute' vs 'optimal'
@@ -287,10 +318,36 @@
   function clearAllScreenshots() {
     capturedScreenshots = [];
     lastExtractedTexts = [];
+    lastSubmittedProblemText = '';
     lastCombinedText = '';
     renderScreenshotsDrawer();
     const resultBox = document.getElementById('codeResultContainer');
     if (resultBox) resultBox.classList.add('hidden');
+  }
+
+  function syncLanguageSelectors(langValue) {
+    const modalSelect = document.getElementById('codeLangSelect');
+    if (modalSelect && modalSelect.value !== langValue) {
+      modalSelect.value = langValue;
+    }
+    document.querySelectorAll('[data-code-lang-select]').forEach((el) => {
+      if (el.value !== langValue) el.value = langValue;
+    });
+  }
+
+  function setLanguage(newLang, shouldReSolve = true) {
+    if (!newLang || !SUPPORTED_LANGUAGES.some((l) => l.value === newLang)) return;
+    currentLanguage = newLang;
+    try {
+      localStorage.setItem('planck_code_lang', currentLanguage);
+    } catch (e) {}
+    syncLanguageSelectors(currentLanguage);
+    if (!shouldReSolve || isProcessing) return;
+    if (capturedScreenshots.length > 0) {
+      solveAllScreenshots();
+    } else if (lastSubmittedProblemText) {
+      solveProblemText(lastSubmittedProblemText, currentLanguage);
+    }
   }
 
   // 4. Multimodal Groq Vision Code Solver (Zero-Client CPU, One-Pass Solution in <1.2s)
@@ -314,12 +371,7 @@
     showCodeLoading(`⚡ Groq Vision inspecting ${count} screenshot(s) & ${langDesc} (<1.2s)...`);
 
     try {
-      const token = (window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function')
-        ? window.PlanckAuth.getToken()
-        : (localStorage.getItem('planck_auth_token') || '');
       const headers = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
       const images = capturedScreenshots.map(s => s.dataUrl);
 
       const targetRoomId = (window.getLiveRoomId && typeof window.getLiveRoomId === 'function')
@@ -357,6 +409,11 @@
 
   // 5. Send Problem Text or Re-run Solution with Selected Language
   async function solveProblemText(problemText, lang = currentLanguage) {
+    if (isProcessing) return;
+    if (typeof problemText === 'string' && problemText.trim()) {
+      lastSubmittedProblemText = problemText.trim();
+    }
+    isProcessing = true;
     openCodeModal();
     const hasScreenshots = capturedScreenshots && capturedScreenshots.length > 0;
     const langDesc = lang === 'Auto' ? 'auto-detecting language from problem' : `in ${lang}`;
@@ -366,11 +423,7 @@
     showCodeLoading(desc);
 
     try {
-      const token = (window.PlanckAuth && typeof window.PlanckAuth.getToken === 'function')
-        ? window.PlanckAuth.getToken()
-        : (localStorage.getItem('planck_auth_token') || '');
       const headers = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
 
       const targetRoomId = (window.getLiveRoomId && typeof window.getLiveRoomId === 'function')
         ? window.getLiveRoomId()
@@ -384,7 +437,7 @@
       if (hasScreenshots) {
         bodyPayload.images = capturedScreenshots.map(s => s.dataUrl);
       } else {
-        bodyPayload.problemText = problemText;
+        bodyPayload.problemText = lastSubmittedProblemText || problemText;
       }
 
       const res = await fetch('/api/code/solve', {
@@ -407,6 +460,8 @@
       renderCodeSolution(data.solution, resolvedLang);
     } catch (err) {
       showCodeError(err.message);
+    } finally {
+      isProcessing = false;
     }
   }
 
@@ -436,14 +491,8 @@
 
           <!-- Controls: Language Selector, Copy & Close -->
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <select id="codeLangSelect" class="bg-slate-950 border border-slate-800 text-slate-200 text-xs font-semibold rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-500 cursor-pointer">
-              <option value="Auto">Auto-Detect (Match LeetCode)</option>
-              <option value="Java">Java</option>
-              <option value="Python">Python</option>
-              <option value="C++">C++</option>
-              <option value="TypeScript">TypeScript</option>
-              <option value="Go">Go</option>
-              <option value="SQL">SQL</option>
+            <select id="codeLangSelect" class="bg-slate-950 border border-slate-800 text-slate-200 text-xs font-semibold rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-500 cursor-pointer" title="Select target programming language">
+              ${buildLanguageOptionsHtml(currentLanguage, false)}
             </select>
 
             <button id="copyCodeSolutionBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-sm transition cursor-pointer" title="Copy clean code to clipboard">
@@ -589,13 +638,7 @@
     if (langSelect) {
       langSelect.value = currentLanguage;
       langSelect.onchange = () => {
-        currentLanguage = langSelect.value;
-        localStorage.setItem('planck_code_lang', currentLanguage);
-        if (capturedScreenshots.length > 0) {
-          solveAllScreenshots();
-        } else if (lastCombinedText) {
-          solveProblemText(lastCombinedText, currentLanguage, lastExtractedTexts);
-        }
+        setLanguage(langSelect.value, true);
       };
     }
 
@@ -649,6 +692,7 @@
       manualSolveBtn.onclick = () => {
         const txt = manualTextInput.value.trim();
         if (txt) {
+          lastSubmittedProblemText = txt;
           lastCombinedText = txt;
           lastExtractedTexts = [txt];
           solveProblemText(txt);
@@ -1035,8 +1079,12 @@
               <span data-code-solution-title>${effectiveMode === 'brute' ? 'Brute Force' : 'Optimal'} (${escapeHtml(lang)})</span>
             </div>
 
-            <!-- Approach Toggle: Brute Force vs Optimal -->
-            <div class="flex items-center gap-2">
+            <!-- Approach Toggle, Quick Language Switcher & Copy -->
+            <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+              <select data-code-lang-select onchange="window.PlanckCodeSnapper.setLanguage(this.value, true)" class="bg-slate-950 border border-slate-700/80 text-slate-200 text-[11px] font-sans font-semibold rounded-lg px-1.5 py-0.5 focus:outline-none focus:border-indigo-500 cursor-pointer" title="Switch language & re-solve">
+                ${buildLanguageOptionsHtml(SUPPORTED_LANGUAGES.some(l => l.value === lang) ? lang : currentLanguage, true)}
+              </select>
+
               <div class="inline-flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[11px] font-sans">
                 <button type="button" data-code-approach-brute ${hasBrute ? '' : 'disabled'} onclick="window.PlanckCodeSnapper.toggleApproachMode('brute')" class="${bruteBtnCls}" title="${hasBrute ? 'View naive brute-force baseline' : 'Brute-force baseline loading or N/A'}">
                   Brute Force
@@ -1407,6 +1455,9 @@
 
   // Expose API immediately
   window.PlanckCodeSnapper = {
+    SUPPORTED_LANGUAGES,
+    getLanguage: () => currentLanguage,
+    setLanguage,
     snap: triggerSnap,
     snapAnother: snapAnotherSection,
     solveAll: solveAllScreenshots,
