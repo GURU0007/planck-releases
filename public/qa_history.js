@@ -312,9 +312,9 @@
 
     modal = document.createElement('div');
     modal.id = 'planckQaArchiveModal';
-    modal.className = 'fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[9990] hidden flex items-center justify-center p-2.5 sm:p-4 font-sans';
+    modal.className = 'fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[9990] hidden flex items-start justify-center p-2 sm:p-4 overflow-y-auto font-sans';
     modal.innerHTML = `
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden text-slate-100">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl max-h-[calc(100dvh-1rem)] sm:max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden text-slate-100 my-auto">
         <!-- Header -->
         <div class="px-4 py-3 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
           <div class="flex items-center gap-2 min-w-0">

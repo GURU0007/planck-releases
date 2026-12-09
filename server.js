@@ -4489,6 +4489,155 @@ app.get('/auth/callback', async (req, res) => {
 </html>`);
 });
 
+// ========================================================
+// DESKTOP (STEALTH ELECTRON) GOOGLE SIGN-IN HANDOFF
+// Google blocks OAuth inside embedded webviews, so the desktop app opens the
+// system browser. After Google login, the browser receives an encrypted,
+// short-lived ticket bound to sha256(secret) that only the desktop window
+// (which holds `secret`) can redeem. Delivered via planck:// deep link.
+// Stateless (AES-256-GCM) so it works across cluster workers without Redis.
+// ========================================================
+const DESKTOP_HANDOFF_TTL_MS = 5 * 60 * 1000;
+const DESKTOP_HANDOFF_BINDING_RE = /^[A-Za-z0-9_-]{43}$/;
+
+function getDesktopHandoffKey() {
+  const base = (process.env.DESKTOP_HANDOFF_SECRET || process.env.SUPABASE_SECRET_KEY || supabaseKey || '').trim();
+  if (!base) return null;
+  return Buffer.from(crypto.hkdfSync('sha256', base, 'planck-desktop-handoff-salt', 'planck-desktop-handoff-v1', 32));
+}
+
+function sealDesktopHandoffTicket(payload) {
+  const key = getDesktopHandoffKey();
+  if (!key) return '';
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), ct]).toString('base64url');
+}
+
+function openDesktopHandoffTicket(ticket) {
+  const key = getDesktopHandoffKey();
+  if (!key || typeof ticket !== 'string' || ticket.length > 8192) return null;
+  try {
+    const raw = Buffer.from(ticket, 'base64url');
+    if (raw.length < 29) return null;
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
+    decipher.setAuthTag(raw.subarray(12, 28));
+    const pt = Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]);
+    return JSON.parse(pt.toString('utf8'));
+  } catch (e) {
+    return null;
+  }
+}
+
+function desktopHandoffPage(title, bodyHtml) {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} — planck.ai</title></head>
+<body style="margin:0;min-height:100vh;background:#000;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;">
+<div style="max-width:420px;width:100%;text-align:center;background:#09090b;border:1px solid rgba(255,255,255,0.2);border-radius:20px;padding:28px 22px;">${bodyHtml}</div></body></html>`;
+}
+
+// POST /api/auth/desktop/google/start - Desktop app requests a one-time secret + browser URL
+app.post('/api/auth/desktop/google/start', (req, res) => {
+  if (!getDesktopHandoffKey()) {
+    return res.status(503).json({ error: 'Google sign-in is not configured on this server.' });
+  }
+  const secret = crypto.randomBytes(32).toString('base64url');
+  const binding = crypto.createHash('sha256').update(secret).digest('base64url');
+  const nextPath = `/auth/desktop-complete?b=${binding}`;
+  const url = `${getPublicBaseOrigin(req)}/api/auth/google?next=${encodeURIComponent(nextPath)}`;
+  res.set('Cache-Control', 'no-store');
+  return res.json({ ok: true, secret, url });
+});
+
+// GET /auth/desktop-complete - Runs in the SYSTEM BROWSER after Google login; hands session to desktop app
+app.get('/auth/desktop-complete', (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  const binding = typeof req.query?.b === 'string' ? req.query.b : '';
+  const accessToken = req.cookies?.auth_token || '';
+  const refreshToken = req.cookies?.refresh_token || '';
+
+  if (!DESKTOP_HANDOFF_BINDING_RE.test(binding) || (!accessToken && !refreshToken)) {
+    return res.status(400).send(desktopHandoffPage('Sign-in failed',
+      `<h2 style="margin:0 0 8px;font-size:18px;color:#fff;">Sign-in could not be completed</h2>
+       <p style="font-size:13px;color:#94a3b8;margin:0;">Please return to the Planck desktop window and click <b>Continue with Google</b> again.</p>`));
+  }
+
+  const ticket = sealDesktopHandoffTicket({
+    a: accessToken,
+    r: refreshToken,
+    b: binding,
+    exp: Date.now() + DESKTOP_HANDOFF_TTL_MS
+  });
+  if (!ticket) {
+    return res.status(503).send(desktopHandoffPage('Sign-in failed', '<p>Google sign-in is not configured on this server.</p>'));
+  }
+
+  // Hand the session over exclusively to the desktop app: two clients sharing one Supabase
+  // refresh token triggers reuse-detection and revokes BOTH sessions.
+  res.clearCookie('auth_token', getAuthCookieOptions(req));
+  res.clearCookie('refresh_token', getAuthCookieOptions(req));
+
+  const deepLink = `planck://auth?ticket=${ticket}`;
+  const deepLinkJson = JSON.stringify(deepLink).replace(/</g, '\\u003c');
+  return res.send(desktopHandoffPage('Signed in',
+    `<div style="font-size:34px;margin-bottom:6px;">&#10003;</div>
+     <h2 style="margin:0 0 8px;font-size:18px;color:#fff;">Google sign-in successful</h2>
+     <p style="font-size:13px;color:#94a3b8;margin:0 0 18px;">Returning you to the Planck desktop app. If your browser asks, choose <b>Open Planck</b>.</p>
+     <a id="openDesktop" href="#" style="display:inline-block;padding:10px 18px;border-radius:12px;background:linear-gradient(30deg,#0400ff,#4ce3f7);color:#fff;font-weight:700;font-size:13px;text-decoration:none;">Open Planck Desktop</a>
+     <p style="font-size:11px;color:#64748b;margin:16px 0 0;">You can close this tab afterwards. This link expires in 5 minutes.</p>
+     <script>
+       (function(){
+         var link = ${deepLinkJson};
+         var a = document.getElementById('openDesktop');
+         a.setAttribute('href', link);
+         setTimeout(function(){ window.location.href = link; }, 300);
+       })();
+     </script>`));
+});
+
+// POST /api/auth/desktop/google/redeem - Desktop app exchanges ticket + its secret for session cookies
+app.post('/api/auth/desktop/google/redeem', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const secret = typeof req.body?.secret === 'string' ? req.body.secret : '';
+  const payload = openDesktopHandoffTicket(req.body?.ticket);
+  if (!secret || !payload || typeof payload.b !== 'string') {
+    return res.status(400).json({ error: 'Invalid sign-in link. Please try Google sign-in again.' });
+  }
+  if (!Number.isFinite(payload.exp) || Date.now() > payload.exp) {
+    return res.status(410).json({ error: 'Sign-in link expired. Please try Google sign-in again.' });
+  }
+  const expected = Buffer.from(payload.b);
+  const actual = Buffer.from(crypto.createHash('sha256').update(secret).digest('base64url'));
+  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+    return res.status(403).json({ error: 'This sign-in link belongs to a different Planck window.' });
+  }
+
+  try {
+    const authData = await getAuthenticatedUser(payload.a || null, payload.r || null);
+    if (!authData) {
+      return res.status(401).json({ error: 'Google session is no longer valid. Please sign in again.' });
+    }
+    const gateResult = await applyGoogleNewUserTrialGate(authData.user);
+    res.cookie('auth_token', authData.token || payload.a, getAuthCookieOptions(req));
+    if (authData.refreshToken || payload.r) {
+      res.cookie('refresh_token', authData.refreshToken || payload.r, getAuthCookieOptions(req));
+    }
+    if (authData.user?.id) telemetry.recordLogin(authData.user.id);
+    return res.json({
+      ok: true,
+      user: formatPublicUser(authData.user, {
+        requiresPhoneVerification: Boolean(gateResult.requiresPhoneVerification)
+      }),
+      subscription: formatPublicSubscription(authData.subscription),
+      requiresPhoneVerification: Boolean(gateResult.requiresPhoneVerification)
+    });
+  } catch (err) {
+    console.error('[Desktop Google Redeem Exception]:', err?.message || err);
+    return res.status(500).json({ error: 'Google sign-in failed. Please try again.' });
+  }
+});
+
 // POST /api/auth/google/send-phone-otp - 1-Time US +1 SMS OTP to Unlock 15m Free Trial for Brand-New Google Signups
 app.post('/api/auth/google/send-phone-otp', async (req, res) => {
   const clientIp = getClientIp(req);
@@ -11633,6 +11782,7 @@ module.exports = {
   withUserBillingLock,
   sanitizeAuthRedirectPath,
   generatePkcePair,
+  sealDesktopHandoffTicket,
   isGoogleUserRequiringPhoneTrialGate,
   buildTwilioMediaFrame,
   computeMulawFrameRms,

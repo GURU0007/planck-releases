@@ -472,9 +472,9 @@
 
     modal = document.createElement('div');
     modal.id = 'planckCodeModal';
-    modal.className = 'fixed inset-0 z-50 hidden flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4';
+    modal.className = 'fixed inset-0 z-50 hidden flex items-start justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4 overflow-y-auto';
     modal.innerHTML = `
-      <div class="relative w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden text-white">
+      <div class="relative w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] overflow-hidden text-white my-auto">
         <!-- Header -->
         <div class="px-3 sm:px-6 py-2.5 sm:py-3 border-b border-slate-800 flex flex-wrap items-center justify-between bg-slate-950/90 shrink-0 gap-2">
           <div class="flex items-center gap-2 min-w-0">
@@ -1328,9 +1328,9 @@
       if (!promptModal) {
         promptModal = document.createElement('div');
         promptModal.id = 'snapStartRequiredModal';
-        promptModal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4';
+        promptModal.className = 'fixed inset-0 z-50 flex items-start justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto';
         promptModal.innerHTML = `
-          <div class="relative w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl text-center space-y-4 text-white">
+          <div class="relative w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-2xl text-center space-y-4 text-white my-auto max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain">
             <div class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 mx-auto">
               <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
             </div>

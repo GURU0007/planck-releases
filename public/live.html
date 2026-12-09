@@ -288,6 +288,12 @@
         padding-top: 0.25rem;
         padding-bottom: 0.25rem;
       }
+    }
+    /* Short stealth windows: relax the 125px question floor so the Answer tab & buttons stay reachable */
+    @media (max-width: 639px) and (max-height: 520px) {
+      html.is-stealth-app #interviewerQuestionCard {
+        min-height: 64px;
+      }
       html.is-stealth-app #qaHistoryBar {
         padding-top: 0.15rem;
         padding-bottom: 0.15rem;
@@ -462,9 +468,9 @@
   <!-- MOBILE / STEALTH ACTION PILL BAR (Stealth 1-row: [Answer|Code] [Resume] [Snap] [Start/Stop] [•••]) -->
   <div id="stealthActionBar" class="flex sm:hidden items-center justify-between bg-slate-950/95 border-b border-slate-800/80 px-1.5 py-1.5 gap-1 z-30 shrink-0 backdrop-blur-md">
     <!-- 1. Watch Screen (Mobile Companion) / Answer vs Code Switcher (Desktop Stealth App) -->
-    <button id="mobileWatchScreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen();" class="flex-1 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Watch Candidate Screen Live">
-      <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
-      <span>Watch</span>
+    <button id="mobileWatchScreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen();" class="flex-1 min-w-0 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Watch Candidate Screen Live">
+      <svg class="w-3.5 h-3.5 text-cyan-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+      <span class="truncate">Watch</span>
     </button>
     <div id="stealthViewSwitchContainer" class="shrink-0 flex items-center bg-slate-900 p-0.5 rounded-xl border border-slate-800 text-[10px] font-bold shadow-xs">
       <button type="button" id="stealthViewAnswersTabBtn" onclick="switchAnswerViewTab('answers')" class="px-1.5 py-1 rounded-lg bg-indigo-600 text-white shadow-xs transition flex items-center gap-0.5 cursor-pointer" title="Live spoken interview answers">
@@ -501,7 +507,7 @@
       </button>
 
       <!-- Floating Stealth More Popover -->
-      <div id="stealthMorePopover" class="hidden absolute right-0 top-full mt-1.5 w-64 bg-slate-950/98 border border-slate-700/90 rounded-xl shadow-2xl p-2.5 z-50 space-y-2 text-[11px] backdrop-blur-xl">
+      <div id="stealthMorePopover" class="hidden absolute right-0 top-full mt-1.5 w-64 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain bg-slate-950/98 border border-slate-700/90 rounded-xl shadow-2xl p-2.5 z-50 space-y-2 text-[11px] backdrop-blur-xl">
         <!-- Answer Length: Short | Long -->
         <div class="flex items-center justify-between gap-2">
           <span class="text-[10px] font-semibold uppercase tracking-wide text-slate-400 whitespace-nowrap">Answer Length</span>
@@ -650,48 +656,54 @@
   </div>
 
   <!-- INTERACTIVE ANIMATED STEALTH INTERVIEW SETUP & QUICK TOUR MODAL -->
-  <div id="interviewTourModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-4 hidden font-sans">
-    <div class="relative w-full max-w-xl bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-2xl overflow-hidden text-left space-y-4">
+  <div id="interviewTourModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-start justify-center p-2 sm:p-4 overflow-y-auto hidden font-sans">
+    <div class="relative w-full max-w-xl bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden text-left flex flex-col max-h-[calc(100dvh-1rem)] sm:max-h-[90dvh] my-auto">
       
       <!-- Ambient Glow Behind Modal -->
       <div class="absolute -top-24 -right-24 w-56 h-56 bg-cyan-600/15 rounded-full blur-3xl pointer-events-none"></div>
       <div class="absolute -bottom-24 -left-24 w-56 h-56 bg-indigo-600/15 rounded-full blur-3xl pointer-events-none"></div>
 
-      <!-- Close Button -->
-      <button type="button" onclick="closeInterviewTourModal()" class="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition z-10 cursor-pointer">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
+      <!-- Pinned Top Header + Step Pills -->
+      <div class="shrink-0 p-3.5 sm:p-6 pb-2.5 sm:pb-3 space-y-2.5 sm:space-y-3 border-b border-slate-800/70 relative z-10">
+        <!-- Close Button -->
+        <button type="button" onclick="closeInterviewTourModal()" aria-label="Close Quick Tour" class="absolute top-3 right-3 sm:top-4 sm:right-4 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition z-10 cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
 
-      <!-- Modal Header -->
-      <div class="space-y-1 pr-8">
-        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-700/60 text-cyan-300 font-mono text-[9px] sm:text-[10px] font-bold uppercase tracking-wider">
-          <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
-          <span>Low Latency &bull; Fully Secure &bull; Quick Tour</span>
+        <!-- Modal Header -->
+        <div class="space-y-1 pr-9">
+          <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-700/60 text-cyan-300 font-mono text-[9px] sm:text-[10px] font-bold uppercase tracking-wider">
+            <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+            <span>Low Latency &bull; Fully Secure &bull; Quick Tour</span>
+          </div>
+          <h3 class="text-sm sm:text-lg font-black text-white tracking-tight">
+            How Interview Teleprompter Works
+          </h3>
+          <p class="text-[11px] sm:text-xs text-slate-400">
+            Follow 3 simple steps to launch your private eye-line teleprompter on your laptop.
+          </p>
         </div>
-        <h3 class="text-base sm:text-lg font-black text-white tracking-tight">
-          How Interview Teleprompter Works
-        </h3>
-        <p class="text-xs text-slate-400">
-          Follow 3 simple steps to launch your private eye-line teleprompter on your laptop.
-        </p>
+
+        <!-- Step Navigation Pills (3 Clear Steps) -->
+        <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800 text-xs">
+          <button type="button" onclick="setInterviewTourStep(1)" id="tourStepPill_1" class="flex-1 px-1.5 py-1.5 rounded-lg font-bold text-[10px] sm:text-xs leading-tight text-center transition-all flex items-center justify-center gap-1 bg-cyan-600 text-white shadow-sm cursor-pointer">
+            <span>1. Direct Download</span>
+          </button>
+          <button type="button" onclick="setInterviewTourStep(2)" id="tourStepPill_2" class="flex-1 px-1.5 py-1.5 rounded-lg font-semibold text-[10px] sm:text-xs leading-tight text-center transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white cursor-pointer">
+            <span>2. Launch &amp; Verify</span>
+          </button>
+          <button type="button" onclick="setInterviewTourStep(3)" id="tourStepPill_3" class="flex-1 px-1.5 py-1.5 rounded-lg font-semibold text-[10px] sm:text-xs leading-tight text-center transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white cursor-pointer">
+            <span>3. Go Live</span>
+          </button>
+        </div>
       </div>
 
-      <!-- Step Navigation Pills (3 Clear Steps) -->
-      <div class="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950/90 border border-slate-800 text-xs">
-        <button type="button" onclick="setInterviewTourStep(1)" id="tourStepPill_1" class="flex-1 py-1.5 rounded-lg font-bold text-[11px] sm:text-xs transition-all flex items-center justify-center gap-1 bg-cyan-600 text-white shadow-sm cursor-pointer">
-          <span>1. Direct Download</span>
-        </button>
-        <button type="button" onclick="setInterviewTourStep(2)" id="tourStepPill_2" class="flex-1 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white cursor-pointer">
-          <span>2. Launch &amp; Verify</span>
-        </button>
-        <button type="button" onclick="setInterviewTourStep(3)" id="tourStepPill_3" class="flex-1 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white cursor-pointer">
-          <span>3. Go Live</span>
-        </button>
-      </div>
+      <!-- Scrollable Slides Body -->
+      <div id="interviewTourScrollBody" class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-6 py-3 space-y-3 relative z-10">
 
       <!-- SLIDE 1: DOWNLOAD STANDALONE STEALTH APP -->
       <div id="tourSlide_1" class="space-y-3">
-        <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3">
+        <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-2.5 sm:space-y-3">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-emerald-950/80 border border-emerald-700/60 text-emerald-400 flex items-center justify-center shrink-0 shadow-sm">
               <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -736,7 +748,7 @@
 
       <!-- SLIDE 2: 1-CLICK LAUNCH & GATEKEEPER / SMARTSCREEN APPROVAL -->
       <div id="tourSlide_2" class="hidden space-y-3">
-        <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3">
+        <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-2.5 sm:space-y-3">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-cyan-950/80 border border-cyan-700/60 text-cyan-400 flex items-center justify-center shrink-0 shadow-sm">
               <svg class="w-5 h-5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
@@ -780,7 +792,7 @@
 
       <!-- SLIDE 3: RUN PLANCK-DESKTOP.EXE & PIN BELOW WEBCAM -->
       <div id="tourSlide_3" class="hidden space-y-3">
-        <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3">
+        <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-2.5 sm:space-y-3">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-indigo-950/80 border border-indigo-700/60 text-indigo-400 flex items-center justify-center shrink-0 shadow-sm">
               <svg class="w-5 h-5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -825,9 +837,11 @@
         </div>
       </div>
 
-      <!-- Tour Bottom Controls & Step Indicator -->
-      <div class="flex items-center justify-between pt-2 border-t border-slate-800/80">
-        <button type="button" onclick="prevInterviewTourStep()" id="tourPrevBtn" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none text-slate-300 font-semibold text-xs transition cursor-pointer">
+      </div><!-- /#interviewTourScrollBody -->
+
+      <!-- Tour Bottom Controls & Step Indicator (Pinned Footer) -->
+      <div class="shrink-0 flex items-center justify-between px-3.5 sm:px-6 py-2.5 sm:py-3.5 border-t border-slate-800/80 bg-slate-900/95 relative z-10">
+        <button type="button" onclick="prevInterviewTourStep()" id="tourPrevBtn" class="px-3 sm:px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none text-slate-300 font-semibold text-xs transition cursor-pointer">
           Previous
         </button>
 
@@ -838,7 +852,7 @@
           <button type="button" onclick="setInterviewTourStep(3)" id="tourDot_3" class="w-2 h-2 rounded-full bg-slate-700 transition-all"></button>
         </div>
 
-        <button type="button" onclick="nextInterviewTourStep()" id="tourNextBtn" class="px-4 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs transition active:scale-95 cursor-pointer shadow-md shadow-cyan-600/30 flex items-center gap-1.5">
+        <button type="button" onclick="nextInterviewTourStep()" id="tourNextBtn" class="px-3.5 sm:px-4 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs transition active:scale-95 cursor-pointer shadow-md shadow-cyan-600/30 flex items-center gap-1.5">
           <span id="tourNextBtnText">Next Step</span>
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
         </button>
@@ -848,8 +862,8 @@
   </div>
 
   <!-- PIN REQUIRED OVERLAY -->
-  <div id="pinModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-slate-900 rounded-2xl w-full max-w-sm shadow-2xl border border-slate-800 p-5 sm:p-6 space-y-4 mx-auto text-white">
+  <div id="pinModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-start justify-center p-2 sm:p-4 overflow-y-auto hidden">
+    <div class="bg-slate-900 rounded-2xl w-full max-w-sm shadow-2xl border border-slate-800 p-4 sm:p-6 space-y-4 mx-auto my-auto text-white max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain">
       <div class="text-center space-y-1">
         <div class="w-10 h-10 rounded-full bg-indigo-950/80 border border-indigo-800 text-indigo-400 flex items-center justify-center mx-auto shadow-sm">
           <svg class="w-5 h-5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
@@ -870,8 +884,8 @@
   </div>
 
   <!-- AUDIO HELP / NOTICE MODAL -->
-  <div id="audioHelpModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border border-amber-600/50 p-5 sm:p-6 space-y-4 text-white">
+  <div id="audioHelpModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-start justify-center p-2 sm:p-4 overflow-y-auto hidden">
+    <div class="bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border border-amber-600/50 p-4 sm:p-6 space-y-4 text-white my-auto max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain">
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center shrink-0">
           <svg class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
@@ -903,8 +917,8 @@
   </div>
 
   <!-- PHONE INTERVIEW SETUP MODAL -->
-  <div id="phoneSetupModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-slate-900 rounded-3xl w-full max-w-md shadow-2xl border border-indigo-900/60 p-5 sm:p-6 space-y-4 text-white relative">
+  <div id="phoneSetupModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-start justify-center p-2 sm:p-4 overflow-y-auto hidden">
+    <div class="bg-slate-900 rounded-2xl sm:rounded-3xl w-full max-w-md shadow-2xl border border-indigo-900/60 p-4 sm:p-6 space-y-3.5 sm:space-y-4 text-white relative my-auto max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] overflow-y-auto overscroll-contain">
       <button id="closePhoneModalBtn" class="absolute top-4 right-4 text-slate-400 hover:text-white p-1 rounded-lg bg-slate-800/60 transition">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
       </button>
@@ -959,8 +973,8 @@
   </div>
 
   <!-- INCOMING PHONE CALL RINGING MODAL -->
-  <div id="incomingCallModal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-gradient-to-b from-slate-900 to-slate-950 rounded-3xl w-full max-w-sm shadow-2xl border border-indigo-700/80 p-6 text-center space-y-5 text-white animate-bounce-short">
+  <div id="incomingCallModal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-50 flex items-start justify-center p-2 sm:p-4 overflow-y-auto hidden">
+    <div class="bg-gradient-to-b from-slate-900 to-slate-950 rounded-2xl sm:rounded-3xl w-full max-w-sm shadow-2xl border border-indigo-700/80 p-5 sm:p-6 text-center space-y-4 sm:space-y-5 text-white animate-bounce-short my-auto max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain">
       
       <!-- Pulsing Ring Icon -->
       <div class="relative w-20 h-20 mx-auto flex items-center justify-center">
@@ -995,8 +1009,8 @@
   </div>
 
   <!-- AUTH REQUIRED MODAL OVERLAY (Gate live interview capture behind login) -->
-  <div id="liveAuthGateModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center space-y-4 shadow-2xl relative">
+  <div id="liveAuthGateModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-start justify-center p-2 sm:p-4 overflow-y-auto hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-8 max-w-sm w-full text-center space-y-3 sm:space-y-4 shadow-2xl relative my-auto max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] overflow-y-auto overscroll-contain">
       <div class="w-14 h-14 rounded-2xl bg-indigo-950/80 border border-indigo-700/60 text-indigo-400 flex items-center justify-center mx-auto shadow-lg shadow-indigo-600/30">
         <svg class="w-7 h-7 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="m17 5-5-3-5 3"/><path d="m17 19-5 3-5-3"/><circle cx="12" cy="12" r="3"/></svg>
       </div>
@@ -1022,8 +1036,8 @@
   </div>
 
   <!-- COMPLIANCE & LEGAL WIRETAP CONSENT GATE (Mandatory Lockout until Accepted) -->
-  <div id="complianceGateModal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-[9999] flex items-center justify-center p-3 sm:p-4 hidden font-sans">
-    <div class="relative w-full max-w-lg bg-slate-900 border border-indigo-700/70 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden text-left space-y-3 max-h-[95vh] overflow-y-auto">
+  <div id="complianceGateModal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-[9999] flex items-start justify-center p-2 sm:p-4 overflow-y-auto hidden font-sans">
+    <div class="relative w-full max-w-lg bg-slate-900 border border-indigo-700/70 rounded-2xl p-3.5 sm:p-5 shadow-2xl text-left space-y-3 max-h-[calc(100dvh-1rem)] sm:max-h-[95dvh] overflow-y-auto overscroll-contain my-auto">
       <div class="flex items-center gap-2.5">
         <div class="w-8 h-8 rounded-xl bg-indigo-950/90 border border-indigo-600/70 text-indigo-400 flex items-center justify-center shrink-0 shadow-md">
           <svg class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
@@ -1223,8 +1237,8 @@
 
     <!-- MAIN CARD: SPACIOUS, HIGH-LEGIBILITY INTERVIEW PROMPTER -->
     <div id="qaAnswerCard" class="flex-1 min-h-0 bg-slate-900/40 border border-slate-800/50 rounded-xl p-2.5 sm:p-4 backdrop-blur-md shadow-sm flex flex-col overflow-hidden relative">
-      <!-- Prompter Header (Responsive Wrap on Mobile, Single Compact Row on Desktop; hidden in compact Stealth App where Row 1 + More popover replace it) -->
-      <div id="qaPrompterHeaderBar" class="flex flex-wrap sm:flex-nowrap items-center justify-between mb-2 border-b border-slate-800/40 pb-2 shrink-0 gap-1.5">
+      <!-- Prompter Header (Responsive Wrap on Mobile/Compact, Single Compact Row on Medium+; hidden in compact Stealth App where Row 1 + More popover replace it) -->
+      <div id="qaPrompterHeaderBar" class="flex flex-wrap md:flex-nowrap items-center justify-between mb-2 border-b border-slate-800/40 pb-2 shrink-0 gap-1.5">
         <!-- Hidden status badge for script state compatibility -->
         <span id="qaAnswerStatusBadge" class="hidden">Ready</span>
 
@@ -1349,8 +1363,8 @@
     </div><!-- /#qaRightPane -->
 
     <!-- Expandable History Modal / Drawer -->
-    <div id="qaHistoryModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-40 flex items-center justify-center p-4 hidden">
-      <div class="bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-800 p-5 space-y-3 max-h-[80vh] flex flex-col text-white">
+    <div id="qaHistoryModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-40 flex items-start justify-center p-2 sm:p-4 overflow-y-auto hidden">
+      <div class="bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-800 p-4 sm:p-5 space-y-3 max-h-[calc(100dvh-1rem)] sm:max-h-[85dvh] flex flex-col text-white my-auto">
         <div class="flex items-center justify-between border-b border-slate-800 pb-2">
           <h3 class="font-bold text-white text-sm flex items-center gap-1.5">
             <svg class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
@@ -1380,8 +1394,8 @@
     </div>
 
     <!-- RESUME / QUICK-FILL / JD MODAL DRAWER (Deep Candidate Grounding) -->
-    <div id="liveContextModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 hidden">
-      <div class="bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-800 p-4 sm:p-5 space-y-3 flex flex-col text-white max-h-[92vh] overflow-y-auto">
+    <div id="liveContextModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-start justify-center p-2 sm:p-4 overflow-y-auto hidden">
+      <div class="bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-800 p-3.5 sm:p-5 space-y-3 flex flex-col text-white max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] overflow-y-auto overscroll-contain my-auto">
         <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
           <div class="flex items-center gap-2">
             <div class="w-7 h-7 rounded-lg bg-indigo-950 border border-indigo-700/60 flex items-center justify-center text-indigo-400">
@@ -4134,9 +4148,9 @@
         if (!promptModal) {
           promptModal = document.createElement('div');
           promptModal.id = 'answerStartRequiredModal';
-          promptModal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4';
+          promptModal.className = 'fixed inset-0 z-50 flex items-start justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto';
           promptModal.innerHTML = `
-            <div class="relative w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl text-center space-y-4 text-white">
+            <div class="relative w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-2xl text-center space-y-4 text-white my-auto max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain">
               <div class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 mx-auto">
                 <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
               </div>
@@ -5147,6 +5161,8 @@
       setInterviewTourStep(step);
       modal.classList.remove('hidden');
       modal.classList.add('flex');
+      const scrollBody = document.getElementById('interviewTourScrollBody');
+      if (scrollBody) scrollBody.scrollTop = 0;
       if (window.lucide && typeof window.lucide.createIcons === 'function') {
         window.lucide.createIcons();
       }
@@ -5180,9 +5196,9 @@
         }
         if (pill) {
           if (i === currentInterviewTourStep) {
-            pill.className = 'flex-1 py-1.5 rounded-lg font-bold text-[11px] sm:text-xs transition-all flex items-center justify-center gap-1 bg-cyan-600 text-white shadow-sm cursor-pointer';
+            pill.className = 'flex-1 px-1.5 py-1.5 rounded-lg font-bold text-[10px] sm:text-xs leading-tight text-center transition-all flex items-center justify-center gap-1 bg-cyan-600 text-white shadow-sm cursor-pointer';
           } else {
-            pill.className = 'flex-1 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white cursor-pointer';
+            pill.className = 'flex-1 px-1.5 py-1.5 rounded-lg font-semibold text-[10px] sm:text-xs leading-tight text-center transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white cursor-pointer';
           }
         }
         if (dot) {
@@ -5199,6 +5215,8 @@
       if (nextBtnText) {
         nextBtnText.textContent = (currentInterviewTourStep === 3) ? 'Launch Mock HUD' : 'Next Step';
       }
+      const scrollBody = document.getElementById('interviewTourScrollBody');
+      if (scrollBody) scrollBody.scrollTop = 0;
       if (window.lucide && typeof window.lucide.createIcons === 'function') {
         window.lucide.createIcons();
       }

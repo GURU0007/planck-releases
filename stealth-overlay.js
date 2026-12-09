@@ -2,7 +2,7 @@
 // Uses OS-level capture exclusion (WDA_EXCLUDEFROMCAPTURE on Windows, NSWindowSharingNone on macOS)
 // The window is 100% visible on your physical screen, but completely INVISIBLE to Zoom, Meet, Teams screen shares!
 
-const { app, BrowserWindow, screen, globalShortcut, session, desktopCapturer } = require('electron');
+const { app, BrowserWindow, screen, globalShortcut, session, desktopCapturer, shell } = require('electron');
 const path = require('path');
 const http = require('http');
 
@@ -12,6 +12,47 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 let mainWindow = null;
+
+// ========================================================
+// Desktop Google Sign-In: planck:// deep link receives the encrypted, single-use
+// handoff ticket from the system browser and forwards it to the stealth window.
+// ========================================================
+const PLANCK_PROTOCOL = 'planck';
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+}
+if (process.defaultApp && process.argv.length >= 2) {
+  app.setAsDefaultProtocolClient(PLANCK_PROTOCOL, process.execPath, [path.resolve(process.argv[1])]);
+} else {
+  app.setAsDefaultProtocolClient(PLANCK_PROTOCOL);
+}
+
+function handlePlanckDeepLink(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.startsWith(`${PLANCK_PROTOCOL}://`)) return;
+  let ticket = '';
+  try {
+    ticket = new URL(rawUrl).searchParams.get('ticket') || '';
+  } catch (e) {
+    return;
+  }
+  // Ticket is base64url ciphertext: reject anything else before injecting into the page
+  if (!/^[A-Za-z0-9_-]{20,8192}$/.test(ticket)) return;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (!mainWindow.isVisible()) mainWindow.show();
+  mainWindow.webContents.executeJavaScript(
+    `if (typeof window.__planckDesktopAuthTicket === 'function') window.__planckDesktopAuthTicket(${JSON.stringify(ticket)});`
+  ).catch(() => {});
+}
+
+app.on('second-instance', (event, argv) => {
+  const link = argv.find(arg => typeof arg === 'string' && arg.startsWith(`${PLANCK_PROTOCOL}://`));
+  if (link) handlePlanckDeepLink(link);
+});
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  handlePlanckDeepLink(url);
+});
 
 function createStealthWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
@@ -233,12 +274,19 @@ function createStealthWindow() {
     }
   });
 
+  // Open external links (e.g. Google sign-in, which Google blocks inside embedded webviews) in the system browser
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
+    return { action: 'deny' };
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
 }
 
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return;
   const stealthSession = session.fromPartition('persist:planck-stealth');
 
   // Purge any legacy service workers and stale offline cache traps that cause net::ERR_CACHE_MISS

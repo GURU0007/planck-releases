@@ -703,8 +703,8 @@
             </button>
 
             <!-- Dropdown Menu (Contiguous top-full pt-1 bridge prevents hover gaps & dismissal flicker) -->
-            <div id="planckUserDropdownMenu" class="absolute right-0 top-full pt-1 w-64 hidden group-hover:block hover:block z-50">
-              <div class="bg-slate-900 border border-slate-800 rounded-xl shadow-2xl py-1.5 backdrop-blur-md overflow-hidden">
+            <div id="planckUserDropdownMenu" class="absolute right-0 top-full pt-1 w-64 max-w-[calc(100vw-1rem)] hidden group-hover:block hover:block z-50">
+              <div class="bg-slate-900 border border-slate-800 rounded-xl shadow-2xl py-1.5 backdrop-blur-md overflow-y-auto overscroll-contain max-h-[calc(100dvh-4.5rem)]">
                 <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
                   ${safeEmail}
                   <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">
@@ -851,41 +851,46 @@
 
     modal = document.createElement('div');
     modal.id = 'planckAuthModal';
-    modal.className = 'fixed inset-0 z-[9999] hidden flex items-center justify-center bg-black/80 backdrop-blur-sm p-4';
+    modal.className = 'fixed inset-0 z-[9999] hidden flex items-start justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto';
     modal.innerHTML = `
-      <div class="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl overflow-hidden font-sans">
+      <div class="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden font-sans flex flex-col max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] my-auto">
         <!-- Ambient Glow -->
-        <div class="absolute -top-20 -right-20 w-48 h-48 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
-        <div class="absolute -bottom-20 -left-20 w-48 h-48 bg-purple-500/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute inset-0 pointer-events-none overflow-hidden rounded-2xl sm:rounded-3xl">
+          <div class="absolute -top-20 -right-20 w-48 h-48 bg-indigo-500/20 rounded-full blur-3xl"></div>
+          <div class="absolute -bottom-20 -left-20 w-48 h-48 bg-purple-500/20 rounded-full blur-3xl"></div>
+        </div>
 
-        <!-- Close Button -->
-        <button id="authModalCloseBtn" type="button" onclick="window.PlanckAuth.closeAuthModal()" class="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition">
+        <!-- Close Button (Pinned) -->
+        <button id="authModalCloseBtn" type="button" onclick="window.PlanckAuth.closeAuthModal()" aria-label="Close authentication modal" class="absolute top-3 right-3 sm:top-4 sm:right-4 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition z-20 cursor-pointer">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
 
+        <!-- Scrollable Modal Content -->
+        <div id="authModalScrollBody" class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-7 relative z-10">
+
         <!-- Brand Header -->
-        <div class="text-center mb-6">
-          <div class="inline-flex w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-500 items-center justify-center text-white shadow-lg shadow-indigo-600/30 mb-3">
-            <i data-lucide="zap" class="w-6 h-6 fill-white"></i>
+        <div class="text-center mb-4 sm:mb-6">
+          <div class="inline-flex w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-500 items-center justify-center text-white shadow-lg shadow-indigo-600/30 mb-2.5 sm:mb-3">
+            <i data-lucide="zap" class="w-5 h-5 sm:w-6 sm:h-6 fill-white"></i>
           </div>
-          <h2 class="text-xl font-black text-white tracking-tight">planck<span class="text-indigo-400">.ai</span></h2>
+          <h2 class="text-lg sm:text-xl font-black text-white tracking-tight">planck<span class="text-indigo-400">.ai</span></h2>
           <p id="authModalSubtitle" class="text-xs text-slate-400 mt-1">Sign in or create an account to access Planck Copilot</p>
         </div>
 
         <!-- Tab Switcher -->
-        <div class="flex bg-slate-950/80 p-1 rounded-xl border border-slate-800 mb-5 text-xs font-bold">
+        <div class="flex bg-slate-950/80 p-1 rounded-xl border border-slate-800 mb-4 sm:mb-5 text-xs font-bold">
           <button id="authTabSignUp" type="button" class="flex-1 py-2 rounded-lg bg-indigo-600 text-white shadow-sm transition">Create Account</button>
           <button id="authTabSignIn" type="button" class="flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition">Sign In</button>
         </div>
 
         <!-- Error Alert Banner -->
-        <div id="authErrorBanner" class="hidden mb-4 p-3 bg-rose-950/80 border border-rose-800/80 rounded-xl text-xs text-rose-300 flex items-center gap-2">
+        <div id="authErrorBanner" class="hidden mb-3 sm:mb-4 p-3 bg-rose-950/80 border border-rose-800/80 rounded-xl text-xs text-rose-300 flex items-center gap-2">
           <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 text-rose-400"></i>
           <span id="authErrorText"></span>
         </div>
 
         <!-- Google OAuth Section (Hidden inside embedded Electron where Google blocks WebView OAuth) -->
-        <div id="authGoogleSection" class="mb-4">
+        <div id="authGoogleSection" class="mb-3 sm:mb-4">
           <button id="authGoogleBtn" type="button" style="background:#ffffff;color:#0f172a;border:1px solid rgba(255,255,255,0.28);" class="w-full py-2.5 px-4 bg-white hover:bg-slate-100 active:scale-[0.99] text-slate-900 font-bold rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-2.5 cursor-pointer">
             <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"/>
@@ -895,7 +900,7 @@
             </svg>
             <span id="authGoogleBtnText" style="color:#0f172a;font-weight:700;">Continue with Google</span>
           </button>
-          <div style="display:flex;align-items:center;gap:12px;margin:16px 0 14px;">
+          <div style="display:flex;align-items:center;gap:12px;margin:14px 0 12px;">
             <div style="flex:1;height:1px;background:rgba(255,255,255,0.16);"></div>
             <span style="font-size:10px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;white-space:nowrap;">or with email</span>
             <div style="flex:1;height:1px;background:rgba(255,255,255,0.16);"></div>
@@ -903,7 +908,7 @@
         </div>
 
         <!-- Auth Inputs Container (Step 1: Credentials & American Phone) -->
-        <div id="planckAuthForm" class="space-y-3.5">
+        <div id="planckAuthForm" class="space-y-2.5 sm:space-y-3.5">
           <div id="authNameField">
             <label class="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
             <input id="authNameInput" type="text" placeholder="John Doe" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
@@ -1010,10 +1015,12 @@
         </div>
 
         <!-- Security Note -->
-        <div class="mt-4 pt-4 border-t border-slate-800/80 text-center text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
+        <div class="mt-3 sm:mt-4 pt-3 sm:pt-4 border-t border-slate-800/80 text-center text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
           <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i>
           <span>Protected with HttpOnly Secure Cookie Encryption</span>
         </div>
+
+        </div><!-- /#authModalScrollBody -->
       </div>
     `;
 
@@ -1038,9 +1045,71 @@
       window._isElectronStealthApp ||
       (window.navigator && window.navigator.userAgent && window.navigator.userAgent.toLowerCase().includes('electron'))
     );
-    if (isEmbeddedElectron && googleSection) {
-      googleSection.classList.add('hidden');
+    // Embedded Electron: Google blocks OAuth inside webviews, so Google sign-in runs in the
+    // system browser and returns via planck:// deep link (see startDesktopGoogleSignIn).
+    let desktopGoogleSecret = null;
+    const googleLabel = modal.querySelector('#authGoogleBtnText');
+    function resetGoogleBtn() {
+      if (googleBtn) googleBtn.disabled = false;
+      if (googleLabel) googleLabel.textContent = 'Continue with Google';
     }
+
+    async function startDesktopGoogleSignIn() {
+      hideAuthError();
+      googleBtn.disabled = true;
+      if (googleLabel) googleLabel.textContent = 'Opening browser...';
+      try {
+        const res = await fetch('/api/auth/desktop/google/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: '{}'
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.url || !data.secret) throw new Error(data.error || 'Could not start Google sign-in');
+        desktopGoogleSecret = data.secret;
+        // Intercepted by the Electron main process and opened in the system browser
+        window.open(data.url, '_blank');
+        if (googleLabel) googleLabel.textContent = 'Finish sign-in in your browser...';
+        googleBtn.disabled = false;
+      } catch (err) {
+        desktopGoogleSecret = null;
+        resetGoogleBtn();
+        showAuthError(err.message || 'Could not start Google sign-in');
+      }
+    }
+
+    window.__planckDesktopAuthTicket = async (ticket) => {
+      if (!desktopGoogleSecret) {
+        showStealthToast('Google sign-in link received, but no sign-in was started in this window. Click Continue with Google again.', 'warn', 5000);
+        return;
+      }
+      const secret = desktopGoogleSecret;
+      desktopGoogleSecret = null;
+      if (googleLabel) googleLabel.textContent = 'Signing in...';
+      try {
+        const res = await fetch('/api/auth/desktop/google/redeem', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ ticket, secret })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Google sign-in failed');
+        isLoggingOut = false;
+        await checkSession({ forceSync: true });
+        closeAuthModal();
+        const gate = document.getElementById('liveAuthGateModal');
+        if (gate) gate.classList.add('hidden');
+        resetGoogleBtn();
+        showStealthToast('Signed in with Google', 'success', 2500);
+        if (data.requiresPhoneVerification) setTimeout(() => openGooglePhoneVerifyModal(), 250);
+      } catch (err) {
+        resetGoogleBtn();
+        modal.classList.remove('hidden');
+        showAuthError(err.message || 'Google sign-in failed');
+      }
+    };
 
     let pendingSignupPayload = null;
     let resendTimerInterval = null;
@@ -1052,7 +1121,7 @@
       if (forgotContainer) forgotContainer.classList.add('hidden');
       authForm.classList.remove('hidden');
       if (tabSwitcher) tabSwitcher.classList.remove('hidden');
-      if (googleSection && !isEmbeddedElectron) googleSection.classList.remove('hidden');
+      if (googleSection) googleSection.classList.remove('hidden');
       const forgotSuccess = modal.querySelector('#authForgotSuccessBanner');
       if (forgotSuccess) forgotSuccess.classList.add('hidden');
       pendingSignupPayload = null;
@@ -1091,6 +1160,8 @@
       submitText.textContent = 'Sign In';
       subtitle.textContent = 'Welcome back! Enter your credentials to continue';
       hideAuthError();
+      const scrollBody = modal.querySelector('#authModalScrollBody');
+      if (scrollBody) scrollBody.scrollTop = 0;
     };
 
     tabSignUp.onclick = () => {
@@ -1104,10 +1175,16 @@
       submitText.textContent = 'Send SMS Verification Code';
       subtitle.textContent = 'Create an account to activate your 15-minute free trial';
       hideAuthError();
+      const scrollBody = modal.querySelector('#authModalScrollBody');
+      if (scrollBody) scrollBody.scrollTop = 0;
     };
 
     if (googleBtn) {
       googleBtn.onclick = () => {
+        if (isEmbeddedElectron) {
+          startDesktopGoogleSignIn();
+          return;
+        }
         const nextPath = `${window.location.pathname || '/'}${window.location.search || ''}${window.location.hash || ''}`;
         const safeNext = nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/';
         googleBtn.disabled = true;
@@ -1473,7 +1550,7 @@
 
     modal = document.createElement('div');
     modal.id = 'planckPricingModal';
-    modal.className = 'fixed inset-0 z-[9999] hidden flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 overflow-y-auto';
+    modal.className = 'fixed inset-0 z-[9999] hidden flex items-start justify-center bg-black/85 backdrop-blur-md p-2 sm:p-5 overflow-y-auto';
     modal.innerHTML = `
       <div class="relative w-full max-w-4xl bg-slate-950 border border-slate-800 rounded-3xl p-5 sm:p-8 shadow-2xl my-auto overflow-hidden font-sans">
         <!-- Ambient Glows -->
@@ -1803,9 +1880,9 @@
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'planckMaintenanceModal';
-      modal.className = 'fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md transition-opacity duration-200';
+      modal.className = 'fixed inset-0 z-[100] flex items-start justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-md transition-opacity duration-200 overflow-y-auto';
       modal.innerHTML = `
-        <div class="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl text-center transform transition-all">
+        <div class="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl p-5 sm:p-8 shadow-2xl text-center transform transition-all my-auto max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain">
           <button onclick="document.getElementById('planckMaintenanceModal').classList.add('hidden')" class="absolute top-4 right-4 text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800/80 transition cursor-pointer">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
           </button>
@@ -1839,9 +1916,9 @@
 
     modal = document.createElement('div');
     modal.id = 'planckTermsModal';
-    modal.className = 'fixed inset-0 z-[110] hidden flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md transition-opacity duration-200 font-sans';
+    modal.className = 'fixed inset-0 z-[110] hidden flex items-start justify-center p-2 sm:p-4 bg-slate-950/85 backdrop-blur-md transition-opacity duration-200 overflow-y-auto font-sans';
     modal.innerHTML = `
-      <div class="relative w-full max-w-sm sm:max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden text-left">
+      <div class="relative w-full max-w-sm sm:max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] overflow-hidden text-left my-auto">
         <!-- Close Button -->
         <button type="button" onclick="window.PlanckAuth.closeTermsModal()" class="absolute top-3.5 right-3.5 text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800 transition cursor-pointer">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -1923,9 +2000,9 @@
 
     modal = document.createElement('div');
     modal.id = 'planckPhoneUpdateModal';
-    modal.className = 'fixed inset-0 z-50 hidden flex items-center justify-center bg-black/85 backdrop-blur-md p-4';
+    modal.className = 'fixed inset-0 z-50 hidden flex items-start justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4 overflow-y-auto';
     modal.innerHTML = `
-      <div class="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl overflow-hidden font-sans">
+      <div class="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-2xl overflow-y-auto overscroll-contain max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] my-auto font-sans">
         <!-- Ambient Glow -->
         <div class="absolute -top-20 -right-20 w-48 h-48 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none"></div>
         <div class="absolute -bottom-20 -left-20 w-48 h-48 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
@@ -2200,9 +2277,9 @@
 
     modal = document.createElement('div');
     modal.id = 'planckSubscriptionDetailsModal';
-    modal.className = 'fixed inset-0 z-[105] hidden flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md transition-opacity duration-200 font-sans';
+    modal.className = 'fixed inset-0 z-[105] hidden flex items-start justify-center p-2 sm:p-4 bg-slate-950/85 backdrop-blur-md transition-opacity duration-200 overflow-y-auto font-sans';
     modal.innerHTML = `
-      <div class="relative w-full max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto text-left">
+      <div class="relative w-full max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-2xl flex flex-col max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] overflow-y-auto overscroll-contain text-left my-auto">
         <!-- Close Button -->
         <button type="button" onclick="window.PlanckAuth.closeSubscriptionDetailsModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800 transition cursor-pointer">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -2513,9 +2590,9 @@
 
     modal = document.createElement('div');
     modal.id = 'planckCancelAutoRenewalModal';
-    modal.className = 'fixed inset-0 z-[110] hidden flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md transition-opacity duration-200 font-sans';
+    modal.className = 'fixed inset-0 z-[110] hidden flex items-start justify-center p-2 sm:p-4 bg-slate-950/85 backdrop-blur-md transition-opacity duration-200 overflow-y-auto font-sans';
     modal.innerHTML = `
-      <div class="relative w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col text-left">
+      <div class="relative w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col text-left max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] overflow-y-auto overscroll-contain my-auto">
         <!-- Close Button -->
         <button type="button" onclick="window.PlanckAuth.closeCancelAutoRenewalModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800 transition cursor-pointer">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -3032,9 +3109,9 @@
 
     modal = document.createElement('div');
     modal.id = 'planckGooglePhoneVerifyModal';
-    modal.className = 'fixed inset-0 z-[9999] hidden flex items-center justify-center bg-black/85 backdrop-blur-sm p-4';
+    modal.className = 'fixed inset-0 z-[9999] hidden flex items-start justify-center bg-black/85 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto';
     modal.innerHTML = `
-      <div class="relative w-full max-w-md bg-black border border-white/20 rounded-3xl p-6 sm:p-7 shadow-2xl font-sans">
+      <div class="relative w-full max-w-md bg-black border border-white/20 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-2xl font-sans max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] overflow-y-auto overscroll-contain my-auto">
         <button id="googlePhoneCloseBtn" type="button" class="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-white/10 transition cursor-pointer">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
