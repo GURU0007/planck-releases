@@ -1172,5 +1172,7 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
     assert.ok(liveHtml.includes('lastManualSolveKey') && liveHtml.includes('qaStreamer.clear()'), 'submitManualQuestion must clear KineticStreamer and debounce duplicate Solve clicks');
     assert.ok(liveHtml.includes('#interviewerQuestionCard {') && liveHtml.includes('max-height: 28vh;') && liveHtml.includes('max-height: 28dvh;'), 'Interviewer Question card must be strictly capped at <=28% viewport height');
     assert.ok(liveHtml.includes('id="qaLiveSpeechScroll"') && liveHtml.includes('overflow-y-auto'), 'Long interviewer questions must scroll inside dedicated #qaLiveSpeechScroll container without crushing the answer screen');
+    assert.ok(liveHtml.includes('id="stealthViewSwitchContainer"') && liveHtml.includes('id="stealthMorePopover"'), 'Stealth App Row 1 must include Answers|Code switcher and More (•••) popover');
+    assert.ok(liveHtml.includes('html.is-stealth-app #qaPrompterHeaderBar') && liveHtml.includes('id="qaPrompterHeaderBar"'), 'Stealth App compact mode must collapse redundant 2-row prompter header into Row 1 & More popover');
   });
 });
