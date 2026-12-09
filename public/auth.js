@@ -900,6 +900,11 @@
             </svg>
             <span id="authGoogleBtnText" style="color:#0f172a;font-weight:700;">Continue with Google</span>
           </button>
+          <div id="authDesktopGoogleStatus" class="hidden mt-2.5 p-2.5 rounded-xl bg-slate-950/90 border border-cyan-700/50 text-center text-[11px] text-slate-300 leading-relaxed">
+            <div>Finish signing in with Google in your browser, then confirm this code:</div>
+            <div id="authDesktopGoogleCode" class="font-mono text-lg font-black tracking-[0.2em] text-cyan-300 my-1"></div>
+            <div class="flex items-center justify-center gap-1.5 text-slate-400"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span><span>Waiting for browser&hellip; this window signs in automatically</span></div>
+          </div>
           <div style="display:flex;align-items:center;gap:12px;margin:14px 0 12px;">
             <div style="flex:1;height:1px;background:rgba(255,255,255,0.16);"></div>
             <span style="font-size:10px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;white-space:nowrap;">or with email</span>
@@ -1045,17 +1050,69 @@
       window._isElectronStealthApp ||
       (window.navigator && window.navigator.userAgent && window.navigator.userAgent.toLowerCase().includes('electron'))
     );
-    // Embedded Electron: Google blocks OAuth inside webviews, so Google sign-in runs in the
-    // system browser and returns via planck:// deep link (see startDesktopGoogleSignIn).
-    let desktopGoogleSecret = null;
+    // Embedded Electron: Google blocks OAuth inside webviews, so Google sign-in runs in the user's
+    // regular browser. This window shows a code, then polls until the browser confirms and signs in.
     const googleLabel = modal.querySelector('#authGoogleBtnText');
+    const desktopGoogleStatus = modal.querySelector('#authDesktopGoogleStatus');
+    const desktopGoogleCode = modal.querySelector('#authDesktopGoogleCode');
+    let desktopGooglePollRun = 0;
+
     function resetGoogleBtn() {
       if (googleBtn) googleBtn.disabled = false;
       if (googleLabel) googleLabel.textContent = 'Continue with Google';
+      if (desktopGoogleStatus) desktopGoogleStatus.classList.add('hidden');
+    }
+
+    async function finishDesktopGoogleSignIn(data) {
+      isLoggingOut = false;
+      await checkSession({ forceSync: true });
+      closeAuthModal();
+      const gate = document.getElementById('liveAuthGateModal');
+      if (gate) gate.classList.add('hidden');
+      resetGoogleBtn();
+      showStealthToast('Signed in with Google', 'success', 2500);
+      if (data.requiresPhoneVerification) setTimeout(() => openGooglePhoneVerifyModal(), 250);
+    }
+
+    async function pollDesktopGoogleSignIn(secret, runId, deadline) {
+      while (runId === desktopGooglePollRun && Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 1500));
+        if (runId !== desktopGooglePollRun) return;
+        let res;
+        let data = {};
+        try {
+          res = await fetch('/api/auth/desktop/google/poll', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ secret })
+          });
+          data = await res.json().catch(() => ({}));
+        } catch (e) {
+          continue; // transient network blip: keep waiting
+        }
+        if (runId !== desktopGooglePollRun) return;
+        if (res.status === 202 || data.pending) continue;
+        desktopGooglePollRun++;
+        if (res.ok && data.ok) {
+          await finishDesktopGoogleSignIn(data);
+        } else {
+          resetGoogleBtn();
+          modal.classList.remove('hidden');
+          showAuthError(data.error || 'Google sign-in failed. Please try again.');
+        }
+        return;
+      }
+      if (runId === desktopGooglePollRun) {
+        desktopGooglePollRun++;
+        resetGoogleBtn();
+        showAuthError('Google sign-in timed out. Click Continue with Google to try again.');
+      }
     }
 
     async function startDesktopGoogleSignIn() {
       hideAuthError();
+      const runId = ++desktopGooglePollRun; // cancels any earlier attempt
       googleBtn.disabled = true;
       if (googleLabel) googleLabel.textContent = 'Opening browser...';
       try {
@@ -1067,49 +1124,20 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.url || !data.secret) throw new Error(data.error || 'Could not start Google sign-in');
-        desktopGoogleSecret = data.secret;
-        // Intercepted by the Electron main process and opened in the system browser
+        if (runId !== desktopGooglePollRun) return;
+        // Intercepted by the Electron main process and opened in the user's regular browser
         window.open(data.url, '_blank');
-        if (googleLabel) googleLabel.textContent = 'Finish sign-in in your browser...';
+        if (desktopGoogleCode) desktopGoogleCode.textContent = data.code || '';
+        if (desktopGoogleStatus) desktopGoogleStatus.classList.remove('hidden');
+        if (googleLabel) googleLabel.textContent = 'Reopen Google sign-in';
         googleBtn.disabled = false;
+        pollDesktopGoogleSignIn(data.secret, runId, Date.now() + (Number(data.expiresInMs) || 600000));
       } catch (err) {
-        desktopGoogleSecret = null;
+        if (runId === desktopGooglePollRun) desktopGooglePollRun++;
         resetGoogleBtn();
         showAuthError(err.message || 'Could not start Google sign-in');
       }
     }
-
-    window.__planckDesktopAuthTicket = async (ticket) => {
-      if (!desktopGoogleSecret) {
-        showStealthToast('Google sign-in link received, but no sign-in was started in this window. Click Continue with Google again.', 'warn', 5000);
-        return;
-      }
-      const secret = desktopGoogleSecret;
-      desktopGoogleSecret = null;
-      if (googleLabel) googleLabel.textContent = 'Signing in...';
-      try {
-        const res = await fetch('/api/auth/desktop/google/redeem', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ ticket, secret })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) throw new Error(data.error || 'Google sign-in failed');
-        isLoggingOut = false;
-        await checkSession({ forceSync: true });
-        closeAuthModal();
-        const gate = document.getElementById('liveAuthGateModal');
-        if (gate) gate.classList.add('hidden');
-        resetGoogleBtn();
-        showStealthToast('Signed in with Google', 'success', 2500);
-        if (data.requiresPhoneVerification) setTimeout(() => openGooglePhoneVerifyModal(), 250);
-      } catch (err) {
-        resetGoogleBtn();
-        modal.classList.remove('hidden');
-        showAuthError(err.message || 'Google sign-in failed');
-      }
-    };
 
     let pendingSignupPayload = null;
     let resendTimerInterval = null;

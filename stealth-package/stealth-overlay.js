@@ -12,47 +12,6 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 let mainWindow = null;
 
-// ========================================================
-// Desktop Google Sign-In: planck:// deep link receives the encrypted, single-use
-// handoff ticket from the system browser and forwards it to the stealth window.
-// ========================================================
-const PLANCK_PROTOCOL = 'planck';
-const gotSingleInstanceLock = app.requestSingleInstanceLock();
-if (!gotSingleInstanceLock) {
-  app.quit();
-}
-if (process.defaultApp && process.argv.length >= 2) {
-  app.setAsDefaultProtocolClient(PLANCK_PROTOCOL, process.execPath, [path.resolve(process.argv[1])]);
-} else {
-  app.setAsDefaultProtocolClient(PLANCK_PROTOCOL);
-}
-
-function handlePlanckDeepLink(rawUrl) {
-  if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.startsWith(`${PLANCK_PROTOCOL}://`)) return;
-  let ticket = '';
-  try {
-    ticket = new URL(rawUrl).searchParams.get('ticket') || '';
-  } catch (e) {
-    return;
-  }
-  // Ticket is base64url ciphertext: reject anything else before injecting into the page
-  if (!/^[A-Za-z0-9_-]{20,8192}$/.test(ticket)) return;
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  if (!mainWindow.isVisible()) mainWindow.show();
-  mainWindow.webContents.executeJavaScript(
-    `if (typeof window.__planckDesktopAuthTicket === 'function') window.__planckDesktopAuthTicket(${JSON.stringify(ticket)});`
-  ).catch(() => {});
-}
-
-app.on('second-instance', (event, argv) => {
-  const link = argv.find(arg => typeof arg === 'string' && arg.startsWith(`${PLANCK_PROTOCOL}://`));
-  if (link) handlePlanckDeepLink(link);
-});
-app.on('open-url', (event, url) => {
-  event.preventDefault();
-  handlePlanckDeepLink(url);
-});
-
 function createStealthWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
   const { width, height } = primaryDisplay.workAreaSize;
@@ -308,7 +267,6 @@ function createStealthWindow() {
 }
 
 app.whenReady().then(() => {
-  if (!gotSingleInstanceLock) return;
   if (process.platform === 'darwin' && app.dock) {
     app.dock.hide(); // Completely hidden from macOS Dock and Cmd+Tab app switcher
   }

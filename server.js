@@ -36,7 +36,8 @@ if (isClusteringEnabled && isClusterPrimary && targetWorkers > 1) {
       msg.type === 'planck:room_user_mapping' ||
       msg.type === 'planck:phone_account_mapping' ||
       msg.type === 'planck:subscription_updated' ||
-      msg.type === 'planck:user_context_updated'
+      msg.type === 'planck:user_context_updated' ||
+      msg.type === 'planck:desktop_handoff'
     )) {
       for (const id in cluster.workers) {
         const targetWorker = cluster.workers[id];
@@ -4490,43 +4491,51 @@ app.get('/auth/callback', async (req, res) => {
 });
 
 // ========================================================
-// DESKTOP (STEALTH ELECTRON) GOOGLE SIGN-IN HANDOFF
+// DESKTOP (STEALTH ELECTRON) GOOGLE SIGN-IN HANDOFF (device-code style)
 // Google blocks OAuth inside embedded webviews, so the desktop app opens the
-// system browser. After Google login, the browser receives an encrypted,
-// short-lived ticket bound to sha256(secret) that only the desktop window
-// (which holds `secret`) can redeem. Delivered via planck:// deep link.
-// Stateless (AES-256-GCM) so it works across cluster workers without Redis.
+// user's regular browser. After Google login the browser shows a short code
+// (also shown in the desktop window) and asks the user to confirm; the session
+// is then parked server-side under sha256(secret). The desktop window, which
+// alone holds `secret`, polls and is signed in automatically. No custom
+// protocol / deep link required.
 // ========================================================
-const DESKTOP_HANDOFF_TTL_MS = 5 * 60 * 1000;
+const DESKTOP_HANDOFF_TTL_MS = 10 * 60 * 1000;
 const DESKTOP_HANDOFF_BINDING_RE = /^[A-Za-z0-9_-]{43}$/;
+const DESKTOP_HANDOFF_MAX_PENDING = 5000;
+const DESKTOP_HANDOFF_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const pendingDesktopHandoffs = new Map(); // binding -> { a, r, exp }
 
-function getDesktopHandoffKey() {
-  const base = (process.env.DESKTOP_HANDOFF_SECRET || process.env.SUPABASE_SECRET_KEY || supabaseKey || '').trim();
-  if (!base) return null;
-  return Buffer.from(crypto.hkdfSync('sha256', base, 'planck-desktop-handoff-salt', 'planck-desktop-handoff-v1', 32));
+function desktopHandoffBinding(secret) {
+  return crypto.createHash('sha256').update(String(secret)).digest('base64url');
 }
 
-function sealDesktopHandoffTicket(payload) {
-  const key = getDesktopHandoffKey();
-  if (!key) return '';
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  const ct = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
-  return Buffer.concat([iv, cipher.getAuthTag(), ct]).toString('base64url');
+// Short human-verifiable code shown in BOTH the desktop window and the browser
+function desktopHandoffCode(binding) {
+  const bytes = crypto.createHash('sha256').update(`planck-desktop-code:${binding}`).digest();
+  let code = '';
+  for (let i = 0; i < 8; i++) code += DESKTOP_HANDOFF_CODE_ALPHABET[bytes[i] % DESKTOP_HANDOFF_CODE_ALPHABET.length];
+  return `${code.slice(0, 4)}-${code.slice(4)}`;
 }
 
-function openDesktopHandoffTicket(ticket) {
-  const key = getDesktopHandoffKey();
-  if (!key || typeof ticket !== 'string' || ticket.length > 8192) return null;
-  try {
-    const raw = Buffer.from(ticket, 'base64url');
-    if (raw.length < 29) return null;
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
-    decipher.setAuthTag(raw.subarray(12, 28));
-    const pt = Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]);
-    return JSON.parse(pt.toString('utf8'));
-  } catch (e) {
-    return null;
+function pruneDesktopHandoffs(now = Date.now()) {
+  for (const [binding, entry] of pendingDesktopHandoffs) {
+    if (!entry || entry.exp <= now) pendingDesktopHandoffs.delete(binding);
+  }
+}
+
+function applyDesktopHandoffMessage(msg) {
+  if (!msg || typeof msg.binding !== 'string') return;
+  if (msg.action === 'set' && msg.entry) {
+    pendingDesktopHandoffs.set(msg.binding, msg.entry);
+  } else if (msg.action === 'delete') {
+    pendingDesktopHandoffs.delete(msg.binding);
+  }
+}
+
+// Keep pending handoffs consistent across cluster workers (no-op on single worker)
+function relayDesktopHandoff(action, binding, entry = null) {
+  if (cluster.isWorker && typeof process.send === 'function') {
+    try { process.send({ type: 'planck:desktop_handoff', action, binding, entry }); } catch (e) {}
   }
 }
 
@@ -4536,92 +4545,102 @@ function desktopHandoffPage(title, bodyHtml) {
 <div style="max-width:420px;width:100%;text-align:center;background:#09090b;border:1px solid rgba(255,255,255,0.2);border-radius:20px;padding:28px 22px;">${bodyHtml}</div></body></html>`;
 }
 
-// POST /api/auth/desktop/google/start - Desktop app requests a one-time secret + browser URL
+function desktopHandoffErrorPage(res, status, message) {
+  return res.status(status).send(desktopHandoffPage('Sign-in failed',
+    `<h2 style="margin:0 0 8px;font-size:18px;color:#fff;">Sign-in could not be completed</h2>
+     <p style="font-size:13px;color:#94a3b8;margin:0;">${message}</p>`));
+}
+
+// POST /api/auth/desktop/google/start - Desktop app requests a one-time secret, display code & browser URL
 app.post('/api/auth/desktop/google/start', (req, res) => {
-  if (!getDesktopHandoffKey()) {
-    return res.status(503).json({ error: 'Google sign-in is not configured on this server.' });
-  }
+  res.set('Cache-Control', 'no-store');
   const secret = crypto.randomBytes(32).toString('base64url');
-  const binding = crypto.createHash('sha256').update(secret).digest('base64url');
+  const binding = desktopHandoffBinding(secret);
   const nextPath = `/auth/desktop-complete?b=${binding}`;
   const url = `${getPublicBaseOrigin(req)}/api/auth/google?next=${encodeURIComponent(nextPath)}`;
-  res.set('Cache-Control', 'no-store');
-  return res.json({ ok: true, secret, url });
+  return res.json({ ok: true, secret, code: desktopHandoffCode(binding), url, expiresInMs: DESKTOP_HANDOFF_TTL_MS });
 });
 
-// GET /auth/desktop-complete - Runs in the SYSTEM BROWSER after Google login; hands session to desktop app
+// GET /auth/desktop-complete - Runs in the user's BROWSER after Google login: confirm the code
 app.get('/auth/desktop-complete', (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   const binding = typeof req.query?.b === 'string' ? req.query.b : '';
+  const hasSession = Boolean(req.cookies?.auth_token || req.cookies?.refresh_token);
+  if (!DESKTOP_HANDOFF_BINDING_RE.test(binding) || !hasSession) {
+    return desktopHandoffErrorPage(res, 400, 'Please return to the Planck desktop window and click <b>Continue with Google</b> again.');
+  }
+  const code = desktopHandoffCode(binding);
+  return res.send(desktopHandoffPage('Confirm desktop sign-in',
+    `<h2 style="margin:0 0 6px;font-size:18px;color:#fff;">Sign in to Planck Desktop?</h2>
+     <p style="font-size:13px;color:#94a3b8;margin:0 0 16px;">Check that this code matches the one shown in your Planck desktop window.</p>
+     <div style="font-family:ui-monospace,Consolas,monospace;font-size:26px;font-weight:800;letter-spacing:4px;color:#4ce3f7;background:#000;border:1px solid rgba(76,227,247,0.4);border-radius:12px;padding:12px 0;margin:0 0 18px;">${code}</div>
+     <form method="POST" action="/auth/desktop-complete" style="margin:0;">
+       <input type="hidden" name="b" value="${binding}">
+       <button type="submit" style="width:100%;padding:12px 18px;border:none;border-radius:12px;background:linear-gradient(30deg,#0400ff,#4ce3f7);color:#fff;font-weight:700;font-size:14px;cursor:pointer;">Yes, continue to Planck Desktop</button>
+     </form>
+     <p style="font-size:11px;color:#64748b;margin:14px 0 0;">Only continue if you clicked <b>Continue with Google</b> in the Planck desktop app just now.</p>`));
+});
+
+// POST /auth/desktop-complete - User confirmed in browser: park session for the desktop window
+app.post('/auth/desktop-complete', (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  const binding = typeof req.body?.b === 'string' ? req.body.b : '';
   const accessToken = req.cookies?.auth_token || '';
   const refreshToken = req.cookies?.refresh_token || '';
-
   if (!DESKTOP_HANDOFF_BINDING_RE.test(binding) || (!accessToken && !refreshToken)) {
-    return res.status(400).send(desktopHandoffPage('Sign-in failed',
-      `<h2 style="margin:0 0 8px;font-size:18px;color:#fff;">Sign-in could not be completed</h2>
-       <p style="font-size:13px;color:#94a3b8;margin:0;">Please return to the Planck desktop window and click <b>Continue with Google</b> again.</p>`));
+    return desktopHandoffErrorPage(res, 400, 'Please return to the Planck desktop window and click <b>Continue with Google</b> again.');
   }
 
-  const ticket = sealDesktopHandoffTicket({
-    a: accessToken,
-    r: refreshToken,
-    b: binding,
-    exp: Date.now() + DESKTOP_HANDOFF_TTL_MS
-  });
-  if (!ticket) {
-    return res.status(503).send(desktopHandoffPage('Sign-in failed', '<p>Google sign-in is not configured on this server.</p>'));
+  const now = Date.now();
+  pruneDesktopHandoffs(now);
+  if (pendingDesktopHandoffs.size >= DESKTOP_HANDOFF_MAX_PENDING) {
+    return desktopHandoffErrorPage(res, 503, 'Too many pending sign-ins. Please try again in a minute.');
   }
+  const entry = { a: accessToken, r: refreshToken, exp: now + DESKTOP_HANDOFF_TTL_MS };
+  pendingDesktopHandoffs.set(binding, entry);
+  relayDesktopHandoff('set', binding, entry);
 
   // Hand the session over exclusively to the desktop app: two clients sharing one Supabase
   // refresh token triggers reuse-detection and revokes BOTH sessions.
   res.clearCookie('auth_token', getAuthCookieOptions(req));
   res.clearCookie('refresh_token', getAuthCookieOptions(req));
 
-  const deepLink = `planck://auth?ticket=${ticket}`;
-  const deepLinkJson = JSON.stringify(deepLink).replace(/</g, '\\u003c');
   return res.send(desktopHandoffPage('Signed in',
-    `<div style="font-size:34px;margin-bottom:6px;">&#10003;</div>
-     <h2 style="margin:0 0 8px;font-size:18px;color:#fff;">Google sign-in successful</h2>
-     <p style="font-size:13px;color:#94a3b8;margin:0 0 18px;">Returning you to the Planck desktop app. If your browser asks, choose <b>Open Planck</b>.</p>
-     <a id="openDesktop" href="#" style="display:inline-block;padding:10px 18px;border-radius:12px;background:linear-gradient(30deg,#0400ff,#4ce3f7);color:#fff;font-weight:700;font-size:13px;text-decoration:none;">Open Planck Desktop</a>
-     <p style="font-size:11px;color:#64748b;margin:16px 0 0;">You can close this tab afterwards. This link expires in 5 minutes.</p>
-     <script>
-       (function(){
-         var link = ${deepLinkJson};
-         var a = document.getElementById('openDesktop');
-         a.setAttribute('href', link);
-         setTimeout(function(){ window.location.href = link; }, 300);
-       })();
-     </script>`));
+    `<div style="font-size:34px;margin-bottom:6px;color:#34d399;">&#10003;</div>
+     <h2 style="margin:0 0 8px;font-size:18px;color:#fff;">You're signed in</h2>
+     <p style="font-size:13px;color:#94a3b8;margin:0;">Go back to the Planck desktop window — it signs in automatically within a few seconds. You can close this tab.</p>`));
 });
 
-// POST /api/auth/desktop/google/redeem - Desktop app exchanges ticket + its secret for session cookies
-app.post('/api/auth/desktop/google/redeem', async (req, res) => {
+// POST /api/auth/desktop/google/poll - Desktop window polls with its secret; signs in once confirmed
+app.post('/api/auth/desktop/google/poll', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const secret = typeof req.body?.secret === 'string' ? req.body.secret : '';
-  const payload = openDesktopHandoffTicket(req.body?.ticket);
-  if (!secret || !payload || typeof payload.b !== 'string') {
-    return res.status(400).json({ error: 'Invalid sign-in link. Please try Google sign-in again.' });
+  if (!secret || secret.length < 32 || secret.length > 128) {
+    return res.status(400).json({ error: 'Invalid sign-in request. Please try Google sign-in again.' });
   }
-  if (!Number.isFinite(payload.exp) || Date.now() > payload.exp) {
-    return res.status(410).json({ error: 'Sign-in link expired. Please try Google sign-in again.' });
+  const binding = desktopHandoffBinding(secret);
+  const entry = pendingDesktopHandoffs.get(binding);
+  if (!entry) {
+    return res.status(202).json({ ok: false, pending: true });
   }
-  const expected = Buffer.from(payload.b);
-  const actual = Buffer.from(crypto.createHash('sha256').update(secret).digest('base64url'));
-  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
-    return res.status(403).json({ error: 'This sign-in link belongs to a different Planck window.' });
+  // Single use: consume immediately on every worker
+  pendingDesktopHandoffs.delete(binding);
+  relayDesktopHandoff('delete', binding);
+  if (Date.now() > entry.exp) {
+    return res.status(410).json({ error: 'Sign-in expired. Please try Google sign-in again.' });
   }
 
   try {
-    const authData = await getAuthenticatedUser(payload.a || null, payload.r || null);
+    const authData = await getAuthenticatedUser(entry.a || null, entry.r || null);
     if (!authData) {
       return res.status(401).json({ error: 'Google session is no longer valid. Please sign in again.' });
     }
     const gateResult = await applyGoogleNewUserTrialGate(authData.user);
-    res.cookie('auth_token', authData.token || payload.a, getAuthCookieOptions(req));
-    if (authData.refreshToken || payload.r) {
-      res.cookie('refresh_token', authData.refreshToken || payload.r, getAuthCookieOptions(req));
+    res.cookie('auth_token', authData.token || entry.a, getAuthCookieOptions(req));
+    if (authData.refreshToken || entry.r) {
+      res.cookie('refresh_token', authData.refreshToken || entry.r, getAuthCookieOptions(req));
     }
     if (authData.user?.id) telemetry.recordLogin(authData.user.id);
     return res.json({
@@ -4633,7 +4652,7 @@ app.post('/api/auth/desktop/google/redeem', async (req, res) => {
       requiresPhoneVerification: Boolean(gateResult.requiresPhoneVerification)
     });
   } catch (err) {
-    console.error('[Desktop Google Redeem Exception]:', err?.message || err);
+    console.error('[Desktop Google Poll Exception]:', err?.message || err);
     return res.status(500).json({ error: 'Google sign-in failed. Please try again.' });
   }
 });
@@ -6607,7 +6626,9 @@ function broadcastToRoom(roomId, payload, senderWs = null) {
 
 if (cluster.isWorker) {
   process.on('message', (msg) => {
-    if (msg && msg.type === 'planck:cluster_broadcast') {
+    if (msg && msg.type === 'planck:desktop_handoff') {
+      applyDesktopHandoffMessage(msg);
+    } else if (msg && msg.type === 'planck:cluster_broadcast') {
       deliverPayloadToLocalRoom(msg.roomId, msg.payload, msg.senderId);
     } else if (msg && msg.type === 'planck:room_presence') {
       if (msg.active) {
@@ -11782,7 +11803,8 @@ module.exports = {
   withUserBillingLock,
   sanitizeAuthRedirectPath,
   generatePkcePair,
-  sealDesktopHandoffTicket,
+  desktopHandoffBinding,
+  desktopHandoffCode,
   isGoogleUserRequiringPhoneTrialGate,
   buildTwilioMediaFrame,
   computeMulawFrameRms,
