@@ -282,8 +282,9 @@
         margin-bottom: 0.25rem;
       }
       html.is-stealth-app #interviewerQuestionCard {
-        max-height: 18vh;
-        max-height: 18dvh;
+        min-height: 125px;
+        max-height: 28vh;
+        max-height: 28dvh;
         padding-top: 0.25rem;
         padding-bottom: 0.25rem;
       }
@@ -3215,7 +3216,7 @@
       // Always enforce the compact eye-line stealth dimensions (440px wide, centered under webcam)
       try {
         const targetW = 440;
-        const targetH = Math.round(Math.min(window.screen.availHeight || 720, 680) * 0.75);
+        const targetH = Math.round(Math.min(window.screen.availHeight || 720, 680) * 0.8625);
         const leftPos = Math.max(0, Math.round(((window.screen.availWidth || window.innerWidth) - targetW) / 2));
         window.resizeTo(targetW, targetH);
         window.moveTo(leftPos, 0);

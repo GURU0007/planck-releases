@@ -1178,8 +1178,8 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
       liveHtml.indexOf('id="stealthMorePopover"') < liveHtml.indexOf('id="mobilePinBtn"') &&
       liveHtml.includes('<span>Answer</span>') &&
       liveHtml.includes('<span>Code</span>') &&
-      liveHtml.includes('* 0.75'),
-      'Stealth App Row 1 must place Answer|Code at the start with balanced button sizing, move Pin inside More, and reduce window height by 25%'
+      liveHtml.includes('* 0.8625'),
+      'Stealth App Row 1 must place Answer|Code at the start with balanced button sizing, move Pin inside More, and extend window height 15% downwards for Question tab'
     );
     assert.ok(
       liveHtml.includes('Answer Length') &&
@@ -1192,9 +1192,9 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
     assert.ok(liveHtml.includes('html.is-stealth-app #qaPrompterHeaderBar') && liveHtml.includes('id="qaPrompterHeaderBar"'), 'Stealth App compact mode must collapse redundant 2-row prompter header into Row 1 & More popover');
     assert.ok(
       liveHtml.includes('html.is-stealth-app #interviewerQuestionCard') &&
-      liveHtml.includes('max-height: 18vh;') &&
+      liveHtml.includes('min-height: 125px;') &&
       liveHtml.includes('html.is-stealth-app #qaAnswerCard'),
-      'Stealth App compact mode must tighten vertical chrome and cap question height at 18vh to expand Answer tab height'
+      'Stealth App compact mode must expand Question card downwards (min-height 125px) while preserving Answer tab height'
     );
   });
 });
