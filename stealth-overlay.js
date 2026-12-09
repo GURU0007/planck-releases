@@ -277,6 +277,16 @@ app.whenReady().then(() => {
   setupSession(stealthSession);
 
   createStealthWindow();
+  // Pre-warm OS input synthesizer daemon so the first remote control event executes immediately
+  try {
+    const inputSynth = (process.platform === 'darwin')
+      ? require('./mac_os_input_synthesizer')
+      : require('./electron_os_input_synthesizer');
+    const primDisp = screen.getPrimaryDisplay();
+    if (primDisp && primDisp.bounds) {
+      inputSynth.setScreenBounds(primDisp.bounds.width, primDisp.bounds.height);
+    }
+  } catch (e) {}
   console.log('====================================================');
   console.log('🛡️ PLANCK.AI STEALTH OVERLAY RUNNING');
   console.log('   - Windows Screen Capture Exclusion: ACTIVE');

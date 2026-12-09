@@ -562,4 +562,175 @@ test('P2P WebRTC Signaling & Remote Desktop Companion Protocol Tests', async (t)
     assert.equal(originalLoopbackStopped, false);
     if (streamer._stopStreamTimeout) clearTimeout(streamer._stopStreamTimeout);
   });
+
+  await t.test('Remote OS Control: Windows PowerShell daemon reaches ready state & stealth-package stays in sync', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const rootWin = fs.readFileSync(path.join(__dirname, '..', 'electron_os_input_synthesizer.js'), 'utf8');
+    const pkgWin = fs.readFileSync(path.join(__dirname, '..', 'stealth-package', 'electron_os_input_synthesizer.js'), 'utf8');
+    assert.equal(rootWin, pkgWin, 'stealth-package/electron_os_input_synthesizer.js must stay in sync with root');
+    assert.equal(rootWin.includes('@"'), false, 'PowerShell -Command - bootstrap must not use multiline here-string');
+
+    const rootMac = fs.readFileSync(path.join(__dirname, '..', 'mac_os_input_synthesizer.js'), 'utf8');
+    const pkgMac = fs.readFileSync(path.join(__dirname, '..', 'stealth-package', 'mac_os_input_synthesizer.js'), 'utf8');
+    assert.equal(rootMac, pkgMac, 'stealth-package/mac_os_input_synthesizer.js must stay in sync with root');
+
+    if (process.platform === 'win32') {
+      const synth = require('../electron_os_input_synthesizer');
+      synth.initProcess();
+      const deadline = Date.now() + 8000;
+      while (!synth.isReady && Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 100));
+      }
+      const readyState = synth.isReady;
+      synth.destroy();
+      assert.equal(readyState, true, 'Windows PowerShell OS input daemon must emit PLANCK_OS_INPUT_READY');
+    }
+  });
+
+  await t.test('Remote OS Control: macOS JXA synthesizer supports mouse move, drag up, wheel, and named keys', () => {
+    const macSynth = require('../mac_os_input_synthesizer');
+    macSynth.setScreenBounds(1440, 900);
+
+    const moveSpec = macSynth.buildExecutionSpec({ action: 'mouse_move', x: 0.5, y: 0.5 });
+    assert.equal(moveSpec.bin, 'osascript');
+    assert.equal(moveSpec.args[0], '-l');
+    assert.equal(moveSpec.args[1], 'JavaScript');
+    assert.ok(moveSpec.args[3].includes('kCGEventMouseMoved'));
+    assert.ok(moveSpec.args[3].includes('{x: 720, y: 450}'));
+
+    const upSpec = macSynth.buildExecutionSpec({ action: 'mouse_up', button: 'right', x: 0.25, y: 0.5 });
+    assert.equal(upSpec.bin, 'osascript');
+    assert.ok(upSpec.args[3].includes('kCGEventRightMouseUp'));
+
+    const wheelSpec = macSynth.buildExecutionSpec({ action: 'mouse_wheel', deltaY: 120 });
+    assert.equal(wheelSpec.bin, 'osascript');
+    assert.ok(wheelSpec.args[3].includes('CGEventCreateScrollWheelEvent'));
+
+    const spaceSpec = macSynth.buildExecutionSpec({ action: 'key_press', key: 'Space' });
+    assert.equal(spaceSpec.args[1], 'tell application "System Events" to key code 49');
+  });
+
+  await t.test('Remote OS Control: P2P document.title bridge assigns unique _seq for identical consecutive packets', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const streamerSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'p2p_streamer.js'), 'utf8');
+    const titles = [];
+    const doc = {
+      documentElement: { classList: { contains: () => true } },
+      getElementById: () => null
+    };
+    Object.defineProperty(doc, 'title', {
+      get: () => titles[titles.length - 1] || '',
+      set: (v) => titles.push(v)
+    });
+    const sandboxWindow = {
+      _isElectronStealthApp: true,
+      location: { search: '?stealth=true' },
+      navigator: { userAgent: 'Electron' }
+    };
+    vm.runInContext(streamerSource, vm.createContext({
+      window: sandboxWindow,
+      document: doc,
+      navigator: sandboxWindow.navigator,
+      URLSearchParams,
+      WebSocket: { OPEN: 1 },
+      console,
+      setTimeout,
+      clearTimeout
+    }));
+
+    const streamer = sandboxWindow.PlanckP2PStreamer;
+    await streamer.handleHostMessage({ type: 'os_remote_input', data: { action: 'key_press', key: 'Enter' } });
+    await streamer.handleHostMessage({ type: 'os_remote_input', data: { action: 'key_press', key: 'Enter' } });
+
+    assert.equal(titles.length, 2);
+    assert.notEqual(titles[0], titles[1], 'Consecutive identical packets must produce unique document.title values');
+    const decoded1 = JSON.parse(decodeURIComponent(titles[0].replace('__OS_INPUT__:', '')));
+    const decoded2 = JSON.parse(decodeURIComponent(titles[1].replace('__OS_INPUT__:', '')));
+    assert.equal(decoded1.action, 'key_press');
+    assert.equal(decoded1.key, 'Enter');
+    assert.ok(decoded2._seq > decoded1._seq);
+  });
+
+  await t.test('Remote OS Control: remote_desktop_input blurs toggle button, prevents page scroll, and releases stuck mouse_up', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const inputSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'remote_desktop_input.js'), 'utf8');
+
+    const sent = [];
+    const videoListeners = {};
+    const windowListeners = {};
+    let btnBlurred = false;
+    const toggleBtn = { tagName: 'BUTTON', className: '', blur: () => { btnBlurred = true; } };
+    const videoEl = {
+      videoWidth: 1920,
+      videoHeight: 1080,
+      style: {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 450 }),
+      addEventListener: (ev, fn) => { videoListeners[ev] = fn; },
+      removeEventListener: (ev) => { delete videoListeners[ev]; }
+    };
+
+    const sandboxWindow = {
+      addEventListener: (ev, fn) => { windowListeners[ev] = fn; },
+      removeEventListener: (ev) => { delete windowListeners[ev]; }
+    };
+    const sandboxDoc = {
+      activeElement: toggleBtn,
+      getElementById: (id) => {
+        if (id === 'p2pInlineVideo') return videoEl;
+        if (id === 'p2pRemoteControlToggleBtn') return toggleBtn;
+        return null;
+      }
+    };
+
+    function MockWs() {}
+    MockWs.OPEN = 1;
+
+    vm.runInContext(inputSource, vm.createContext({
+      window: sandboxWindow,
+      document: sandboxDoc,
+      WebSocket: MockWs,
+      performance: { now: () => 1000 },
+      console
+    }));
+
+    const ctrl = sandboxWindow.PlanckRemoteDesktopInput;
+    ctrl.attachTransport({ readyState: 1, url: 'ws://localhost', send: (s) => sent.push(JSON.parse(s)) });
+    ctrl.toggleRemoteControl(true, videoEl);
+    assert.equal(btnBlurred, true, 'Toggle button must blur on activation');
+
+    let spacePrevented = false;
+    windowListeners.keydown({
+      key: ' ',
+      code: 'Space',
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      metaKey: false,
+      preventDefault: () => { spacePrevented = true; }
+    });
+    assert.equal(spacePrevented, true, 'Space key must call preventDefault so it does not toggle button');
+
+    // CapsLock + Ctrl+A should normalize to lowercase 'a'
+    windowListeners.keydown({
+      key: 'A',
+      code: 'KeyA',
+      ctrlKey: true,
+      altKey: false,
+      shiftKey: false,
+      metaKey: false,
+      preventDefault: () => {}
+    });
+    assert.equal(sent[1].data.key, 'a');
+
+    // Drag start inside video, release outside video on window
+    videoListeners.mousedown({ button: 0, clientX: 400, clientY: 225, preventDefault: () => {} });
+    windowListeners.mouseup({ button: 0, target: sandboxDoc, clientX: 950, clientY: 225 });
+    assert.equal(sent[sent.length - 1].data.action, 'mouse_up');
+    assert.equal(sent[sent.length - 1].data.x, 1);
+  });
 });

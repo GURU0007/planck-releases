@@ -61,23 +61,24 @@ class PlanckMacOSInputSynthesizer {
       case 'mouse_down':
       case 'mouse_up': {
         if (targetX !== null && targetY !== null) {
+          const btn = (button === 'right')
+            ? '$.kCGMouseButtonRight'
+            : (button === 'middle' ? '$.kCGMouseButtonCenter' : '$.kCGMouseButtonLeft');
+          let eventType = '$.kCGEventMouseMoved';
           if (action === 'mouse_down') {
-            if (button === 'right') {
-              return {
-                bin: 'osascript',
-                args: ['-e', `tell application "System Events" to click at {${targetX}, ${targetY}} with control down`]
-              };
-            }
-            return {
-              bin: 'osascript',
-              args: ['-e', `tell application "System Events" to click at {${targetX}, ${targetY}}`]
-            };
-          } else if (action === 'mouse_move') {
-            return {
-              bin: 'osascript',
-              args: ['-e', `tell application "System Events" to set position of cursor to {${targetX}, ${targetY}}`]
-            };
+            eventType = (button === 'right')
+              ? '$.kCGEventRightMouseDown'
+              : (button === 'middle' ? '$.kCGEventOtherMouseDown' : '$.kCGEventLeftMouseDown');
+          } else if (action === 'mouse_up') {
+            eventType = (button === 'right')
+              ? '$.kCGEventRightMouseUp'
+              : (button === 'middle' ? '$.kCGEventOtherMouseUp' : '$.kCGEventLeftMouseUp');
           }
+          const jxa = `ObjC.import('CoreGraphics'); var p = {x: ${targetX}, y: ${targetY}}; $.CGWarpMouseCursorPosition(p); $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent(null, ${eventType}, p, ${btn}));`;
+          return {
+            bin: 'osascript',
+            args: ['-l', 'JavaScript', '-e', jxa]
+          };
         }
         return null;
       }
@@ -86,22 +87,39 @@ class PlanckMacOSInputSynthesizer {
         const rawDelta = (input.deltaY === undefined || input.deltaY === null) ? 120 : Number(input.deltaY);
         if (!Number.isFinite(rawDelta)) return null;
         const scrollLines = rawDelta > 0 ? -3 : 3;
+        const moveCode = (targetX !== null && targetY !== null)
+          ? `var p = {x: ${targetX}, y: ${targetY}}; $.CGWarpMouseCursorPosition(p); `
+          : '';
         return {
-          bin: 'python3',
-          args: ['-c', `import Quartz; Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitLine, 1, ${scrollLines}))`]
+          bin: 'osascript',
+          args: ['-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics'); ${moveCode}$.CGEventPost($.kCGHIDEventTap, $.CGEventCreateScrollWheelEvent(null, $.kCGScrollEventUnitLine, 1, ${scrollLines}));`]
         };
       }
 
       case 'key_press': {
         if (typeof key !== 'string' || !key) return null;
-        if (key === 'Enter') return { bin: 'osascript', args: ['-e', 'tell application "System Events" to key code 36'] };
-        if (key === 'Backspace') return { bin: 'osascript', args: ['-e', 'tell application "System Events" to key code 51'] };
-        if (key === 'Tab') return { bin: 'osascript', args: ['-e', 'tell application "System Events" to key code 48'] };
-        if (key === 'Escape') return { bin: 'osascript', args: ['-e', 'tell application "System Events" to key code 53'] };
-        if (key === 'ArrowUp') return { bin: 'osascript', args: ['-e', 'tell application "System Events" to key code 126'] };
-        if (key === 'ArrowDown') return { bin: 'osascript', args: ['-e', 'tell application "System Events" to key code 125'] };
-        if (key === 'ArrowLeft') return { bin: 'osascript', args: ['-e', 'tell application "System Events" to key code 123'] };
-        if (key === 'ArrowRight') return { bin: 'osascript', args: ['-e', 'tell application "System Events" to key code 124'] };
+        if ((ctrlKey && key === 'Escape') || (altKey && key === 'F4') || (ctrlKey && altKey && key === 'Delete')) {
+          return null;
+        }
+        const keyCodes = {
+          Enter: 36,
+          Backspace: 51,
+          Tab: 48,
+          Escape: 53,
+          Delete: 117,
+          Space: 49,
+          ArrowUp: 126,
+          ArrowDown: 125,
+          ArrowLeft: 123,
+          ArrowRight: 124,
+          Home: 115,
+          End: 119,
+          PageUp: 116,
+          PageDown: 121
+        };
+        if (Object.prototype.hasOwnProperty.call(keyCodes, key)) {
+          return { bin: 'osascript', args: ['-e', `tell application "System Events" to key code ${keyCodes[key]}`] };
+        }
         if (key.length === 1 && !/[\x00-\x1F\x7F]/.test(key)) {
           const safeKey = this.escapeAppleScriptText(key);
           let modifierStr = '';

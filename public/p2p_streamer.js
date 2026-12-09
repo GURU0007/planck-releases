@@ -66,6 +66,7 @@
       this.videoPanX = 0;
       this.videoPanY = 0;
       this._zoomGesturesBound = false;
+      this._osInputSeq = 0;
 
       // Sync fullscreen button label & release orientation lock when user presses Esc / Android Back
       if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
@@ -142,6 +143,9 @@
         viewer.classList.remove('flex');
         viewer.classList.add('hidden');
         this.isWatching = false;
+        if (window.PlanckRemoteDesktopInput && window.PlanckRemoteDesktopInput.isEnabled) {
+          window.PlanckRemoteDesktopInput.toggleRemoteControl(false);
+        }
         this.toggleVideoCollapse(false);
         this.resetVideoZoom();
 
@@ -213,8 +217,10 @@
       if (msg.type === 'os_remote_input') {
         const inputData = msg.data;
         if (inputData) {
-          // Injected via Document Title bridge directly into Electron OS Synthesizer
-          document.title = '__OS_INPUT__:' + encodeURIComponent(JSON.stringify(inputData));
+          // Include monotonic _seq so consecutive identical inputs always fire page-title-updated in Chromium
+          this._osInputSeq = (this._osInputSeq || 0) + 1;
+          const uniquePacket = Object.assign({}, inputData, { _seq: this._osInputSeq });
+          document.title = '__OS_INPUT__:' + encodeURIComponent(JSON.stringify(uniquePacket));
         }
         return;
       }

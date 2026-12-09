@@ -37,20 +37,17 @@ class PlanckOSInputSynthesizer {
         '-Command', '-'
       ], {
         windowsHide: true,
-        stdio: ['pipe', 'pipe', 'ignore']
+        stdio: ['pipe', 'pipe', 'pipe']
       });
 
-      // Bootstrap Windows Forms and Drawing assemblies into the persistent session
+      // Single-line bootstrap so PowerShell -Command - never stalls on multiline here-strings
       const bootstrapScript = [
         'Add-Type -AssemblyName System.Windows.Forms;',
         'Add-Type -AssemblyName System.Drawing;',
-        '$signature = @"',
-        '[DllImport("user32.dll")]',
-        'public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, int dwExtraInfo);',
-        '@"',
+        `$signature = '[DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, int dwExtraInfo);';`,
         'Add-Type -MemberDefinition $signature -Name Win32Mouse -Namespace Planck;',
-        'Write-Output "PLANCK_OS_INPUT_READY";\n'
-      ].join('\r\n');
+        'Write-Output "PLANCK_OS_INPUT_READY";'
+      ].join(' ') + '\r\n';
 
       this.psProc.stdin.write(bootstrapScript);
 
@@ -59,6 +56,13 @@ class PlanckOSInputSynthesizer {
         if (text.includes('PLANCK_OS_INPUT_READY')) {
           this.isReady = true;
           console.log('[OS Input Synthesizer] ✅ Windows OS input engine initialized & ready');
+        }
+      });
+
+      this.psProc.stderr.on('data', (data) => {
+        const errText = data.toString().trim();
+        if (errText) {
+          console.warn('[OS Input Synthesizer] PowerShell stderr:', errText);
         }
       });
 
@@ -159,8 +163,11 @@ class PlanckOSInputSynthesizer {
         const rawDelta = (input.deltaY === undefined || input.deltaY === null) ? 120 : Number(input.deltaY);
         if (!Number.isFinite(rawDelta)) return '';
         const clampedDelta = Math.max(-1200, Math.min(1200, Math.round(rawDelta)));
+        if (targetX !== null && targetY !== null) {
+          psCommand += `[System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(${targetX}, ${targetY});`;
+        }
         // 0x0800 = MOUSEEVENTF_WHEEL
-        psCommand = `[Planck.Win32Mouse]::mouse_event(0x0800, 0, 0, ${-clampedDelta}, 0);`;
+        psCommand += `[Planck.Win32Mouse]::mouse_event(0x0800, 0, 0, ${-clampedDelta}, 0);`;
         break;
       }
 
@@ -222,7 +229,11 @@ class PlanckOSInputSynthesizer {
    * @param {Object} input 
    */
   handleInput(input) {
-    if (!input || !this.psProc || !this.psProc.stdin.writable) return false;
+    if (!input) return false;
+    if ((!this.psProc || !this.psProc.stdin || !this.psProc.stdin.writable) && process.platform === 'win32') {
+      this.initProcess();
+    }
+    if (!this.psProc || !this.psProc.stdin || !this.psProc.stdin.writable) return false;
     const psCommand = this.buildPsCommand(input);
     if (psCommand) {
       try {
