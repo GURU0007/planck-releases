@@ -563,4 +563,89 @@ test('Phase 1: Telephony & Carrier Engine Integration Tests', async (t) => {
     assert.ok(recruiterHtml.includes('browserCallMicMakeupGain.connect(browserCallMicLpf1)'), 'Mic dynamics must sit strictly BEFORE 4th-order 3.4kHz anti-aliasing LPF');
     assert.ok(recruiterHtml.includes('browserCallMicCompressor.disconnect()') && recruiterHtml.includes('browserCallMicPresenceEq.disconnect()'), 'stopBrowserVoiceReturn must cleanly disconnect new mic DSP nodes');
   });
+
+  await t.test('Candidate -> Recruiter Uplink Resilience: speech-aware multi-tab failover, AudioWorklet encoding, non-blocking AudioContext resume, and cross-worker relay', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const WebSocket = require('ws');
+    const {
+      computeMulawFrameRms,
+      canSocketSendTelecomAudio
+    } = require('../server.js');
+
+    // 1. G.711 mulaw RMS detector distinguishes silence (0xFF/0x7F) from spoken voice
+    const silenceFrame = Buffer.alloc(320, 0xFF);
+    const negSilenceFrame = Buffer.alloc(320, 0x7F);
+    const speechFrame = Buffer.alloc(320, 0x90); // ~ -12k PCM16 speech amplitude
+    assert.equal(computeMulawFrameRms(silenceFrame), 0, '0xFF mulaw silence must have 0 RMS');
+    assert.equal(computeMulawFrameRms(negSilenceFrame), 0, '0x7F mulaw silence must have 0 RMS');
+    assert.ok(computeMulawFrameRms(speechFrame) > 2000, 'Spoken mulaw frame must report high RMS');
+
+    // 2. Speech-aware multi-tab mic lock:
+    //    - Active speaker keeps exclusive lock (blocks concurrent silent/speaking second tab)
+    //    - Silent lock holder (>1.2s of pure silence) yields automatically to an actively speaking second tab
+    const room = {};
+    const phoneWs = { readyState: WebSocket.OPEN, id: 'phone' };
+    const laptopWs = { readyState: WebSocket.OPEN, id: 'laptop' };
+
+    assert.equal(canSocketSendTelecomAudio(room, phoneWs, true, 1000), true, 'Phone explicitly claims mic');
+    // Phone sends only silence frames every 40ms from t=1040..2500
+    assert.equal(canSocketSendTelecomAudio(room, phoneWs, false, 1500, silenceFrame), true);
+    // At t=1600 (only 600ms since claim/speech), laptop is still blocked
+    assert.equal(canSocketSendTelecomAudio(room, laptopWs, false, 1600, speechFrame), false, 'Must hold lock for 1.2s grace before failover');
+    // Phone keeps sending silence at t=2250 -> lastMs refreshes, but speechMs stays at 1000!
+    assert.equal(canSocketSendTelecomAudio(room, phoneWs, false, 2250, silenceFrame), true);
+    // At t=2300 (>1.2s of silence on phone), laptop speaks -> seamless failover to laptop!
+    assert.equal(canSocketSendTelecomAudio(room, laptopWs, false, 2300, speechFrame), true, 'Speaking tab must take over when lock holder has been silent >1.2s');
+    // Now laptop is actively speaking; phone sending silence or noise must be blocked
+    assert.equal(canSocketSendTelecomAudio(room, phoneWs, false, 2340, silenceFrame), false, 'Silent tab must not steal lock back from active speaker');
+
+    // 3. TelecomMicProcessor encodes 48kHz speech cleanly into 320-byte non-silent G.711 mulaw packets
+    const workletSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'telecom-audio-worklet.js'), 'utf8');
+    const processors = {};
+    const emittedPackets = [];
+    const sandbox = {
+      sampleRate: 48000,
+      Float32Array,
+      Uint8Array,
+      Math,
+      AudioWorkletProcessor: class {
+        constructor() {
+          this.port = {
+            onmessage: null,
+            postMessage(data) { emittedPackets.push(data); }
+          };
+        }
+      },
+      registerProcessor(name, ctor) { processors[name] = ctor; }
+    };
+    vm.runInNewContext(workletSrc, sandbox);
+    const micProc = new processors['telecom-mic-processor']();
+    // Feed 20 blocks of 128 samples @ 48kHz (53.3ms -> > 40ms / 320B frame) of 440Hz speech tone
+    let sampleIdx = 0;
+    for (let block = 0; block < 20; block++) {
+      const inBuf = new Float32Array(128);
+      const outBuf = new Float32Array(128);
+      for (let i = 0; i < 128; i++, sampleIdx++) {
+        inBuf[i] = 0.4 * Math.sin((2 * Math.PI * 440 * sampleIdx) / 48000);
+      }
+      micProc.process([[inBuf]], [[outBuf]]);
+    }
+    assert.ok(emittedPackets.length >= 1, 'TelecomMicProcessor must emit at least one 320-byte mulaw packet per 40ms');
+    assert.equal(emittedPackets[0].length, 320, 'Emitted packet must be exact 320 bytes (40ms @ 8kHz)');
+    assert.ok(computeMulawFrameRms(emittedPackets[0]) > 2000, 'Encoded speech tone packet must have strong non-silent RMS');
+
+    // 4. Verify recruiter.html & server.js resilience wiring
+    const recruiterHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'recruiter.html'), 'utf8');
+    assert.ok(recruiterHtml.includes('pendingClaimTelecomMic'), 'startBrowserVoiceReturn must preserve explicit mic claim across concurrent startup');
+    assert.ok(recruiterHtml.includes('Promise.race([') && recruiterHtml.includes('livePlaybackAudioCtx.resume()'), 'startBrowserVoiceReturn must never deadlock indefinitely on autoplay-blocked AudioContext.resume()');
+    assert.ok(recruiterHtml.includes('AudioWorklet produced 0 packets in 2s'), 'recruiter.html must include 2s AudioWorklet stall watchdog with ScriptProcessor fallback');
+    assert.ok(recruiterHtml.includes('window._planckTelecomMicStats'), 'recruiter.html must expose live uplink packet diagnostic counters');
+    assert.ok(recruiterHtml.includes('Re-claim telecom mic ownership across mid-call WebSocket reconnects'), 'socket.onopen must re-claim mic ownership on mid-call reconnect');
+
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert.ok(serverSrc.includes('function relayTelecomOutboundAudio'), 'server.js must support cross-worker & Redis relay for browser-to-Twilio outbound audio');
+    assert.ok(serverSrc.includes("'planck:telecom_outbound_audio'"), 'server.js cluster & Redis channels must subscribe/relay planck:telecom_outbound_audio');
+  });
 });

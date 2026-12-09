@@ -32,6 +32,7 @@ if (isClusteringEnabled && isClusterPrimary && targetWorkers > 1) {
       msg.type === 'planck:cluster_broadcast' ||
       msg.type === 'planck:room_presence' ||
       msg.type === 'planck:cluster_call_hangup' ||
+      msg.type === 'planck:telecom_outbound_audio' ||
       msg.type === 'planck:room_user_mapping' ||
       msg.type === 'planck:phone_account_mapping' ||
       msg.type === 'planck:subscription_updated' ||
@@ -228,7 +229,7 @@ if (REDIS_URL) {
 
     redisSub.on('connect', () => {
       console.log(`[Redis Cluster] Worker ${process.pid} connected to Redis Sub`);
-      redisSub.subscribe('planck:room_broadcast', 'planck:room_presence', 'planck:cluster_call_hangup', (err, count) => {
+      redisSub.subscribe('planck:room_broadcast', 'planck:room_presence', 'planck:cluster_call_hangup', 'planck:telecom_outbound_audio', (err, count) => {
         if (err) console.error('[Redis Sub Error]:', err.message);
         else console.log(`[Redis Sub] Subscribed to planck channels (${count} active)`);
       });
@@ -280,6 +281,15 @@ if (REDIS_URL) {
           if (callData && callData.ringTimeoutTimer) {
             clearTimeout(callData.ringTimeoutTimer);
             callData.ringTimeoutTimer = null;
+          }
+        } catch (e) {}
+      } else if (channel === 'planck:telecom_outbound_audio') {
+        try {
+          const { roomId, payload, originWorker } = JSON.parse(message);
+          if (originWorker === currentWorkerId || !roomId || !payload) return;
+          const sendAudio = getRoomSendTelecomAudio(roomId);
+          if (typeof sendAudio === 'function') {
+            sendAudio(payload);
           }
         } catch (e) {}
       }
@@ -6306,6 +6316,34 @@ function getRoomSendTelecomAudio(targetRoomId) {
   return null;
 }
 
+function relayTelecomOutboundAudio(targetRoomId, payloadOrBuffer) {
+  if (!targetRoomId || !payloadOrBuffer) return false;
+  const hasCluster = Boolean(cluster.isWorker && typeof process.send === 'function');
+  const hasRedis = Boolean(isRedisConnected && redisPub);
+  if (!hasCluster && !hasRedis) return false;
+  const payloadBase64 = Buffer.isBuffer(payloadOrBuffer)
+    ? payloadOrBuffer.toString('base64')
+    : (typeof payloadOrBuffer === 'string' ? payloadOrBuffer : '');
+  if (!payloadBase64) return false;
+  if (hasCluster) {
+    try {
+      process.send({
+        type: 'planck:telecom_outbound_audio',
+        roomId: targetRoomId,
+        payload: payloadBase64
+      });
+    } catch (e) {}
+  }
+  if (hasRedis) {
+    redisPub.publish('planck:telecom_outbound_audio', JSON.stringify({
+      roomId: targetRoomId,
+      payload: payloadBase64,
+      originWorker: currentWorkerId
+    })).catch(() => {});
+  }
+  return true;
+}
+
 function getActiveTelecomCallForRoom(targetRoomId) {
   if (!targetRoomId) return null;
   const room = liveRooms.get(targetRoomId);
@@ -6446,6 +6484,13 @@ if (cluster.isWorker) {
       if (callData && callData.ringTimeoutTimer) {
         clearTimeout(callData.ringTimeoutTimer);
         callData.ringTimeoutTimer = null;
+      }
+    } else if (msg && msg.type === 'planck:telecom_outbound_audio') {
+      if (msg.roomId && msg.payload) {
+        const sendAudio = getRoomSendTelecomAudio(msg.roomId);
+        if (typeof sendAudio === 'function') {
+          sendAudio(msg.payload);
+        }
       }
     } else if (msg && msg.type === 'planck:room_user_mapping') {
       if (msg.roomId && msg.userId) {
@@ -8627,6 +8672,8 @@ wss.on('connection', async (ws, req) => {
     let specSessionTotalAudioSeconds = 0;
     let specSessionMinutesDeducted = 0;
     let specLastAudioTickTime = 0;
+    let specUplinkFirstLoggedCallId = null;
+    let specUplinkDropLogMs = 0;
 
     ws.on('message', async (msg, isBinary) => {
       try {
@@ -8635,11 +8682,32 @@ wss.on('connection', async (ws, req) => {
           if (room && Buffer.isBuffer(msg) && msg.length > 0 && msg.length <= 4096) {
             const isOwner = !room.userId || (check.user && check.user.id === room.userId);
             const sendAudio = (typeof room.sendTelecomAudio === 'function') ? room.sendTelecomAudio : getRoomSendTelecomAudio(roomId);
-            if (isOwner && typeof sendAudio === 'function') {
-              if (canSocketSendTelecomAudio(room, ws, false)) {
+            if (!isOwner) {
+              const nowMs = Date.now();
+              if (nowMs - specUplinkDropLogMs > 10000) {
+                specUplinkDropLogMs = nowMs;
+                console.warn(`[Telecom Uplink Dropped: not_owner] Room "${roomId}" | spec=${ws.spectatorId}`);
+              }
+              return;
+            }
+            if (typeof sendAudio === 'function') {
+              const nowMs = Date.now();
+              if (canSocketSendTelecomAudio(room, ws, false, nowMs, msg)) {
                 sendAudio(msg);
+                const activeId = room.activeCallControlId || 'active';
+                if (specUplinkFirstLoggedCallId !== activeId) {
+                  specUplinkFirstLoggedCallId = activeId;
+                  const rms = Math.round(computeMulawFrameRms(msg));
+                  console.log(`[Telecom Uplink Active] Room "${roomId}" | Call: ${activeId} | spec=${ws.spectatorId} | firstFrame=${msg.length}B | rms=${rms}`);
+                }
               } else if (typeof sendAudio.recordMultiTabDrop === 'function') {
                 sendAudio.recordMultiTabDrop();
+              }
+            } else if (!relayTelecomOutboundAudio(roomId, msg)) {
+              const nowMs = Date.now();
+              if (nowMs - specUplinkDropLogMs > 10000) {
+                specUplinkDropLogMs = nowMs;
+                console.warn(`[Telecom Uplink Dropped: no_active_stream] Room "${roomId}" | spec=${ws.spectatorId} | bytes=${msg.length}`);
               }
             }
           }
@@ -8859,13 +8927,17 @@ wss.on('connection', async (ws, req) => {
         if (parsed.type === 'telecom_outbound_audio' && room && typeof parsed.payload === 'string') {
           // Bidirectional browser-to-recruiter voice (legacy JSON fallback): strictly owner-only & single-sender locked
           const isOwner = !room.userId || (check.user && check.user.id === room.userId);
+          if (!isOwner) return;
           const sendAudio = (typeof room.sendTelecomAudio === 'function') ? room.sendTelecomAudio : getRoomSendTelecomAudio(roomId);
-          if (isOwner && typeof sendAudio === 'function') {
-            if (canSocketSendTelecomAudio(room, ws, false)) {
-              sendAudio(parsed.payload);
+          const decodedBuf = Buffer.from(parsed.payload, 'base64');
+          if (typeof sendAudio === 'function') {
+            if (canSocketSendTelecomAudio(room, ws, false, Date.now(), decodedBuf)) {
+              sendAudio(decodedBuf);
             } else if (typeof sendAudio.recordMultiTabDrop === 'function') {
               sendAudio.recordMultiTabDrop();
             }
+          } else {
+            relayTelecomOutboundAudio(roomId, parsed.payload);
           }
           return;
         }
@@ -11243,16 +11315,41 @@ function buildTwilioMediaFrame(streamSid, base64Payload) {
   };
 }
 
+const MULAW_DECODE_ABS_TABLE = new Uint16Array(256);
+for (let i = 0; i < 256; i++) {
+  const mu = ~i;
+  const exponent = (mu >> 4) & 0x07;
+  const mantissa = mu & 0x0F;
+  MULAW_DECODE_ABS_TABLE[i] = (((mantissa << 3) + 132) << exponent) - 132;
+}
+
+const TELECOM_SPEECH_RMS_THRESHOLD = 280; // ~ -41 dBFS: comfortably above digital silence/line hiss, well below soft speech
+
+function computeMulawFrameRms(buf) {
+  if (!buf || !buf.length) return 0;
+  let sumSq = 0;
+  const len = buf.length;
+  for (let i = 0; i < len; i++) {
+    const absVal = MULAW_DECODE_ABS_TABLE[buf[i]];
+    sumSq += absVal * absVal;
+  }
+  return Math.sqrt(sumSq / len);
+}
+
 /**
  * Single-sender mic lock for bidirectional browser-to-recruiter voice.
  * Prevents multiple open tabs/devices on the same account from interleaving audio into
- * Twilio's single 8kHz FIFO (which stretches voice to 0.5x/0.25x and creates multi-second lag).
+ * Twilio's single 8kHz FIFO (which stretches voice to 0.5x/0.25x and creates multi-second lag),
+ * while automatically handing off if the lock-holding tab/device is sending only silence
+ * and another authenticated owner tab is actively speaking.
  */
-function canSocketSendTelecomAudio(room, ws, claimExplicit = false, nowMs = Date.now()) {
+function canSocketSendTelecomAudio(room, ws, claimExplicit = false, nowMs = Date.now(), audioBuf = null) {
   if (!room || !ws) return false;
+  const hasSpeech = Boolean(audioBuf && audioBuf.length > 0 && computeMulawFrameRms(audioBuf) >= TELECOM_SPEECH_RMS_THRESHOLD);
   if (claimExplicit) {
     room.activeTelecomMicWs = ws;
     room.activeTelecomMicLastMs = nowMs;
+    room.activeTelecomMicSpeechMs = nowMs;
     return true;
   }
   const current = room.activeTelecomMicWs;
@@ -11261,6 +11358,18 @@ function canSocketSendTelecomAudio(room, ws, claimExplicit = false, nowMs = Date
   if (!current || current === ws || isStale) {
     room.activeTelecomMicWs = ws;
     room.activeTelecomMicLastMs = nowMs;
+    if (hasSpeech || !audioBuf) {
+      room.activeTelecomMicSpeechMs = nowMs;
+    }
+    return true;
+  }
+  // Speech-aware failover: if the current lock holder has sent only silence for >1.2s
+  // while this authenticated owner tab is actively speaking, hand off mic ownership cleanly.
+  const holderSilentMs = nowMs - (room.activeTelecomMicSpeechMs || 0);
+  if (hasSpeech && holderSilentMs > 1200) {
+    room.activeTelecomMicWs = ws;
+    room.activeTelecomMicLastMs = nowMs;
+    room.activeTelecomMicSpeechMs = nowMs;
     return true;
   }
   return false;
@@ -11526,6 +11635,7 @@ module.exports = {
   generatePkcePair,
   isGoogleUserRequiringPhoneTrialGate,
   buildTwilioMediaFrame,
+  computeMulawFrameRms,
   canSocketSendTelecomAudio,
   createTwilioOutboundPacer,
   computeDodoRefundDeduction,

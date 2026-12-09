@@ -1797,6 +1797,10 @@
         }
         // Register current answer style with server (default: short / concise)
         socket.send(JSON.stringify({ type: 'set_answer_style', style: currentStyle || 'short', roomId }));
+        // Re-claim telecom mic ownership across mid-call WebSocket reconnects
+        if (activeCallControlId && isBrowserCallMicActive && !isOutboundCellBridgeCall) {
+          claimTelecomMicOwnership();
+        }
       };
 
       socket.onmessage = (event) => {
@@ -2118,19 +2122,25 @@
     }
     window.addEventListener('click', () => {
       initAudioContext();
-      if (activeCallControlId && !isOutboundCellBridgeCall && !isBrowserCallMicActive) {
-        resumeRehydratedCallAudio();
-      } else {
-        updateResumeAudioBannerVisibility();
+      if (activeCallControlId && !isOutboundCellBridgeCall) {
+        if (!isBrowserCallMicActive) {
+          resumeRehydratedCallAudio();
+        } else if (livePlaybackAudioCtx && livePlaybackAudioCtx.state === 'suspended') {
+          livePlaybackAudioCtx.resume().catch(() => {});
+        }
       }
+      updateResumeAudioBannerVisibility();
     }, { passive: true });
     window.addEventListener('touchstart', () => {
       initAudioContext();
-      if (activeCallControlId && !isOutboundCellBridgeCall && !isBrowserCallMicActive) {
-        resumeRehydratedCallAudio();
-      } else {
-        updateResumeAudioBannerVisibility();
+      if (activeCallControlId && !isOutboundCellBridgeCall) {
+        if (!isBrowserCallMicActive) {
+          resumeRehydratedCallAudio();
+        } else if (livePlaybackAudioCtx && livePlaybackAudioCtx.state === 'suspended') {
+          livePlaybackAudioCtx.resume().catch(() => {});
+        }
       }
+      updateResumeAudioBannerVisibility();
     }, { passive: true });
 
     function playTelecomAudioChunk(base64Payload) {
@@ -2196,8 +2206,32 @@
     let browserCallMicMuteGain = null;
     let isBrowserCallMicActive = false;
     let isBrowserCallMicStarting = false;
+    let pendingClaimTelecomMic = false;
+    let browserCallMicWatchdogTimer = null;
     let isBrowserCallMicMuted = false;
     let isOutboundCellBridgeCall = false;
+    let telecomMicDiag = {
+      mode: 'idle',
+      packetsSent: 0,
+      nonSilentPackets: 0,
+      workletPackets: 0,
+      fallbackPackets: 0,
+      lastPacketAt: 0,
+      ctxState: 'none',
+      trackState: 'none',
+      trackMuted: false
+    };
+    window._planckTelecomMicStats = telecomMicDiag;
+
+    function isMulawPacketNonSilent(bytes) {
+      if (!bytes || !bytes.length) return false;
+      for (let i = 0; i < bytes.length; i += 8) {
+        const b = bytes[i];
+        // 0xFF/0xFE/0x7F/0x7E are G.711 mulaw near-zero silence codes
+        if (b !== 0xFF && b !== 0xFE && b !== 0x7F && b !== 0x7E) return true;
+      }
+      return false;
+    }
 
     function encodeUint8ToBase64(bytes) {
       let binStr = '';
@@ -2232,7 +2266,54 @@
             payload: encodeUint8ToBase64(bytes)
           }));
         }
+        telecomMicDiag.packetsSent += 1;
+        if (isMulawPacketNonSilent(bytes)) telecomMicDiag.nonSilentPackets += 1;
+        telecomMicDiag.lastPacketAt = Date.now();
+        telecomMicDiag.ctxState = livePlaybackAudioCtx ? livePlaybackAudioCtx.state : 'none';
+        const micTrack = browserCallMicStream ? browserCallMicStream.getAudioTracks()[0] : null;
+        telecomMicDiag.trackState = micTrack ? micTrack.readyState : 'none';
+        telecomMicDiag.trackMuted = Boolean(micTrack && micTrack.muted);
       } catch (sendErr) {}
+    }
+
+    function attachScriptProcessorMicFallback(ctx) {
+      if (!ctx || !browserCallMicLpf2 || !browserCallMicMuteGain) return;
+      if (browserCallMicProcessor) return;
+      const inputRate = ctx.sampleRate || 48000;
+      const ratio = inputRate / 8000;
+      let phase = 0;
+      let prevSample = 0;
+      const frame = new Uint8Array(320);
+      let frameIdx = 0;
+
+      browserCallMicProcessor = ctx.createScriptProcessor(1024, 1, 1);
+      browserCallMicProcessor.onaudioprocess = (e) => {
+        if (!isBrowserCallMicActive || isBrowserCallMicMuted) return;
+        const input = e.inputBuffer.getChannelData(0);
+        while (phase < input.length) {
+          const idx = Math.floor(phase);
+          const frac = phase - idx;
+          const s0 = idx >= 0 ? input[idx] : prevSample;
+          const s1 = (idx + 1 < input.length) ? input[idx + 1] : s0;
+          const interpolated = s0 + (s1 - s0) * frac;
+          const clamped = Math.max(-1, Math.min(1, interpolated));
+          const pcm16 = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
+          frame[frameIdx++] = linearPcm16ToMulaw(pcm16);
+          if (frameIdx === 320) {
+            telecomMicDiag.fallbackPackets += 1;
+            sendBrowserMulawPacket(new Uint8Array(frame));
+            frameIdx = 0;
+          }
+          phase += ratio;
+        }
+        prevSample = input[input.length - 1] || 0;
+        phase -= input.length;
+      };
+      browserCallMicLpf2.connect(browserCallMicProcessor);
+      browserCallMicProcessor.connect(browserCallMicMuteGain);
+      browserCallMicMuteGain.connect(ctx.destination);
+      telecomMicDiag.mode = 'script_processor';
+      console.log(`[2-Way Browser Voice] Filtered ScriptProcessor active (${inputRate}Hz -> 3.4kHz LPF -> 8kHz mulaw binary 40ms)`);
     }
 
     function linearPcm16ToMulaw(sample) {
@@ -2250,10 +2331,17 @@
 
     async function startBrowserVoiceReturn(claimMic = false) {
       if (isBrowserCallMicActive) {
+        if (livePlaybackAudioCtx && livePlaybackAudioCtx.state === 'suspended') {
+          livePlaybackAudioCtx.resume().catch(() => {});
+        }
         if (claimMic) claimTelecomMicOwnership();
         return;
       }
-      if (isBrowserCallMicStarting || isOutboundCellBridgeCall) return;
+      if (isOutboundCellBridgeCall) return;
+      if (isBrowserCallMicStarting) {
+        if (claimMic) pendingClaimTelecomMic = true;
+        return;
+      }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         if (typeof window.showStealthToast === 'function') {
           window.showStealthToast('Browser mic unavailable over non-HTTPS connection — recruiter cannot hear you.', 'warn', 4500);
@@ -2262,11 +2350,16 @@
       }
 
       isBrowserCallMicStarting = true;
+      pendingClaimTelecomMic = Boolean(claimMic);
       try {
         initAudioContext();
         if (!livePlaybackAudioCtx) return;
         if (livePlaybackAudioCtx.state === 'suspended') {
-          await livePlaybackAudioCtx.resume();
+          // Never hang indefinitely on autoplay-blocked AudioContext.resume(); proceed to getUserMedia which unlocks audio
+          await Promise.race([
+            livePlaybackAudioCtx.resume().catch(() => {}),
+            new Promise((resolve) => setTimeout(resolve, 250))
+          ]);
         }
         const workletLoaded = await ensureTelecomAudioWorklet();
 
@@ -2281,6 +2374,16 @@
         });
 
         const ctx = livePlaybackAudioCtx;
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        ctx.onstatechange = () => {
+          telecomMicDiag.ctxState = ctx.state;
+          if (ctx.state === 'suspended' && isBrowserCallMicActive && activeCallControlId && !isOutboundCellBridgeCall) {
+            ctx.resume().catch(() => {});
+          }
+        };
+
         browserCallMicSource = ctx.createMediaStreamSource(browserCallMicStream);
 
         // Telephony Voice Conditioning Chain (Sender -> Recruiter's Phone):
@@ -2328,61 +2431,56 @@
         browserCallMicMakeupGain.connect(browserCallMicLpf1);
         browserCallMicLpf1.connect(browserCallMicLpf2);
 
+        telecomMicDiag.packetsSent = 0;
+        telecomMicDiag.nonSilentPackets = 0;
+        telecomMicDiag.workletPackets = 0;
+        telecomMicDiag.fallbackPackets = 0;
+        telecomMicDiag.lastPacketAt = 0;
+        telecomMicDiag.ctxState = ctx.state;
+
         if (workletLoaded && typeof AudioWorkletNode !== 'undefined') {
           browserCallMicWorklet = new AudioWorkletNode(ctx, 'telecom-mic-processor', {
             numberOfInputs: 1,
             numberOfOutputs: 1,
-            channelCount: 1
+            channelCount: 1,
+            channelCountMode: 'explicit',
+            outputChannelCount: [1]
           });
           browserCallMicWorklet.port.onmessage = (e) => {
             if (e.data instanceof Uint8Array) {
+              telecomMicDiag.workletPackets += 1;
               sendBrowserMulawPacket(e.data);
             }
           };
           browserCallMicLpf2.connect(browserCallMicWorklet);
           browserCallMicWorklet.connect(browserCallMicMuteGain);
           browserCallMicMuteGain.connect(ctx.destination);
+          telecomMicDiag.mode = 'audioworklet';
           console.log(`[2-Way Browser Voice] AudioWorklet active (input ${ctx.sampleRate}Hz -> 3.4kHz LPF -> 8kHz mulaw binary 40ms)`);
-        } else {
-          // Fallback: filtered ScriptProcessorNode(1024)
-          const inputRate = ctx.sampleRate || 48000;
-          const ratio = inputRate / 8000;
-          let phase = 0;
-          let prevSample = 0;
-          const frame = new Uint8Array(320);
-          let frameIdx = 0;
 
-          browserCallMicProcessor = ctx.createScriptProcessor(1024, 1, 1);
-          browserCallMicProcessor.onaudioprocess = (e) => {
+          // Watchdog: if AudioWorklet produces 0 frames within 2s (e.g., suspended/Bluetooth HFP glitch), auto-fallback to ScriptProcessorNode
+          if (browserCallMicWatchdogTimer) clearTimeout(browserCallMicWatchdogTimer);
+          browserCallMicWatchdogTimer = setTimeout(() => {
+            browserCallMicWatchdogTimer = null;
             if (!isBrowserCallMicActive || isBrowserCallMicMuted) return;
-            const input = e.inputBuffer.getChannelData(0);
-            while (phase < input.length) {
-              const idx = Math.floor(phase);
-              const frac = phase - idx;
-              const s0 = idx >= 0 ? input[idx] : prevSample;
-              const s1 = (idx + 1 < input.length) ? input[idx + 1] : s0;
-              const interpolated = s0 + (s1 - s0) * frac;
-              const clamped = Math.max(-1, Math.min(1, interpolated));
-              const pcm16 = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
-              frame[frameIdx++] = linearPcm16ToMulaw(pcm16);
-              if (frameIdx === 320) {
-                sendBrowserMulawPacket(new Uint8Array(frame));
-                frameIdx = 0;
-              }
-              phase += ratio;
+            if (ctx.state === 'suspended') {
+              ctx.resume().catch(() => {});
             }
-            prevSample = input[input.length - 1] || 0;
-            phase -= input.length;
-          };
-          browserCallMicLpf2.connect(browserCallMicProcessor);
-          browserCallMicProcessor.connect(browserCallMicMuteGain);
-          browserCallMicMuteGain.connect(ctx.destination);
-          console.log(`[2-Way Browser Voice] Fallback filtered processor active (${inputRate}Hz -> 3.4kHz LPF -> 8kHz mulaw binary 40ms)`);
+            if (telecomMicDiag.workletPackets === 0 && browserCallMicWorklet) {
+              console.warn('[2-Way Browser Voice] AudioWorklet produced 0 packets in 2s; switching to ScriptProcessor fallback');
+              try { browserCallMicWorklet.port.onmessage = null; } catch (e) {}
+              try { browserCallMicWorklet.disconnect(); } catch (e) {}
+              browserCallMicWorklet = null;
+              attachScriptProcessorMicFallback(ctx);
+            }
+          }, 2000);
+        } else {
+          attachScriptProcessorMicFallback(ctx);
         }
 
         isBrowserCallMicActive = true;
         isBrowserCallMicMuted = false;
-        if (claimMic) claimTelecomMicOwnership();
+        if (claimMic || pendingClaimTelecomMic) claimTelecomMicOwnership();
       } catch (err) {
         console.warn('[2-Way Browser Voice Error]:', err?.message || err);
         stopBrowserVoiceReturn();
@@ -2391,13 +2489,20 @@
         }
       } finally {
         isBrowserCallMicStarting = false;
+        pendingClaimTelecomMic = false;
       }
     }
 
     function stopBrowserVoiceReturn() {
       isBrowserCallMicActive = false;
       isBrowserCallMicStarting = false;
+      pendingClaimTelecomMic = false;
       isBrowserCallMicMuted = false;
+      telecomMicDiag.mode = 'idle';
+      if (browserCallMicWatchdogTimer) {
+        clearTimeout(browserCallMicWatchdogTimer);
+        browserCallMicWatchdogTimer = null;
+      }
       resetTelecomPlaybackBuffer();
       if (browserCallMicWorklet) {
         try { browserCallMicWorklet.port.onmessage = null; } catch (e) {}
@@ -2604,8 +2709,12 @@
         if (!callTimerInterval) {
           startCallTimer(data.callStartTime || Date.now());
         }
-        if (!isOutboundCellBridgeCall && !isBrowserCallMicActive) {
-          startBrowserVoiceReturn(false).finally(() => updateResumeAudioBannerVisibility());
+        if (!isOutboundCellBridgeCall) {
+          if (!isBrowserCallMicActive) {
+            startBrowserVoiceReturn(false).finally(() => updateResumeAudioBannerVisibility());
+          } else if (livePlaybackAudioCtx && livePlaybackAudioCtx.state === 'suspended') {
+            livePlaybackAudioCtx.resume().catch(() => {});
+          }
         }
         saveRecruiterStateSnapshot();
       }
