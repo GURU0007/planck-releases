@@ -427,33 +427,33 @@
     </div>
   </header>
 
-  <!-- MOBILE / STEALTH ACTION PILL BAR (Stealth 1-row: [Ans|Code] [Resume] [Snap] [Start/Stop] [•••]) -->
+  <!-- MOBILE / STEALTH ACTION PILL BAR (Stealth 1-row: [Answer|Code] [Resume] [Snap] [Start/Stop] [•••]) -->
   <div class="flex sm:hidden items-center justify-between bg-slate-950/95 border-b border-slate-800/80 px-1.5 py-1.5 gap-1 z-30 shrink-0 backdrop-blur-md">
-    <!-- 1. Watch Screen (Mobile Companion) / Answers vs Code Switcher (Desktop Stealth App) -->
+    <!-- 1. Watch Screen (Mobile Companion) / Answer vs Code Switcher (Desktop Stealth App) -->
     <button id="mobileWatchScreenBtn" onclick="if(window.PlanckP2PStreamer) window.PlanckP2PStreamer.toggleWatchScreen();" class="flex-1 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Watch Candidate Screen Live">
       <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
       <span>Watch</span>
     </button>
     <div id="stealthViewSwitchContainer" class="shrink-0 flex items-center bg-slate-900 p-0.5 rounded-xl border border-slate-800 text-[10px] font-bold shadow-xs">
       <button type="button" id="stealthViewAnswersTabBtn" onclick="switchAnswerViewTab('answers')" class="px-1.5 py-1 rounded-lg bg-indigo-600 text-white shadow-xs transition flex items-center gap-0.5 cursor-pointer" title="Live spoken interview answers">
-        <span>Ans</span>
+        <span>Answer</span>
       </button>
       <button type="button" id="stealthViewCodeTabBtn" onclick="switchAnswerViewTab('code')" class="px-1.5 py-1 rounded-lg text-slate-400 hover:text-white transition flex items-center gap-0.5 cursor-pointer" title="Persistent Code tab (preserved across follow-up questions)">
-        <span>💻Code</span>
+        <span>Code</span>
         <span id="stealthCodeTabDot" class="hidden w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
       </button>
     </div>
 
     <!-- 2. Resume & Context -->
-    <button onclick="openLiveContextModal()" class="shrink-0 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Upload Resume & Job Context">
+    <button onclick="openLiveContextModal()" class="flex-1 min-w-0 bg-slate-900 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Upload Resume & Job Context">
       <svg class="w-3 h-3 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-      <span>Resume</span>
+      <span class="truncate">Resume</span>
     </button>
 
     <!-- 3. Snap Code Button -->
-    <button id="mobileSnapBtn" onclick="window.PlanckCodeSnapper.snap()" class="shrink-0 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold py-1.5 px-2 rounded-xl text-[11px] flex items-center justify-center gap-1 shadow-md shadow-indigo-600/25 transition cursor-pointer" title="Snap & Solve">
+    <button id="mobileSnapBtn" onclick="window.PlanckCodeSnapper.snap()" class="flex-1 min-w-0 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold py-1.5 px-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1 shadow-md shadow-indigo-600/25 transition cursor-pointer" title="Snap & Solve">
       <svg class="w-3 h-3 text-white shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
-      <span>Snap</span>
+      <span class="truncate">Snap</span>
     </button>
 
     <!-- 4. Start Live Capture Button (Stealth App Only) -->
@@ -3178,7 +3178,7 @@
       // Always enforce the compact eye-line stealth dimensions (440px wide, centered under webcam)
       try {
         const targetW = 440;
-        const targetH = Math.min(window.screen.availHeight || 720, 680);
+        const targetH = Math.round(Math.min(window.screen.availHeight || 720, 680) * 0.75);
         const leftPos = Math.max(0, Math.round(((window.screen.availWidth || window.innerWidth) - targetW) / 2));
         window.resizeTo(targetW, targetH);
         window.moveTo(leftPos, 0);
@@ -4282,7 +4282,7 @@
       const mobBtn = document.getElementById('mobileLiveCaptureBtn');
       const mobText = document.getElementById('mobileLiveCaptureText');
       if (mobBtn) {
-        mobBtn.className = 'flex-1 bg-amber-600 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-amber-600/30 transition cursor-pointer animate-pulse';
+        mobBtn.className = 'flex-1 min-w-0 bg-amber-600 active:scale-95 text-white font-bold py-1.5 px-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1 shadow-md shadow-amber-600/30 transition cursor-pointer animate-pulse';
       }
       if (mobText) mobText.textContent = 'Connecting...';
 
@@ -4295,7 +4295,7 @@
           if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Start';
         }
         if (mobBtn) {
-          mobBtn.className = 'flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-emerald-600/25 transition cursor-pointer';
+          mobBtn.className = 'flex-1 min-w-0 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1 shadow-md shadow-emerald-600/25 transition cursor-pointer';
         }
         if (mobText) mobText.textContent = 'Start';
         return;
@@ -4311,7 +4311,7 @@
           if (liveCaptureBtnTextShort) liveCaptureBtnTextShort.textContent = 'Start';
         }
         if (mobBtn) {
-          mobBtn.className = 'flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-emerald-600/25 transition cursor-pointer';
+          mobBtn.className = 'flex-1 min-w-0 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1 shadow-md shadow-emerald-600/25 transition cursor-pointer';
         }
         if (mobText) mobText.textContent = 'Start';
         return;
@@ -4471,7 +4471,7 @@
           const mobBtn = document.getElementById('mobileLiveCaptureBtn');
           const mobText = document.getElementById('mobileLiveCaptureText');
           if (mobBtn) {
-            mobBtn.className = 'flex-1 bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-rose-600/30 transition cursor-pointer animate-pulse';
+            mobBtn.className = 'flex-1 min-w-0 bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold py-1.5 px-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1 shadow-md shadow-rose-600/30 transition cursor-pointer animate-pulse';
           }
           if (mobText) mobText.textContent = 'Stop (0:00)';
 
@@ -4839,7 +4839,7 @@
       const mobBtn = document.getElementById('mobileLiveCaptureBtn');
       const mobText = document.getElementById('mobileLiveCaptureText');
       if (mobBtn) {
-        mobBtn.className = 'flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-1 rounded-xl text-xs flex items-center justify-center gap-1 shadow-md shadow-emerald-600/25 transition cursor-pointer';
+        mobBtn.className = 'flex-1 min-w-0 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 px-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1 shadow-md shadow-emerald-600/25 transition cursor-pointer';
       }
       if (mobText) mobText.textContent = 'Start';
 

@@ -1330,11 +1330,11 @@ echo " - Distraction-free standalone app window"
 echo "========================================================"
 
 if [ -d "/Applications/Google Chrome.app" ]; then
-    open -na "Google Chrome" --args --app="$TARGET_URL" --window-size=510,640
+    open -na "Google Chrome" --args --app="$TARGET_URL" --window-size=510,480
 elif [ -d "/Applications/Microsoft Edge.app" ]; then
-    open -na "Microsoft Edge" --args --app="$TARGET_URL" --window-size=510,640
+    open -na "Microsoft Edge" --args --app="$TARGET_URL" --window-size=510,480
 elif [ -d "/Applications/Brave Browser.app" ]; then
-    open -na "Brave Browser" --args --app="$TARGET_URL" --window-size=510,640
+    open -na "Brave Browser" --args --app="$TARGET_URL" --window-size=510,480
 else
     open "$TARGET_URL"
 fi
@@ -1360,35 +1360,35 @@ echo ========================================================
 
 :: Check Chrome (64-bit, 32-bit, Local AppData per-user)
 if exist "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" (
-    start "" "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" --app="%TARGET_URL%" --window-size=510,640
+    start "" "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" --app="%TARGET_URL%" --window-size=510,480
     exit
 )
 if exist "%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" (
-    start "" "%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" --app="%TARGET_URL%" --window-size=510,640
+    start "" "%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" --app="%TARGET_URL%" --window-size=510,480
     exit
 )
 if exist "%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe" (
-    start "" "%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe" --app="%TARGET_URL%" --window-size=510,640
+    start "" "%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe" --app="%TARGET_URL%" --window-size=510,480
     exit
 )
 
 :: Check Microsoft Edge (Built into 100% of Windows 10 & 11 PCs)
 if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" (
-    start "" "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" --app="%TARGET_URL%" --window-size=510,640
+    start "" "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" --app="%TARGET_URL%" --window-size=510,480
     exit
 )
 if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" (
-    start "" "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" --app="%TARGET_URL%" --window-size=510,640
+    start "" "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" --app="%TARGET_URL%" --window-size=510,480
     exit
 )
 
 :: Check Brave Browser
 if exist "%ProgramFiles%\\BraveSoftware\\Brave-Browser\\Application\\brave.exe" (
-    start "" "%ProgramFiles%\\BraveSoftware\\Brave-Browser\\Application\\brave.exe" --app="%TARGET_URL%" --window-size=510,640
+    start "" "%ProgramFiles%\\BraveSoftware\\Brave-Browser\\Application\\brave.exe" --app="%TARGET_URL%" --window-size=510,480
     exit
 )
 if exist "%LocalAppData%\\BraveSoftware\\Brave-Browser\\Application\\brave.exe" (
-    start "" "%LocalAppData%\\BraveSoftware\\Brave-Browser\\Application\\brave.exe" --app="%TARGET_URL%" --window-size=510,640
+    start "" "%LocalAppData%\\BraveSoftware\\Brave-Browser\\Application\\brave.exe" --app="%TARGET_URL%" --window-size=510,480
     exit
 )
 

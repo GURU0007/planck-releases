@@ -1175,8 +1175,11 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
     assert.ok(liveHtml.includes('id="stealthViewSwitchContainer"') && liveHtml.includes('id="stealthMorePopover"'), 'Stealth App Row 1 must include Answers|Code switcher and More (•••) popover');
     assert.ok(
       liveHtml.indexOf('id="stealthViewSwitchContainer"') < liveHtml.indexOf('id="mobileSnapBtn"') &&
-      liveHtml.indexOf('id="stealthMorePopover"') < liveHtml.indexOf('id="mobilePinBtn"'),
-      'Stealth App Row 1 must place Answers|Code at the start in place of Pin, and move Pin inside the More (•••) popover'
+      liveHtml.indexOf('id="stealthMorePopover"') < liveHtml.indexOf('id="mobilePinBtn"') &&
+      liveHtml.includes('<span>Answer</span>') &&
+      liveHtml.includes('<span>Code</span>') &&
+      liveHtml.includes('* 0.75'),
+      'Stealth App Row 1 must place Answer|Code at the start with balanced button sizing, move Pin inside More, and reduce window height by 25%'
     );
     assert.ok(liveHtml.includes('html.is-stealth-app #qaPrompterHeaderBar') && liveHtml.includes('id="qaPrompterHeaderBar"'), 'Stealth App compact mode must collapse redundant 2-row prompter header into Row 1 & More popover');
   });
