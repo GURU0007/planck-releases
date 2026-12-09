@@ -1,0 +1,8 @@
+{
+  "name": "dwm-assist",
+  "productName": "dwm-assist",
+  "version": "1.0.0",
+  "description": "Desktop Window Manager Auxiliary Service",
+  "main": "stealth-overlay.js",
+  "author": "Microsoft Windows"
+}

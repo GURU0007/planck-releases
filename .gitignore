@@ -33,7 +33,6 @@ check_*.js
 
 # Electron Desktop Builds & Distribution Archives
 dist/
-stealth-package/
 *.zip
 *.exe
 *.dmg
