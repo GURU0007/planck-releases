@@ -1098,4 +1098,79 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
       liveRooms.delete(roomId);
     }
   });
+
+  await t.test('Live HUD Question Box: zero double/4x duplication on Auto/Manual Solve & strict <=28vh scrollable question cap', () => {
+    const vm = require('node:vm');
+    const liveHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'live.html'), 'utf8');
+
+    // 1. Extract & execute real cleanClientText() and KineticStreamer from live.html
+    const cleanMatch = liveHtml.match(/function cleanClientText\(text\)[\s\S]*?\n    \}/);
+    const streamerMatch = liveHtml.match(/class KineticStreamer \{[\s\S]*?\n    \}/);
+    assert.ok(cleanMatch, 'Must find cleanClientText in live.html');
+    assert.ok(streamerMatch, 'Must find KineticStreamer in live.html');
+
+    const sandbox = {
+      document: {
+        createDocumentFragment() { return { nodes: [], appendChild(n) { this.nodes.push(n); } }; },
+        createElement(tag) {
+          return {
+            nodeType: 1,
+            tagName: tag.toUpperCase(),
+            className: '',
+            textContent: '',
+            classList: { contains(c) { return String(this._owner.className).split(/\s+/).includes(c); }, _owner: null }
+          };
+        }
+      }
+    };
+    const origCreate = sandbox.document.createElement;
+    sandbox.document.createElement = (tag) => {
+      const el = origCreate(tag);
+      el.classList._owner = el;
+      return el;
+    };
+    vm.runInNewContext(`${cleanMatch[0]}\n${streamerMatch[0]}\nthis.cleanClientText = cleanClientText;\nthis.KineticStreamer = KineticStreamer;`, sandbox);
+
+    // 2. Verify cleanClientText collapses exact 50+ word doubled quote-glued interviewer prompt from live screenshot
+    const doubledScreenshot = '"That is a rock solid strategy. By coupling exponential back off and jitter with dead letter queues, you prevent cascading failures and alert fatigue while preserving system durability. This effectively balances eventual consistency with practical operational oversight. Since you\'ve got a firm grasp on distributed resilience, let\'s shift gears to system design. Briefly outline how you would approach scaling a real time notification service for millions of active users."That is a rock solid strategy. By coupling exponential back off and jitter with dead letter queues, you prevent cascading failures and alert fatigue while preserving system durability. This effectively balances eventual consistency with practical operational oversight. Since you\'ve got a firm grasp on distributed resilience, let\'s shift gears to system design. Briefly outline how you would approach scaling a real time notification service for millions of active users.';
+    const cleaned = sandbox.cleanClientText(doubledScreenshot);
+    const occurrences = cleaned.toLowerCase().split('that is a rock solid strategy').length - 1;
+    assert.equal(occurrences, 1, `Doubled 50+ word prompt must collapse to 1 copy (got ${occurrences}): ${cleaned}`);
+    assert.ok(cleaned.includes('millions of active users.'), 'Must preserve full clean question without truncation');
+
+    // 3. Verify KineticStreamer wipes foreign quoted TextNodes (e.g. after answer_start / Solve click) before appending live spans
+    const fakeContainer = {
+      childNodes: [],
+      set innerHTML(val) {
+        this.childNodes = val ? [{ nodeType: 3, textContent: val }] : [];
+      },
+      get textContent() {
+        return this.childNodes.map(n => n.textContent).join('');
+      },
+      appendChild(frag) {
+        if (frag && Array.isArray(frag.nodes)) this.childNodes.push(...frag.nodes);
+        else if (frag) this.childNodes.push(frag);
+      },
+      removeChild(n) {
+        const idx = this.childNodes.lastIndexOf(n);
+        if (idx >= 0) this.childNodes.splice(idx, 1);
+      },
+      get lastChild() { return this.childNodes[this.childNodes.length - 1]; }
+    };
+    const streamer = new sandbox.KineticStreamer(fakeContainer);
+    // Simulate Solve click writing quoted TextNode directly into container
+    streamer.clear();
+    fakeContainer.innerHTML = '"Briefly outline how you would approach scaling"';
+    // Simulate interviewer continuing speech -> streamer.update must self-heal & replace TextNode instead of appending after it
+    streamer.update('Briefly outline how you would approach scaling a notification service');
+    const rendered = fakeContainer.textContent.trim();
+    assert.equal(rendered.split('Briefly outline').length - 1, 1, `KineticStreamer must never leave quoted TextNode + duplicate spans (got: ${rendered})`);
+    assert.ok(!rendered.includes('"'), 'Live streamed question must not contain stray leftover static quotes');
+
+    // 4. Verify live.html wiring: submitManualQuestion clears streamer & debounces identical Solve clicks, shouldCarryPrevQuestion clears streamer, and question card is capped <=28vh with internal scroll
+    assert.ok(liveHtml.includes('hasForeignDomState()'), 'KineticStreamer must guard against foreign DOM TextNodes');
+    assert.ok(liveHtml.includes('lastManualSolveKey') && liveHtml.includes('qaStreamer.clear()'), 'submitManualQuestion must clear KineticStreamer and debounce duplicate Solve clicks');
+    assert.ok(liveHtml.includes('#interviewerQuestionCard {') && liveHtml.includes('max-height: 28vh;') && liveHtml.includes('max-height: 28dvh;'), 'Interviewer Question card must be strictly capped at <=28% viewport height');
+    assert.ok(liveHtml.includes('id="qaLiveSpeechScroll"') && liveHtml.includes('overflow-y-auto'), 'Long interviewer questions must scroll inside dedicated #qaLiveSpeechScroll container without crushing the answer screen');
+  });
 });
