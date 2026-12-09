@@ -125,8 +125,9 @@ function createStealthWindow() {
   const cliUrl = process.argv.slice(1).find(arg => arg && (arg.startsWith('http://') || arg.startsWith('https://')));
 
   if (cliUrl) {
-    console.log('[Stealth Overlay] Using CLI URL:', cliUrl);
-    mainWindow.loadURL(cliUrl);
+    const finalUrl = cliUrl.includes('?') ? `${cliUrl}&app=stealth&stealth=true` : `${cliUrl}?app=stealth&stealth=true`;
+    console.log('[Stealth Overlay] Using CLI URL:', finalUrl);
+    mainWindow.loadURL(finalUrl);
   } else if (process.env.PLANCK_URL) {
     console.log('[Stealth Overlay] Using custom PLANCK_URL:', process.env.PLANCK_URL);
     mainWindow.loadURL(process.env.PLANCK_URL);
@@ -246,13 +247,19 @@ function createStealthWindow() {
 }
 
 app.whenReady().then(() => {
-  // Force ALL webContents popups and window.open calls across the entire app to open in the user's default system browser (Chrome)
+  // Force ALL webContents popups, window.open calls, and auth navigations across the entire app to open in the user's default system browser (Chrome)
   app.on('web-contents-created', (event, contents) => {
     contents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:\/\//i.test(url)) {
+      if (url.includes('/api/auth/google') || url.includes('/api/auth/desktop') || url.includes('auth/v1/authorize') || /^https?:\/\//i.test(url)) {
         shell.openExternal(url).catch(() => {});
       }
       return { action: 'deny' };
+    });
+    contents.on('will-navigate', (event, url) => {
+      if (url.includes('/api/auth/google') || url.includes('/api/auth/desktop') || url.includes('auth/v1/authorize')) {
+        event.preventDefault();
+        shell.openExternal(url).catch(() => {});
+      }
     });
   });
 
