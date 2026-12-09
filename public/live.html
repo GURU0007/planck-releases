@@ -1237,6 +1237,8 @@
 
     <!-- MAIN CARD: SPACIOUS, HIGH-LEGIBILITY INTERVIEW PROMPTER -->
     <div id="qaAnswerCard" class="flex-1 min-h-0 bg-slate-900/40 border border-slate-800/50 rounded-xl p-2.5 sm:p-4 backdrop-blur-md shadow-sm flex flex-col overflow-hidden relative">
+      <!-- Answer Speed Badge (bottom-right): time from question asked -> first answer token -->
+      <span id="qaAnswerSpeedBadge" class="hidden absolute bottom-1.5 right-2.5 z-10 pointer-events-none select-none font-mono text-[10px] sm:text-[11px] font-bold text-emerald-400 bg-black/70 border border-emerald-700/60 rounded-md px-1.5 py-0.5 shadow-sm" title="Time from question asked to first answer word">Speed: ~0ms</span>
       <!-- Prompter Header (Responsive Wrap on Mobile/Compact, Single Compact Row on Medium+; hidden in compact Stealth App where Row 1 + More popover replace it) -->
       <div id="qaPrompterHeaderBar" class="flex flex-wrap md:flex-nowrap items-center justify-between mb-2 border-b border-slate-800/40 pb-2 shrink-0 gap-1.5">
         <!-- Hidden status badge for script state compatibility -->
@@ -1909,6 +1911,7 @@
     adjustFontSize(0);
 
     function clearActiveTurn(broadcast = true) {
+      resetAnswerSpeed();
       currentAiAnswer = '';
       currentQuestion = '';
       latestLiveTranscript = '';
@@ -2323,6 +2326,7 @@
         needsSpeechReset = true;
         window._lastAnswerStartAt = Date.now();
         window._lastStartedQuestion = cleanStartedQuestion;
+        startAnswerSpeed();
 
         // Clean and reset ONLY the active target pane (never wipe persistent #qaCodePane on spoken follow-ups!)
         stopTeleprompterAutoScroll();
@@ -2368,6 +2372,7 @@
         }
 
         currentAiAnswer += data.token;
+        if (data.token) freezeAnswerSpeed();
         if (data.isCodeAnswer) {
           activeAnswerIsCode = true;
           if (data.language) activeAnswerLanguage = data.language;
@@ -2388,6 +2393,7 @@
           if (data.language) activeAnswerLanguage = data.language;
         }
         if (typeof data.answer === 'string' && data.answer.trim()) {
+          freezeAnswerSpeed();
           currentAiAnswer = data.answer.trim();
           renderFormattedQaAnswer(currentAiAnswer, activeAnswerIsCode, activeAnswerLanguage);
         }
@@ -2557,6 +2563,7 @@
 
     function handleIncomingTranscript(text, isFinal) {
       if (!text || !text.trim()) return;
+      window._planckLastSpeechAt = performance.now();
 
       const now = Date.now();
       const timeSinceLastChunk = now - lastChunkTime;
@@ -4200,6 +4207,49 @@
     let lastManualSolveKey = '';
     let lastManualSolveAt = 0;
 
+    // --- Answer Speed Badge: question asked (last interviewer speech / manual ask) -> first answer token ---
+    const answerSpeed = { ref: 0, frozen: false, timer: null };
+    const ANSWER_SPEED_MAX_AGE_MS = 60000;
+
+    function renderAnswerSpeed(ms, live) {
+      const badge = document.getElementById('qaAnswerSpeedBadge');
+      if (!badge) return;
+      badge.textContent = `Speed: ~${Math.max(0, Math.round(ms))}ms`;
+      badge.classList.toggle('opacity-70', Boolean(live));
+      badge.classList.remove('hidden');
+    }
+
+    function resetAnswerSpeed() {
+      if (answerSpeed.timer) clearInterval(answerSpeed.timer);
+      answerSpeed.timer = null;
+      answerSpeed.ref = 0;
+      answerSpeed.frozen = false;
+      const badge = document.getElementById('qaAnswerSpeedBadge');
+      if (badge) badge.classList.add('hidden');
+    }
+
+    function startAnswerSpeed() {
+      const ref = Math.max(window._planckLastSpeechAt || 0, window._planckManualAskAt || 0);
+      // Same question re-streamed (e.g. server failover emits a fresh answer_start): keep the original measurement
+      if (ref && ref === answerSpeed.ref) return;
+      resetAnswerSpeed();
+      if (!ref || (performance.now() - ref) > ANSWER_SPEED_MAX_AGE_MS) return;
+      answerSpeed.ref = ref;
+      renderAnswerSpeed(performance.now() - ref, true);
+      answerSpeed.timer = setInterval(() => {
+        if (answerSpeed.frozen || !answerSpeed.ref) return;
+        renderAnswerSpeed(performance.now() - answerSpeed.ref, true);
+      }, 50);
+    }
+
+    function freezeAnswerSpeed() {
+      if (!answerSpeed.ref || answerSpeed.frozen) return;
+      answerSpeed.frozen = true;
+      if (answerSpeed.timer) clearInterval(answerSpeed.timer);
+      answerSpeed.timer = null;
+      renderAnswerSpeed(performance.now() - answerSpeed.ref, false);
+    }
+
     async function submitManualQuestion(qText) {
       if (!qText || !qText.trim()) return;
 
@@ -4215,6 +4265,7 @@
 
       const isAllowed = await checkAuthAndQuota();
       if (!isAllowed) return;
+      window._planckManualAskAt = performance.now();
       lastManualSolveKey = solveKey;
       lastManualSolveAt = Date.now();
       toggleQuickQuestionBar(false);
