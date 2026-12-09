@@ -53,7 +53,7 @@
   <!-- Planck Native Reactive Store Engine -->
   <script src="/store.js?v=2.0"></script>
   <!-- Persistent Past Questions Archive & Downloader -->
-  <script defer src="/qa_history.js?v=1.1"></script>
+  <script defer src="/qa_history.js?v=1.2"></script>
   <!-- Planck Auth & Subscription Manager -->
   <script src="/auth.js?v=7.3"></script>
   <!-- Mobile Pull-To-Refresh -->
@@ -2405,6 +2405,7 @@
         // Add or update past turns (with 7s amendment detection)
         const nowDateStr = new Date().toISOString().slice(0, 10);
         const nowTimeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const turnSpeedMs = (answerSpeed.frozen && answerSpeed.ms !== null) ? answerSpeed.ms : null;
         const isAmendment = pastTurns.length > 0 &&
           (currentQuestion.startsWith(pastTurns[0].question) ||
            pastTurns[0].question.startsWith(currentQuestion.slice(0, 30)));
@@ -2415,8 +2416,9 @@
           pastTurns[0].answer = currentAiAnswer;
           pastTurns[0].date = nowDateStr;
           pastTurns[0].time = nowTimeStr;
+          if (turnSpeedMs !== null) pastTurns[0].speedMs = turnSpeedMs;
         } else {
-          pastTurns.unshift({ answerId: activeAnswerId, question: currentQuestion, answer: currentAiAnswer, date: nowDateStr, time: nowTimeStr });
+          pastTurns.unshift({ answerId: activeAnswerId, question: currentQuestion, answer: currentAiAnswer, date: nowDateStr, time: nowTimeStr, speedMs: turnSpeedMs });
           // Bounded FIFO ring buffer: keep max 30 turns in memory to guarantee flat 10-hour DOM footprint
           if (pastTurns.length > 30) {
             pastTurns = pastTurns.slice(0, 30);
@@ -2434,7 +2436,8 @@
             mode: 'interview',
             question: currentQuestion,
             answer: currentAiAnswer,
-            style: styleKey
+            style: styleKey,
+            speedMs: turnSpeedMs
           });
         }
         const normKey = (typeof normalizeQuestionKey === 'function') 
@@ -3091,7 +3094,7 @@
         card.innerHTML = `
           <div class="flex items-center justify-between text-[10px] text-slate-500">
             <span class="font-bold text-indigo-400">Q&amp;A #${pastTurns.length - idx}</span>
-            <span>${item.time || ''}</span>
+            <span>${Number.isFinite(item.speedMs) ? `<span class="text-emerald-400 font-bold font-mono mr-1.5">Speed: ~${Math.round(item.speedMs)}ms</span>` : ''}${item.time || ''}</span>
           </div>
           <p class="font-bold text-slate-200 text-xs truncate">"${escapeHtml(item.question)}"</p>
           ${item.summary ? `<p class="text-[11px] text-emerald-400 font-medium italic border-t border-slate-800/60 pt-1 flex items-start gap-1"><span class="shrink-0 text-emerald-500">⚡</span><span>${escapeHtml(item.summary)}</span></p>` : ''}
@@ -3648,7 +3651,7 @@
       const chronological = [...turnsToExport].reverse();
       chronological.forEach((item, idx) => {
         content += `--------------------------------------------------------\n`;
-        content += `[TURN #${idx + 1}] — ${item.time || ''}\n`;
+        content += `[TURN #${idx + 1}] — ${item.time || ''}${Number.isFinite(item.speedMs) ? ` | Speed: ~${Math.round(item.speedMs)}ms` : ''}\n`;
         content += `QUESTION:\n"${item.question}"\n\n`;
         if (item.summary) {
           content += `KEY ARCHITECTURAL ANCHOR:\n⚡ ${item.summary}\n\n`;
@@ -4208,7 +4211,7 @@
     let lastManualSolveAt = 0;
 
     // --- Answer Speed Badge: question asked (last interviewer speech / manual ask) -> first answer token ---
-    const answerSpeed = { ref: 0, frozen: false, timer: null };
+    const answerSpeed = { ref: 0, frozen: false, timer: null, ms: null };
     const ANSWER_SPEED_MAX_AGE_MS = 60000;
 
     function renderAnswerSpeed(ms, live) {
@@ -4224,6 +4227,7 @@
       answerSpeed.timer = null;
       answerSpeed.ref = 0;
       answerSpeed.frozen = false;
+      answerSpeed.ms = null;
       const badge = document.getElementById('qaAnswerSpeedBadge');
       if (badge) badge.classList.add('hidden');
     }
@@ -4247,7 +4251,8 @@
       answerSpeed.frozen = true;
       if (answerSpeed.timer) clearInterval(answerSpeed.timer);
       answerSpeed.timer = null;
-      renderAnswerSpeed(performance.now() - answerSpeed.ref, false);
+      answerSpeed.ms = Math.round(performance.now() - answerSpeed.ref);
+      renderAnswerSpeed(answerSpeed.ms, false);
     }
 
     async function submitManualQuestion(qText) {

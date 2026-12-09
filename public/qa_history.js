@@ -101,6 +101,16 @@
     }
   }
 
+  function normalizeSpeedMs(value) {
+    const n = Number(value);
+    return (value !== null && value !== undefined && value !== '' && Number.isFinite(n) && n >= 0) ? Math.round(n) : null;
+  }
+
+  function formatSpeed(item) {
+    const ms = normalizeSpeedMs(item && item.speedMs);
+    return ms === null ? '' : `Speed: ~${ms}ms`;
+  }
+
   function recordTurn(entry, storage) {
     if (!entry) return null;
     const question = normalizeText(entry.question);
@@ -109,6 +119,7 @@
 
     const mode = entry.mode === 'recruiter' ? 'recruiter' : 'interview';
     const style = entry.style || 'short';
+    const speedMs = normalizeSpeedMs(entry.speedMs);
     const now = typeof entry.timestamp === 'number' && Number.isFinite(entry.timestamp) ? entry.timestamp : Date.now();
     const dt = new Date(now);
     const dateStr = entry.date || dt.toISOString().slice(0, 10);
@@ -139,6 +150,9 @@
       time: timeStr,
       timestamp: now
     };
+    // Keep the measured answer speed when a later amendment/regeneration has none
+    const keptSpeed = speedMs !== null ? speedMs : (existingIdx >= 0 ? normalizeSpeedMs(items[existingIdx].speedMs) : null);
+    if (keptSpeed !== null) record.speedMs = keptSpeed;
 
     if (existingIdx >= 0) {
       items.splice(existingIdx, 1);
@@ -159,6 +173,7 @@
           question: t.question,
           answer: t.answer,
           style: t.style || 'short',
+          speedMs: t.speedMs,
           time: t.time,
           date: t.date,
           timestamp: t.timestamp
@@ -211,7 +226,7 @@
     list.forEach((item, idx) => {
       const modeLabel = item.mode === 'recruiter' ? 'Recruiter Phone Copilot' : 'Interview Copilot';
       lines.push(`## Q${idx + 1}. ${item.question}`);
-      lines.push(`*${modeLabel} • ${item.date || ''} ${item.time || ''}${item.style ? ' • ' + String(item.style).toUpperCase() : ''}*`);
+      lines.push(`*${modeLabel} • ${item.date || ''} ${item.time || ''}${item.style ? ' • ' + String(item.style).toUpperCase() : ''}${formatSpeed(item) ? ' • ' + formatSpeed(item) : ''}*`);
       lines.push('');
       lines.push(stripHtml(item.answer));
       lines.push('');
@@ -231,7 +246,7 @@
     list.forEach((item, idx) => {
       const modeLabel = item.mode === 'recruiter' ? 'Recruiter Phone Copilot' : 'Interview Copilot';
       out += `--------------------------------------------------------\n`;
-      out += `[Q#${idx + 1}] ${modeLabel} — ${item.date || ''} ${item.time || ''}\n`;
+      out += `[Q#${idx + 1}] ${modeLabel} — ${item.date || ''} ${item.time || ''}${formatSpeed(item) ? ' | ' + formatSpeed(item) : ''}\n`;
       out += `QUESTION:\n"${item.question}"\n\n`;
       out += `ANSWER / TALKING POINTS:\n${stripHtml(item.answer)}\n`;
       out += `--------------------------------------------------------\n\n`;
@@ -481,6 +496,7 @@
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="px-1.5 py-0.5 rounded border font-bold uppercase ${badgeCls}">${badgeText}</span>
               <span class="text-slate-400">${escapeHtml(item.date || '')} ${escapeHtml(item.time || '')}</span>
+              ${formatSpeed(item) ? `<span class="text-emerald-400 font-bold">${escapeHtml(formatSpeed(item))}</span>` : ''}
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button type="button" data-qa-copy-idx="${idx}" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-sans font-semibold transition cursor-pointer">Copy</button>
