@@ -1181,6 +1181,14 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
       liveHtml.includes('* 0.75'),
       'Stealth App Row 1 must place Answer|Code at the start with balanced button sizing, move Pin inside More, and reduce window height by 25%'
     );
+    assert.ok(
+      liveHtml.includes('Answer Length') &&
+      liveHtml.includes('Auto Scroll Speed') &&
+      liveHtml.includes('id="qaHistoryDownloadBtn"') &&
+      liveHtml.includes('Past Q&amp;A (') &&
+      liveHtml.includes('Download Q&amp;A'),
+      'Stealth More popover must use Answer Length (Short/Long) & Auto Scroll Speed, and bottom history bar must include Past Q&A + Download Q&A'
+    );
     assert.ok(liveHtml.includes('html.is-stealth-app #qaPrompterHeaderBar') && liveHtml.includes('id="qaPrompterHeaderBar"'), 'Stealth App compact mode must collapse redundant 2-row prompter header into Row 1 & More popover');
   });
 });

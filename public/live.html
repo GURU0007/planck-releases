@@ -462,20 +462,20 @@
       <span id="mobileLiveCaptureText" class="truncate">Start</span>
     </button>
 
-    <!-- 5. Stealth More Options (•••) Popover (Holds Short/Deep, Auto/Manual, Scroll Pace, Opacity, Pin, Type, Copy) -->
+    <!-- 5. Stealth More Options (•••) Popover (Holds Answer Length, Trigger, Auto Scroll Speed, Opacity, Pin, Type, Copy) -->
     <div id="stealthMoreContainer" class="relative shrink-0">
-      <button id="stealthMoreBtn" onclick="window.toggleStealthMorePopover()" type="button" class="px-2 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 hover:text-white transition cursor-pointer flex items-center justify-center shadow-xs active:scale-95" title="More Options (Length, Mode, Pace, Opacity, Pin, Type, Copy)">
+      <button id="stealthMoreBtn" onclick="window.toggleStealthMorePopover()" type="button" class="px-2 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 hover:text-white transition cursor-pointer flex items-center justify-center shadow-xs active:scale-95" title="More Options (Answer Length, Trigger, Auto Scroll Speed, Opacity, Pin, Type, Copy)">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
       </button>
 
       <!-- Floating Stealth More Popover -->
       <div id="stealthMorePopover" class="hidden absolute right-0 top-full mt-1.5 w-64 bg-slate-950/98 border border-slate-700/90 rounded-xl shadow-2xl p-2.5 z-50 space-y-2 text-[11px] backdrop-blur-xl">
-        <!-- Length: Short | Deep -->
+        <!-- Answer Length: Short | Long -->
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Length</span>
+          <span class="text-[10px] font-semibold uppercase tracking-wide text-slate-400 whitespace-nowrap">Answer Length</span>
           <div class="flex items-center bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-[10px] font-semibold">
-            <button type="button" id="stealthBrevityConciseBtn" onclick="toggleBrevity('concise')" class="px-2 py-1 rounded bg-indigo-600 text-white shadow-xs transition cursor-pointer">⚡ Short</button>
-            <button type="button" id="stealthBrevityDetailedBtn" onclick="toggleBrevity('detailed')" class="px-2 py-1 rounded text-slate-400 hover:text-white transition cursor-pointer">🏛️ Deep</button>
+            <button type="button" id="stealthBrevityConciseBtn" onclick="toggleBrevity('concise')" class="px-2 py-1 rounded bg-indigo-600 text-white shadow-xs transition cursor-pointer">Short</button>
+            <button type="button" id="stealthBrevityDetailedBtn" onclick="toggleBrevity('detailed')" class="px-2 py-1 rounded text-slate-400 hover:text-white transition cursor-pointer">Long</button>
           </div>
         </div>
 
@@ -490,10 +490,10 @@
 
         <div class="border-t border-slate-800/80"></div>
 
-        <!-- Scroll Pause & Pace -->
+        <!-- Auto Scroll Speed & Pause -->
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 shrink-0">Pace</span>
-          <div class="flex items-center gap-1.5 flex-1 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1">
+          <span class="text-[10px] font-semibold uppercase tracking-wide text-slate-400 shrink-0 whitespace-nowrap">Auto Scroll Speed</span>
+          <div class="flex items-center gap-1.5 flex-1 min-w-0 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1">
             <button type="button" id="stealthScrollPlayPauseBtn" onclick="toggleScrollPlayPause()" class="text-slate-300 hover:text-white transition cursor-pointer shrink-0" title="Pause / Resume Auto-Scroll (Spacebar)">
               <svg id="stealthScrollPlayPauseIcon" class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="4" height="16" x="6" y="4" fill="currentColor"/><rect width="4" height="16" x="14" y="4" fill="currentColor"/></svg>
             </button>
@@ -1206,13 +1206,13 @@
           </button>
         </div>
 
-        <!-- Brevity Toggle (Short vs Deep) -->
+        <!-- Answer Length Toggle (Short vs Long) -->
         <div class="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px] font-semibold shrink-0">
           <button id="brevityConciseBtn" onclick="toggleBrevity('concise')" class="px-2 py-0.5 rounded bg-indigo-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer" title="Punchy 50-70 word answer">
-            <span>⚡ Short</span>
+            <span>Short</span>
           </button>
           <button id="brevityDetailedBtn" onclick="toggleBrevity('detailed')" class="px-2 py-0.5 rounded text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer" title="In-depth breakdown">
-            <span>🏛️ Deep</span>
+            <span>Long</span>
           </button>
         </div>
 
@@ -1226,15 +1226,15 @@
           </button>
         </div>
 
-        <!-- Middle: Speaking Pace Slider -->
+        <!-- Middle: Auto Scroll Speed Slider -->
         <div id="qaAutoScrollControls" class="flex items-center gap-1.5 bg-slate-950/80 border border-slate-800 rounded-lg px-2 py-1 sm:py-0.5 text-[10px] flex-1 sm:flex-none min-w-[165px] sm:min-w-0 order-3 sm:order-none">
           <button id="qaScrollPlayPauseBtn" onclick="toggleScrollPlayPause()" class="text-slate-300 hover:text-white flex items-center gap-1 font-semibold transition cursor-pointer shrink-0" title="Pause / Resume Auto-Scroll (Spacebar)">
             <svg id="qaScrollPlayPauseIcon" class="w-3 h-3 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="4" height="16" x="6" y="4" fill="currentColor"/><rect width="4" height="16" x="14" y="4" fill="currentColor"/></svg>
             <span id="qaScrollPlayPauseText" class="hidden sm:inline">Auto</span>
           </button>
           <span class="text-slate-700">|</span>
-          <div class="flex items-center gap-1.5 flex-1 sm:flex-none" title="Speaking Pace Multiplier (Adjust scroll speed)">
-            <span class="text-[9px] text-slate-400 font-medium shrink-0">Pace:</span>
+          <div class="flex items-center gap-1.5 flex-1 sm:flex-none" title="Auto Scroll Speed Multiplier">
+            <span class="text-[9px] text-slate-400 font-medium shrink-0">Auto Scroll Speed:</span>
             <input id="qaScrollSpeedSlider" type="range" min="0.6" max="1.8" step="0.1" value="1.0" oninput="onScrollSpeedSliderChange(this.value)" class="flex-1 sm:w-16 h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500" />
             <span id="qaScrollSpeedLabel" class="font-mono text-[9px] text-indigo-300 w-6 text-right shrink-0">1.0x</span>
           </div>
@@ -1296,16 +1296,22 @@
       </div>
     </div>
 
-    <!-- BOTTOM DRAWER: COMPACT PAST TURNS BAR -->
+    <!-- BOTTOM DRAWER: COMPACT PAST Q&A BAR -->
     <div id="qaHistoryBar" class="bg-slate-900/40 border border-slate-800/40 rounded-lg px-3 py-1 flex items-center justify-between text-xs text-slate-400 shrink-0">
-      <div class="flex items-center gap-2 truncate text-[11px]">
+      <div class="flex items-center gap-2 min-w-0 flex-1 truncate text-[11px]">
         <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
         <span class="text-slate-400 shrink-0">History:</span>
-        <span id="qaHistoryPreview" class="truncate text-slate-500 italic">No previous turns yet</span>
+        <span id="qaHistoryPreview" class="truncate text-slate-500 italic">No Q&amp;A recorded yet</span>
       </div>
-      <button id="qaHistoryToggleBtn" class="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 shrink-0 ml-2">
-        Turns (<span id="qaHistoryCount">0</span>)
-      </button>
+      <div class="flex items-center gap-2 shrink-0 ml-2">
+        <button id="qaHistoryToggleBtn" type="button" class="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 shrink-0 cursor-pointer" title="View past questions and answers">
+          Past Q&amp;A (<span id="qaHistoryCount">0</span>)
+        </button>
+        <button id="qaHistoryDownloadBtn" type="button" onclick="downloadInterviewPlaybook('md')" class="text-[11px] font-semibold bg-indigo-600/20 hover:bg-indigo-600/40 border border-indigo-500/40 text-indigo-300 hover:text-white px-2 py-0.5 rounded-md flex items-center gap-1 transition cursor-pointer shrink-0" title="Download all questions and answers">
+          <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Download Q&amp;A</span>
+        </button>
+      </div>
     </div>
     </div><!-- /#qaRightPane -->
 
@@ -3026,7 +3032,7 @@
         card.className = 'p-3 bg-slate-950/80 border border-slate-800/80 rounded-xl space-y-1.5 hover:border-indigo-500/60 cursor-pointer transition';
         card.innerHTML = `
           <div class="flex items-center justify-between text-[10px] text-slate-500">
-            <span class="font-bold text-indigo-400">Turn #${pastTurns.length - idx}</span>
+            <span class="font-bold text-indigo-400">Q&amp;A #${pastTurns.length - idx}</span>
             <span>${item.time || ''}</span>
           </div>
           <p class="font-bold text-slate-200 text-xs truncate">"${escapeHtml(item.question)}"</p>
