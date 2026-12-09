@@ -267,6 +267,16 @@ function createStealthWindow() {
 }
 
 app.whenReady().then(() => {
+  // Force ALL webContents popups and window.open calls across the entire app to open in the user's default system browser (Chrome)
+  app.on('web-contents-created', (event, contents) => {
+    contents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//i.test(url)) {
+        shell.openExternal(url).catch(() => {});
+      }
+      return { action: 'deny' };
+    });
+  });
+
   if (process.platform === 'darwin' && app.dock) {
     app.dock.hide(); // Completely hidden from macOS Dock and Cmd+Tab app switcher
   }

@@ -245,6 +245,16 @@ function createStealthWindow() {
 }
 
 app.whenReady().then(() => {
+  // Force ALL webContents popups and window.open calls across the entire app to open in the user's default system browser (Chrome)
+  app.on('web-contents-created', (event, contents) => {
+    contents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//i.test(url)) {
+        shell.openExternal(url).catch(() => {});
+      }
+      return { action: 'deny' };
+    });
+  });
+
   const stealthSession = session.fromPartition('persist:planck-stealth');
 
   // Purge any legacy service workers and stale offline cache traps that cause net::ERR_CACHE_MISS
