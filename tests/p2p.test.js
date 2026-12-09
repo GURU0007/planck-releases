@@ -567,13 +567,17 @@ test('P2P WebRTC Signaling & Remote Desktop Companion Protocol Tests', async (t)
     const fs = require('node:fs');
     const path = require('node:path');
     const rootWin = fs.readFileSync(path.join(__dirname, '..', 'electron_os_input_synthesizer.js'), 'utf8');
-    const pkgWin = fs.readFileSync(path.join(__dirname, '..', 'stealth-package', 'electron_os_input_synthesizer.js'), 'utf8');
-    assert.equal(rootWin, pkgWin, 'stealth-package/electron_os_input_synthesizer.js must stay in sync with root');
     assert.equal(rootWin.includes('@"'), false, 'PowerShell -Command - bootstrap must not use multiline here-string');
 
-    const rootMac = fs.readFileSync(path.join(__dirname, '..', 'mac_os_input_synthesizer.js'), 'utf8');
-    const pkgMac = fs.readFileSync(path.join(__dirname, '..', 'stealth-package', 'mac_os_input_synthesizer.js'), 'utf8');
-    assert.equal(rootMac, pkgMac, 'stealth-package/mac_os_input_synthesizer.js must stay in sync with root');
+    // stealth-package/ is a gitignored local build folder: absent in clean CI checkouts, so only verify sync when present
+    const pkgDir = path.join(__dirname, '..', 'stealth-package');
+    if (fs.existsSync(pkgDir)) {
+      const pkgWin = fs.readFileSync(path.join(pkgDir, 'electron_os_input_synthesizer.js'), 'utf8');
+      assert.equal(rootWin, pkgWin, 'stealth-package/electron_os_input_synthesizer.js must stay in sync with root');
+      const rootMac = fs.readFileSync(path.join(__dirname, '..', 'mac_os_input_synthesizer.js'), 'utf8');
+      const pkgMac = fs.readFileSync(path.join(pkgDir, 'mac_os_input_synthesizer.js'), 'utf8');
+      assert.equal(rootMac, pkgMac, 'stealth-package/mac_os_input_synthesizer.js must stay in sync with root');
+    }
 
     if (process.platform === 'win32') {
       const synth = require('../electron_os_input_synthesizer');
