@@ -1196,5 +1196,11 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
       liveHtml.includes('html.is-stealth-app #qaAnswerCard'),
       'Stealth App compact mode must expand Question card downwards (min-height 125px) while preserving Answer tab height'
     );
+    assert.ok(
+      liveHtml.includes('id="qaManualSolveBtn"') &&
+      liveHtml.includes('<span>Answer</span>') &&
+      /if\s*\(e\.code\s*===\s*'Space'\)[\s\S]{0,180}activeGenerationMode\s*===\s*'manual'[\s\S]{0,120}triggerManualAnswerForCurrentQuestion\(\)/.test(liveHtml),
+      'Manual mode button must be labeled Answer and Spacebar must trigger answer generation in manual mode'
+    );
   });
 });

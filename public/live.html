@@ -526,7 +526,7 @@
         <div class="flex items-center justify-between gap-2">
           <span class="text-[10px] font-semibold uppercase tracking-wide text-slate-400 shrink-0 whitespace-nowrap">Auto Scroll Speed</span>
           <div class="flex items-center gap-1.5 flex-1 min-w-0 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1">
-            <button type="button" id="stealthScrollPlayPauseBtn" onclick="toggleScrollPlayPause()" class="text-slate-300 hover:text-white transition cursor-pointer shrink-0" title="Pause / Resume Auto-Scroll (Spacebar)">
+            <button type="button" id="stealthScrollPlayPauseBtn" onclick="toggleScrollPlayPause()" class="text-slate-300 hover:text-white transition cursor-pointer shrink-0" title="Pause / Resume Auto-Scroll (Spacebar in Auto mode)">
               <svg id="stealthScrollPlayPauseIcon" class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="4" height="16" x="6" y="4" fill="currentColor"/><rect width="4" height="16" x="14" y="4" fill="currentColor"/></svg>
             </button>
             <input id="stealthScrollSpeedSlider" type="range" min="0.6" max="1.8" step="0.1" value="1.0" oninput="onScrollSpeedSliderChange(this.value)" class="flex-1 h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500" />
@@ -1168,10 +1168,10 @@
             <span id="qaDbText" class="text-[9px] text-emerald-400/80">-42dB</span>
           </div>
 
-          <!-- Manual Solve Button (Visible when in Manual Mode) -->
-          <button id="qaManualSolveBtn" onclick="triggerManualAnswerForCurrentQuestion()" class="hidden text-xs bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 text-white px-2.5 py-1 rounded-lg flex items-center gap-1 font-bold transition cursor-pointer shadow-xs active:scale-95 animate-pulse" title="Generate answer for current interviewer question (Enter)">
+          <!-- Manual Answer Button (Visible when in Manual Mode) -->
+          <button id="qaManualSolveBtn" onclick="triggerManualAnswerForCurrentQuestion()" class="hidden text-xs bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 text-white px-2.5 py-1 rounded-lg flex items-center gap-1 font-bold transition cursor-pointer shadow-xs active:scale-95 animate-pulse" title="Generate answer for current interviewer question (Spacebar)">
             <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            <span>Solve</span>
+            <span>Answer</span>
           </button>
 
           <!-- Clear Screen Button (Bigger & Prominent) -->
@@ -1249,7 +1249,7 @@
         </div>
 
         <!-- Middle-Left: Answer Generation Mode (Auto vs Manual) -->
-        <div class="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px] font-semibold shrink-0" title="Auto: AI generates automatically on interviewer pause | Manual: AI generates only when you click Solve">
+        <div class="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px] font-semibold shrink-0" title="Auto: AI generates automatically on interviewer pause | Manual: AI generates only when you click Answer or press Spacebar">
           <button id="genModeAutoBtn" onclick="setGenerationMode('auto')" class="px-2 py-0.5 rounded bg-emerald-600 text-white shadow-xs transition flex items-center gap-1 cursor-pointer">
             <span>⚡ Auto</span>
           </button>
@@ -1260,7 +1260,7 @@
 
         <!-- Middle: Auto Scroll Speed Slider -->
         <div id="qaAutoScrollControls" class="flex items-center gap-1.5 bg-slate-950/80 border border-slate-800 rounded-lg px-2 py-1 sm:py-0.5 text-[10px] flex-1 sm:flex-none min-w-[165px] sm:min-w-0 order-3 sm:order-none">
-          <button id="qaScrollPlayPauseBtn" onclick="toggleScrollPlayPause()" class="text-slate-300 hover:text-white flex items-center gap-1 font-semibold transition cursor-pointer shrink-0" title="Pause / Resume Auto-Scroll (Spacebar)">
+          <button id="qaScrollPlayPauseBtn" onclick="toggleScrollPlayPause()" class="text-slate-300 hover:text-white flex items-center gap-1 font-semibold transition cursor-pointer shrink-0" title="Pause / Resume Auto-Scroll (Spacebar in Auto mode)">
             <svg id="qaScrollPlayPauseIcon" class="w-3 h-3 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="4" height="16" x="6" y="4" fill="currentColor"/><rect width="4" height="16" x="14" y="4" fill="currentColor"/></svg>
             <span id="qaScrollPlayPauseText" class="hidden sm:inline">Auto</span>
           </button>
@@ -2995,7 +2995,7 @@
       qaAnswerContent.addEventListener('touchstart', onUserScroll, { passive: true });
     }
 
-    // Keyboard Hotkeys: Spacebar (Play/Pause scroll), [ / ] (Decrease/Increase speed)
+    // Keyboard Hotkeys: Spacebar (Generate Answer in Manual mode, Play/Pause scroll in Auto mode), Enter (Answer in Manual mode), [ / ] (Speed)
     window.addEventListener('keydown', (e) => {
       const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
       if (activeTag === 'input' || activeTag === 'textarea' || (document.activeElement && document.activeElement.isContentEditable)) {
@@ -3004,7 +3004,11 @@
 
       if (e.code === 'Space') {
         e.preventDefault();
-        toggleScrollPlayPause();
+        if (activeGenerationMode === 'manual') {
+          triggerManualAnswerForCurrentQuestion();
+        } else {
+          toggleScrollPlayPause();
+        }
       } else if (e.key === 'Enter' && activeGenerationMode === 'manual') {
         e.preventDefault();
         triggerManualAnswerForCurrentQuestion();
@@ -3381,7 +3385,7 @@
 
       if (!q) {
         if (typeof window.showStealthToast === 'function') {
-          window.showStealthToast('No question detected yet — wait for speech, then click Solve.', 'warn', 3200);
+          window.showStealthToast('No question detected yet — wait for speech, then press Spacebar or click Answer.', 'warn', 3200);
         }
         return;
       }
