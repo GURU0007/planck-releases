@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const crypto = require('node:crypto');
+// CI has no .env (no SUPABASE_SECRET_KEY): give the handoff cipher a deterministic test key
+process.env.DESKTOP_HANDOFF_SECRET = process.env.DESKTOP_HANDOFF_SECRET || 'test-only-desktop-handoff-secret';
 const { app, sealDesktopHandoffTicket } = require('../server.js');
 
 test('Desktop (Stealth) Google Sign-In Handoff', async (t) => {
