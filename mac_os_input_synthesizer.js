@@ -7,7 +7,7 @@
  * Chrome, terminal, LeetCode) with zero compilation or native addon dependencies.
  * ============================================================================
  */
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
 
 class PlanckMacOSInputSynthesizer {
   constructor() {
@@ -22,73 +22,106 @@ class PlanckMacOSInputSynthesizer {
    * @param {number} height 
    */
   setScreenBounds(width, height) {
-    if (width > 0 && height > 0) {
-      this.screenWidth = width;
-      this.screenHeight = height;
+    if (
+      typeof width === 'number' && Number.isFinite(width) && width > 0 && width <= 16384 &&
+      typeof height === 'number' && Number.isFinite(height) && height > 0 && height <= 16384
+    ) {
+      this.screenWidth = Math.round(width);
+      this.screenHeight = Math.round(height);
     }
   }
 
   /**
-   * Execute synthetic OS input command on macOS
-   * @param {Object} input 
+   * Escape text safely for an AppleScript double-quoted string literal (no shell involved).
+   * @param {string} text
+   * @returns {string}
    */
-  handleInput(input) {
-    if (!input || process.platform !== 'darwin') return false;
+  escapeAppleScriptText(text) {
+    if (typeof text !== 'string' || !text) return '';
+    const cleaned = text.replace(/[\x00-\x1F\x7F]/g, '').slice(0, 2000);
+    if (!cleaned) return '';
+    return cleaned.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  }
+
+  /**
+   * Build safe execFile command specification (never invokes /bin/sh).
+   * @param {Object} input
+   * @returns {{bin: string, args: string[]}|null}
+   */
+  buildExecutionSpec(input) {
+    if (!input || typeof input !== 'object') return null;
     const { action, x, y, button, text, key, ctrlKey, altKey, shiftKey, metaKey } = input;
 
-    // Map normalized (0.0000 - 1.0000) to actual host physical screen pixels
-    const targetX = (typeof x === 'number') ? Math.round(x * this.screenWidth) : null;
-    const targetY = (typeof y === 'number') ? Math.round(y * this.screenHeight) : null;
-
-    let osaScript = '';
+    const hasCoords = typeof x === 'number' && Number.isFinite(x) && typeof y === 'number' && Number.isFinite(y);
+    const targetX = hasCoords ? Math.round(Math.max(0, Math.min(1, x)) * this.screenWidth) : null;
+    const targetY = hasCoords ? Math.round(Math.max(0, Math.min(1, y)) * this.screenHeight) : null;
 
     switch (action) {
       case 'mouse_move':
       case 'mouse_down':
       case 'mouse_up': {
         if (targetX !== null && targetY !== null) {
+          const btn = (button === 'right')
+            ? '$.kCGMouseButtonRight'
+            : (button === 'middle' ? '$.kCGMouseButtonCenter' : '$.kCGMouseButtonLeft');
+          let eventType = '$.kCGEventMouseMoved';
           if (action === 'mouse_down') {
-            if (button === 'right') {
-              // Right-click context menu via AppleScript
-              osaScript = `osascript -e 'tell application "System Events" to click at {${targetX}, ${targetY}} with control down'`;
-            } else {
-              // Left click at coordinates
-              osaScript = `osascript -e 'tell application "System Events" to click at {${targetX}, ${targetY}}'`;
-            }
-          } else if (action === 'mouse_move') {
-            // macOS mouse pointer move via Python Quartz or AppleScript positioning
-            osaScript = `osascript -e 'tell application "System Events" to set position of cursor to {${targetX}, ${targetY}}' 2>/dev/null || python3 -c 'import Quartz; Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventMouseMoved, (${targetX}, ${targetY}), Quartz.kCGMouseButtonLeft))' 2>/dev/null`;
+            eventType = (button === 'right')
+              ? '$.kCGEventRightMouseDown'
+              : (button === 'middle' ? '$.kCGEventOtherMouseDown' : '$.kCGEventLeftMouseDown');
+          } else if (action === 'mouse_up') {
+            eventType = (button === 'right')
+              ? '$.kCGEventRightMouseUp'
+              : (button === 'middle' ? '$.kCGEventOtherMouseUp' : '$.kCGEventLeftMouseUp');
           }
+          const jxa = `ObjC.import('CoreGraphics'); var p = {x: ${targetX}, y: ${targetY}}; $.CGWarpMouseCursorPosition(p); $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent(null, ${eventType}, p, ${btn}));`;
+          return {
+            bin: 'osascript',
+            args: ['-l', 'JavaScript', '-e', jxa]
+          };
         }
-        break;
+        return null;
       }
 
       case 'mouse_wheel': {
-        const delta = input.deltaY || 120;
-        const scrollLines = delta > 0 ? -3 : 3;
-        osaScript = `python3 -c 'import Quartz; Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitLine, 1, ${scrollLines}))' 2>/dev/null`;
-        break;
+        const rawDelta = (input.deltaY === undefined || input.deltaY === null) ? 120 : Number(input.deltaY);
+        if (!Number.isFinite(rawDelta)) return null;
+        const scrollLines = rawDelta > 0 ? -3 : 3;
+        const moveCode = (targetX !== null && targetY !== null)
+          ? `var p = {x: ${targetX}, y: ${targetY}}; $.CGWarpMouseCursorPosition(p); `
+          : '';
+        return {
+          bin: 'osascript',
+          args: ['-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics'); ${moveCode}$.CGEventPost($.kCGHIDEventTap, $.CGEventCreateScrollWheelEvent(null, $.kCGScrollEventUnitLine, 1, ${scrollLines}));`]
+        };
       }
 
       case 'key_press': {
-        if (key === 'Enter') {
-          osaScript = `osascript -e 'tell application "System Events" to key code 36'`;
-        } else if (key === 'Backspace') {
-          osaScript = `osascript -e 'tell application "System Events" to key code 51'`;
-        } else if (key === 'Tab') {
-          osaScript = `osascript -e 'tell application "System Events" to key code 48'`;
-        } else if (key === 'Escape') {
-          osaScript = `osascript -e 'tell application "System Events" to key code 53'`;
-        } else if (key === 'ArrowUp') {
-          osaScript = `osascript -e 'tell application "System Events" to key code 126'`;
-        } else if (key === 'ArrowDown') {
-          osaScript = `osascript -e 'tell application "System Events" to key code 125'`;
-        } else if (key === 'ArrowLeft') {
-          osaScript = `osascript -e 'tell application "System Events" to key code 123'`;
-        } else if (key === 'ArrowRight') {
-          osaScript = `osascript -e 'tell application "System Events" to key code 124'`;
-        } else if (key && key.length === 1) {
-          const safeKey = key.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        if (typeof key !== 'string' || !key) return null;
+        if ((ctrlKey && key === 'Escape') || (altKey && key === 'F4') || (ctrlKey && altKey && key === 'Delete')) {
+          return null;
+        }
+        const keyCodes = {
+          Enter: 36,
+          Backspace: 51,
+          Tab: 48,
+          Escape: 53,
+          Delete: 117,
+          Space: 49,
+          ArrowUp: 126,
+          ArrowDown: 125,
+          ArrowLeft: 123,
+          ArrowRight: 124,
+          Home: 115,
+          End: 119,
+          PageUp: 116,
+          PageDown: 121
+        };
+        if (Object.prototype.hasOwnProperty.call(keyCodes, key)) {
+          return { bin: 'osascript', args: ['-e', `tell application "System Events" to key code ${keyCodes[key]}`] };
+        }
+        if (key.length === 1 && !/[\x00-\x1F\x7F]/.test(key)) {
+          const safeKey = this.escapeAppleScriptText(key);
           let modifierStr = '';
           const modifiers = [];
           if (metaKey || ctrlKey) modifiers.push('command down');
@@ -97,29 +130,44 @@ class PlanckMacOSInputSynthesizer {
           if (modifiers.length > 0) {
             modifierStr = ` using {${modifiers.join(', ')}}`;
           }
-          osaScript = `osascript -e 'tell application "System Events" to keystroke "${safeKey}"${modifierStr}'`;
+          return {
+            bin: 'osascript',
+            args: ['-e', `tell application "System Events" to keystroke "${safeKey}"${modifierStr}`]
+          };
         }
-        break;
+        return null;
       }
 
       case 'type_string': {
-        if (text) {
-          const safeText = text.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-          osaScript = `osascript -e 'tell application "System Events" to keystroke "${safeText}"'`;
+        const safeText = this.escapeAppleScriptText(text);
+        if (safeText) {
+          return {
+            bin: 'osascript',
+            args: ['-e', `tell application "System Events" to keystroke "${safeText}"`]
+          };
         }
-        break;
+        return null;
       }
     }
 
-    if (osaScript) {
-      exec(osaScript, (err) => {
-        if (err && !err.message.includes('System Events')) {
-          console.warn('[macOS Input Synthesizer] Execution notice:', err.message);
-        }
-      });
-      return true;
-    }
-    return false;
+    return null;
+  }
+
+  /**
+   * Execute synthetic OS input command on macOS
+   * @param {Object} input 
+   */
+  handleInput(input) {
+    if (!input || process.platform !== 'darwin') return false;
+    const spec = this.buildExecutionSpec(input);
+    if (!spec) return false;
+
+    execFile(spec.bin, spec.args, (err) => {
+      if (err && !err.message.includes('System Events')) {
+        console.warn('[macOS Input Synthesizer] Execution notice:', err.message);
+      }
+    });
+    return true;
   }
 
   destroy() {

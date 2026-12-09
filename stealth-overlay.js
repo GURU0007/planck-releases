@@ -28,7 +28,7 @@ function createStealthWindow() {
     y: 0,
     alwaysOnTop: true,
     transparent: false,
-    opacity: 1.0, // Solid opaque stealth window
+    opacity: 0.76, // Default see-through stealth overlay so windows behind remain visible
     frame: true,
     title: 'Planck',
     // Win32 WS_EX_TOOLWINDOW: OS-level exclusion from Windows Taskbar & Alt+Tab
@@ -305,6 +305,16 @@ app.whenReady().then(() => {
   setupSession(stealthSession);
 
   createStealthWindow();
+  // Pre-warm OS input synthesizer daemon so the first remote control event executes immediately
+  try {
+    const inputSynth = (process.platform === 'darwin')
+      ? require('./mac_os_input_synthesizer')
+      : require('./electron_os_input_synthesizer');
+    const primDisp = screen.getPrimaryDisplay();
+    if (primDisp && primDisp.bounds) {
+      inputSynth.setScreenBounds(primDisp.bounds.width, primDisp.bounds.height);
+    }
+  } catch (e) {}
   console.log('====================================================');
   console.log('🛡️ PLANCK.AI STEALTH OVERLAY RUNNING');
   console.log('   - Windows Screen Capture Exclusion: ACTIVE');
