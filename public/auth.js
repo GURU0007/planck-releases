@@ -1125,8 +1125,11 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.url || !data.secret) throw new Error(data.error || 'Could not start Google sign-in');
         if (runId !== desktopGooglePollRun) return;
-        // Intercepted by the Electron main process and opened in the user's regular browser
-        window.open(data.url, '_blank');
+        if (window.planckElectron && typeof window.planckElectron.openExternal === 'function') {
+          window.planckElectron.openExternal(data.url);
+        } else {
+          window.open(data.url, '_blank');
+        }
         if (desktopGoogleCode) desktopGoogleCode.textContent = data.code || '';
         if (desktopGoogleStatus) desktopGoogleStatus.classList.remove('hidden');
         if (googleLabel) googleLabel.textContent = 'Reopen Google sign-in';
