@@ -1169,9 +1169,10 @@
           </div>
 
           <!-- Manual Answer Button (Visible when in Manual Mode) -->
-          <button id="qaManualSolveBtn" onclick="triggerManualAnswerForCurrentQuestion()" class="hidden text-xs bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 text-white px-2.5 py-1 rounded-lg flex items-center gap-1 font-bold transition cursor-pointer shadow-xs active:scale-95 animate-pulse" title="Generate answer for current interviewer question (Spacebar)">
-            <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <button id="qaManualSolveBtn" onclick="triggerManualAnswerForCurrentQuestion()" class="hidden text-xs bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 text-white px-2.5 py-1 rounded-lg flex items-center gap-1.5 font-bold transition cursor-pointer shadow-xs active:scale-95 animate-pulse shrink-0" title="Generate answer for current interviewer question (Spacebar)">
+            <svg class="w-3.5 h-3.5 text-white shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             <span>Answer</span>
+            <kbd class="text-[9px] bg-emerald-800/90 px-1 py-0.2 rounded border border-emerald-300/50 text-emerald-50 font-mono leading-tight">Space</kbd>
           </button>
 
           <!-- Clear Screen Button (Bigger & Prominent) -->

@@ -1199,8 +1199,9 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
     assert.ok(
       liveHtml.includes('id="qaManualSolveBtn"') &&
       liveHtml.includes('<span>Answer</span>') &&
+      liveHtml.includes('>Space</kbd>') &&
       /if\s*\(e\.code\s*===\s*'Space'\)[\s\S]{0,180}activeGenerationMode\s*===\s*'manual'[\s\S]{0,120}triggerManualAnswerForCurrentQuestion\(\)/.test(liveHtml),
-      'Manual mode button must be labeled Answer and Spacebar must trigger answer generation in manual mode'
+      'Manual mode button must be labeled Answer with Space kbd badge and Spacebar must trigger answer generation in manual mode'
     );
   });
 });
