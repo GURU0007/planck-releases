@@ -1190,5 +1190,11 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
       'Stealth More popover must use Answer Length (Short/Long) & Auto Scroll Speed, and bottom history bar must include Past Q&A + Download Q&A'
     );
     assert.ok(liveHtml.includes('html.is-stealth-app #qaPrompterHeaderBar') && liveHtml.includes('id="qaPrompterHeaderBar"'), 'Stealth App compact mode must collapse redundant 2-row prompter header into Row 1 & More popover');
+    assert.ok(
+      liveHtml.includes('html.is-stealth-app #interviewerQuestionCard') &&
+      liveHtml.includes('max-height: 18vh;') &&
+      liveHtml.includes('html.is-stealth-app #qaAnswerCard'),
+      'Stealth App compact mode must tighten vertical chrome and cap question height at 18vh to expand Answer tab height'
+    );
   });
 });
