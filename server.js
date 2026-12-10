@@ -4363,8 +4363,8 @@ app.get('/api/auth/google', (req, res) => {
     getOAuthPkceCookieOptions(req)
   );
 
-  const queryParamsJson = encodeURIComponent(JSON.stringify({ prompt: 'login' }));
-  const authorizeUrl = `${configuredUrl}/auth/v1/authorize?provider=google&prompt=login&query_params=${queryParamsJson}&redirect_to=${encodeURIComponent(callbackUrl)}&code_challenge=${encodeURIComponent(codeChallenge)}&code_challenge_method=S256`;
+  const queryParamsJson = encodeURIComponent(JSON.stringify({ prompt: 'select_account' }));
+  const authorizeUrl = `${configuredUrl}/auth/v1/authorize?provider=google&prompt=select_account&query_params=${queryParamsJson}&redirect_to=${encodeURIComponent(callbackUrl)}&code_challenge=${encodeURIComponent(codeChallenge)}&code_challenge_method=S256`;
   return res.redirect(authorizeUrl);
 });
 

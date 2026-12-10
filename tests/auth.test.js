@@ -149,7 +149,7 @@ test('Authentication & Token Lifecycle Endpoint Tests', async (t) => {
       const loc = res.headers.get('location') || '';
       assert.ok(loc.startsWith('https://mock-project.supabase.co/auth/v1/authorize?'), 'Must redirect to Supabase Google authorize endpoint');
       assert.ok(loc.includes('provider=google'), 'Must specify provider=google');
-      assert.ok(loc.includes('prompt=login'), 'Must specify prompt=login for unconditional account selection and re-authentication');
+      assert.ok(loc.includes('prompt=select_account'), 'Must specify prompt=select_account for account selection');
       assert.ok(loc.includes('query_params='), 'Must specify query_params for Supabase GoTrue provider parameter forwarding');
       assert.ok(loc.includes('code_challenge_method=S256'), 'Must enforce PKCE S256');
       assert.ok(loc.includes(encodeURIComponent(`${baseUrl}/auth/callback`)), 'redirect_to must be exact /auth/callback with zero dynamic query params');
