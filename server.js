@@ -4603,10 +4603,8 @@ app.post('/auth/desktop-complete', (req, res) => {
   pendingDesktopHandoffs.set(binding, entry);
   relayDesktopHandoff('set', binding, entry);
 
-  // Hand the session over exclusively to the desktop app: two clients sharing one Supabase
-  // refresh token triggers reuse-detection and revokes BOTH sessions.
-  res.clearCookie('auth_token', getAuthCookieOptions(req));
-  res.clearCookie('refresh_token', getAuthCookieOptions(req));
+  // Keep the browser's cookies intact; /api/auth/desktop/google/poll mints an independent
+  // Supabase session for the desktop app so neither client shares a refresh token.
 
   return res.send(desktopHandoffPage('Signed in',
     `<div style="font-size:34px;margin-bottom:6px;color:#34d399;">&#10003;</div>
@@ -4639,9 +4637,32 @@ app.post('/api/auth/desktop/google/poll', async (req, res) => {
       return res.status(401).json({ error: 'Google session is no longer valid. Please sign in again.' });
     }
     const gateResult = await applyGoogleNewUserTrialGate(authData.user);
-    res.cookie('auth_token', authData.token || entry.a, getAuthCookieOptions(req));
-    if (authData.refreshToken || entry.r) {
-      res.cookie('refresh_token', authData.refreshToken || entry.r, getAuthCookieOptions(req));
+    let desktopAccessToken = authData.token || entry.a;
+    let desktopRefreshToken = authData.refreshToken || entry.r;
+    if (supabaseAdmin?.auth?.admin?.generateLink && supabase?.auth?.verifyOtp && authData.user?.email) {
+      try {
+        const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
+          type: 'magiclink',
+          email: authData.user.email
+        });
+        const hashedToken = linkData?.properties?.hashed_token;
+        if (!linkErr && hashedToken) {
+          const { data: otpData, error: otpErr } = await supabase.auth.verifyOtp({
+            token_hash: hashedToken,
+            type: 'magiclink'
+          });
+          if (!otpErr && otpData?.session?.access_token && otpData?.session?.refresh_token) {
+            desktopAccessToken = otpData.session.access_token;
+            desktopRefreshToken = otpData.session.refresh_token;
+          }
+        }
+      } catch (mintErr) {
+        console.warn('[Desktop Google Poll] Separate session mint fallback:', mintErr?.message || mintErr);
+      }
+    }
+    res.cookie('auth_token', desktopAccessToken, getAuthCookieOptions(req));
+    if (desktopRefreshToken) {
+      res.cookie('refresh_token', desktopRefreshToken, getAuthCookieOptions(req));
     }
     if (authData.user?.id) telemetry.recordLogin(authData.user.id);
     return res.json({
