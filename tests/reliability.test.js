@@ -1175,7 +1175,7 @@ test('Batches 2, 3 & 4 Reliability, Scaling & Recovery Suite', async (t) => {
     assert.ok(liveHtml.includes('id="stealthViewSwitchContainer"') && liveHtml.includes('id="stealthMorePopover"'), 'Stealth App Row 1 must include Answers|Code switcher and More (•••) popover');
     assert.ok(
       liveHtml.indexOf('id="stealthViewSwitchContainer"') < liveHtml.indexOf('id="mobileSnapBtn"') &&
-      liveHtml.indexOf('id="stealthMorePopover"') < liveHtml.indexOf('id="mobilePinBtn"') &&
+      liveHtml.indexOf('id="mobilePinBtn"') < liveHtml.indexOf('id="stealthMorePopover"') &&
       liveHtml.includes('<span>Answer</span>') &&
       liveHtml.includes('<span>Code</span>') &&
       liveHtml.includes('* 0.8625'),
