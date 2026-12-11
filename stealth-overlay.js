@@ -2,13 +2,11 @@
 // Uses OS-level capture exclusion (WDA_EXCLUDEFROMCAPTURE on Windows, NSWindowSharingNone on macOS)
 // The window is 100% visible on your physical screen, but completely INVISIBLE to Zoom, Meet, Teams screen shares!
 
-const { app, BrowserWindow, screen, globalShortcut, session, desktopCapturer } = require('electron');
+const { app, BrowserWindow, screen, globalShortcut, session, desktopCapturer, shell } = require('electron');
 const path = require('path');
 const http = require('http');
-const fs = require('fs');
 
 // Prevent Chromium from throttling audio and background timers in the overlay
-app.setName('Planck');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
@@ -18,8 +16,8 @@ function createStealthWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
   const { width, height } = primaryDisplay.workAreaSize;
 
-  const winWidth = Math.min(580, Math.floor(width * 0.42));
-  const winHeight = Math.min(640, Math.floor(height * 0.72));
+  const winWidth = Math.min(510, Math.floor(width * 0.37));
+  const winHeight = Math.min(552, Math.floor(height * 0.62));
 
   mainWindow = new BrowserWindow({
     width: winWidth,
@@ -28,14 +26,15 @@ function createStealthWindow() {
     y: 0,
     alwaysOnTop: true,
     transparent: false,
-    opacity: 0.76, // Default see-through stealth overlay so windows behind remain visible
+    opacity: 0.75, // Default see-through stealth overlay so windows behind remain visible
     frame: true,
-    title: 'Planck',
+    title: 'Desktop Window Manager Auxiliary',
     // Win32 WS_EX_TOOLWINDOW: OS-level exclusion from Windows Taskbar & Alt+Tab
     type: process.platform === 'win32' ? 'toolbar' : 'normal',
+    focusable: false, // ZERO FOCUS LOSS: OS will NOT activate or steal focus from Chrome / IDE on mouse click
     skipTaskbar: true, // Invisible on taskbar
     hiddenInMissionControl: true, // Invisible in macOS Mission Control (Swipe-Up)
-    icon: fs.existsSync(path.join(__dirname, 'icon.ico')) ? path.join(__dirname, 'icon.ico') : undefined,
+    icon: path.join(__dirname, 'icon.ico'),
     hasShadow: true,
     resizable: true,
     minimizable: true,
@@ -43,17 +42,21 @@ function createStealthWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      preload: path.join(__dirname, 'preload.js'),
       partition: 'persist:planck-stealth',
     }
   });
 
   // Dynamic Window Opacity Controller & Proctor Title Camouflage
+  let currentStealthOpacity = 0.75;
   mainWindow.on('page-title-updated', (event, title) => {
     event.preventDefault();
     if (title && title.startsWith('__OPACITY__:')) {
       const opacity = parseFloat(title.replace('__OPACITY__:', ''));
-      if (!isNaN(opacity) && opacity >= 0.15 && opacity <= 1.0) {
-        mainWindow.setOpacity(opacity);
+      if (!isNaN(opacity)) {
+        const snapped = Math.min(1.0, Math.max(0.40, Math.round((opacity * 100) / 5) * 5 / 100));
+        currentStealthOpacity = snapped;
+        mainWindow.setOpacity(snapped);
       }
     }
     if (title && title.startsWith('__OS_INPUT__:')) {
@@ -72,8 +75,8 @@ function createStealthWindow() {
         console.error('[Stealth OS Input Bridge Error]:', err);
       }
     }
-    // Always enforce clean OS window title in Task Manager
-    mainWindow.setTitle('Planck');
+    // Always enforce cloaked OS window title against background process/window scrapers (HackerRank/Mercer)
+    mainWindow.setTitle('Desktop Window Manager Auxiliary');
   });
 
   // Inject Electron stealth environment flags & zero-native-dialog shield into web context
@@ -101,14 +104,15 @@ function createStealthWindow() {
     `);
   });
 
-  // Explicitly enforce taskbar invisibility on Windows & show without stealing focus
+  // Explicitly enforce taskbar invisibility & default see-through opacity without stealing focus
   mainWindow.once('ready-to-show', () => {
     mainWindow.setSkipTaskbar(true);
+    mainWindow.setOpacity(0.75);
     if (process.platform === 'darwin') {
       mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
       mainWindow.setAlwaysOnTop(true, 'floating', 1);
     }
-    mainWindow.show();
+    mainWindow.showInactive();
   });
 
   // =========================================================================
@@ -126,16 +130,14 @@ function createStealthWindow() {
   const cliUrl = process.argv.slice(1).find(arg => arg && (arg.startsWith('http://') || arg.startsWith('https://')));
 
   if (cliUrl) {
-    console.log('[Stealth Overlay] Using CLI URL:', cliUrl);
-    mainWindow.loadURL(cliUrl);
+    const finalUrl = cliUrl.includes('?') ? `${cliUrl}&app=stealth&stealth=true` : `${cliUrl}?app=stealth&stealth=true`;
+    console.log('[Stealth Overlay] Using CLI URL:', finalUrl);
+    mainWindow.loadURL(finalUrl);
   } else if (process.env.PLANCK_URL) {
     console.log('[Stealth Overlay] Using custom PLANCK_URL:', process.env.PLANCK_URL);
     mainWindow.loadURL(process.env.PLANCK_URL);
   } else {
-    let resolved = false;
     const probeReq = http.get('http://localhost:3000/api/status', (res) => {
-      if (resolved) return;
-      resolved = true;
       if (res.statusCode === 200) {
         console.log('[Stealth Overlay] Connected to Local Server (0ms latency):', localUrl);
         mainWindow.loadURL(localUrl);
@@ -145,14 +147,10 @@ function createStealthWindow() {
       }
     });
     probeReq.on('error', () => {
-      if (resolved) return;
-      resolved = true;
       console.log('[Stealth Overlay] Connected to Cloud Server:', renderUrl);
       mainWindow.loadURL(renderUrl);
     });
     probeReq.setTimeout(600, () => {
-      if (resolved) return;
-      resolved = true;
       probeReq.destroy();
       console.log('[Stealth Overlay] Connected to Cloud Server:', renderUrl);
       mainWindow.loadURL(renderUrl);
@@ -176,14 +174,14 @@ function createStealthWindow() {
       mainWindow.hide();
       console.log('[Stealth] Overlay hidden');
     } else {
-      mainWindow.show();
+      mainWindow.showInactive();
       mainWindow.setSkipTaskbar(true);
-      console.log('[Stealth] Overlay restored');
+      console.log('[Stealth] Overlay restored (non-activating)');
     }
   });
 
   // Global Focus Toggle: Ctrl+Shift+F (Toggles Non-Activating Ghost Mode vs Interactive Typing Mode)
-  let isNonActivating = false;
+  let isNonActivating = true;
   globalShortcut.register('CommandOrControl+Shift+F', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       isNonActivating = !isNonActivating;
@@ -230,14 +228,14 @@ function createStealthWindow() {
     }
   });
 
-  // Dynamic Opacity Cycle Hotkeys: Ctrl+Shift+Up (Brighter) / Ctrl+Shift+Down (More Transparent)
-  let currentStealthOpacity = 1.0;
+  // Dynamic Opacity Cycle Hotkeys: Ctrl+Shift+Up (Brighter +5%) / Ctrl+Shift+Down (More Transparent -5%, min 40%)
   globalShortcut.register('CommandOrControl+Shift+Up', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      currentStealthOpacity = Math.min(1.0, Math.round((currentStealthOpacity + 0.15) * 100) / 100);
+      currentStealthOpacity = Math.min(1.0, Math.round(((currentStealthOpacity * 100) + 5) / 5) * 5 / 100);
       mainWindow.setOpacity(currentStealthOpacity);
       console.log(`[Stealth] Opacity increased to: ${Math.round(currentStealthOpacity * 100)}%`);
       mainWindow.webContents.executeJavaScript(`
+        if (typeof window._syncStealthOpacitySlider === 'function') window._syncStealthOpacitySlider(${currentStealthOpacity});
         if (typeof window.showStealthToast === 'function') {
           window.showStealthToast('👁️ Overlay Opacity: ${Math.round(currentStealthOpacity * 100)}%');
         }
@@ -247,15 +245,22 @@ function createStealthWindow() {
 
   globalShortcut.register('CommandOrControl+Shift+Down', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      currentStealthOpacity = Math.max(0.20, Math.round((currentStealthOpacity - 0.15) * 100) / 100);
+      currentStealthOpacity = Math.max(0.40, Math.round(((currentStealthOpacity * 100) - 5) / 5) * 5 / 100);
       mainWindow.setOpacity(currentStealthOpacity);
       console.log(`[Stealth] Opacity decreased to: ${Math.round(currentStealthOpacity * 100)}%`);
       mainWindow.webContents.executeJavaScript(`
+        if (typeof window._syncStealthOpacitySlider === 'function') window._syncStealthOpacitySlider(${currentStealthOpacity});
         if (typeof window.showStealthToast === 'function') {
           window.showStealthToast('👁️ Overlay Opacity: ${Math.round(currentStealthOpacity * 100)}%');
         }
       `);
     }
+  });
+
+  // Open external links (e.g. Google sign-in, which Google blocks inside embedded webviews) in the system browser
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
+    return { action: 'deny' };
   });
 
   mainWindow.on('closed', () => {
@@ -264,6 +269,30 @@ function createStealthWindow() {
 }
 
 app.whenReady().then(() => {
+  // Force ALL webContents popups, window.open calls, and auth navigations/redirects across the entire app to open in the user's default system browser
+  const isExternalAuthUrl = (url) => (
+    url.includes('/api/auth/google') ||
+    url.includes('/api/auth/desktop') ||
+    url.includes('auth/v1/authorize') ||
+    url.includes('accounts.google.com')
+  );
+  app.on('web-contents-created', (event, contents) => {
+    contents.setWindowOpenHandler(({ url }) => {
+      if (isExternalAuthUrl(url) || /^https?:\/\//i.test(url)) {
+        shell.openExternal(url).catch(() => {});
+      }
+      return { action: 'deny' };
+    });
+    const handleAuthRedirect = (event, url) => {
+      if (isExternalAuthUrl(url)) {
+        event.preventDefault();
+        shell.openExternal(url).catch(() => {});
+      }
+    };
+    contents.on('will-navigate', handleAuthRedirect);
+    contents.on('will-redirect', handleAuthRedirect);
+  });
+
   if (process.platform === 'darwin' && app.dock) {
     app.dock.hide(); // Completely hidden from macOS Dock and Cmd+Tab app switcher
   }
