@@ -704,7 +704,7 @@
 
             <!-- Dropdown Menu (Click-to-toggle for web & mobile) -->
             <div id="planckUserDropdownMenu" class="absolute right-0 top-full pt-1 w-64 max-w-[calc(100vw-1rem)] hidden z-50">
-              <div class="bg-slate-900 border border-slate-800 rounded-xl shadow-2xl py-1.5 backdrop-blur-md overflow-y-auto overscroll-contain max-h-[calc(100dvh-4.5rem)]">
+              <div class="bg-slate-900 border border-slate-800 rounded-xl shadow-2xl py-1.5 backdrop-blur-md overflow-y-auto overscroll-contain" style="max-height: calc(100vh - 4.5rem);">
                 <div class="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 truncate">
                   ${safeEmail}
                   <div class="text-[10px] font-bold text-indigo-400 uppercase mt-0.5">
@@ -2310,7 +2310,7 @@
     modal.id = 'planckSubscriptionDetailsModal';
     modal.className = 'fixed inset-0 z-[105] hidden flex items-start justify-center p-2 sm:p-4 bg-slate-950/85 backdrop-blur-md transition-opacity duration-200 overflow-y-auto font-sans';
     modal.innerHTML = `
-      <div class="relative w-full max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-2xl flex flex-col overflow-y-auto overscroll-contain text-left my-auto" style="max-height: calc(100vh - 1.5rem);">
+      <div class="relative w-full max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-2xl flex flex-col overflow-y-auto overscroll-contain text-left" style="max-height: calc(100vh - 1.5rem);">
         <!-- Close Button -->
         <button type="button" onclick="window.PlanckAuth.closeSubscriptionDetailsModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800 transition cursor-pointer">
           <i data-lucide="x" class="w-4 h-4"></i>
