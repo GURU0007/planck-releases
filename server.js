@@ -583,18 +583,34 @@ const DIAGNOSTIC_ADMIN_EMAILS = (process.env.ADMIN_EMAILS || 'reddygarigsr@gmail
   .map(e => e.trim().toLowerCase())
   .filter(Boolean);
 
-app.get('/api/diagnostic', async (req, res) => {
+async function isAdminRequest(req) {
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
   const token = bearerToken || req.cookies?.auth_token;
   const refreshToken = req.headers['x-refresh-token'] || req.cookies?.refresh_token;
   const authData = (token || refreshToken) ? await getAuthenticatedUser(token, refreshToken) : null;
   const email = (authData?.user?.email || '').toLowerCase();
-  const isAdmin = Boolean(
+  return Boolean(
     authData?.user &&
     (DIAGNOSTIC_ADMIN_EMAILS.includes(email) || authData.user.user_metadata?.role === 'admin')
   );
-  if (!isAdmin) {
+}
+
+// Interactive Swagger / OpenAPI UI (open in dev; strictly admin-gated in production)
+{
+  const swaggerUi = require('swagger-ui-express');
+  const openApiSpec = require('./openapi');
+  const requireSwaggerAdmin = async (req, res, next) => {
+    if (process.env.NODE_ENV !== 'production') return next();
+    if (await isAdminRequest(req)) return next();
+    return res.status(404).send('Not Found');
+  };
+  app.get('/api-docs.json', requireSwaggerAdmin, (req, res) => res.json(openApiSpec));
+  app.use('/api-docs', requireSwaggerAdmin, swaggerUi.serve, swaggerUi.setup(openApiSpec, { explorer: true }));
+}
+
+app.get('/api/diagnostic', async (req, res) => {
+  if (!(await isAdminRequest(req))) {
     return res.status(404).send('Not Found');
   }
 
