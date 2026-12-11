@@ -18,6 +18,7 @@
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.5",
     "electron": "^45.3.2",
+    "electron-updater": "^6.8.11",
     "express": "^4.19.2",
     "groq-sdk": "^0.7.0",
     "ioredis": "^6.0.0",
