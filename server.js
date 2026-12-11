@@ -9258,7 +9258,13 @@ wss.on('connection', async (ws, req) => {
   }
 
   // 2. HANDLE HOST CONNECTION
-  console.log(`[WebSocket] Host connected (Sample Rate: ${clientSampleRate}Hz, Room: ${roomId})`);
+  const isStealthClient = Boolean(
+    parsedUrl.query.stealth === '1' ||
+    parsedUrl.query.stealth === 'true' ||
+    (req.headers['user-agent'] && req.headers['user-agent'].includes('Electron'))
+  );
+  ws.__isStealthClient = isStealthClient;
+  console.log(`[WebSocket] Host connected (Sample Rate: ${clientSampleRate}Hz, Room: ${roomId}, Stealth: ${isStealthClient})`);
 
   // Detect feature category: 'recruiter', 'practice', or 'interview'
   let currentCategory = 'interview';
@@ -9344,8 +9350,10 @@ wss.on('connection', async (ws, req) => {
     room = { hostWs: ws, spectators: new Set(), history: [], currentQuestion: '', currentAnswer: '', pin: providedPin || null, answerStyle: 'short' };
     liveRooms.set(roomId, room);
   } else {
-    // Single Concurrent Session Lock: Kick any existing host connection for this account room
-    if (room.hostWs && room.hostWs !== ws && room.hostWs.readyState === WebSocket.OPEN) {
+    // Single Concurrent Session Lock: Kick any existing host connection of the same client type (web vs stealth)
+    // This allows one stealth (Electron) session and one web session simultaneously for the same account.
+    const sameClientType = Boolean(room.hostWs && room.hostWs.__isStealthClient) === isStealthClient;
+    if (room.hostWs && room.hostWs !== ws && room.hostWs.readyState === WebSocket.OPEN && sameClientType) {
       console.log(`[Concurrent Session Kick] Terminating previous host session for room ${roomId}`);
       try {
         room.hostWs.send(JSON.stringify({
