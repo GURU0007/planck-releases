@@ -26,12 +26,11 @@ function createStealthWindow() {
     y: 0,
     alwaysOnTop: true,
     transparent: false,
-    opacity: 0.75, // Default see-through stealth overlay so windows behind remain visible
+    opacity: 0.8, // Default see-through stealth overlay so windows behind remain visible
     frame: true,
     title: 'Desktop Window Manager Auxiliary',
     // Win32 WS_EX_TOOLWINDOW: OS-level exclusion from Windows Taskbar & Alt+Tab
     type: process.platform === 'win32' ? 'toolbar' : 'normal',
-    focusable: false, // ZERO FOCUS LOSS: OS will NOT activate or steal focus from Chrome / IDE on mouse click
     skipTaskbar: true, // Invisible on taskbar
     hiddenInMissionControl: true, // Invisible in macOS Mission Control (Swipe-Up)
     icon: path.join(__dirname, 'icon.ico'),
@@ -48,7 +47,7 @@ function createStealthWindow() {
   });
 
   // Dynamic Window Opacity Controller & Proctor Title Camouflage
-  let currentStealthOpacity = 0.75;
+  let currentStealthOpacity = 0.8;
   mainWindow.on('page-title-updated', (event, title) => {
     event.preventDefault();
     if (title && title.startsWith('__OPACITY__:')) {
@@ -107,7 +106,7 @@ function createStealthWindow() {
   // Explicitly enforce taskbar invisibility & default see-through opacity without stealing focus
   mainWindow.once('ready-to-show', () => {
     mainWindow.setSkipTaskbar(true);
-    mainWindow.setOpacity(0.75);
+    mainWindow.setOpacity(0.8);
     if (process.platform === 'darwin') {
       mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
       mainWindow.setAlwaysOnTop(true, 'floating', 1);
