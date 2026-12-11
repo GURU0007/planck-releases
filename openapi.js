@@ -7,7 +7,7 @@ module.exports = {
       'Interactive REST API documentation for Planck AI. Note: WebSocket endpoints (/ws, telecom audio streams) are not testable via Swagger UI.'
   },
   servers: [
-    { url: 'http://localhost:3000', description: 'Local development server' }
+    { url: '/', description: 'Current server' }
   ],
   components: {
     securitySchemes: {
