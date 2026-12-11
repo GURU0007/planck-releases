@@ -417,9 +417,9 @@
       </button>
 
       <!-- 👁️ Compact Stealth Opacity Stepper (Stealth App Only, >= 640px) -->
-      <div id="stealthOpacityControl" class="inline-flex items-center rounded-lg bg-slate-900 border border-slate-800 text-slate-200 shrink-0 overflow-hidden" title="Adjust See-Through Window Opacity (40%–100%, step 5%) • Double-click % to reset">
+      <div id="stealthOpacityControl" class="inline-flex items-center rounded-lg bg-slate-900 border border-slate-800 text-slate-200 shrink-0 overflow-hidden" title="Adjust See-Through Window Opacity (60%–100%, step 5%) • Double-click % to reset">
         <button type="button" onclick="stepStealthOpacity(-0.05)" class="px-1.5 py-1 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-white font-bold text-xs cursor-pointer" title="More See-Through (−5%)">−</button>
-        <span id="stealthOpacityValue" ondblclick="resetStealthOpacity()" class="px-1 text-[11px] font-mono font-bold text-white select-none cursor-pointer">75%</span>
+        <span id="stealthOpacityValue" ondblclick="resetStealthOpacity()" class="px-1 text-[11px] font-mono font-bold text-white select-none cursor-pointer">80%</span>
         <button type="button" onclick="stepStealthOpacity(0.05)" class="px-1.5 py-1 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-white font-bold text-xs cursor-pointer" title="More Opaque (+5%)">+</button>
       </div>
 
@@ -549,9 +549,9 @@
         <!-- Opacity Stepper (Moved cleanly from Row 1 into More) -->
         <div class="flex items-center justify-between gap-2">
           <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Opacity</span>
-          <div id="mobileOpacityContainer" class="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-lg overflow-hidden shadow-xs w-28" title="Adjust See-Through Window Opacity (40%–100%, step 5%) • Double-click % to reset">
+          <div id="mobileOpacityContainer" class="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-lg overflow-hidden shadow-xs w-28" title="Adjust See-Through Window Opacity (60%–100%, step 5%) • Double-click % to reset">
             <button type="button" onclick="stepStealthOpacity(-0.05)" class="px-2.5 py-1 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-white font-bold text-xs cursor-pointer shrink-0" title="More See-Through (−5%)">−</button>
-            <span id="mobileStealthOpacityValue" ondblclick="resetStealthOpacity()" class="text-[11px] font-mono font-bold text-white select-none cursor-pointer">75%</span>
+            <span id="mobileStealthOpacityValue" ondblclick="resetStealthOpacity()" class="text-[11px] font-mono font-bold text-white select-none cursor-pointer">80%</span>
             <button type="button" onclick="stepStealthOpacity(0.05)" class="px-2.5 py-1 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-white font-bold text-xs cursor-pointer shrink-0" title="More Opaque (+5%)">+</button>
           </div>
         </div>
@@ -1810,8 +1810,8 @@
     // ========================================================
     // STEALTH MANUAL SEE-THROUGH WINDOW OPACITY CONTROLLER
     // ========================================================
-    const DEFAULT_STEALTH_WINDOW_OPACITY = 0.75;
-    const MIN_STEALTH_WINDOW_OPACITY = 0.40;
+    const DEFAULT_STEALTH_WINDOW_OPACITY = 0.80;
+    const MIN_STEALTH_WINDOW_OPACITY = 0.60;
     const STEALTH_OPACITY_STORAGE_KEY = 'planck_stealth_opacity';
 
     function isElectronStealthRuntime() {
