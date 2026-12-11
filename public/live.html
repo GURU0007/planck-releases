@@ -500,6 +500,12 @@
       <span id="mobileLiveCaptureText" class="truncate">Start</span>
     </button>
 
+    <!-- 4b. Pin Under Webcam (Stealth App Only) -->
+    <button type="button" id="mobilePinBtn" onclick="snapWindowToWebcam()" class="shrink-0 bg-slate-900 hover:bg-slate-800 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1.5 px-2 rounded-xl text-[11px] flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Pin Window Under Webcam">
+      <span class="text-[11px]">📌</span>
+      <span>Pin</span>
+    </button>
+
     <!-- 5. Stealth More Options (•••) Popover (Holds Answer Length, Trigger, Auto Scroll Speed, Opacity, Pin, Type, Copy) -->
     <div id="stealthMoreContainer" class="relative shrink-0">
       <button id="stealthMoreBtn" onclick="window.toggleStealthMorePopover()" type="button" class="px-2 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 hover:text-white transition cursor-pointer flex items-center justify-center shadow-xs active:scale-95" title="More Options (Answer Length, Trigger, Auto Scroll Speed, Opacity, Pin, Type, Copy)">
@@ -549,17 +555,6 @@
             <button type="button" onclick="stepStealthOpacity(0.05)" class="px-2.5 py-1 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-white font-bold text-xs cursor-pointer shrink-0" title="More Opaque (+5%)">+</button>
           </div>
         </div>
-
-        <!-- Pin Under Webcam (Moved cleanly from Row 1 into More) -->
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Window</span>
-          <button type="button" id="mobilePinBtn" onclick="snapWindowToWebcam(); window.toggleStealthMorePopover(false);" class="w-28 bg-slate-900 hover:bg-slate-800 border border-slate-800 active:scale-95 text-slate-300 font-bold py-1 px-2 rounded-lg text-[11px] flex items-center justify-center gap-1 transition shadow-xs cursor-pointer" title="Pin Window Under Webcam">
-            <span class="text-[11px]">📌</span>
-            <span>Pin</span>
-          </button>
-        </div>
-
-        <div class="border-t border-slate-800/80"></div>
 
         <!-- Quick Actions: Type (Ctrl+K) & Copy -->
         <div class="flex items-center gap-1.5">
