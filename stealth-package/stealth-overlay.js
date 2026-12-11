@@ -269,20 +269,28 @@ function createStealthWindow() {
 }
 
 app.whenReady().then(() => {
-  // Force ALL webContents popups, window.open calls, and auth navigations across the entire app to open in the user's default system browser (Chrome)
+  // Force ALL webContents popups, window.open calls, and auth navigations/redirects across the entire app to open in the user's default system browser
+  const isExternalAuthUrl = (url) => (
+    url.includes('/api/auth/google') ||
+    url.includes('/api/auth/desktop') ||
+    url.includes('auth/v1/authorize') ||
+    url.includes('accounts.google.com')
+  );
   app.on('web-contents-created', (event, contents) => {
     contents.setWindowOpenHandler(({ url }) => {
-      if (url.includes('/api/auth/google') || url.includes('/api/auth/desktop') || url.includes('auth/v1/authorize') || /^https?:\/\//i.test(url)) {
+      if (isExternalAuthUrl(url) || /^https?:\/\//i.test(url)) {
         shell.openExternal(url).catch(() => {});
       }
       return { action: 'deny' };
     });
-    contents.on('will-navigate', (event, url) => {
-      if (url.includes('/api/auth/google') || url.includes('/api/auth/desktop') || url.includes('auth/v1/authorize')) {
+    const handleAuthRedirect = (event, url) => {
+      if (isExternalAuthUrl(url)) {
         event.preventDefault();
         shell.openExternal(url).catch(() => {});
       }
-    });
+    };
+    contents.on('will-navigate', handleAuthRedirect);
+    contents.on('will-redirect', handleAuthRedirect);
   });
 
   if (process.platform === 'darwin' && app.dock) {
