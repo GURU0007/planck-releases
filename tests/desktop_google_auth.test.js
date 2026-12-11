@@ -83,14 +83,14 @@ test('Desktop (Stealth) Google Sign-In Handoff (browser confirm + desktop pollin
     assert.equal(poll.status, 202, 'nothing parked after a blocked confirm');
   });
 
-  await t.test('confirm clears browser cookies, then only the matching secret can claim the session, exactly once', async () => {
+  await t.test('confirm keeps browser cookies intact, then only the matching secret can claim the session, exactly once', async () => {
     const { secret } = await startHandoff();
     const binding = desktopHandoffBinding(secret);
     const confirm = await confirmInBrowser(binding);
     assert.equal(confirm.status, 200);
     const setCookie = confirm.headers.getSetCookie().join(';');
-    assert.match(setCookie, /auth_token=;/);
-    assert.match(setCookie, /refresh_token=;/);
+    assert.doesNotMatch(setCookie, /auth_token=;/);
+    assert.doesNotMatch(setCookie, /refresh_token=;/);
 
     const wrong = await postJson('/api/auth/desktop/google/poll', { secret: crypto.randomBytes(32).toString('base64url') });
     assert.equal(wrong.status, 202, 'a different window must not see this session');
