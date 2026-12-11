@@ -53,7 +53,7 @@ function createStealthWindow() {
     if (title && title.startsWith('__OPACITY__:')) {
       const opacity = parseFloat(title.replace('__OPACITY__:', ''));
       if (!isNaN(opacity)) {
-        const snapped = Math.min(1.0, Math.max(0.40, Math.round((opacity * 100) / 5) * 5 / 100));
+        const snapped = Math.min(1.0, Math.max(0.60, Math.round((opacity * 100) / 5) * 5 / 100));
         currentStealthOpacity = snapped;
         mainWindow.setOpacity(snapped);
       }
@@ -227,7 +227,7 @@ function createStealthWindow() {
     }
   });
 
-  // Dynamic Opacity Cycle Hotkeys: Ctrl+Shift+Up (Brighter +5%) / Ctrl+Shift+Down (More Transparent -5%, min 40%)
+  // Dynamic Opacity Cycle Hotkeys: Ctrl+Shift+Up (Brighter +5%) / Ctrl+Shift+Down (More Transparent -5%, min 60%)
   globalShortcut.register('CommandOrControl+Shift+Up', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       currentStealthOpacity = Math.min(1.0, Math.round(((currentStealthOpacity * 100) + 5) / 5) * 5 / 100);
@@ -244,7 +244,7 @@ function createStealthWindow() {
 
   globalShortcut.register('CommandOrControl+Shift+Down', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      currentStealthOpacity = Math.max(0.40, Math.round(((currentStealthOpacity * 100) - 5) / 5) * 5 / 100);
+      currentStealthOpacity = Math.max(0.60, Math.round(((currentStealthOpacity * 100) - 5) / 5) * 5 / 100);
       mainWindow.setOpacity(currentStealthOpacity);
       console.log(`[Stealth] Opacity decreased to: ${Math.round(currentStealthOpacity * 100)}%`);
       mainWindow.webContents.executeJavaScript(`
