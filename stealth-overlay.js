@@ -2,17 +2,25 @@
 // Uses OS-level capture exclusion (WDA_EXCLUDEFROMCAPTURE on Windows, NSWindowSharingNone on macOS)
 // The window is 100% visible on your physical screen, but completely INVISIBLE to Zoom, Meet, Teams screen shares!
 
-const { app, BrowserWindow, screen, globalShortcut, session, desktopCapturer, shell } = require('electron');
+const { app, BrowserWindow, Menu, screen, globalShortcut, session, desktopCapturer, shell, ipcMain } = require('electron');
+
+ipcMain.on('open-external', (_event, url) => {
+  if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+    shell.openExternal(url).catch(() => {});
+  }
+});
 const path = require('path');
 const http = require('http');
 
 // Prevent Chromium from throttling audio and background timers in the overlay
+app.setName('Planck');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 let mainWindow = null;
 
 function createStealthWindow() {
+  Menu.setApplicationMenu(null);
   const primaryDisplay = screen.getPrimaryDisplay();
   const { width, height } = primaryDisplay.workAreaSize;
 
@@ -26,13 +34,11 @@ function createStealthWindow() {
     y: 0,
     alwaysOnTop: true,
     transparent: false,
-    opacity: 0.8, // Default see-through stealth overlay so windows behind remain visible
+    opacity: 0.90, // Readable dark stealth overlay over bright backgrounds
     frame: true,
-    title: 'Desktop Window Manager Auxiliary',
-    // Win32 WS_EX_TOOLWINDOW: OS-level exclusion from Windows Taskbar & Alt+Tab
-    type: process.platform === 'win32' ? 'toolbar' : 'normal',
+    autoHideMenuBar: true,
+    title: 'Planck',
     skipTaskbar: true, // Invisible on taskbar
-    hiddenInMissionControl: true, // Invisible in macOS Mission Control (Swipe-Up)
     icon: path.join(__dirname, 'icon.ico'),
     hasShadow: true,
     resizable: true,
@@ -74,8 +80,8 @@ function createStealthWindow() {
         console.error('[Stealth OS Input Bridge Error]:', err);
       }
     }
-    // Always enforce cloaked OS window title against background process/window scrapers (HackerRank/Mercer)
-    mainWindow.setTitle('Desktop Window Manager Auxiliary');
+    // Always enforce clean OS window title in Task Manager
+    mainWindow.setTitle('Planck');
   });
 
   // Inject Electron stealth environment flags & zero-native-dialog shield into web context
@@ -103,15 +109,11 @@ function createStealthWindow() {
     `);
   });
 
-  // Explicitly enforce taskbar invisibility & default see-through opacity without stealing focus
+  // Explicitly enforce taskbar invisibility & default see-through opacity on Windows
   mainWindow.once('ready-to-show', () => {
     mainWindow.setSkipTaskbar(true);
-    mainWindow.setOpacity(0.8);
-    if (process.platform === 'darwin') {
-      mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-      mainWindow.setAlwaysOnTop(true, 'floating', 1);
-    }
-    mainWindow.showInactive();
+    mainWindow.setOpacity(0.75);
+    mainWindow.show();
   });
 
   // =========================================================================
@@ -173,26 +175,9 @@ function createStealthWindow() {
       mainWindow.hide();
       console.log('[Stealth] Overlay hidden');
     } else {
-      mainWindow.showInactive();
+      mainWindow.show();
       mainWindow.setSkipTaskbar(true);
-      console.log('[Stealth] Overlay restored (non-activating)');
-    }
-  });
-
-  // Global Focus Toggle: Ctrl+Shift+F (Toggles Non-Activating Ghost Mode vs Interactive Typing Mode)
-  let isNonActivating = true;
-  globalShortcut.register('CommandOrControl+Shift+F', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      isNonActivating = !isNonActivating;
-      mainWindow.setFocusable(!isNonActivating);
-      console.log(`[Stealth] Focusable Mode: ${!isNonActivating ? 'ENABLED (Typing mode)' : 'DISABLED (Zero-Focus-Loss Ghost Mode)'}`);
-      mainWindow.webContents.executeJavaScript(`
-        if (typeof window.showStealthToast === 'function') {
-          window.showStealthToast('${isNonActivating ? '🛡️ Ghost Mode: Non-Activating (Zero Focus Loss)' : '⌨️ Input Mode: Focusable (Typing Allowed)'}');
-        } else {
-          console.log('[Stealth HUD] Non-Activating: ${isNonActivating}');
-        }
-      `);
+      console.log('[Stealth] Overlay restored');
     }
   });
 
@@ -268,33 +253,32 @@ function createStealthWindow() {
 }
 
 app.whenReady().then(() => {
-  // Force ALL webContents popups, window.open calls, and auth navigations/redirects across the entire app to open in the user's default system browser
-  const isExternalAuthUrl = (url) => (
-    url.includes('/api/auth/google') ||
-    url.includes('/api/auth/desktop') ||
-    url.includes('auth/v1/authorize') ||
-    url.includes('accounts.google.com')
-  );
+  // Check for packaged desktop app updates in the background (no-op in dev)
+  if (app.isPackaged) {
+    try {
+      const { autoUpdater } = require('electron-updater');
+      autoUpdater.autoDownload = true;
+      autoUpdater.autoInstallOnAppQuit = true;
+      autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+    } catch (_) {}
+  }
+
+  // Force ALL webContents popups, window.open calls, and auth navigations across the entire app to open in the user's default system browser (Chrome)
   app.on('web-contents-created', (event, contents) => {
     contents.setWindowOpenHandler(({ url }) => {
-      if (isExternalAuthUrl(url) || /^https?:\/\//i.test(url)) {
+      if (url.includes('/api/auth/google') || url.includes('/api/auth/desktop') || url.includes('auth/v1/authorize') || /^https?:\/\//i.test(url)) {
         shell.openExternal(url).catch(() => {});
       }
       return { action: 'deny' };
     });
-    const handleAuthRedirect = (event, url) => {
-      if (isExternalAuthUrl(url)) {
+    contents.on('will-navigate', (event, url) => {
+      if (url.includes('/api/auth/google') || url.includes('/api/auth/desktop') || url.includes('auth/v1/authorize')) {
         event.preventDefault();
         shell.openExternal(url).catch(() => {});
       }
-    };
-    contents.on('will-navigate', handleAuthRedirect);
-    contents.on('will-redirect', handleAuthRedirect);
+    });
   });
 
-  if (process.platform === 'darwin' && app.dock) {
-    app.dock.hide(); // Completely hidden from macOS Dock and Cmd+Tab app switcher
-  }
   const stealthSession = session.fromPartition('persist:planck-stealth');
 
   // Purge any legacy service workers and stale offline cache traps that cause net::ERR_CACHE_MISS
