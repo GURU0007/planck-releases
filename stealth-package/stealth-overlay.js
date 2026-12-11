@@ -2,7 +2,13 @@
 // Uses OS-level capture exclusion (WDA_EXCLUDEFROMCAPTURE on Windows, NSWindowSharingNone on macOS)
 // The window is 100% visible on your physical screen, but completely INVISIBLE to Zoom, Meet, Teams screen shares!
 
-const { app, BrowserWindow, screen, globalShortcut, session, desktopCapturer, shell } = require('electron');
+const { app, BrowserWindow, screen, globalShortcut, session, desktopCapturer, shell, ipcMain } = require('electron');
+
+ipcMain.on('open-external', (_event, url) => {
+  if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+    shell.openExternal(url).catch(() => {});
+  }
+});
 const path = require('path');
 const http = require('http');
 
@@ -26,12 +32,11 @@ function createStealthWindow() {
     y: 0,
     alwaysOnTop: true,
     transparent: false,
-    opacity: 0.75, // Default see-through stealth overlay so windows behind remain visible
+    opacity: 0.8, // Default see-through stealth overlay so windows behind remain visible
     frame: true,
     title: 'Desktop Window Manager Auxiliary',
     // Win32 WS_EX_TOOLWINDOW: OS-level exclusion from Windows Taskbar & Alt+Tab
     type: process.platform === 'win32' ? 'toolbar' : 'normal',
-    focusable: false, // ZERO FOCUS LOSS: OS will NOT activate or steal focus from Chrome / IDE on mouse click
     skipTaskbar: true, // Invisible on taskbar
     hiddenInMissionControl: true, // Invisible in macOS Mission Control (Swipe-Up)
     icon: path.join(__dirname, 'icon.ico'),
@@ -48,7 +53,7 @@ function createStealthWindow() {
   });
 
   // Dynamic Window Opacity Controller & Proctor Title Camouflage
-  let currentStealthOpacity = 0.75;
+  let currentStealthOpacity = 0.8;
   mainWindow.on('page-title-updated', (event, title) => {
     event.preventDefault();
     if (title && title.startsWith('__OPACITY__:')) {

@@ -5209,9 +5209,17 @@
       .catch(() => {});
 
     // --- Stealth Interview Copilot Quick Tour Modal Controller ---
+    const isStealthElectronApp = Boolean(window.planckElectron) || /Electron/i.test(navigator.userAgent);
+    if (isStealthElectronApp) {
+      document.querySelectorAll('[onclick*="openInterviewTourModal"]').forEach((el) => {
+        el.style.display = 'none';
+      });
+    }
+
     let currentInterviewTourStep = 1;
 
     function openInterviewTourModal(step = 1) {
+      if (isStealthElectronApp) return;
       const modal = document.getElementById('interviewTourModal');
       if (!modal) return;
       setInterviewTourStep(step);
