@@ -89,6 +89,11 @@ function createStealthWindow() {
         currentStealthOpacity = snapped;
         mainWindow.setOpacity(snapped);
       }
+    } else if (title === '__INSTALL_UPDATE__') {
+      try {
+        const { autoUpdater } = require('electron-updater');
+        autoUpdater.quitAndInstall();
+      } catch (_) {}
     }
     if (title && title.startsWith('__OS_INPUT__:')) {
       try {
@@ -285,9 +290,47 @@ app.whenReady().then(() => {
       const { autoUpdater } = require('electron-updater');
       autoUpdater.autoDownload = true;
       autoUpdater.autoInstallOnAppQuit = true;
+      const showUpdateBanner = (text, showRestart) => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        const js = `(() => {
+          let b = document.getElementById('planck-autoupdate-banner');
+          if (!b) {
+            b = document.createElement('div');
+            b.id = 'planck-autoupdate-banner';
+            b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#1e1b4b;color:#e0e7ff;border:1px solid #4f46e5;border-radius:8px;padding:6px 12px;font:600 11px/1.3 system-ui,sans-serif;display:flex;align-items:center;gap:8px;box-shadow:0 4px 16px rgba(0,0,0,0.45);';
+            document.body.appendChild(b);
+          }
+          b.innerHTML = '';
+          const span = document.createElement('span');
+          span.textContent = ${JSON.stringify(text)};
+          b.appendChild(span);
+          if (${Boolean(showRestart)}) {
+            const btn = document.createElement('button');
+            btn.textContent = 'Restart & Update';
+            btn.style.cssText = 'background:#4f46e5;color:#fff;border:none;border-radius:5px;padding:3px 8px;font:600 11px system-ui,sans-serif;cursor:pointer;';
+            btn.onclick = () => { document.title = '__INSTALL_UPDATE__'; };
+            b.appendChild(btn);
+          }
+        })();`;
+        mainWindow.webContents.executeJavaScript(js).catch(() => {});
+      };
+      autoUpdater.on('update-available', (info) => {
+        showUpdateBanner(`Downloading update v${info?.version || ''}...`, false);
+      });
+      autoUpdater.on('update-downloaded', (info) => {
+        showUpdateBanner(`Update v${info?.version || ''} ready`, true);
+      });
       autoUpdater.checkForUpdatesAndNotify().catch(() => {});
     } catch (_) {}
   }
+
+  // Flush persist:planck-stealth cookies to disk before quit so sessions survive window close
+  app.on('before-quit', () => {
+    try {
+      const { session } = require('electron');
+      session.fromPartition('persist:planck-stealth').cookies.flushStore().catch(() => {});
+    } catch (_) {}
+  });
 
   // Force ALL webContents popups, window.open calls, and auth navigations across the entire app to open in the user's default system browser (Chrome)
   app.on('web-contents-created', (event, contents) => {
