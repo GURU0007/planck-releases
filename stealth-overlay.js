@@ -66,12 +66,15 @@ function createStealthWindow() {
       }
       const b = savedExpandedBounds || mainWindow.getBounds();
       mainWindow.setMinimumSize(320, 38);
+      mainWindow.setMaximumSize(b.width, b.height);
       mainWindow.setBounds({
         x: b.x,
         y: b.y,
         width: b.width,
         height: 38
       });
+      mainWindow.setMinimizable(false);
+      mainWindow.setMaximizable(true);
       mainWindow.setAlwaysOnTop(true, 'screen-saver');
     });
   });
@@ -82,8 +85,11 @@ function createStealthWindow() {
       if (mainWindow.isMaximized()) mainWindow.unmaximize();
       if (isCollapsedToBar && savedExpandedBounds) {
         isCollapsedToBar = false;
+        mainWindow.setMaximumSize(0, 0);
         mainWindow.setMinimumSize(360, 480);
         mainWindow.setBounds(savedExpandedBounds);
+        mainWindow.setMaximizable(false);
+        mainWindow.setMinimizable(true);
         mainWindow.setAlwaysOnTop(true, 'screen-saver');
       }
     });
