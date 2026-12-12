@@ -43,12 +43,38 @@ function createStealthWindow() {
     hasShadow: true,
     resizable: true,
     minimizable: true,
-    maximizable: false,
+    maximizable: true,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.js'),
       partition: 'persist:planck-stealth',
+    }
+  });
+
+  // Collapse-to-bar minimize & restore (keeps native ─ □ × titlebar visible)
+  let isCollapsedToBar = false;
+  let savedExpandedBounds = null;
+  mainWindow.on('minimize', (event) => {
+    event.preventDefault();
+    if (!isCollapsedToBar) {
+      savedExpandedBounds = mainWindow.getBounds();
+      isCollapsedToBar = true;
+      mainWindow.setMinimumSize(320, 38);
+      mainWindow.setBounds({
+        x: savedExpandedBounds.x,
+        y: savedExpandedBounds.y,
+        width: savedExpandedBounds.width,
+        height: 38
+      });
+    }
+  });
+  mainWindow.on('maximize', (event) => {
+    event.preventDefault();
+    if (isCollapsedToBar && savedExpandedBounds) {
+      isCollapsedToBar = false;
+      mainWindow.setMinimumSize(360, 480);
+      mainWindow.setBounds(savedExpandedBounds);
     }
   });
 
