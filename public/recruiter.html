@@ -1589,6 +1589,13 @@
     if (closeResumeModalBtn) closeResumeModalBtn.onclick = () => dismissRecruiterResumePrompt();
 
     loadRecruiterAccountContext(true);
+    if (window.PlanckAuth && typeof window.PlanckAuth.onAuthChange === 'function') {
+      window.PlanckAuth.onAuthChange((user) => {
+        if (user) {
+          loadRecruiterAccountContext(true);
+        }
+      });
+    }
 
     if (saveResumeBtn) {
       saveResumeBtn.onclick = async () => {

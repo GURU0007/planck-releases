@@ -3024,6 +3024,7 @@
 
       if (e.code === 'Space') {
         e.preventDefault();
+        if (e.repeat) return;
         if (activeGenerationMode === 'manual') {
           triggerManualAnswerForCurrentQuestion();
         } else {
@@ -4277,6 +4278,10 @@
       accumulatedPromptWords = [];
       needsSpeechReset = true;
       window._lastAnswerStartAt = Date.now();
+      if (window._lastManualTriggerAt && (Date.now() - window._lastManualTriggerAt) < 1200) {
+        return;
+      }
+      window._lastManualTriggerAt = Date.now();
       window._lastStartedQuestion = text;
 
       // Immediately display question in UI Question Card
