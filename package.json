@@ -1,6 +1,6 @@
 {
   "name": "realtime-voice-copilot",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Real-time Google Voice Call Copilot with Deepgram STT and Groq LLM",
   "main": "server.js",
   "scripts": {
