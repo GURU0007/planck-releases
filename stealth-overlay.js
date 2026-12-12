@@ -57,25 +57,36 @@ function createStealthWindow() {
   let savedExpandedBounds = null;
   mainWindow.on('minimize', (event) => {
     event.preventDefault();
-    if (!isCollapsedToBar) {
-      savedExpandedBounds = mainWindow.getBounds();
-      isCollapsedToBar = true;
+    setImmediate(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      if (!isCollapsedToBar) {
+        savedExpandedBounds = mainWindow.getBounds();
+        isCollapsedToBar = true;
+      }
+      const b = savedExpandedBounds || mainWindow.getBounds();
       mainWindow.setMinimumSize(320, 38);
       mainWindow.setBounds({
-        x: savedExpandedBounds.x,
-        y: savedExpandedBounds.y,
-        width: savedExpandedBounds.width,
+        x: b.x,
+        y: b.y,
+        width: b.width,
         height: 38
       });
-    }
+      mainWindow.setAlwaysOnTop(true, 'screen-saver');
+    });
   });
   mainWindow.on('maximize', (event) => {
     event.preventDefault();
-    if (isCollapsedToBar && savedExpandedBounds) {
-      isCollapsedToBar = false;
-      mainWindow.setMinimumSize(360, 480);
-      mainWindow.setBounds(savedExpandedBounds);
-    }
+    setImmediate(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (mainWindow.isMaximized()) mainWindow.unmaximize();
+      if (isCollapsedToBar && savedExpandedBounds) {
+        isCollapsedToBar = false;
+        mainWindow.setMinimumSize(360, 480);
+        mainWindow.setBounds(savedExpandedBounds);
+        mainWindow.setAlwaysOnTop(true, 'screen-saver');
+      }
+    });
   });
 
   // Dynamic Window Opacity Controller & Proctor Title Camouflage
