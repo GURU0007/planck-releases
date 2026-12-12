@@ -52,68 +52,7 @@ function createStealthWindow() {
     }
   });
 
-  // Collapse-to-bar minimize & restore (keeps native ─ □ × titlebar visible)
-  let isCollapsedToBar = false;
-  let savedExpandedBounds = null;
-  let animTimer = null;
-  function animateBounds(from, to, durationMs, onDone) {
-    if (animTimer) {
-      clearInterval(animTimer);
-      animTimer = null;
-    }
-    const start = Date.now();
-    animTimer = setInterval(() => {
-      if (!mainWindow || mainWindow.isDestroyed()) {
-        clearInterval(animTimer);
-        animTimer = null;
-        return;
-      }
-      const t = Math.min(1, (Date.now() - start) / durationMs);
-      const ease = 1 - Math.pow(1 - t, 3);
-      mainWindow.setBounds({
-        x: Math.round(from.x + (to.x - from.x) * ease),
-        y: Math.round(from.y + (to.y - from.y) * ease),
-        width: Math.round(from.width + (to.width - from.width) * ease),
-        height: Math.round(from.height + (to.height - from.height) * ease),
-      });
-      if (t >= 1) {
-        clearInterval(animTimer);
-        animTimer = null;
-        if (onDone) onDone();
-      }
-    }, 16);
-  }
-  mainWindow.on('minimize', (event) => {
-    event.preventDefault();
-    if (!isCollapsedToBar) {
-      savedExpandedBounds = mainWindow.getBounds();
-      isCollapsedToBar = true;
-      mainWindow.setMinimumSize(320, 38);
-      mainWindow.setMaximumSize(savedExpandedBounds.width, savedExpandedBounds.height);
-      animateBounds(savedExpandedBounds, {
-        x: savedExpandedBounds.x,
-        y: savedExpandedBounds.y,
-        width: savedExpandedBounds.width,
-        height: 38
-      }, 160);
-    }
-  });
-  mainWindow.on('maximize', (event) => {
-    event.preventDefault();
-    if (isCollapsedToBar && savedExpandedBounds) {
-      isCollapsedToBar = false;
-      const collapsedBounds = {
-        x: savedExpandedBounds.x,
-        y: savedExpandedBounds.y,
-        width: savedExpandedBounds.width,
-        height: 38
-      };
-      mainWindow.setBounds(collapsedBounds);
-      mainWindow.setMaximumSize(0, 0);
-      mainWindow.setMinimumSize(360, 480);
-      animateBounds(collapsedBounds, savedExpandedBounds, 160);
-    }
-  });
+
 
   // Dynamic Window Opacity Controller & Proctor Title Camouflage
   let currentStealthOpacity = 0.8;
