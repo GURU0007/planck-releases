@@ -4096,15 +4096,6 @@ if (staleIpCleanupTimer.unref) staleIpCleanupTimer.unref();
 app.post('/api/auth/send-signup-otp', async (req, res) => {
   const clientIp = getClientIp(req);
 
-  // 0. Defense Against Twilio Toll Fraud: IP-based sliding window rate limiter
-  const ipCheck = checkIpOtpRateLimit(clientIp);
-  if (!ipCheck.allowed) {
-    console.warn(`[Twilio Toll Fraud Blocked] IP ${clientIp} exceeded 5 OTP dispatches/hour.`);
-    return res.status(429).json({
-      error: `Too many verification requests from your network. To protect telephony carrier lines, please wait ${ipCheck.minutesLeft} minutes before trying again.`
-    });
-  }
-
   const { email, password, fullName, phone } = req.body;
 
   if (!email || !email.trim()) {
@@ -4697,14 +4688,6 @@ app.post('/api/auth/desktop/google/poll', async (req, res) => {
 
 // POST /api/auth/google/send-phone-otp - 1-Time US +1 SMS OTP to Unlock 15m Free Trial for Brand-New Google Signups
 app.post('/api/auth/google/send-phone-otp', async (req, res) => {
-  const clientIp = getClientIp(req);
-  const ipCheck = checkIpOtpRateLimit(clientIp);
-  if (!ipCheck.allowed) {
-    return res.status(429).json({
-      error: `Too many verification requests from your network. Please wait ${ipCheck.minutesLeft} minutes before trying again.`
-    });
-  }
-
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
   const token = bearerToken || req.cookies?.auth_token;
