@@ -18,6 +18,77 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 let mainWindow = null;
+let boundsAnimTimer = null;
+let isCompactMode = false;
+let savedExpandedBounds = null;
+
+function animateWindowBounds(win, targetBounds, durationMs = 220) {
+  if (!win || win.isDestroyed()) return;
+  if (boundsAnimTimer) {
+    clearInterval(boundsAnimTimer);
+    boundsAnimTimer = null;
+  }
+
+  const startBounds = win.getBounds();
+  const startTime = Date.now();
+  const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+  boundsAnimTimer = setInterval(() => {
+    if (!win || win.isDestroyed()) {
+      clearInterval(boundsAnimTimer);
+      boundsAnimTimer = null;
+      return;
+    }
+
+    const elapsed = Date.now() - startTime;
+    const progress = Math.min(1, elapsed / durationMs);
+    const eased = easeOutCubic(progress);
+
+    win.setBounds({
+      x: Math.round(startBounds.x + (targetBounds.x - startBounds.x) * eased),
+      y: Math.round(startBounds.y + (targetBounds.y - startBounds.y) * eased),
+      width: Math.round(startBounds.width + (targetBounds.width - startBounds.width) * eased),
+      height: Math.round(startBounds.height + (targetBounds.height - startBounds.height) * eased),
+    });
+
+    if (progress >= 1) {
+      clearInterval(boundsAnimTimer);
+      boundsAnimTimer = null;
+    }
+  }, 16);
+}
+
+function setOverlayCompact(compact) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (compact === isCompactMode) return;
+
+  if (compact) {
+    savedExpandedBounds = mainWindow.getBounds();
+    isCompactMode = true;
+    animateWindowBounds(mainWindow, {
+      x: savedExpandedBounds.x,
+      y: savedExpandedBounds.y,
+      width: 280,
+      height: 56,
+    });
+  } else {
+    isCompactMode = false;
+    const current = mainWindow.getBounds();
+    const primaryDisplay = screen.getPrimaryDisplay();
+    const { width, height } = primaryDisplay.workAreaSize;
+    const target = savedExpandedBounds || {
+      x: current.x,
+      y: current.y,
+      width: Math.min(510, Math.floor(width * 0.37)),
+      height: Math.min(552, Math.floor(height * 0.62)),
+    };
+    animateWindowBounds(mainWindow, target);
+  }
+}
+
+ipcMain.on('overlay-minimize', () => setOverlayCompact(true));
+ipcMain.on('overlay-maximize', () => setOverlayCompact(false));
+ipcMain.on('overlay-toggle-compact', () => setOverlayCompact(!isCompactMode));
 
 function createStealthWindow() {
   Menu.setApplicationMenu(null);
@@ -180,6 +251,18 @@ function createStealthWindow() {
       mainWindow.show();
       mainWindow.setSkipTaskbar(true);
       console.log('[Stealth] Overlay restored');
+    }
+  });
+
+  // Global Smooth Minimize / Maximize Toggle: Ctrl+Shift+M
+  globalShortcut.register('CommandOrControl+Shift+M', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      setOverlayCompact(!isCompactMode);
+      mainWindow.webContents.executeJavaScript(`
+        if (typeof window.showStealthToast === 'function') {
+          window.showStealthToast('${isCompactMode ? '🔽 Overlay Minimized' : '🔼 Overlay Maximized'}');
+        }
+      `);
     }
   });
 
