@@ -30,7 +30,7 @@ jobs:
       - name: Build Windows Installer (.exe)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx --yes electron-builder --projectDir stealth-package --win nsis --x64 --config.electronVersion=45.3.2 --config.appId=ai.planck.stealth --config.win.signAndEditExecutable=false --config.directories.output=../dist-release
+        run: npx --yes electron-builder --projectDir stealth-package --win nsis --x64 --config.electronVersion=45.3.2 --config.appId=ai.planck.stealth --config.win.icon=icon.png --config.win.signAndEditExecutable=false --config.directories.output=../dist-release
 
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v4
