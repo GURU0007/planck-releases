@@ -1,0 +1,135 @@
+name: Build macOS & Windows Desktop Apps
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Build Dependencies
+        run: npm install
+
+      - name: Generate macOS ICNS Icon from icon.png
+        run: |
+          mkdir -p Planck.iconset
+          sips -z 16 16     icon.png --out Planck.iconset/icon_16x16.png
+          sips -z 32 32     icon.png --out Planck.iconset/icon_16x16@2x.png
+          sips -z 32 32     icon.png --out Planck.iconset/icon_32x32.png
+          sips -z 64 64     icon.png --out Planck.iconset/icon_32x32@2x.png
+          sips -z 128 128   icon.png --out Planck.iconset/icon_128x128.png
+          sips -z 256 256   icon.png --out Planck.iconset/icon_128x128@2x.png
+          sips -z 256 256   icon.png --out Planck.iconset/icon_256x256.png
+          sips -z 512 512   icon.png --out Planck.iconset/icon_256x256@2x.png
+          cp icon.png Planck.iconset/icon_512x512.png
+          iconutil -c icns Planck.iconset -o icon.icns
+          rm -rf Planck.iconset
+
+      - name: Package macOS Universal Electron App (Apple Silicon & Intel)
+        run: |
+          npx @electron/packager . Planck --platform=darwin --arch=universal --icon=icon.icns --out=dist --overwrite
+
+      - name: Create Native macOS DMG with Applications Symlink
+        run: |
+          APP_PATH=$(find dist -name "Planck.app" -type d | head -n 1)
+          echo "Found app at: $APP_PATH"
+          mkdir -p dmg_root
+          cp -R "$APP_PATH" dmg_root/
+          ln -s /Applications dmg_root/Applications
+          hdiutil create -volname "Planck" -srcfolder dmg_root -ov -format UDZO dist/Planck-Mac.dmg
+          cp dist/Planck-Mac.dmg dist/Planck-Stealth-Mac.dmg
+          cp dist/Planck-Mac.dmg dist/Planck.dmg
+          ls -lh dist/*.dmg
+
+      - name: Upload macOS Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-dist
+          path: dist/*.dmg
+
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Build Dependencies
+        run: npm install
+
+      - name: Package Windows x64 App
+        run: |
+          npx @electron/packager . Planck --platform=win32 --arch=x64 --icon=icon.ico --out=dist --overwrite --win32metadata.ProductName="Planck" --win32metadata.FileDescription="Planck" --win32metadata.InternalName="Planck" --win32metadata.OriginalFilename="Planck.exe" --win32metadata.CompanyName="Planck.ai"
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+
+      - name: Compile 1-Click Setup.exe with Inno Setup
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" setup.iss
+          Get-Item dist/Planck-Setup.exe
+
+      - name: Create Windows ZIP Archive
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/Planck-win32-x64/* -DestinationPath dist/Planck-Windows.zip -Force
+          Get-Item dist/Planck-Windows.zip
+
+      - name: Prepare Backward-Compatible File Copies
+        shell: pwsh
+        run: |
+          Copy-Item dist/Planck-Setup.exe dist/Planck.exe -Force
+          Copy-Item dist/Planck-Setup.exe dist/Planck-Stealth-Setup.exe -Force
+          Copy-Item dist/Planck-Windows.zip dist/Planck-Stealth-Windows.zip -Force
+
+      - name: Upload Windows Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-dist
+          path: |
+            dist/Planck.exe
+            dist/Planck-Setup.exe
+            dist/Planck-Windows.zip
+            dist/Planck-Stealth-Setup.exe
+            dist/Planck-Stealth-Windows.zip
+
+  release:
+    needs: [build-macos, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
