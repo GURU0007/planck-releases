@@ -356,6 +356,7 @@ function createStealthWindow() {
     });
   }
 
+  ipcMain.removeAllListeners('overlay-refresh');
   ipcMain.removeAllListeners('overlay-minimize');
   ipcMain.removeAllListeners('overlay-maximize');
   ipcMain.removeAllListeners('overlay-toggle-compact');
@@ -364,6 +365,11 @@ function createStealthWindow() {
   ipcMain.removeAllListeners('overlay-resize-to');
   ipcMain.removeAllListeners('overlay-move-to');
 
+  ipcMain.on('overlay-refresh', () => {
+    if (contentView && contentView.webContents && !contentView.webContents.isDestroyed()) {
+      contentView.webContents.reload();
+    }
+  });
   ipcMain.on('overlay-minimize', () => collapseToBar());
   ipcMain.on('overlay-maximize', () => restoreFromBar());
   ipcMain.on('overlay-toggle-compact', () => (isCollapsedToBar ? restoreFromBar() : collapseToBar()));

@@ -109,6 +109,11 @@
       <button id="updatePill" class="update-pill" type="button"></button>
     </div>
     <div class="controls">
+      <button id="refreshBtn" class="btn" type="button" title="Refresh" aria-label="Refresh">
+        <svg viewBox="0 0 10 10" style="shape-rendering: auto;">
+          <path d="M8.5 5a3.5 3.5 0 1 1-1.02-2.47M8.5 1.5v2.2H6.3" fill="none" />
+        </svg>
+      </button>
       <button id="minBtn" class="btn" type="button" title="Minimize to bar" aria-label="Minimize">
         <svg viewBox="0 0 10 10"><line x1="0" y1="5" x2="10" y2="5" /></svg>
       </button>
@@ -124,11 +129,13 @@
     </div>
   </div>
   <script>
+    const refreshBtn = document.getElementById('refreshBtn');
     const minBtn = document.getElementById('minBtn');
     const maxBtn = document.getElementById('maxBtn');
     const closeBtn = document.getElementById('closeBtn');
     const updatePill = document.getElementById('updatePill');
 
+    refreshBtn.addEventListener('click', () => window.planckTitlebar.refresh());
     minBtn.addEventListener('click', () => window.planckTitlebar.minimize());
     maxBtn.addEventListener('click', () => window.planckTitlebar.maximize());
     closeBtn.addEventListener('click', () => window.planckTitlebar.close());
