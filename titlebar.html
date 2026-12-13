@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Planck</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body {
+      width: 100%;
+      height: 36px;
+      overflow: hidden;
+      background: #f4f6f9;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .bar {
+      width: 100%;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #f4f6f9;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.10);
+      -webkit-app-region: drag;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-left: 11px;
+      min-width: 0;
+    }
+    .brand img {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .title {
+      font-size: 12px;
+      font-weight: 500;
+      color: #1e293b;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+    .update-pill {
+      display: none;
+      -webkit-app-region: no-drag;
+      margin-left: 6px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid #4f46e5;
+      background: #eef2ff;
+      color: #3730a3;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .update-pill.visible {
+      display: inline-flex;
+      align-items: center;
+    }
+    .controls {
+      display: flex;
+      align-items: stretch;
+      height: 36px;
+      -webkit-app-region: no-drag;
+      flex-shrink: 0;
+    }
+    .btn {
+      width: 44px;
+      height: 36px;
+      border: 0;
+      background: transparent;
+      color: #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      outline: none;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    .btn:hover:not(:disabled) {
+      background: rgba(15, 23, 42, 0.07);
+    }
+    .btn:disabled {
+      color: #cbd5e1;
+      cursor: default;
+    }
+    .btn-close:hover:not(:disabled) {
+      background: #e81123;
+      color: #ffffff;
+    }
+    svg {
+      width: 10px;
+      height: 10px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.25;
+      shape-rendering: crispEdges;
+    }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <div class="brand">
+      <img src="icon.png" alt="Planck" />
+      <span class="title">Planck</span>
+      <button id="updatePill" class="update-pill" type="button"></button>
+    </div>
+    <div class="controls">
+      <button id="minBtn" class="btn" type="button" title="Minimize to bar" aria-label="Minimize">
+        <svg viewBox="0 0 10 10"><line x1="0" y1="5" x2="10" y2="5" /></svg>
+      </button>
+      <button id="maxBtn" class="btn" type="button" title="Restore original size" aria-label="Maximize" disabled>
+        <svg viewBox="0 0 10 10"><rect x="0.75" y="0.75" width="8.5" height="8.5" /></svg>
+      </button>
+      <button id="closeBtn" class="btn btn-close" type="button" title="Close" aria-label="Close">
+        <svg viewBox="0 0 10 10" style="shape-rendering: auto;">
+          <line x1="1" y1="1" x2="9" y2="9" />
+          <line x1="9" y1="1" x2="1" y2="9" />
+        </svg>
+      </button>
+    </div>
+  </div>
+  <script>
+    const minBtn = document.getElementById('minBtn');
+    const maxBtn = document.getElementById('maxBtn');
+    const closeBtn = document.getElementById('closeBtn');
+    const updatePill = document.getElementById('updatePill');
+
+    minBtn.addEventListener('click', () => window.planckTitlebar.minimize());
+    maxBtn.addEventListener('click', () => window.planckTitlebar.maximize());
+    closeBtn.addEventListener('click', () => window.planckTitlebar.close());
+    updatePill.addEventListener('click', () => window.planckTitlebar.triggerUpdate());
+
+    window.planckTitlebar.onStateChange((state) => {
+      const collapsed = Boolean(state && state.collapsed);
+      minBtn.disabled = collapsed;
+      maxBtn.disabled = !collapsed;
+    });
+
+    window.planckTitlebar.onUpdateStatus((info) => {
+      if (!info || !info.text) {
+        updatePill.classList.remove('visible');
+        updatePill.textContent = '';
+        return;
+      }
+      updatePill.textContent = info.ready ? 'Restart & Update' : info.text;
+      updatePill.disabled = !info.ready && !info.fallback;
+      updatePill.classList.add('visible');
+    });
+  </script>
+</body>
+</html>

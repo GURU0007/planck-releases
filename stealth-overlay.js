@@ -2,9 +2,15 @@
 // Uses OS-level capture exclusion (WDA_EXCLUDEFROMCAPTURE on Windows, NSWindowSharingNone on macOS)
 // The window is 100% visible on your physical screen, but completely INVISIBLE to Zoom, Meet, Teams screen shares!
 
-const { app, BrowserWindow, Menu, screen, globalShortcut, session, desktopCapturer, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, screen, globalShortcut, session, desktopCapturer, shell, ipcMain } = require('electron');
+const { spawn } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const https = require('https');
+
+const TITLEBAR_HEIGHT = 36;
+const RELEASES_API_URL = 'https://api.github.com/repos/GURU0007/planck-releases/releases/latest';
 
 ipcMain.on('open-external', (_event, url) => {
   if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
@@ -18,6 +24,197 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 let mainWindow = null;
+let contentView = null;
+let updateBannerState = null; // { text, ready, fallback, releaseUrl, installerPath }
+
+function compareSemver(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i += 1) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+function httpsGetFollow(url, headers = {}, maxRedirects = 5) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { headers }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && maxRedirects > 0) {
+        res.resume();
+        resolve(httpsGetFollow(res.headers.location, headers, maxRedirects - 1));
+        return;
+      }
+      resolve(res);
+    });
+    req.on('error', reject);
+    req.setTimeout(15000, () => {
+      req.destroy(new Error('Request timed out'));
+    });
+  });
+}
+
+function renderUpdateUI() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('overlay-update-status', updateBannerState ? {
+      text: updateBannerState.text,
+      ready: Boolean(updateBannerState.ready),
+      fallback: Boolean(updateBannerState.fallback),
+    } : null);
+  }
+
+  if (!contentView || contentView.webContents.isDestroyed() || !updateBannerState) return;
+  const { text, ready, fallback } = updateBannerState;
+  const showBtn = Boolean(ready || fallback);
+  const btnLabel = ready ? 'Restart & Update' : 'Download Update';
+  const js = `(() => {
+    if (!document.body) return;
+    let b = document.getElementById('planck-autoupdate-banner');
+    if (!b) {
+      b = document.createElement('div');
+      b.id = 'planck-autoupdate-banner';
+      b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#1e1b4b;color:#e0e7ff;border:1px solid #4f46e5;border-radius:8px;padding:6px 12px;font:600 11px/1.3 system-ui,sans-serif;display:flex;align-items:center;gap:8px;box-shadow:0 4px 16px rgba(0,0,0,0.45);';
+      document.body.appendChild(b);
+    }
+    b.innerHTML = '';
+    const span = document.createElement('span');
+    span.textContent = ${JSON.stringify(text)};
+    b.appendChild(span);
+    if (${showBtn}) {
+      const btn = document.createElement('button');
+      btn.textContent = ${JSON.stringify(btnLabel)};
+      btn.style.cssText = 'background:#4f46e5;color:#fff;border:none;border-radius:5px;padding:3px 8px;font:600 11px system-ui,sans-serif;cursor:pointer;';
+      btn.onclick = () => { document.title = '__INSTALL_UPDATE__'; };
+      b.appendChild(btn);
+    }
+  })();`;
+  contentView.webContents.executeJavaScript(js).catch(() => {});
+}
+
+function installDownloadedUpdate() {
+  if (!updateBannerState) return;
+  if (updateBannerState.ready && updateBannerState.installerPath && fs.existsSync(updateBannerState.installerPath)) {
+    if (process.platform === 'win32') {
+      try {
+        const child = spawn(updateBannerState.installerPath, ['/SILENT', '/CLOSEAPPLICATIONS'], {
+          detached: true,
+          stdio: 'ignore',
+        });
+        child.unref();
+        app.quit();
+        return;
+      } catch (err) {
+        console.error('[Stealth Updater] Failed to launch Windows installer:', err);
+      }
+    } else if (process.platform === 'darwin') {
+      shell.openPath(updateBannerState.installerPath).catch(() => {});
+      return;
+    }
+  }
+  if (updateBannerState.releaseUrl) {
+    shell.openExternal(updateBannerState.releaseUrl).catch(() => {});
+  }
+}
+
+async function checkForPlanckUpdates() {
+  try {
+    const currentVersion = app.getVersion();
+    const res = await httpsGetFollow(RELEASES_API_URL, {
+      'User-Agent': `Planck-Desktop/${currentVersion}`,
+      'Accept': 'application/vnd.github+json',
+    });
+    if (res.statusCode !== 200) {
+      res.resume();
+      return;
+    }
+    let body = '';
+    for await (const chunk of res) body += chunk;
+    const release = JSON.parse(body);
+    const latestTag = String(release.tag_name || '').trim();
+    const latestVersion = latestTag.replace(/^v/i, '');
+    if (!latestVersion || compareSemver(latestVersion, currentVersion) <= 0) {
+      return;
+    }
+
+    const wantedAsset = process.platform === 'darwin' ? 'Planck-Mac.dmg' : 'Planck-Setup.exe';
+    const asset = Array.isArray(release.assets)
+      ? release.assets.find((a) => a && a.name === wantedAsset)
+      : null;
+
+    if (!asset || !asset.browser_download_url) {
+      updateBannerState = {
+        text: `Update v${latestVersion} available`,
+        ready: false,
+        fallback: true,
+        releaseUrl: release.html_url || 'https://github.com/GURU0007/planck-releases/releases/latest',
+      };
+      renderUpdateUI();
+      return;
+    }
+
+    updateBannerState = {
+      text: `Downloading v${latestVersion}...`,
+      ready: false,
+      fallback: false,
+      releaseUrl: release.html_url,
+    };
+    renderUpdateUI();
+
+    const destPath = path.join(app.getPath('temp'), `Planck-${latestVersion}-${wantedAsset}`);
+    const dlRes = await httpsGetFollow(asset.browser_download_url, {
+      'User-Agent': `Planck-Desktop/${currentVersion}`,
+    });
+    if (dlRes.statusCode !== 200) {
+      dlRes.resume();
+      throw new Error(`HTTP ${dlRes.statusCode}`);
+    }
+
+    const totalBytes = parseInt(dlRes.headers['content-length'] || '0', 10) || asset.size || 0;
+    let receivedBytes = 0;
+    let lastPct = -1;
+    const outStream = fs.createWriteStream(destPath);
+
+    await new Promise((resolve, reject) => {
+      dlRes.on('data', (chunk) => {
+        receivedBytes += chunk.length;
+        if (totalBytes > 0) {
+          const pct = Math.min(99, Math.floor((receivedBytes / totalBytes) * 100));
+          if (pct >= lastPct + 10) {
+            lastPct = pct;
+            updateBannerState.text = `Downloading v${latestVersion} (${pct}%)`;
+            renderUpdateUI();
+          }
+        }
+      });
+      dlRes.on('error', reject);
+      outStream.on('error', reject);
+      outStream.on('finish', resolve);
+      dlRes.pipe(outStream);
+    });
+
+    updateBannerState = {
+      text: `Update v${latestVersion} ready`,
+      ready: true,
+      fallback: false,
+      releaseUrl: release.html_url,
+      installerPath: destPath,
+    };
+    renderUpdateUI();
+  } catch (err) {
+    console.warn('[Stealth Updater] Update check failed:', err?.message || err);
+    if (updateBannerState && updateBannerState.releaseUrl) {
+      updateBannerState = {
+        text: 'New update available',
+        ready: false,
+        fallback: true,
+        releaseUrl: updateBannerState.releaseUrl,
+      };
+      renderUpdateUI();
+    }
+  }
+}
 
 function createStealthWindow() {
   Menu.setApplicationMenu(null);
@@ -37,30 +234,58 @@ function createStealthWindow() {
     ...initialBounds,
     alwaysOnTop: true,
     transparent: false,
-    opacity: 0.90, // Readable dark stealth overlay over bright backgrounds
-    frame: true,
+    opacity: 0.90,
+    frame: false,
     autoHideMenuBar: true,
     title: 'Planck',
-    skipTaskbar: true, // Invisible on taskbar
+    skipTaskbar: true,
     icon: path.join(__dirname, 'icon.ico'),
     hasShadow: true,
     resizable: true,
-    minimizable: true,
+    minimizable: false,
     maximizable: false,
-    minWidth: 360,
-    minHeight: 480,
+    fullscreenable: false,
+    minWidth: 320,
+    minHeight: TITLEBAR_HEIGHT,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      preload: path.join(__dirname, 'titlebar-preload.js'),
+    },
+  });
+
+  contentView = new WebContentsView({
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.js'),
       partition: 'persist:planck-stealth',
-    }
+    },
   });
+  mainWindow.contentView.addChildView(contentView);
 
-  // Collapse-to-bar minimize & restore (keeps native ─ □ × titlebar visible)
+  function syncContentViewBounds() {
+    if (!mainWindow || mainWindow.isDestroyed() || !contentView || contentView.webContents.isDestroyed()) return;
+    const [cw, ch] = mainWindow.getContentSize();
+    const contentH = Math.max(0, ch - TITLEBAR_HEIGHT);
+    contentView.setVisible(contentH > 2);
+    contentView.setBounds({ x: 0, y: TITLEBAR_HEIGHT, width: cw, height: contentH });
+  }
+
+  mainWindow.on('resize', syncContentViewBounds);
+  mainWindow.loadFile(path.join(__dirname, 'titlebar.html'));
+  syncContentViewBounds();
+
+  // Custom frameless bar minimize & restore (zero Windows DWM / taskbar / fullscreen interference)
   let isCollapsedToBar = false;
   let savedExpandedBounds = { ...initialBounds };
   let animTimer = null;
+
+  function syncTitlebarState() {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('overlay-state', { collapsed: isCollapsedToBar });
+    }
+  }
 
   function animateBounds(from, to, durationMs, onDone) {
     if (animTimer) {
@@ -83,6 +308,7 @@ function createStealthWindow() {
         width: Math.round(from.width + (to.width - from.width) * ease),
         height: Math.round(from.height + (to.height - from.height) * ease),
       });
+      syncContentViewBounds();
       if (t >= 1) {
         clearInterval(animTimer);
         animTimer = null;
@@ -92,23 +318,20 @@ function createStealthWindow() {
   }
 
   function collapseToBar() {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    if (!isCollapsedToBar) {
-      const current = mainWindow.getBounds();
-      if (current.height > 100) {
-        savedExpandedBounds = current;
-      }
-      isCollapsedToBar = true;
+    if (!mainWindow || mainWindow.isDestroyed() || isCollapsedToBar) return;
+    const current = mainWindow.getBounds();
+    if (current.height > 100) {
+      savedExpandedBounds = current;
     }
-    const b = savedExpandedBounds || mainWindow.getBounds();
-    // Clear maximumSize before enabling maximizable so Windows DWM enables the □ button
-    mainWindow.setMinimumSize(320, 34);
+    isCollapsedToBar = true;
+    syncTitlebarState();
+    mainWindow.setMinimumSize(320, TITLEBAR_HEIGHT);
     mainWindow.setMaximumSize(0, 0);
-    mainWindow.setMinimizable(false);
-    mainWindow.setMaximizable(true);
-    animateBounds(b, { x: b.x, y: b.y, width: b.width, height: 34 }, 180, () => {
+    const b = savedExpandedBounds || current;
+    animateBounds(current, { x: b.x, y: b.y, width: b.width, height: TITLEBAR_HEIGHT }, 180, () => {
       if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setMaximumSize(4000, TITLEBAR_HEIGHT);
+        syncContentViewBounds();
         mainWindow.setAlwaysOnTop(true, 'screen-saver');
         mainWindow.setSkipTaskbar(true);
       }
@@ -116,53 +339,38 @@ function createStealthWindow() {
   }
 
   function restoreFromBar() {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    if (mainWindow.isMaximized()) mainWindow.unmaximize();
-    if (isCollapsedToBar && savedExpandedBounds) {
-      isCollapsedToBar = false;
-      const collapsedBounds = {
-        x: savedExpandedBounds.x,
-        y: savedExpandedBounds.y,
-        width: savedExpandedBounds.width,
-        height: 34,
-      };
-      mainWindow.setBounds(collapsedBounds);
-      mainWindow.setMaximumSize(0, 0);
-      mainWindow.setMaximizable(false);
-      mainWindow.setMinimizable(true);
-      animateBounds(collapsedBounds, savedExpandedBounds, 180, () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.setMinimumSize(360, 480);
-          mainWindow.setAlwaysOnTop(true, 'screen-saver');
-          mainWindow.setSkipTaskbar(true);
-        }
-      });
-    } else {
-      mainWindow.setMaximizable(false);
-      if (savedExpandedBounds) mainWindow.setBounds(savedExpandedBounds);
-    }
+    if (!mainWindow || mainWindow.isDestroyed() || !isCollapsedToBar) return;
+    isCollapsedToBar = false;
+    syncTitlebarState();
+    const current = mainWindow.getBounds();
+    const target = savedExpandedBounds ? { ...savedExpandedBounds, x: current.x, y: current.y } : initialBounds;
+    mainWindow.setMaximumSize(0, 0);
+    mainWindow.setMinimumSize(320, TITLEBAR_HEIGHT);
+    animateBounds(current, target, 180, () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setMinimumSize(360, 480);
+        syncContentViewBounds();
+        mainWindow.setAlwaysOnTop(true, 'screen-saver');
+        mainWindow.setSkipTaskbar(true);
+      }
+    });
   }
-
-  mainWindow.on('minimize', (event) => {
-    event.preventDefault();
-    setImmediate(collapseToBar);
-  });
-
-  mainWindow.on('maximize', (event) => {
-    event.preventDefault();
-    setImmediate(restoreFromBar);
-  });
 
   ipcMain.removeAllListeners('overlay-minimize');
   ipcMain.removeAllListeners('overlay-maximize');
   ipcMain.removeAllListeners('overlay-toggle-compact');
+  ipcMain.removeAllListeners('overlay-close');
+  ipcMain.removeAllListeners('overlay-install-update');
+
   ipcMain.on('overlay-minimize', () => collapseToBar());
   ipcMain.on('overlay-maximize', () => restoreFromBar());
   ipcMain.on('overlay-toggle-compact', () => (isCollapsedToBar ? restoreFromBar() : collapseToBar()));
+  ipcMain.on('overlay-close', () => app.quit());
+  ipcMain.on('overlay-install-update', () => installDownloadedUpdate());
 
   // Dynamic Window Opacity Controller & Proctor Title Camouflage
   let currentStealthOpacity = 0.8;
-  mainWindow.on('page-title-updated', (event, title) => {
+  contentView.webContents.on('page-title-updated', (event, title) => {
     event.preventDefault();
     if (title && title.startsWith('__OPACITY__:')) {
       const opacity = parseFloat(title.replace('__OPACITY__:', ''));
@@ -172,10 +380,7 @@ function createStealthWindow() {
         mainWindow.setOpacity(snapped);
       }
     } else if (title === '__INSTALL_UPDATE__') {
-      try {
-        const { autoUpdater } = require('electron-updater');
-        autoUpdater.quitAndInstall();
-      } catch (_) {}
+      installDownloadedUpdate();
     }
     if (title && title.startsWith('__OS_INPUT__:')) {
       try {
@@ -193,13 +398,14 @@ function createStealthWindow() {
         console.error('[Stealth OS Input Bridge Error]:', err);
       }
     }
-    // Always enforce clean OS window title in Task Manager
-    mainWindow.setTitle('Planck');
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setTitle('Planck');
+    }
   });
 
   // Inject Electron stealth environment flags & zero-native-dialog shield into web context
-  mainWindow.webContents.on('dom-ready', () => {
-    mainWindow.webContents.executeJavaScript(`
+  contentView.webContents.on('dom-ready', () => {
+    contentView.webContents.executeJavaScript(`
       window._isElectronStealthApp = true;
       document.documentElement.classList.add('is-stealth-app');
       const b = document.getElementById('mockPracticeNoticeBanner');
@@ -219,14 +425,27 @@ function createStealthWindow() {
         if (typeof window.showStealthToast === 'function') window.showStealthToast(String(msg || ''), 'info', 4000);
         return null;
       };
-    `);
+    `).catch(() => {});
+  });
+
+  contentView.webContents.on('did-finish-load', () => {
+    if (updateBannerState) renderUpdateUI();
+  });
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    syncTitlebarState();
+    if (updateBannerState) renderUpdateUI();
   });
 
   // Explicitly enforce taskbar invisibility & default see-through opacity on Windows
   mainWindow.once('ready-to-show', () => {
     mainWindow.setSkipTaskbar(true);
     mainWindow.setOpacity(0.75);
+    mainWindow.setMinimumSize(360, 480);
     mainWindow.show();
+    savedExpandedBounds = mainWindow.getBounds();
+    syncContentViewBounds();
+    syncTitlebarState();
   });
 
   // =========================================================================
@@ -240,50 +459,53 @@ function createStealthWindow() {
   // Auto-detect: Accept CLI arg URL, or check localhost:3000, otherwise use Render cloud
   const localUrl = 'http://localhost:3000/live?app=stealth&stealth=true';
   const renderUrl = 'https://planck-ai.onrender.com/live?app=stealth&stealth=true';
-
   const cliUrl = process.argv.slice(1).find(arg => arg && (arg.startsWith('http://') || arg.startsWith('https://')));
 
   if (cliUrl) {
     const finalUrl = cliUrl.includes('?') ? `${cliUrl}&app=stealth&stealth=true` : `${cliUrl}?app=stealth&stealth=true`;
     console.log('[Stealth Overlay] Using CLI URL:', finalUrl);
-    mainWindow.loadURL(finalUrl);
+    contentView.webContents.loadURL(finalUrl);
   } else if (process.env.PLANCK_URL) {
     console.log('[Stealth Overlay] Using custom PLANCK_URL:', process.env.PLANCK_URL);
-    mainWindow.loadURL(process.env.PLANCK_URL);
+    contentView.webContents.loadURL(process.env.PLANCK_URL);
   } else {
     const probeReq = http.get('http://localhost:3000/api/status', (res) => {
       if (res.statusCode === 200) {
         console.log('[Stealth Overlay] Connected to Local Server (0ms latency):', localUrl);
-        mainWindow.loadURL(localUrl);
+        contentView.webContents.loadURL(localUrl);
       } else {
         console.log('[Stealth Overlay] Connected to Cloud Server:', renderUrl);
-        mainWindow.loadURL(renderUrl);
+        contentView.webContents.loadURL(renderUrl);
       }
     });
     probeReq.on('error', () => {
       console.log('[Stealth Overlay] Connected to Cloud Server:', renderUrl);
-      mainWindow.loadURL(renderUrl);
+      contentView.webContents.loadURL(renderUrl);
     });
     probeReq.setTimeout(600, () => {
       probeReq.destroy();
       console.log('[Stealth Overlay] Connected to Cloud Server:', renderUrl);
-      mainWindow.loadURL(renderUrl);
+      contentView.webContents.loadURL(renderUrl);
     });
   }
 
   // Enable F5, Ctrl+R to quickly reload, and F12 / Ctrl+Shift+I to open DevTools
-  mainWindow.webContents.on('before-input-event', (event, input) => {
+  const handleDevShortcuts = (_event, input) => {
+    if (!contentView || contentView.webContents.isDestroyed()) return;
     if (input.key === 'F5' || (input.control && input.key.toLowerCase() === 'r') || (input.meta && input.key.toLowerCase() === 'r')) {
       console.log('[Stealth] Reloading page...');
-      mainWindow.reload();
+      contentView.webContents.reload();
     }
     if (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i')) {
-      mainWindow.webContents.toggleDevTools();
+      contentView.webContents.toggleDevTools();
     }
-  });
+  };
+  mainWindow.webContents.on('before-input-event', handleDevShortcuts);
+  contentView.webContents.on('before-input-event', handleDevShortcuts);
 
   // Global Panic Shortcut: Ctrl+Shift+H to immediately hide or unhide overlay
   globalShortcut.register('CommandOrControl+Shift+H', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
     if (mainWindow.isVisible()) {
       mainWindow.hide();
       console.log('[Stealth] Overlay hidden');
@@ -296,17 +518,18 @@ function createStealthWindow() {
 
   // Global Smooth Minimize / Maximize Toggle: Ctrl+Shift+M
   globalShortcut.register('CommandOrControl+Shift+M', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (isCollapsedToBar) {
-        restoreFromBar();
-      } else {
-        collapseToBar();
-      }
-      mainWindow.webContents.executeJavaScript(`
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (isCollapsedToBar) {
+      restoreFromBar();
+    } else {
+      collapseToBar();
+    }
+    if (contentView && !contentView.webContents.isDestroyed()) {
+      contentView.webContents.executeJavaScript(`
         if (typeof window.showStealthToast === 'function') {
           window.showStealthToast('${isCollapsedToBar ? '🔽 Overlay Minimized' : '🔼 Overlay Maximized'}');
         }
-      `);
+      `).catch(() => {});
     }
   });
 
@@ -318,9 +541,9 @@ function createStealthWindow() {
 
   // Global Stealth Code Snapper Hotkey: Ctrl+Shift+S (Preserves exact mouse cursor position!)
   globalShortcut.register('CommandOrControl+Shift+S', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
+    if (contentView && !contentView.webContents.isDestroyed()) {
       console.log('[Stealth] Hotkey Ctrl+Shift+S triggered - snapping screen without moving mouse cursor...');
-      mainWindow.webContents.executeJavaScript('if (window.PlanckCodeSnapper) window.PlanckCodeSnapper.snap();');
+      contentView.webContents.executeJavaScript('if (window.PlanckCodeSnapper) window.PlanckCodeSnapper.snap();').catch(() => {});
     }
   });
 
@@ -331,13 +554,13 @@ function createStealthWindow() {
       isClickThrough = !isClickThrough;
       mainWindow.setIgnoreMouseEvents(isClickThrough, { forward: true });
       console.log(`[Stealth] Click-through mode: ${isClickThrough ? 'ENABLED (Clicks pass through)' : 'DISABLED (Interactive)'}`);
-      mainWindow.webContents.executeJavaScript(`
-        if (typeof window.showStealthToast === 'function') {
-          window.showStealthToast('${isClickThrough ? '🛡️ Click-Through Mode ON (Clicks pass through to IDE)' : '🖱️ Interactive Mode ON'}');
-        } else {
-          console.log('[Stealth HUD] Click-through: ${isClickThrough}');
-        }
-      `);
+      if (contentView && !contentView.webContents.isDestroyed()) {
+        contentView.webContents.executeJavaScript(`
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast('${isClickThrough ? '🛡️ Click-Through Mode ON (Clicks pass through to IDE)' : '🖱️ Interactive Mode ON'}');
+          }
+        `).catch(() => {});
+      }
     }
   });
 
@@ -347,12 +570,14 @@ function createStealthWindow() {
       currentStealthOpacity = Math.min(1.0, Math.round(((currentStealthOpacity * 100) + 5) / 5) * 5 / 100);
       mainWindow.setOpacity(currentStealthOpacity);
       console.log(`[Stealth] Opacity increased to: ${Math.round(currentStealthOpacity * 100)}%`);
-      mainWindow.webContents.executeJavaScript(`
-        if (typeof window._syncStealthOpacitySlider === 'function') window._syncStealthOpacitySlider(${currentStealthOpacity});
-        if (typeof window.showStealthToast === 'function') {
-          window.showStealthToast('👁️ Overlay Opacity: ${Math.round(currentStealthOpacity * 100)}%');
-        }
-      `);
+      if (contentView && !contentView.webContents.isDestroyed()) {
+        contentView.webContents.executeJavaScript(`
+          if (typeof window._syncStealthOpacitySlider === 'function') window._syncStealthOpacitySlider(${currentStealthOpacity});
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast('👁️ Overlay Opacity: ${Math.round(currentStealthOpacity * 100)}%');
+          }
+        `).catch(() => {});
+      }
     }
   });
 
@@ -361,77 +586,39 @@ function createStealthWindow() {
       currentStealthOpacity = Math.max(0.60, Math.round(((currentStealthOpacity * 100) - 5) / 5) * 5 / 100);
       mainWindow.setOpacity(currentStealthOpacity);
       console.log(`[Stealth] Opacity decreased to: ${Math.round(currentStealthOpacity * 100)}%`);
-      mainWindow.webContents.executeJavaScript(`
-        if (typeof window._syncStealthOpacitySlider === 'function') window._syncStealthOpacitySlider(${currentStealthOpacity});
-        if (typeof window.showStealthToast === 'function') {
-          window.showStealthToast('👁️ Overlay Opacity: ${Math.round(currentStealthOpacity * 100)}%');
-        }
-      `);
+      if (contentView && !contentView.webContents.isDestroyed()) {
+        contentView.webContents.executeJavaScript(`
+          if (typeof window._syncStealthOpacitySlider === 'function') window._syncStealthOpacitySlider(${currentStealthOpacity});
+          if (typeof window.showStealthToast === 'function') {
+            window.showStealthToast('👁️ Overlay Opacity: ${Math.round(currentStealthOpacity * 100)}%');
+          }
+        `).catch(() => {});
+      }
     }
   });
 
-  // Open external links (e.g. Google sign-in, which Google blocks inside embedded webviews) in the system browser
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+  // Open external links (e.g. Google sign-in) in the system browser
+  contentView.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
     return { action: 'deny' };
   });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    contentView = null;
   });
 }
 
 app.whenReady().then(() => {
-  // Check for packaged desktop app updates in the background (no-op in dev)
-  if (app.isPackaged) {
-    try {
-      const { autoUpdater } = require('electron-updater');
-      autoUpdater.autoDownload = true;
-      autoUpdater.autoInstallOnAppQuit = true;
-      const showUpdateBanner = (text, showRestart) => {
-        if (!mainWindow || mainWindow.isDestroyed()) return;
-        const js = `(() => {
-          let b = document.getElementById('planck-autoupdate-banner');
-          if (!b) {
-            b = document.createElement('div');
-            b.id = 'planck-autoupdate-banner';
-            b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#1e1b4b;color:#e0e7ff;border:1px solid #4f46e5;border-radius:8px;padding:6px 12px;font:600 11px/1.3 system-ui,sans-serif;display:flex;align-items:center;gap:8px;box-shadow:0 4px 16px rgba(0,0,0,0.45);';
-            document.body.appendChild(b);
-          }
-          b.innerHTML = '';
-          const span = document.createElement('span');
-          span.textContent = ${JSON.stringify(text)};
-          b.appendChild(span);
-          if (${Boolean(showRestart)}) {
-            const btn = document.createElement('button');
-            btn.textContent = 'Restart & Update';
-            btn.style.cssText = 'background:#4f46e5;color:#fff;border:none;border-radius:5px;padding:3px 8px;font:600 11px system-ui,sans-serif;cursor:pointer;';
-            btn.onclick = () => { document.title = '__INSTALL_UPDATE__'; };
-            b.appendChild(btn);
-          }
-        })();`;
-        mainWindow.webContents.executeJavaScript(js).catch(() => {});
-      };
-      autoUpdater.on('update-available', (info) => {
-        showUpdateBanner(`Downloading update v${info?.version || ''}...`, false);
-      });
-      autoUpdater.on('update-downloaded', (info) => {
-        showUpdateBanner(`Update v${info?.version || ''} ready`, true);
-      });
-      autoUpdater.checkForUpdatesAndNotify().catch(() => {});
-    } catch (_) {}
-  }
-
   // Flush persist:planck-stealth cookies to disk before quit so sessions survive window close
   app.on('before-quit', () => {
     try {
-      const { session } = require('electron');
       session.fromPartition('persist:planck-stealth').cookies.flushStore().catch(() => {});
     } catch (_) {}
   });
 
   // Force ALL webContents popups, window.open calls, and auth navigations across the entire app to open in the user's default system browser (Chrome)
-  app.on('web-contents-created', (event, contents) => {
+  app.on('web-contents-created', (_event, contents) => {
     contents.setWindowOpenHandler(({ url }) => {
       if (url.includes('/api/auth/google') || url.includes('/api/auth/desktop') || url.includes('auth/v1/authorize') || /^https?:\/\//i.test(url)) {
         shell.openExternal(url).catch(() => {});
@@ -453,19 +640,19 @@ app.whenReady().then(() => {
   stealthSession.clearCache().catch(() => {});
 
   const setupSession = (sess) => {
-    sess.setPermissionRequestHandler((webContents, permission, callback) => callback(true));
+    sess.setPermissionRequestHandler((_webContents, _permission, callback) => callback(true));
     sess.setPermissionCheckHandler(() => true);
     sess.setDevicePermissionHandler(() => true);
 
     // Enable 1-click audio capture inside Electron (captures loopback audio from speakers/headphones)
-    sess.setDisplayMediaRequestHandler(async (request, callback) => {
+    sess.setDisplayMediaRequestHandler(async (_request, callback) => {
       try {
         // ONLY query physical displays ('screen'). Exclude 'window' so the stealth app never captures itself!
         // thumbnailSize: {width:0, height:0} bypasses GDI thumbnail generation for instant <5ms acquisition
         const sources = await desktopCapturer.getSources({
           types: ['screen'],
           thumbnailSize: { width: 0, height: 0 },
-          fetchWindowIcons: false
+          fetchWindowIcons: false,
         });
         if (sources && sources.length > 0) {
           callback({ video: sources[0], audio: 'loopback' });
@@ -484,6 +671,14 @@ app.whenReady().then(() => {
   setupSession(stealthSession);
 
   createStealthWindow();
+
+  // Check GitHub Releases for newer desktop builds in packaged mode (or when PLANCK_CHECK_UPDATES=1)
+  if (app.isPackaged || process.env.PLANCK_CHECK_UPDATES === '1') {
+    setTimeout(() => {
+      checkForPlanckUpdates();
+    }, 2500);
+  }
+
   // Pre-warm OS input synthesizer daemon so the first remote control event executes immediately
   try {
     const inputSynth = (process.platform === 'darwin')
