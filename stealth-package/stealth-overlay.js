@@ -65,14 +65,18 @@ function setOverlayCompact(compact) {
   if (compact) {
     savedExpandedBounds = mainWindow.getBounds();
     isCompactMode = true;
+    mainWindow.setMinimizable(false);
+    mainWindow.setMaximizable(true);
     animateWindowBounds(mainWindow, {
       x: savedExpandedBounds.x,
       y: savedExpandedBounds.y,
-      width: 280,
-      height: 56,
+      width: savedExpandedBounds.width,
+      height: 40,
     });
   } else {
     isCompactMode = false;
+    mainWindow.setMinimizable(true);
+    mainWindow.setMaximizable(false);
     const current = mainWindow.getBounds();
     const primaryDisplay = screen.getPrimaryDisplay();
     const { width, height } = primaryDisplay.workAreaSize;
@@ -114,12 +118,25 @@ function createStealthWindow() {
     hasShadow: true,
     resizable: true,
     minimizable: true,
-    maximizable: true,
+    maximizable: false,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.js'),
       partition: 'persist:planck-stealth',
+    }
+  });
+
+  mainWindow.on('minimize', (event) => {
+    event.preventDefault();
+    setOverlayCompact(true);
+  });
+
+  mainWindow.on('maximize', (event) => {
+    event.preventDefault();
+    if (isCompactMode) {
+      mainWindow.unmaximize();
+      setOverlayCompact(false);
     }
   });
 
@@ -242,6 +259,19 @@ function createStealthWindow() {
     }
   });
 
+  mainWindow.on('minimize', (event) => {
+    event.preventDefault();
+    setOverlayCompact(true);
+  });
+
+  mainWindow.on('maximize', (event) => {
+    event.preventDefault();
+    if (isCompactMode) {
+      mainWindow.unmaximize();
+      setOverlayCompact(false);
+    }
+  });
+
   // Global Panic Shortcut: Ctrl+Shift+H to immediately hide or unhide overlay
   globalShortcut.register('CommandOrControl+Shift+H', () => {
     if (mainWindow.isVisible()) {
@@ -251,6 +281,19 @@ function createStealthWindow() {
       mainWindow.show();
       mainWindow.setSkipTaskbar(true);
       console.log('[Stealth] Overlay restored');
+    }
+  });
+
+  mainWindow.on('minimize', (event) => {
+    event.preventDefault();
+    setOverlayCompact(true);
+  });
+
+  mainWindow.on('maximize', (event) => {
+    event.preventDefault();
+    if (isCompactMode) {
+      mainWindow.unmaximize();
+      setOverlayCompact(false);
     }
   });
 
@@ -266,6 +309,19 @@ function createStealthWindow() {
     }
   });
 
+  mainWindow.on('minimize', (event) => {
+    event.preventDefault();
+    setOverlayCompact(true);
+  });
+
+  mainWindow.on('maximize', (event) => {
+    event.preventDefault();
+    if (isCompactMode) {
+      mainWindow.unmaximize();
+      setOverlayCompact(false);
+    }
+  });
+
   // Global Quick Quit: Ctrl+Shift+Q to exit completely
   globalShortcut.register('CommandOrControl+Shift+Q', () => {
     console.log('[Stealth] Quitting overlay...');
@@ -277,6 +333,19 @@ function createStealthWindow() {
     if (mainWindow && !mainWindow.isDestroyed()) {
       console.log('[Stealth] Hotkey Ctrl+Shift+S triggered - snapping screen without moving mouse cursor...');
       mainWindow.webContents.executeJavaScript('if (window.PlanckCodeSnapper) window.PlanckCodeSnapper.snap();');
+    }
+  });
+
+  mainWindow.on('minimize', (event) => {
+    event.preventDefault();
+    setOverlayCompact(true);
+  });
+
+  mainWindow.on('maximize', (event) => {
+    event.preventDefault();
+    if (isCompactMode) {
+      mainWindow.unmaximize();
+      setOverlayCompact(false);
     }
   });
 
@@ -297,6 +366,19 @@ function createStealthWindow() {
     }
   });
 
+  mainWindow.on('minimize', (event) => {
+    event.preventDefault();
+    setOverlayCompact(true);
+  });
+
+  mainWindow.on('maximize', (event) => {
+    event.preventDefault();
+    if (isCompactMode) {
+      mainWindow.unmaximize();
+      setOverlayCompact(false);
+    }
+  });
+
   // Dynamic Opacity Cycle Hotkeys: Ctrl+Shift+Up (Brighter +5%) / Ctrl+Shift+Down (More Transparent -5%, min 60%)
   globalShortcut.register('CommandOrControl+Shift+Up', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -312,6 +394,19 @@ function createStealthWindow() {
     }
   });
 
+  mainWindow.on('minimize', (event) => {
+    event.preventDefault();
+    setOverlayCompact(true);
+  });
+
+  mainWindow.on('maximize', (event) => {
+    event.preventDefault();
+    if (isCompactMode) {
+      mainWindow.unmaximize();
+      setOverlayCompact(false);
+    }
+  });
+
   globalShortcut.register('CommandOrControl+Shift+Down', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       currentStealthOpacity = Math.max(0.60, Math.round(((currentStealthOpacity * 100) - 5) / 5) * 5 / 100);
@@ -323,6 +418,19 @@ function createStealthWindow() {
           window.showStealthToast('👁️ Overlay Opacity: ${Math.round(currentStealthOpacity * 100)}%');
         }
       `);
+    }
+  });
+
+  mainWindow.on('minimize', (event) => {
+    event.preventDefault();
+    setOverlayCompact(true);
+  });
+
+  mainWindow.on('maximize', (event) => {
+    event.preventDefault();
+    if (isCompactMode) {
+      mainWindow.unmaximize();
+      setOverlayCompact(false);
     }
   });
 
