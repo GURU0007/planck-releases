@@ -221,8 +221,8 @@ function createStealthWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
   const { width, height } = primaryDisplay.workAreaSize;
 
-  const winWidth = Math.min(510, Math.floor(width * 0.37));
-  const winHeight = Math.min(552, Math.floor(height * 0.62));
+  const winWidth = Math.min(440, Math.floor(width * 0.37));
+  const winHeight = Math.round(Math.min(height || 720, 680) * 0.8625);
   const initialBounds = {
     x: Math.floor((width - winWidth) / 2),
     y: 0,
@@ -361,12 +361,32 @@ function createStealthWindow() {
   ipcMain.removeAllListeners('overlay-toggle-compact');
   ipcMain.removeAllListeners('overlay-close');
   ipcMain.removeAllListeners('overlay-install-update');
+  ipcMain.removeAllListeners('overlay-resize-to');
+  ipcMain.removeAllListeners('overlay-move-to');
 
   ipcMain.on('overlay-minimize', () => collapseToBar());
   ipcMain.on('overlay-maximize', () => restoreFromBar());
   ipcMain.on('overlay-toggle-compact', () => (isCollapsedToBar ? restoreFromBar() : collapseToBar()));
   ipcMain.on('overlay-close', () => app.quit());
   ipcMain.on('overlay-install-update', () => installDownloadedUpdate());
+  ipcMain.on('overlay-resize-to', (_e, size) => {
+    if (!mainWindow || mainWindow.isDestroyed() || isCollapsedToBar || !size) return;
+    const w = Math.max(360, Math.round(Number(size.width) || 440));
+    const h = Math.max(480, Math.round(Number(size.height) || 552));
+    const cur = mainWindow.getBounds();
+    const next = { x: cur.x, y: cur.y, width: w, height: h };
+    mainWindow.setBounds(next);
+    savedExpandedBounds = mainWindow.getBounds();
+    syncContentViewBounds();
+  });
+  ipcMain.on('overlay-move-to', (_e, pos) => {
+    if (!mainWindow || mainWindow.isDestroyed() || !pos) return;
+    const cur = mainWindow.getBounds();
+    const x = Math.max(0, Math.round(Number(pos.x) || 0));
+    const y = Math.max(0, Math.round(Number(pos.y) || 0));
+    mainWindow.setBounds({ x, y, width: cur.width, height: cur.height });
+    if (!isCollapsedToBar) savedExpandedBounds = mainWindow.getBounds();
+  });
 
   // Dynamic Window Opacity Controller & Proctor Title Camouflage
   let currentStealthOpacity = 0.8;
@@ -413,6 +433,10 @@ function createStealthWindow() {
       window._electronSetWindowOpacity = function(val) {
         document.title = "__OPACITY__:" + val;
       };
+      if (window.planckElectron) {
+        window.resizeTo = function(w, h) { window.planckElectron.resizeTo(w, h); };
+        window.moveTo = function(x, y) { window.planckElectron.moveTo(x, y); };
+      }
       // Hard-block native OS dialogs (alert/confirm/prompt) that bypass WDA_EXCLUDEFROMCAPTURE
       window.alert = function(msg) {
         if (typeof window.showStealthToast === 'function') window.showStealthToast(String(msg || ''), 'warn', 4000);

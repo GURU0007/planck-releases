@@ -9,4 +9,6 @@ contextBridge.exposeInMainWorld('planckElectron', {
   minimizeOverlay: () => ipcRenderer.send('overlay-minimize'),
   maximizeOverlay: () => ipcRenderer.send('overlay-maximize'),
   toggleCompactOverlay: () => ipcRenderer.send('overlay-toggle-compact'),
+  resizeTo: (width, height) => ipcRenderer.send('overlay-resize-to', { width, height }),
+  moveTo: (x, y) => ipcRenderer.send('overlay-move-to', { x, y }),
 });
