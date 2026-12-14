@@ -234,7 +234,7 @@ function createStealthWindow() {
     ...initialBounds,
     alwaysOnTop: true,
     transparent: false,
-    opacity: 0.90,
+    opacity: 0.85,
     frame: false,
     autoHideMenuBar: true,
     title: 'Planck',
@@ -395,7 +395,7 @@ function createStealthWindow() {
   });
 
   // Dynamic Window Opacity Controller & Proctor Title Camouflage
-  let currentStealthOpacity = 0.8;
+  let currentStealthOpacity = 0.85;
   contentView.webContents.on('page-title-updated', (event, title) => {
     event.preventDefault();
     if (title && title.startsWith('__OPACITY__:')) {
@@ -470,7 +470,7 @@ function createStealthWindow() {
   // Explicitly enforce taskbar invisibility & default see-through opacity on Windows
   mainWindow.once('ready-to-show', () => {
     mainWindow.setSkipTaskbar(true);
-    mainWindow.setOpacity(0.75);
+    mainWindow.setOpacity(0.85);
     mainWindow.setMinimumSize(360, 480);
     mainWindow.show();
     savedExpandedBounds = mainWindow.getBounds();
