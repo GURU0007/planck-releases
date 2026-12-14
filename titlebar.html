@@ -92,12 +92,14 @@
       color: #ffffff;
     }
     svg {
-      width: 10px;
-      height: 10px;
+      width: 14px;
+      height: 14px;
       stroke: currentColor;
       fill: none;
-      stroke-width: 1.25;
-      shape-rendering: crispEdges;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      shape-rendering: geometricPrecision;
     }
   </style>
 </head>
@@ -110,20 +112,25 @@
     </div>
     <div class="controls">
       <button id="refreshBtn" class="btn" type="button" title="Refresh" aria-label="Refresh">
-        <svg viewBox="0 0 10 10" style="shape-rendering: auto;">
-          <path d="M8.5 5a3.5 3.5 0 1 1-1.02-2.47M8.5 1.5v2.2H6.3" fill="none" />
+        <svg viewBox="0 0 16 16">
+          <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.88L13.5 5.5" />
+          <path d="M13.5 2.5v3h-3" />
         </svg>
       </button>
       <button id="minBtn" class="btn" type="button" title="Minimize to bar" aria-label="Minimize">
-        <svg viewBox="0 0 10 10"><line x1="0" y1="5" x2="10" y2="5" /></svg>
+        <svg viewBox="0 0 16 16">
+          <line x1="3" y1="8" x2="13" y2="8" />
+        </svg>
       </button>
       <button id="maxBtn" class="btn" type="button" title="Restore original size" aria-label="Maximize" disabled>
-        <svg viewBox="0 0 10 10"><rect x="0.75" y="0.75" width="8.5" height="8.5" /></svg>
+        <svg viewBox="0 0 16 16">
+          <rect x="3" y="3" width="10" height="10" rx="1.5" />
+        </svg>
       </button>
       <button id="closeBtn" class="btn btn-close" type="button" title="Close" aria-label="Close">
-        <svg viewBox="0 0 10 10" style="shape-rendering: auto;">
-          <line x1="1" y1="1" x2="9" y2="9" />
-          <line x1="9" y1="1" x2="1" y2="9" />
+        <svg viewBox="0 0 16 16">
+          <line x1="3.5" y1="3.5" x2="12.5" y2="12.5" />
+          <line x1="12.5" y1="3.5" x2="3.5" y2="12.5" />
         </svg>
       </button>
     </div>
