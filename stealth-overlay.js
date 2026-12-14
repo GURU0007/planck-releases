@@ -75,7 +75,7 @@ function renderUpdateUI() {
     if (!b) {
       b = document.createElement('div');
       b.id = 'planck-autoupdate-banner';
-      b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#1e1b4b;color:#e0e7ff;border:1px solid #4f46e5;border-radius:8px;padding:6px 12px;font:600 11px/1.3 system-ui,sans-serif;display:flex;align-items:center;gap:8px;box-shadow:0 4px 16px rgba(0,0,0,0.45);';
+      b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147483647;background:rgba(24,25,31,0.96);color:#f4f4f5;border:1px solid rgba(255,255,255,0.12);backdrop-filter:blur(16px);border-radius:9999px;padding:6px 12px;font:600 11px/1.3 system-ui,sans-serif;display:flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,0.48);';
       document.body.appendChild(b);
     }
     b.innerHTML = '';
@@ -85,7 +85,7 @@ function renderUpdateUI() {
     if (${showBtn}) {
       const btn = document.createElement('button');
       btn.textContent = ${JSON.stringify(btnLabel)};
-      btn.style.cssText = 'background:#4f46e5;color:#fff;border:none;border-radius:5px;padding:3px 8px;font:600 11px system-ui,sans-serif;cursor:pointer;';
+      btn.style.cssText = 'background:linear-gradient(135deg,#38bdf8,#0ea5e9);color:#082032;border:none;border-radius:9999px;padding:3px 10px;font:700 11px system-ui,sans-serif;cursor:pointer;';
       btn.onclick = () => { document.title = '__INSTALL_UPDATE__'; };
       b.appendChild(btn);
     }
