@@ -3,8 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const BALL_WINDOW_SIZE = 68;
-const LONG_PRESS_DRAG_MS = 220;
-const MOVE_CANCEL_PX = 8;
+const DRAG_THRESHOLD_PX = 5;
 
 const BALL_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -69,38 +68,25 @@ const BALL_HTML = `<!DOCTYPE html>
 </style>
 </head>
 <body>
-  <button id="orb" type="button" title="Click to restore • Hold to drag" aria-label="Restore Planck or hold to drag">
+  <button id="orb" type="button" title="Click to restore • Drag to move" aria-label="Restore Planck or drag to move">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4.5 13.5H11L10 22L19.5 10.5H13L13 2Z"/></svg>
     <span class="dot"></span>
   </button>
   <script>
     (() => {
-      const LONG_PRESS_MS = ${LONG_PRESS_DRAG_MS};
-      const MOVE_CANCEL_PX = ${MOVE_CANCEL_PX};
+      const DRAG_THRESHOLD_PX = ${DRAG_THRESHOLD_PX};
       const orb = document.getElementById('orb');
       let activePointerId = null;
       let downX = 0;
       let downY = 0;
       let isDragging = false;
-      let movedTooFar = false;
-      let pressTimer = null;
       let lastPointerActionAt = 0;
 
-      function clearPressTimer() {
-        if (pressTimer) {
-          clearTimeout(pressTimer);
-          pressTimer = null;
-        }
-      }
-
       function finishPointer(allowRestore) {
-        clearPressTimer();
         const wasDragging = isDragging;
-        const wasCancelled = movedTooFar;
         const ptrId = activePointerId;
         activePointerId = null;
         isDragging = false;
-        movedTooFar = false;
         lastPointerActionAt = Date.now();
         orb.classList.remove('is-dragging');
         if (ptrId !== null) {
@@ -116,36 +102,28 @@ const BALL_HTML = `<!DOCTYPE html>
           }
           return;
         }
-        if (allowRestore && !wasCancelled && window.planckElectron && typeof window.planckElectron.restoreStealthWindow === 'function') {
+        if (allowRestore && window.planckElectron && typeof window.planckElectron.restoreStealthWindow === 'function') {
           window.planckElectron.restoreStealthWindow();
         }
       }
 
       orb.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
-        clearPressTimer();
         activePointerId = e.pointerId;
         downX = e.screenX;
         downY = e.screenY;
         isDragging = false;
-        movedTooFar = false;
         try { orb.setPointerCapture(e.pointerId); } catch (_) {}
-        pressTimer = setTimeout(() => {
-          pressTimer = null;
-          if (activePointerId === null || movedTooFar) return;
+      });
+
+      orb.addEventListener('pointermove', (e) => {
+        if (activePointerId !== e.pointerId || isDragging) return;
+        if (Math.hypot(e.screenX - downX, e.screenY - downY) >= DRAG_THRESHOLD_PX) {
           isDragging = true;
           orb.classList.add('is-dragging');
           if (window.planckElectron && typeof window.planckElectron.startDragStealthBall === 'function') {
             window.planckElectron.startDragStealthBall();
           }
-        }, LONG_PRESS_MS);
-      });
-
-      orb.addEventListener('pointermove', (e) => {
-        if (activePointerId !== e.pointerId || isDragging || movedTooFar) return;
-        if (Math.hypot(e.screenX - downX, e.screenY - downY) >= MOVE_CANCEL_PX) {
-          movedTooFar = true;
-          clearPressTimer();
         }
       });
 
@@ -410,8 +388,7 @@ function createStealthBallController({
 
 module.exports = {
   BALL_WINDOW_SIZE,
-  LONG_PRESS_DRAG_MS,
-  MOVE_CANCEL_PX,
+  DRAG_THRESHOLD_PX,
   BALL_HTML,
   computeLeftMiddleBallBounds,
   clampBallPositionToWorkArea,
