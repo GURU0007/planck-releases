@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const https = require('https');
+const { createStealthBallController } = require('./stealth-ball');
 
 const TITLEBAR_HEIGHT = 36;
 const RELEASES_API_URL = 'https://api.github.com/repos/GURU0007/planck-releases/releases/latest';
@@ -222,10 +223,10 @@ function createStealthWindow() {
   const { width, height } = primaryDisplay.workAreaSize;
 
   const winWidth = Math.min(440, Math.floor(width * 0.37));
-  const winHeight = Math.round(Math.min(height || 720, 680) * 0.8625);
+  const winHeight = Math.round(Math.min(height || 720, 680) * 0.76);
   const initialBounds = {
     x: Math.floor((width - winWidth) / 2),
-    y: 0,
+    y: Math.min(Math.round(height * 0.10), Math.max(0, height - winHeight)),
     width: winWidth,
     height: winHeight,
   };
@@ -264,96 +265,81 @@ function createStealthWindow() {
   });
   mainWindow.contentView.addChildView(contentView);
 
-  function syncContentViewBounds() {
+  let lastSyncedWidth = -1;
+  let lastSyncedHeight = -1;
+
+  function syncContentViewBounds(force = false) {
     if (!mainWindow || mainWindow.isDestroyed() || !contentView || contentView.webContents.isDestroyed()) return;
     const [cw, ch] = mainWindow.getContentSize();
+    if (!force && cw === lastSyncedWidth && ch === lastSyncedHeight) return;
+    lastSyncedWidth = cw;
+    lastSyncedHeight = ch;
     const contentH = Math.max(0, ch - TITLEBAR_HEIGHT);
     contentView.setVisible(contentH > 2);
     contentView.setBounds({ x: 0, y: TITLEBAR_HEIGHT, width: cw, height: contentH });
   }
 
-  mainWindow.on('resize', syncContentViewBounds);
-  mainWindow.loadFile(path.join(__dirname, 'titlebar.html'));
-  syncContentViewBounds();
-
-  // Custom frameless bar minimize & restore (zero Windows DWM / taskbar / fullscreen interference)
-  let isCollapsedToBar = false;
+  // Minimize-to-left-middle floating ball & instant click-to-restore (zero taskbar trace)
+  let isMinimizedToBall = false;
   let savedExpandedBounds = { ...initialBounds };
-  let animTimer = null;
+
+  mainWindow.on('resize', () => {
+    syncContentViewBounds();
+    if (!isMinimizedToBall && mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+      const b = mainWindow.getBounds();
+      if (b.height > 100) savedExpandedBounds = b;
+    }
+  });
+  mainWindow.on('move', () => {
+    if (!isMinimizedToBall && mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+      const b = mainWindow.getBounds();
+      if (b.height > 100) savedExpandedBounds = b;
+    }
+  });
+  mainWindow.loadFile(path.join(__dirname, 'titlebar.html'));
+  syncContentViewBounds(true);
 
   function syncTitlebarState() {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('overlay-state', { collapsed: isCollapsedToBar });
+      mainWindow.webContents.send('overlay-state', { collapsed: isMinimizedToBall });
     }
   }
 
-  function animateBounds(from, to, durationMs, onDone) {
-    if (animTimer) {
-      clearInterval(animTimer);
-      animTimer = null;
+  function restoreFromBall() {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    isMinimizedToBall = false;
+    ballCtrl.hideBall();
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (savedExpandedBounds && savedExpandedBounds.width > 100 && savedExpandedBounds.height > 100) {
+      mainWindow.setBounds(savedExpandedBounds);
     }
-    const start = Date.now();
-    const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
-    animTimer = setInterval(() => {
-      if (!mainWindow || mainWindow.isDestroyed()) {
-        clearInterval(animTimer);
-        animTimer = null;
-        return;
-      }
-      const t = Math.min(1, (Date.now() - start) / durationMs);
-      const ease = easeOutCubic(t);
-      mainWindow.setBounds({
-        x: Math.round(from.x + (to.x - from.x) * ease),
-        y: Math.round(from.y + (to.y - from.y) * ease),
-        width: Math.round(from.width + (to.width - from.width) * ease),
-        height: Math.round(from.height + (to.height - from.height) * ease),
-      });
-      syncContentViewBounds();
-      if (t >= 1) {
-        clearInterval(animTimer);
-        animTimer = null;
-        if (onDone) onDone();
-      }
-    }, 16);
-  }
-
-  function collapseToBar() {
-    if (!mainWindow || mainWindow.isDestroyed() || isCollapsedToBar) return;
-    const current = mainWindow.getBounds();
-    if (current.height > 100) {
-      savedExpandedBounds = current;
-    }
-    isCollapsedToBar = true;
+    mainWindow.setMinimumSize(360, 400);
+    mainWindow.show();
+    syncContentViewBounds(true);
     syncTitlebarState();
-    mainWindow.setMinimumSize(320, TITLEBAR_HEIGHT);
-    mainWindow.setMaximumSize(0, 0);
-    const b = savedExpandedBounds || current;
-    animateBounds(current, { x: b.x, y: b.y, width: b.width, height: TITLEBAR_HEIGHT }, 180, () => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.setMaximumSize(4000, TITLEBAR_HEIGHT);
-        syncContentViewBounds();
-        mainWindow.setAlwaysOnTop(true, 'screen-saver');
-        mainWindow.setSkipTaskbar(true);
-      }
-    });
+    mainWindow.setAlwaysOnTop(true, 'screen-saver');
+    mainWindow.setSkipTaskbar(true);
+    mainWindow.focus();
   }
 
-  function restoreFromBar() {
-    if (!mainWindow || mainWindow.isDestroyed() || !isCollapsedToBar) return;
-    isCollapsedToBar = false;
-    syncTitlebarState();
+  const ballCtrl = createStealthBallController({
+    BrowserWindow,
+    ipcMain,
+    screen,
+    preloadPath: path.join(__dirname, 'preload.js'),
+    iconPath: path.join(__dirname, 'icon.ico'),
+    getMainBounds: () => savedExpandedBounds,
+    onRestore: restoreFromBall,
+  });
+
+  function minimizeToBall() {
+    if (!mainWindow || mainWindow.isDestroyed() || isMinimizedToBall) return;
     const current = mainWindow.getBounds();
-    const target = savedExpandedBounds ? { ...savedExpandedBounds, x: current.x, y: current.y } : initialBounds;
-    mainWindow.setMaximumSize(0, 0);
-    mainWindow.setMinimumSize(320, TITLEBAR_HEIGHT);
-    animateBounds(current, target, 180, () => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.setMinimumSize(360, 480);
-        syncContentViewBounds();
-        mainWindow.setAlwaysOnTop(true, 'screen-saver');
-        mainWindow.setSkipTaskbar(true);
-      }
-    });
+    if (current.height > 100) savedExpandedBounds = current;
+    isMinimizedToBall = true;
+    syncTitlebarState();
+    mainWindow.hide();
+    ballCtrl.showBall(savedExpandedBounds);
   }
 
   ipcMain.removeAllListeners('overlay-refresh');
@@ -370,15 +356,15 @@ function createStealthWindow() {
       contentView.webContents.reload();
     }
   });
-  ipcMain.on('overlay-minimize', () => collapseToBar());
-  ipcMain.on('overlay-maximize', () => restoreFromBar());
-  ipcMain.on('overlay-toggle-compact', () => (isCollapsedToBar ? restoreFromBar() : collapseToBar()));
+  ipcMain.on('overlay-minimize', () => minimizeToBall());
+  ipcMain.on('overlay-maximize', () => restoreFromBall());
+  ipcMain.on('overlay-toggle-compact', () => (isMinimizedToBall ? restoreFromBall() : minimizeToBall()));
   ipcMain.on('overlay-close', () => app.quit());
   ipcMain.on('overlay-install-update', () => installDownloadedUpdate());
   ipcMain.on('overlay-resize-to', (_e, size) => {
-    if (!mainWindow || mainWindow.isDestroyed() || isCollapsedToBar || !size) return;
+    if (!mainWindow || mainWindow.isDestroyed() || isMinimizedToBall || !size) return;
     const w = Math.max(360, Math.round(Number(size.width) || 440));
-    const h = Math.max(480, Math.round(Number(size.height) || 552));
+    const h = Math.max(400, Math.round(Number(size.height) || 517));
     const cur = mainWindow.getBounds();
     const next = { x: cur.x, y: cur.y, width: w, height: h };
     mainWindow.setBounds(next);
@@ -391,7 +377,7 @@ function createStealthWindow() {
     const x = Math.max(0, Math.round(Number(pos.x) || 0));
     const y = Math.max(0, Math.round(Number(pos.y) || 0));
     mainWindow.setBounds({ x, y, width: cur.width, height: cur.height });
-    if (!isCollapsedToBar) savedExpandedBounds = mainWindow.getBounds();
+    if (!isMinimizedToBall) savedExpandedBounds = mainWindow.getBounds();
   });
 
   // Dynamic Window Opacity Controller & Proctor Title Camouflage
@@ -471,7 +457,7 @@ function createStealthWindow() {
   mainWindow.once('ready-to-show', () => {
     mainWindow.setSkipTaskbar(true);
     mainWindow.setOpacity(0.85);
-    mainWindow.setMinimumSize(360, 480);
+    mainWindow.setMinimumSize(360, 400);
     mainWindow.show();
     savedExpandedBounds = mainWindow.getBounds();
     syncContentViewBounds();
@@ -536,28 +522,33 @@ function createStealthWindow() {
   // Global Panic Shortcut: Ctrl+Shift+H to immediately hide or unhide overlay
   globalShortcut.register('CommandOrControl+Shift+H', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    if (mainWindow.isVisible()) {
+    if (mainWindow.isVisible() || ballCtrl.isBallVisible()) {
+      ballCtrl.hideBall();
       mainWindow.hide();
       console.log('[Stealth] Overlay hidden');
+    } else if (isMinimizedToBall) {
+      ballCtrl.showBall(savedExpandedBounds);
+      console.log('[Stealth] Floating ball restored');
     } else {
       mainWindow.show();
+      mainWindow.setAlwaysOnTop(true, 'screen-saver');
       mainWindow.setSkipTaskbar(true);
       console.log('[Stealth] Overlay restored');
     }
   });
 
-  // Global Smooth Minimize / Maximize Toggle: Ctrl+Shift+M
+  // Global Smooth Minimize / Restore Ball Toggle: Ctrl+Shift+M
   globalShortcut.register('CommandOrControl+Shift+M', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    if (isCollapsedToBar) {
-      restoreFromBar();
+    if (isMinimizedToBall) {
+      restoreFromBall();
     } else {
-      collapseToBar();
+      minimizeToBall();
     }
     if (contentView && !contentView.webContents.isDestroyed()) {
       contentView.webContents.executeJavaScript(`
         if (typeof window.showStealthToast === 'function') {
-          window.showStealthToast('${isCollapsedToBar ? '🔽 Overlay Minimized' : '🔼 Overlay Maximized'}');
+          window.showStealthToast('${isMinimizedToBall ? '🔵 Minimized to Floating Ball' : '🔼 Overlay Restored'}');
         }
       `).catch(() => {});
     }
@@ -634,6 +625,7 @@ function createStealthWindow() {
   });
 
   mainWindow.on('closed', () => {
+    ballCtrl.destroyBall();
     mainWindow = null;
     contentView = null;
   });
