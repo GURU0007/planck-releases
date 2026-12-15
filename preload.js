@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('planckElectron', {
   minimizeOverlay: () => ipcRenderer.send('overlay-minimize'),
   maximizeOverlay: () => ipcRenderer.send('overlay-maximize'),
   restoreStealthWindow: () => ipcRenderer.send('restore-stealth-window'),
+  startDragStealthBall: () => ipcRenderer.send('stealth-ball-drag-start'),
+  endDragStealthBall: () => ipcRenderer.send('stealth-ball-drag-end'),
   toggleCompactOverlay: () => ipcRenderer.send('overlay-toggle-compact'),
   resizeTo: (width, height) => ipcRenderer.send('overlay-resize-to', { width, height }),
   moveTo: (x, y) => ipcRenderer.send('overlay-move-to', { x, y }),

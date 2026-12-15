@@ -328,6 +328,7 @@ function createStealthWindow() {
     screen,
     preloadPath: path.join(__dirname, 'preload.js'),
     iconPath: path.join(__dirname, 'icon.ico'),
+    stateFilePath: path.join(app.getPath('userData'), 'ball-position.json'),
     getMainBounds: () => savedExpandedBounds,
     onRestore: restoreFromBall,
   });
