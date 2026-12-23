@@ -14,4 +14,5 @@ contextBridge.exposeInMainWorld('planckElectron', {
   toggleCompactOverlay: () => ipcRenderer.send('overlay-toggle-compact'),
   resizeTo: (width, height) => ipcRenderer.send('overlay-resize-to', { width, height }),
   moveTo: (x, y) => ipcRenderer.send('overlay-move-to', { x, y }),
+  ocrImages: (images) => ipcRenderer.invoke('planck-native-ocr', images),
 });

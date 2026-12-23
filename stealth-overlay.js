@@ -9,9 +9,14 @@ const path = require('path');
 const http = require('http');
 const https = require('https');
 const { createStealthBallController } = require('./stealth-ball');
+const { recognizeImages: recognizeNativeImages } = require('./native_os_ocr');
 
 const TITLEBAR_HEIGHT = 36;
 const RELEASES_API_URL = 'https://api.github.com/repos/GURU0007/planck-releases/releases/latest';
+
+ipcMain.handle('planck-native-ocr', async (_event, images) => {
+  return recognizeNativeImages(images);
+});
 
 ipcMain.on('open-external', (_event, url) => {
   if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
