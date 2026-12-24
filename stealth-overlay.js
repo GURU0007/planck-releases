@@ -32,6 +32,8 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 let mainWindow = null;
 let contentView = null;
 let updateBannerState = null; // { text, ready, fallback, releaseUrl, installerPath }
+let restoreStealthWindowOnSecondInstance = null;
+let isFlushingCookiesOnQuit = false;
 
 function compareSemver(a, b) {
   const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -326,6 +328,19 @@ function createStealthWindow() {
     mainWindow.setSkipTaskbar(true);
     mainWindow.focus();
   }
+
+  restoreStealthWindowOnSecondInstance = () => {
+    if (isMinimizedToBall) {
+      restoreFromBall();
+      return;
+    }
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.setAlwaysOnTop(true, 'screen-saver');
+    mainWindow.setSkipTaskbar(true);
+    mainWindow.focus();
+  };
 
   const ballCtrl = createStealthBallController({
     BrowserWindow,
@@ -631,41 +646,79 @@ function createStealthWindow() {
   });
 
   mainWindow.on('closed', () => {
+    restoreStealthWindowOnSecondInstance = null;
     ballCtrl.destroyBall();
     mainWindow = null;
     contentView = null;
   });
 }
 
-app.whenReady().then(() => {
-  // Flush persist:planck-stealth cookies to disk before quit so sessions survive window close
-  app.on('before-quit', () => {
-    try {
-      session.fromPartition('persist:planck-stealth').cookies.flushStore().catch(() => {});
-    } catch (_) {}
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (typeof restoreStealthWindowOnSecondInstance === 'function') {
+      restoreStealthWindowOnSecondInstance();
+    }
   });
 
-  // Force ALL webContents popups, window.open calls, and auth navigations across the entire app to open in the user's default system browser (Chrome)
-  app.on('web-contents-created', (_event, contents) => {
-    contents.setWindowOpenHandler(({ url }) => {
-      if (url.includes('/api/auth/google') || url.includes('/api/auth/desktop') || url.includes('auth/v1/authorize') || /^https?:\/\//i.test(url)) {
-        shell.openExternal(url).catch(() => {});
-      }
-      return { action: 'deny' };
+  app.whenReady().then(() => {
+    // Flush persist:planck-stealth cookies to disk before quit so sessions survive window close
+    app.on('before-quit', (event) => {
+      if (isFlushingCookiesOnQuit) return;
+      isFlushingCookiesOnQuit = true;
+      event.preventDefault();
+      let flushPromise = Promise.resolve();
+      try {
+        flushPromise = session.fromPartition('persist:planck-stealth').cookies.flushStore().catch(() => {});
+      } catch (_) {}
+      Promise.race([
+        flushPromise,
+        new Promise((resolve) => setTimeout(resolve, 1000))
+      ]).finally(() => {
+        app.quit();
+      });
     });
-    contents.on('will-navigate', (event, url) => {
-      if (url.includes('/api/auth/google') || url.includes('/api/auth/desktop') || url.includes('auth/v1/authorize')) {
-        event.preventDefault();
-        shell.openExternal(url).catch(() => {});
-      }
+
+    // Force ALL webContents popups, window.open calls, and auth navigations across the entire app to open in the user's default system browser (Chrome)
+    app.on('web-contents-created', (_event, contents) => {
+      contents.setWindowOpenHandler(({ url }) => {
+        if (url.includes('/api/auth/google') || url.includes('/api/auth/desktop') || url.includes('auth/v1/authorize') || /^https?:\/\//i.test(url)) {
+          shell.openExternal(url).catch(() => {});
+        }
+        return { action: 'deny' };
+      });
+      contents.on('will-navigate', (event, url) => {
+        if (url.includes('/api/auth/google') || url.includes('/api/auth/desktop') || url.includes('auth/v1/authorize')) {
+          event.preventDefault();
+          shell.openExternal(url).catch(() => {});
+        }
+      });
     });
-  });
 
-  const stealthSession = session.fromPartition('persist:planck-stealth');
+    const stealthSession = session.fromPartition('persist:planck-stealth');
 
-  // Purge any legacy service workers and stale offline cache traps that cause net::ERR_CACHE_MISS
-  stealthSession.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] }).catch(() => {});
-  stealthSession.clearCache().catch(() => {});
+    // Immediately flush auth cookies after login/refresh responses so OAuth sessions survive crashes or restarts
+    stealthSession.webRequest.onCompleted(
+      {
+        urls: [
+          'https://*/api/auth/*',
+          'https://*/auth/*',
+          'http://localhost:*/api/auth/*',
+          'http://localhost:*/auth/*',
+          'http://127.0.0.1:*/api/auth/*',
+          'http://127.0.0.1:*/auth/*'
+        ]
+      },
+      () => {
+        stealthSession.cookies.flushStore().catch(() => {});
+      }
+    );
+
+    // Purge any legacy service workers and stale offline cache traps that cause net::ERR_CACHE_MISS
+    stealthSession.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] }).catch(() => {});
+    stealthSession.clearCache().catch(() => {});
 
   const setupSession = (sess) => {
     sess.setPermissionRequestHandler((_webContents, _permission, callback) => callback(true));
@@ -725,7 +778,8 @@ app.whenReady().then(() => {
   console.log('   - Zoom, Google Meet & Teams see through this window');
   console.log('   - Toggle visibility anytime with: Ctrl+Shift+H');
   console.log('====================================================');
-});
+  });
+}
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
