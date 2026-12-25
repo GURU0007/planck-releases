@@ -31,9 +31,24 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 let mainWindow = null;
 let contentView = null;
-let updateBannerState = null; // { text, ready, fallback, releaseUrl, installerPath }
+let updateBannerState = null; // { text, ready, fallback, installing, releaseUrl, installerPath }
+let isInstallingUpdate = false;
+let fallbackOpenCooldownUntil = 0;
 let restoreStealthWindowOnSecondInstance = null;
 let isFlushingCookiesOnQuit = false;
+
+async function flushStealthCookiesBeforeQuit() {
+  if (isFlushingCookiesOnQuit) return;
+  isFlushingCookiesOnQuit = true;
+  let flushPromise = Promise.resolve();
+  try {
+    flushPromise = session.fromPartition('persist:planck-stealth').cookies.flushStore().catch(() => {});
+  } catch (_) {}
+  await Promise.race([
+    flushPromise,
+    new Promise((resolve) => setTimeout(resolve, 1000)),
+  ]);
+}
 
 function compareSemver(a, b) {
   const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -70,58 +85,86 @@ function renderUpdateUI() {
       text: updateBannerState.text,
       ready: Boolean(updateBannerState.ready),
       fallback: Boolean(updateBannerState.fallback),
+      installing: Boolean(updateBannerState.installing),
     } : null);
   }
-
-  if (!contentView || contentView.webContents.isDestroyed() || !updateBannerState) return;
-  const { text, ready, fallback } = updateBannerState;
-  const showBtn = Boolean(ready || fallback);
-  const btnLabel = ready ? 'Restart & Update' : 'Download Update';
-  const js = `(() => {
-    if (!document.body) return;
-    let b = document.getElementById('planck-autoupdate-banner');
-    if (!b) {
-      b = document.createElement('div');
-      b.id = 'planck-autoupdate-banner';
-      b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147483647;background:rgba(24,25,31,0.96);color:#f4f4f5;border:1px solid rgba(255,255,255,0.12);backdrop-filter:blur(16px);border-radius:9999px;padding:6px 12px;font:600 11px/1.3 system-ui,sans-serif;display:flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,0.48);';
-      document.body.appendChild(b);
-    }
-    b.innerHTML = '';
-    const span = document.createElement('span');
-    span.textContent = ${JSON.stringify(text)};
-    b.appendChild(span);
-    if (${showBtn}) {
-      const btn = document.createElement('button');
-      btn.textContent = ${JSON.stringify(btnLabel)};
-      btn.style.cssText = 'background:linear-gradient(135deg,#38bdf8,#0ea5e9);color:#082032;border:none;border-radius:9999px;padding:3px 10px;font:700 11px system-ui,sans-serif;cursor:pointer;';
-      btn.onclick = () => { document.title = '__INSTALL_UPDATE__'; };
-      b.appendChild(btn);
-    }
-  })();`;
-  contentView.webContents.executeJavaScript(js).catch(() => {});
 }
 
-function installDownloadedUpdate() {
-  if (!updateBannerState) return;
+async function installDownloadedUpdate() {
+  if (!updateBannerState || isInstallingUpdate) return;
+  const previousState = { ...updateBannerState };
+
   if (updateBannerState.ready && updateBannerState.installerPath && fs.existsSync(updateBannerState.installerPath)) {
+    isInstallingUpdate = true;
+    updateBannerState = {
+      ...updateBannerState,
+      installing: true,
+    };
+    renderUpdateUI();
+
     if (process.platform === 'win32') {
+      await flushStealthCookiesBeforeQuit();
       try {
         const child = spawn(updateBannerState.installerPath, ['/SILENT', '/CLOSEAPPLICATIONS'], {
           detached: true,
           stdio: 'ignore',
         });
-        child.unref();
-        app.quit();
+        let settled = false;
+        const finishAndQuit = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(safetyQuitTimer);
+          try { child.unref(); } catch (_) {}
+          app.quit();
+        };
+        const safetyQuitTimer = setTimeout(finishAndQuit, 5000);
+        child.once('spawn', finishAndQuit);
+        child.once('error', (err) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(safetyQuitTimer);
+          console.error('[Stealth Updater] Failed to launch Windows installer:', err);
+          isInstallingUpdate = false;
+          isFlushingCookiesOnQuit = false;
+          updateBannerState = { ...previousState, installing: false };
+          renderUpdateUI();
+          if (previousState.releaseUrl) {
+            shell.openExternal(previousState.releaseUrl).catch(() => {});
+          }
+        });
         return;
       } catch (err) {
         console.error('[Stealth Updater] Failed to launch Windows installer:', err);
+        isInstallingUpdate = false;
+        isFlushingCookiesOnQuit = false;
+        updateBannerState = { ...previousState, installing: false };
+        renderUpdateUI();
       }
     } else if (process.platform === 'darwin') {
-      shell.openPath(updateBannerState.installerPath).catch(() => {});
-      return;
+      try {
+        const openErr = await shell.openPath(updateBannerState.installerPath);
+        isInstallingUpdate = false;
+        updateBannerState = { ...previousState, installing: false };
+        renderUpdateUI();
+        if (!openErr) return;
+        console.error('[Stealth Updater] Failed to open macOS installer:', openErr);
+      } catch (err) {
+        console.error('[Stealth Updater] Failed to open macOS installer:', err);
+        isInstallingUpdate = false;
+        updateBannerState = { ...previousState, installing: false };
+        renderUpdateUI();
+      }
+    } else {
+      isInstallingUpdate = false;
+      updateBannerState = { ...previousState, installing: false };
+      renderUpdateUI();
     }
   }
+
   if (updateBannerState.releaseUrl) {
+    const now = Date.now();
+    if (now < fallbackOpenCooldownUntil) return;
+    fallbackOpenCooldownUntil = now + 2000;
     shell.openExternal(updateBannerState.releaseUrl).catch(() => {});
   }
 }
@@ -412,8 +455,6 @@ function createStealthWindow() {
         currentStealthOpacity = snapped;
         mainWindow.setOpacity(snapped);
       }
-    } else if (title === '__INSTALL_UPDATE__') {
-      installDownloadedUpdate();
     }
     if (title && title.startsWith('__OS_INPUT__:')) {
       try {
@@ -463,10 +504,6 @@ function createStealthWindow() {
         return null;
       };
     `).catch(() => {});
-  });
-
-  contentView.webContents.on('did-finish-load', () => {
-    if (updateBannerState) renderUpdateUI();
   });
 
   mainWindow.webContents.on('did-finish-load', () => {
@@ -667,16 +704,8 @@ if (!hasSingleInstanceLock) {
     // Flush persist:planck-stealth cookies to disk before quit so sessions survive window close
     app.on('before-quit', (event) => {
       if (isFlushingCookiesOnQuit) return;
-      isFlushingCookiesOnQuit = true;
       event.preventDefault();
-      let flushPromise = Promise.resolve();
-      try {
-        flushPromise = session.fromPartition('persist:planck-stealth').cookies.flushStore().catch(() => {});
-      } catch (_) {}
-      Promise.race([
-        flushPromise,
-        new Promise((resolve) => setTimeout(resolve, 1000))
-      ]).finally(() => {
+      flushStealthCookiesBeforeQuit().finally(() => {
         app.quit();
       });
     });

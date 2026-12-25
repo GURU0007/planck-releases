@@ -27,7 +27,9 @@
       align-items: center;
       gap: 8px;
       padding-left: 11px;
+      padding-right: 8px;
       min-width: 0;
+      flex: 1 1 auto;
     }
     .brand img {
       width: 16px;
@@ -41,24 +43,68 @@
       color: #e4e4e7;
       letter-spacing: 0.01em;
       white-space: nowrap;
+      flex-shrink: 0;
     }
     .update-pill {
       display: none;
       -webkit-app-region: no-drag;
-      margin-left: 6px;
-      padding: 2px 8px;
+      margin-left: 4px;
+      padding: 3px 9px;
       border-radius: 999px;
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.12);
       color: #7dd3fc;
       font-size: 10.5px;
       font-weight: 600;
-      cursor: pointer;
+      line-height: 1.2;
+      cursor: default;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      max-width: 100%;
+      gap: 6px;
+      transition: background-color 140ms ease, border-color 140ms ease, filter 140ms ease;
     }
     .update-pill.visible {
       display: inline-flex;
       align-items: center;
+    }
+    .update-pill.actionable {
+      border-color: rgba(56, 189, 248, 0.85);
+      background: linear-gradient(135deg, #38bdf8, #0ea5e9);
+      color: #082032;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .update-pill.actionable:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+    .update-pill.loading {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(56, 189, 248, 0.18);
+      color: #bae6fd;
+      cursor: wait;
+    }
+    .update-pill:disabled {
+      pointer-events: none;
+    }
+    .update-pill-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .update-spinner {
+      width: 11px;
+      height: 11px;
+      border: 1.8px solid rgba(186, 230, 253, 0.3);
+      border-top-color: #38bdf8;
+      border-radius: 50%;
+      flex-shrink: 0;
+      animation: planck-spin 0.75s linear infinite;
+    }
+    @keyframes planck-spin {
+      to { transform: rotate(360deg); }
     }
     .controls {
       display: flex;
@@ -143,11 +189,69 @@
     const closeBtn = document.getElementById('closeBtn');
     const updatePill = document.getElementById('updatePill');
 
+    let currentUpdateInfo = null;
+    let localInstallingLock = false;
+    let fallbackCooldownTimer = null;
+
+    function renderUpdatePill(info) {
+      if (!info || !info.text) {
+        localInstallingLock = false;
+        updatePill.classList.remove('visible', 'actionable', 'loading');
+        updatePill.disabled = true;
+        updatePill.removeAttribute('title');
+        updatePill.replaceChildren();
+        return;
+      }
+
+      const isInstalling = Boolean(info.installing || localInstallingLock);
+      const isActionable = !isInstalling && Boolean(info.ready || info.fallback);
+      const labelText = isInstalling
+        ? (info.ready ? 'Updating...' : 'Opening...')
+        : (info.ready ? 'Restart & Update' : (info.fallback ? 'Download Update' : info.text));
+
+      updatePill.classList.add('visible');
+      updatePill.classList.toggle('actionable', isActionable);
+      updatePill.classList.toggle('loading', isInstalling);
+      updatePill.disabled = !isActionable;
+      updatePill.setAttribute('aria-busy', isInstalling ? 'true' : 'false');
+      updatePill.title = isInstalling ? 'Launching installer...' : info.text;
+
+      updatePill.replaceChildren();
+      if (isInstalling) {
+        const spinner = document.createElement('span');
+        spinner.className = 'update-spinner';
+        spinner.setAttribute('aria-hidden', 'true');
+        updatePill.appendChild(spinner);
+      }
+      const label = document.createElement('span');
+      label.className = 'update-pill-label';
+      label.textContent = labelText;
+      updatePill.appendChild(label);
+    }
+
     refreshBtn.addEventListener('click', () => window.planckTitlebar.refresh());
     minBtn.addEventListener('click', () => window.planckTitlebar.minimize());
     maxBtn.addEventListener('click', () => window.planckTitlebar.maximize());
     closeBtn.addEventListener('click', () => window.planckTitlebar.close());
-    updatePill.addEventListener('click', () => window.planckTitlebar.triggerUpdate());
+    updatePill.addEventListener('click', () => {
+      if (updatePill.disabled || localInstallingLock || !currentUpdateInfo) return;
+      if (!currentUpdateInfo.ready && !currentUpdateInfo.fallback) return;
+
+      localInstallingLock = true;
+      renderUpdatePill({ ...currentUpdateInfo, installing: true });
+
+      if (!currentUpdateInfo.ready && currentUpdateInfo.fallback) {
+        clearTimeout(fallbackCooldownTimer);
+        fallbackCooldownTimer = setTimeout(() => {
+          localInstallingLock = false;
+          renderUpdatePill(currentUpdateInfo);
+        }, 1800);
+      }
+
+      setTimeout(() => {
+        window.planckTitlebar.triggerUpdate();
+      }, 30);
+    });
 
     window.planckTitlebar.onStateChange((state) => {
       const collapsed = Boolean(state && state.collapsed);
@@ -156,14 +260,11 @@
     });
 
     window.planckTitlebar.onUpdateStatus((info) => {
-      if (!info || !info.text) {
-        updatePill.classList.remove('visible');
-        updatePill.textContent = '';
-        return;
+      currentUpdateInfo = info || null;
+      if (!info || info.installing === false) {
+        localInstallingLock = false;
       }
-      updatePill.textContent = info.ready ? 'Restart & Update' : info.text;
-      updatePill.disabled = !info.ready && !info.fallback;
-      updatePill.classList.add('visible');
+      renderUpdatePill(currentUpdateInfo);
     });
   </script>
 </body>

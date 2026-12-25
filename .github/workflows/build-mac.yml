@@ -89,7 +89,8 @@ jobs:
       - name: Compile 1-Click Setup.exe with Inno Setup
         shell: pwsh
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" setup.iss
+          $pkgVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$pkgVersion" setup.iss
           Get-Item dist/Planck-Setup.exe
 
       - name: Create Windows ZIP Archive

@@ -1,6 +1,8 @@
 ; Planck — 1-Click Windows Setup Script
 #define MyAppName "Planck"
-#define MyAppVersion "1.0.25"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.0.28"
+#endif
 #define MyAppPublisher "Planck.ai"
 #define MyAppExeName "Planck.exe"
 
