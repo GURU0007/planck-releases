@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build-macos:
@@ -52,15 +53,14 @@ jobs:
           cp -R "$APP_PATH" dmg_root/
           ln -s /Applications dmg_root/Applications
           hdiutil create -volname "Planck" -srcfolder dmg_root -ov -format UDZO dist/Planck-Mac.dmg
-          cp dist/Planck-Mac.dmg dist/Planck-Stealth-Mac.dmg
-          cp dist/Planck-Mac.dmg dist/Planck.dmg
-          ls -lh dist/*.dmg
+          ls -lh dist/Planck-Mac.dmg
 
       - name: Upload macOS Build Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: macos-dist
-          path: dist/*.dmg
+          retention-days: 1
+          path: dist/Planck-Mac.dmg
 
   build-windows:
     runs-on: windows-latest
@@ -99,23 +99,14 @@ jobs:
           Compress-Archive -Path dist/Planck-win32-x64/* -DestinationPath dist/Planck-Windows.zip -Force
           Get-Item dist/Planck-Windows.zip
 
-      - name: Prepare Backward-Compatible File Copies
-        shell: pwsh
-        run: |
-          Copy-Item dist/Planck-Setup.exe dist/Planck.exe -Force
-          Copy-Item dist/Planck-Setup.exe dist/Planck-Stealth-Setup.exe -Force
-          Copy-Item dist/Planck-Windows.zip dist/Planck-Stealth-Windows.zip -Force
-
       - name: Upload Windows Build Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: windows-dist
+          retention-days: 1
           path: |
-            dist/Planck.exe
             dist/Planck-Setup.exe
             dist/Planck-Windows.zip
-            dist/Planck-Stealth-Setup.exe
-            dist/Planck-Stealth-Windows.zip
 
   release:
     needs: [build-macos, build-windows]
@@ -129,8 +120,28 @@ jobs:
           path: release-assets
           merge-multiple: true
 
+      - name: Prepare Backward-Compatible Release Filenames
+        run: |
+          cp release-assets/Planck-Mac.dmg release-assets/Planck-Stealth-Mac.dmg
+          cp release-assets/Planck-Mac.dmg release-assets/Planck.dmg
+          cp release-assets/Planck-Setup.exe release-assets/Planck.exe
+          cp release-assets/Planck-Setup.exe release-assets/Planck-Stealth-Setup.exe
+          cp release-assets/Planck-Windows.zip release-assets/Planck-Stealth-Windows.zip
+          ls -lh release-assets/
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: release-assets/*
           generate_release_notes: true
+
+      - name: Delete Temporary Workflow Artifacts
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IDS=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --paginate --jq '.artifacts[].id')
+          for id in $IDS; do
+            echo "Deleting temporary artifact $id..."
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" || true
+          done
