@@ -43,7 +43,13 @@ jobs:
 
       - name: Package macOS Universal Electron App (Apple Silicon & Intel)
         run: |
-          npx @electron/packager . Planck --platform=darwin --arch=universal --icon=icon.icns --out=dist --overwrite
+          npx @electron/packager . Planck --platform=darwin --arch=universal --icon=icon.icns --app-bundle-id=ai.planck.desktop --extend-info=extend-info.plist --out=dist --overwrite
+
+      - name: Ad-Hoc Sign macOS App Bundle (TCC & Apple Silicon Stability)
+        run: |
+          APP_PATH=$(find dist -name "Planck.app" -type d | head -n 1)
+          codesign --force --deep --options runtime --entitlements entitlements.mac.plist --sign - "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH" || true
 
       - name: Create Native macOS DMG with Applications Symlink
         run: |

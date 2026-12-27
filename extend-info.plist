@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Planck requires system audio capture permission to listen to meeting audio cleanly.</string>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>Planck requires screen recording access to enable system audio loopback and visual snap.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Planck requires microphone access when live transcription or voice mode is used.</string>
+</dict>
+</plist>

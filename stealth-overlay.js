@@ -754,8 +754,8 @@ if (!hasSingleInstanceLock) {
     sess.setPermissionCheckHandler(() => true);
     sess.setDevicePermissionHandler(() => true);
 
-    // Enable 1-click audio capture inside Electron (captures loopback audio from speakers/headphones)
-    sess.setDisplayMediaRequestHandler(async (_request, callback) => {
+    // Enable audio capture inside Electron (Windows: 1-click WASAPI loopback; macOS: native picker for CoreAudio Tap TCC)
+    const displayMediaHandler = async (_request, callback) => {
       try {
         // ONLY query physical displays ('screen'). Exclude 'window' so the stealth app never captures itself!
         // thumbnailSize: {width:0, height:0} bypasses GDI thumbnail generation for instant <5ms acquisition
@@ -773,7 +773,14 @@ if (!hasSingleInstanceLock) {
         console.error('[Stealth Overlay] Display media handler error:', err);
         callback(null);
       }
-    });
+    };
+
+    if (process.platform === 'darwin') {
+      // Electron 42-45 on macOS requires useSystemPicker: true so CoreAudio Tap permission prompts and audio streams initialize properly
+      sess.setDisplayMediaRequestHandler(displayMediaHandler, { useSystemPicker: true });
+    } else {
+      sess.setDisplayMediaRequestHandler(displayMediaHandler);
+    }
   };
 
   // Configure permissions & loopback audio capture on both default and custom stealth partition
