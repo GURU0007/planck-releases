@@ -305,6 +305,9 @@ function createStealthBallController({
     win.setContentProtection(true);
     win.setAlwaysOnTop(true, 'screen-saver');
     win.setSkipTaskbar(true);
+    if (process.platform === 'darwin') {
+      try { win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (_) {}
+    }
   }
 
   function showBall(refBounds) {

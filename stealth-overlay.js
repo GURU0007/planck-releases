@@ -349,6 +349,16 @@ async function checkForPlanckUpdates() {
   }
 }
 
+function applyStealthWindowFlags(win) {
+  if (!win || win.isDestroyed()) return;
+  win.setContentProtection(true);
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setSkipTaskbar(true);
+  if (process.platform === 'darwin') {
+    try { win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (_) {}
+  }
+}
+
 function createStealthWindow() {
   Menu.setApplicationMenu(null);
   const primaryDisplay = screen.getPrimaryDisplay();
@@ -449,8 +459,7 @@ function createStealthWindow() {
     mainWindow.show();
     syncContentViewBounds(true);
     syncTitlebarState();
-    mainWindow.setAlwaysOnTop(true, 'screen-saver');
-    mainWindow.setSkipTaskbar(true);
+    applyStealthWindowFlags(mainWindow);
     mainWindow.focus();
   }
 
@@ -462,8 +471,7 @@ function createStealthWindow() {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
-    mainWindow.setAlwaysOnTop(true, 'screen-saver');
-    mainWindow.setSkipTaskbar(true);
+    applyStealthWindowFlags(mainWindow);
     mainWindow.focus();
   };
 
@@ -593,9 +601,9 @@ function createStealthWindow() {
     if (updateBannerState) renderUpdateUI();
   });
 
-  // Explicitly enforce taskbar invisibility & default see-through opacity on Windows
+  // Explicitly enforce taskbar/Dock invisibility, capture exclusion & opacity
   mainWindow.once('ready-to-show', () => {
-    mainWindow.setSkipTaskbar(true);
+    applyStealthWindowFlags(mainWindow);
     mainWindow.setOpacity(0.90);
     mainWindow.setMinimumSize(360, 400);
     mainWindow.show();
@@ -610,7 +618,7 @@ function createStealthWindow() {
   // macOS: calls [window setSharingType:NSWindowSharingNone]
   // Zoom, Google Meet, Microsoft Teams, Slack, and Screen Recorders CANNOT CAPTURE THIS WINDOW!
   // =========================================================================
-  mainWindow.setContentProtection(true);
+  applyStealthWindowFlags(mainWindow);
 
   // Auto-detect: Accept CLI arg URL, or check localhost:3000, otherwise use Render cloud
   const localUrl = 'http://localhost:3000/live?app=stealth&stealth=true';
@@ -671,8 +679,7 @@ function createStealthWindow() {
       console.log('[Stealth] Floating ball restored');
     } else {
       mainWindow.show();
-      mainWindow.setAlwaysOnTop(true, 'screen-saver');
-      mainWindow.setSkipTaskbar(true);
+      applyStealthWindowFlags(mainWindow);
       console.log('[Stealth] Overlay restored');
     }
   });
@@ -863,6 +870,10 @@ if (!hasSingleInstanceLock) {
   setupSession(session.defaultSession);
   setupSession(stealthSession);
 
+  if (process.platform === 'darwin' && app.dock && typeof app.dock.hide === 'function') {
+    app.dock.hide();
+  }
+
   createStealthWindow();
 
   // Check GitHub Releases for newer desktop builds in packaged mode (or when PLANCK_CHECK_UPDATES=1)
@@ -899,5 +910,5 @@ app.on('will-quit', () => {
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  app.quit();
 });
