@@ -1,12 +1,15 @@
 {
   "name": "planck",
   "productName": "Planck",
-  "version": "1.0.29",
+  "version": "1.0.30",
   "description": "Planck",
   "author": "Planck.ai",
   "main": "stealth-overlay.js",
   "dependencies": {
     "electron-updater": "^6.8.11"
+  },
+  "optionalDependencies": {
+    "audiotee": "^0.0.7"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",

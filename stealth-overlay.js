@@ -33,6 +33,64 @@ let mainWindow = null;
 let contentView = null;
 let updateBannerState = null; // { text, ready, fallback, installing, releaseUrl, installerPath }
 let isInstallingUpdate = false;
+let macAudioTeeInstance = null;
+
+async function stopMacSystemAudioCapture() {
+  const inst = macAudioTeeInstance;
+  macAudioTeeInstance = null;
+  if (!inst) return;
+  try { inst.removeAllListeners(); } catch (_) {}
+  try { await inst.stop(); } catch (_) {}
+}
+
+ipcMain.handle('mac-system-audio-start', async () => {
+  if (process.platform !== 'darwin') {
+    return { ok: false, error: 'macOS-only CoreAudio Tap helper' };
+  }
+  await stopMacSystemAudioCapture();
+  try {
+    const binaryPath = path.join(__dirname, 'node_modules', 'audiotee', 'bin', 'audiotee');
+    if (!fs.existsSync(binaryPath)) {
+      return { ok: false, error: 'AudioTee binary missing from app bundle' };
+    }
+    try { fs.chmodSync(binaryPath, 0o755); } catch (_) {}
+    const { AudioTee } = await import('audiotee');
+    const tee = new AudioTee({
+      sampleRate: 16000,
+      chunkDurationMs: 50,
+      binaryPath,
+    });
+    macAudioTeeInstance = tee;
+
+    tee.on('data', ({ data }) => {
+      if (macAudioTeeInstance !== tee || !data || !data.length) return;
+      if (contentView && !contentView.webContents.isDestroyed()) {
+        contentView.webContents.send('mac-system-audio-data', data);
+      }
+    });
+    tee.on('error', (err) => {
+      console.error('[Mac AudioTee] Error:', err?.message || err);
+      if (macAudioTeeInstance === tee) {
+        macAudioTeeInstance = null;
+      }
+      if (contentView && !contentView.webContents.isDestroyed()) {
+        contentView.webContents.send('mac-system-audio-error', err?.message || String(err));
+      }
+    });
+
+    await tee.start();
+    return { ok: true, sampleRate: 16000 };
+  } catch (err) {
+    console.error('[Mac AudioTee] Failed to start:', err?.message || err);
+    await stopMacSystemAudioCapture();
+    return { ok: false, error: err?.message || String(err) };
+  }
+});
+
+ipcMain.handle('mac-system-audio-stop', async () => {
+  await stopMacSystemAudioCapture();
+  return { ok: true };
+});
 let fallbackOpenCooldownUntil = 0;
 let restoreStealthWindowOnSecondInstance = null;
 let isFlushingCookiesOnQuit = false;
@@ -683,6 +741,7 @@ function createStealthWindow() {
   });
 
   mainWindow.on('closed', () => {
+    stopMacSystemAudioCapture();
     restoreStealthWindowOnSecondInstance = null;
     ballCtrl.destroyBall();
     mainWindow = null;
@@ -754,8 +813,8 @@ if (!hasSingleInstanceLock) {
     sess.setPermissionCheckHandler(() => true);
     sess.setDevicePermissionHandler(() => true);
 
-    // Enable audio capture inside Electron (Windows: 1-click WASAPI loopback; macOS: native picker for CoreAudio Tap TCC)
-    const displayMediaHandler = async (_request, callback) => {
+    // Enable 1-click display/loopback capture inside Electron (Windows WASAPI loopback + P2P video capture)
+    sess.setDisplayMediaRequestHandler(async (_request, callback) => {
       try {
         // ONLY query physical displays ('screen'). Exclude 'window' so the stealth app never captures itself!
         // thumbnailSize: {width:0, height:0} bypasses GDI thumbnail generation for instant <5ms acquisition
@@ -773,14 +832,7 @@ if (!hasSingleInstanceLock) {
         console.error('[Stealth Overlay] Display media handler error:', err);
         callback(null);
       }
-    };
-
-    if (process.platform === 'darwin') {
-      // Electron 42-45 on macOS requires useSystemPicker: true so CoreAudio Tap permission prompts and audio streams initialize properly
-      sess.setDisplayMediaRequestHandler(displayMediaHandler, { useSystemPicker: true });
-    } else {
-      sess.setDisplayMediaRequestHandler(displayMediaHandler);
-    }
+    });
   };
 
   // Configure permissions & loopback audio capture on both default and custom stealth partition
@@ -818,6 +870,7 @@ if (!hasSingleInstanceLock) {
 }
 
 app.on('will-quit', () => {
+  stopMacSystemAudioCapture();
   globalShortcut.unregisterAll();
 });
 
