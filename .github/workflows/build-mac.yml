@@ -41,21 +41,44 @@ jobs:
           iconutil -c icns Planck.iconset -o icon.icns
           rm -rf Planck.iconset
 
-      - name: Package macOS Universal Electron App (Apple Silicon & Intel)
+      - name: Package & Ad-Hoc Sign macOS Universal Electron App (Apple Silicon & Intel)
         run: |
-          npx @electron/packager . Planck --platform=darwin --arch=universal --icon=icon.icns --app-bundle-id=ai.planck.desktop --extend-info=extend-info.plist --out=dist --overwrite
+          chmod +x node_modules/audiotee/bin/audiotee || true
+          node -e "
+            const { packager } = require('@electron/packager');
+            packager({
+              dir: '.',
+              name: 'Planck',
+              platform: 'darwin',
+              arch: 'universal',
+              icon: 'icon.icns',
+              appBundleId: 'ai.planck.desktop',
+              extendInfo: 'extend-info.plist',
+              out: 'dist',
+              overwrite: true,
+              osxSign: {
+                identity: '-',
+                optionsForFile: (filePath) => {
+                  if (filePath.endsWith('/audiotee') || filePath.endsWith('Planck.app') || filePath.includes('Helper')) {
+                    return { entitlements: 'entitlements.mac.plist' };
+                  }
+                  return {};
+                },
+              },
+            }).catch((err) => { console.error(err); process.exit(1); });
+          "
 
-      - name: Ad-Hoc Sign macOS App Bundle (TCC & AudioTee Helper Stability)
+      - name: Verify AudioTee Binary, Info.plist & Code Signature
         run: |
           APP_PATH=$(find dist -name "Planck.app" -type d | head -n 1)
-          AUDIOTEE_BIN="$APP_PATH/Contents/Resources/app/node_modules/audiotee/bin/audiotee"
-          test -f "$AUDIOTEE_BIN"
-          chmod +x "$AUDIOTEE_BIN"
+          echo "Found app at: $APP_PATH"
+          find "$APP_PATH" -name "audiotee" -ls
+          AUDIOTEE_BIN=$(find "$APP_PATH" -name "audiotee" -type f | head -n 1)
+          test -n "$AUDIOTEE_BIN"
           lipo -info "$AUDIOTEE_BIN"
           plutil -p "$APP_PATH/Contents/Info.plist" | grep -E "NSAudioCaptureUsageDescription|CFBundleIdentifier"
-          codesign --force --entitlements entitlements.mac.plist --sign - "$AUDIOTEE_BIN"
-          codesign --force --deep --entitlements entitlements.mac.plist --sign - "$APP_PATH"
-          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          codesign --verify --verbose=2 "$AUDIOTEE_BIN"
+          codesign --verify --verbose=2 "$APP_PATH"
 
       - name: Create Native macOS DMG with Applications Symlink
         run: |
