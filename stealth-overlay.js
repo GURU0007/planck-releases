@@ -53,16 +53,20 @@ ipcMain.handle('mac-system-audio-start', async () => {
   }
   await stopMacSystemAudioCapture();
   try {
+    let realFs = fs;
+    try { realFs = require('original-fs'); } catch (_) {}
     const candidateBins = [
-      path.join(__dirname, 'node_modules', 'audiotee', 'bin', 'audiotee'),
-      path.join(process.resourcesPath || '', 'app', 'node_modules', 'audiotee', 'bin', 'audiotee'),
       path.join(process.resourcesPath || '', 'app.asar.unpacked', 'node_modules', 'audiotee', 'bin', 'audiotee'),
+      path.join(process.resourcesPath || '', 'app', 'node_modules', 'audiotee', 'bin', 'audiotee'),
+      path.join(__dirname, 'node_modules', 'audiotee', 'bin', 'audiotee'),
     ];
-    const binaryPath = candidateBins.find((p) => p && fs.existsSync(p));
+    const binaryPath = candidateBins.find((p) => p && !p.includes(`.asar${path.sep}`) && realFs.existsSync(p));
     if (!binaryPath) {
       return { ok: false, error: 'AudioTee binary missing from app bundle' };
     }
-    try { fs.chmodSync(binaryPath, 0o755); } catch (_) {}
+    try {
+      if ((realFs.statSync(binaryPath).mode & 0o111) === 0) realFs.chmodSync(binaryPath, 0o755);
+    } catch (_) {}
     const { AudioTee } = await import('audiotee');
     const tee = new AudioTee({
       sampleRate: 16000,
