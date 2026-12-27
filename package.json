@@ -1,7 +1,7 @@
 {
   "name": "planck",
   "productName": "Planck",
-  "version": "1.0.31",
+  "version": "1.0.32",
   "description": "Planck",
   "author": "Planck.ai",
   "main": "stealth-overlay.js",

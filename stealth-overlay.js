@@ -43,14 +43,23 @@ async function stopMacSystemAudioCapture() {
   try { await inst.stop(); } catch (_) {}
 }
 
+ipcMain.on('planck-get-version', (event) => {
+  event.returnValue = app.getVersion();
+});
+
 ipcMain.handle('mac-system-audio-start', async () => {
   if (process.platform !== 'darwin') {
     return { ok: false, error: 'macOS-only CoreAudio Tap helper' };
   }
   await stopMacSystemAudioCapture();
   try {
-    const binaryPath = path.join(__dirname, 'node_modules', 'audiotee', 'bin', 'audiotee');
-    if (!fs.existsSync(binaryPath)) {
+    const candidateBins = [
+      path.join(__dirname, 'node_modules', 'audiotee', 'bin', 'audiotee'),
+      path.join(process.resourcesPath || '', 'app', 'node_modules', 'audiotee', 'bin', 'audiotee'),
+      path.join(process.resourcesPath || '', 'app.asar.unpacked', 'node_modules', 'audiotee', 'bin', 'audiotee'),
+    ];
+    const binaryPath = candidateBins.find((p) => p && fs.existsSync(p));
+    if (!binaryPath) {
       return { ok: false, error: 'AudioTee binary missing from app bundle' };
     }
     try { fs.chmodSync(binaryPath, 0o755); } catch (_) {}
@@ -61,6 +70,7 @@ ipcMain.handle('mac-system-audio-start', async () => {
       binaryPath,
     });
     macAudioTeeInstance = tee;
+    const recentStderr = [];
 
     tee.on('data', ({ data }) => {
       if (macAudioTeeInstance !== tee || !data || !data.length) return;
@@ -69,16 +79,26 @@ ipcMain.handle('mac-system-audio-start', async () => {
       }
     });
     tee.on('error', (err) => {
-      console.error('[Mac AudioTee] Error:', err?.message || err);
+      const detail = [err?.message || String(err), recentStderr.join(' | ')].filter(Boolean).join(' :: ');
+      console.error('[Mac AudioTee] Error:', detail);
       if (macAudioTeeInstance === tee) {
         macAudioTeeInstance = null;
       }
       if (contentView && !contentView.webContents.isDestroyed()) {
-        contentView.webContents.send('mac-system-audio-error', err?.message || String(err));
+        contentView.webContents.send('mac-system-audio-error', detail);
       }
     });
 
     await tee.start();
+    if (tee.process && tee.process.stderr) {
+      tee.process.stderr.on('data', (chunk) => {
+        const lines = String(chunk || '').split('\n').map((s) => s.trim()).filter(Boolean);
+        for (const line of lines) {
+          recentStderr.push(line);
+          if (recentStderr.length > 4) recentStderr.shift();
+        }
+      });
+    }
     return { ok: true, sampleRate: 16000 };
   } catch (err) {
     console.error('[Mac AudioTee] Failed to start:', err?.message || err);

@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('planckElectron', {
   platform: process.platform,
+  appVersion: ipcRenderer.sendSync('planck-get-version'),
   openExternal: (url) => {
     if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
       ipcRenderer.send('open-external', url);
