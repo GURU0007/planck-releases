@@ -45,7 +45,9 @@ jobs:
         run: |
           chmod +x node_modules/audiotee/bin/audiotee || true
           node -e "
+            const path = require('path');
             const { packager } = require('@electron/packager');
+            const entitlements = path.resolve('entitlements.mac.plist');
             packager({
               dir: '.',
               name: 'Planck',
@@ -56,13 +58,18 @@ jobs:
               extendInfo: 'extend-info.plist',
               out: 'dist',
               overwrite: true,
+              asar: {
+                unpack: '**/audiotee/**',
+              },
               osxSign: {
                 identity: '-',
+                identityValidation: false,
+                continueOnError: false,
                 optionsForFile: (filePath) => {
                   if (filePath.endsWith('/audiotee') || filePath.endsWith('Planck.app') || filePath.includes('Helper')) {
-                    return { entitlements: 'entitlements.mac.plist' };
+                    return { entitlements, hardenedRuntime: false, timestamp: 'none' };
                   }
-                  return {};
+                  return { hardenedRuntime: false, timestamp: 'none' };
                 },
               },
             }).catch((err) => { console.error(err); process.exit(1); });
