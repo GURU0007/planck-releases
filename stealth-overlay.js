@@ -855,7 +855,11 @@ if (!hasSingleInstanceLock) {
           fetchWindowIcons: false,
         });
         if (sources && sources.length > 0) {
-          callback({ video: sources[0], audio: 'loopback' });
+          const mediaResponse = { video: sources[0] };
+          if (_request?.audioRequested && process.platform !== 'darwin') {
+            mediaResponse.audio = 'loopback';
+          }
+          callback(mediaResponse);
         } else {
           callback(null);
         }
