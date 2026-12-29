@@ -1,0 +1,60 @@
+name: Build Windows Desktop App
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Build Dependencies
+        run: npm install
+
+      - name: Package Windows x64 App
+        run: |
+          npx @electron/packager . Planck --platform=win32 --arch=x64 --icon=icon.ico --out=dist --overwrite --win32metadata.ProductName="Planck" --win32metadata.FileDescription="Planck" --win32metadata.InternalName="Planck" --win32metadata.OriginalFilename="Planck.exe" --win32metadata.CompanyName="Planck.ai"
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+
+      - name: Compile 1-Click Setup.exe with Inno Setup
+        shell: pwsh
+        run: |
+          $pkgVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$pkgVersion" setup.iss
+          Get-Item dist/Planck-Setup.exe
+
+      - name: Publish Windows Assets to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          Copy-Item dist/Planck-Setup.exe release-assets/Planck-Setup.exe
+          Copy-Item dist/Planck-Setup.exe release-assets/Planck.exe
+          Copy-Item dist/Planck-Setup.exe release-assets/Planck-Stealth-Setup.exe
+
+          gh release view $env:GITHUB_REF_NAME *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:GITHUB_REF_NAME --generate-notes
+            $global:LASTEXITCODE = 0
+          }
+          gh release upload $env:GITHUB_REF_NAME (Get-ChildItem release-assets/*).FullName --clobber
