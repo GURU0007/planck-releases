@@ -2,7 +2,7 @@
 // Uses OS-level capture exclusion (WDA_EXCLUDEFROMCAPTURE on Windows, NSWindowSharingNone on macOS)
 // The window is 100% visible on your physical screen, but completely INVISIBLE to Zoom, Meet, Teams screen shares!
 
-const { app, BrowserWindow, WebContentsView, Menu, screen, globalShortcut, session, desktopCapturer, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, screen, globalShortcut, session, desktopCapturer, shell, ipcMain, systemPreferences } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -13,6 +13,22 @@ const { recognizeImages: recognizeNativeImages } = require('./native_os_ocr');
 
 const TITLEBAR_HEIGHT = 36;
 const RELEASES_API_URL = 'https://api.github.com/repos/GURU0007/planck-releases/releases/latest';
+
+function logSnapDiag(msg, data = null) {
+  const line = `[${new Date().toISOString()}] [SnapDiag] ${msg}${data !== null && data !== undefined ? ' ' + JSON.stringify(data) : ''}`;
+  console.log(line);
+  try {
+    const logDir = app.getPath('logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    fs.appendFileSync(path.join(logDir, 'snap-diag.log'), line + '\n');
+  } catch (e) {}
+}
+
+ipcMain.on('planck-snap-diag', (_event, payload) => {
+  if (payload && typeof payload === 'object') {
+    logSnapDiag(`[Renderer] ${payload.msg || ''}`, payload.data ?? null);
+  }
+});
 
 ipcMain.handle('planck-native-ocr', async (_event, images) => {
   return recognizeNativeImages(images);
@@ -846,6 +862,16 @@ if (!hasSingleInstanceLock) {
 
     // Enable 1-click display/loopback capture inside Electron (Windows WASAPI loopback + P2P video capture)
     sess.setDisplayMediaRequestHandler(async (_request, callback) => {
+      const screenAccess = process.platform === 'darwin' && typeof systemPreferences?.getMediaAccessStatus === 'function'
+        ? systemPreferences.getMediaAccessStatus('screen')
+        : 'n/a';
+      logSnapDiag('setDisplayMediaRequestHandler invoked', {
+        platform: process.platform,
+        screenAccess,
+        audioRequested: Boolean(_request?.audioRequested),
+        videoRequested: Boolean(_request?.videoRequested),
+        url: _request?.frame?.url || null
+      });
       try {
         // ONLY query physical displays ('screen'). Exclude 'window' so the stealth app never captures itself!
         // thumbnailSize: {width:0, height:0} bypasses GDI thumbnail generation for instant <5ms acquisition
@@ -854,16 +880,26 @@ if (!hasSingleInstanceLock) {
           thumbnailSize: { width: 0, height: 0 },
           fetchWindowIcons: false,
         });
+        logSnapDiag('desktopCapturer.getSources result', {
+          count: sources ? sources.length : 0,
+          sources: (sources || []).map(s => ({ id: s.id, name: s.name }))
+        });
         if (sources && sources.length > 0) {
           const mediaResponse = { video: sources[0] };
           if (_request?.audioRequested && process.platform !== 'darwin') {
             mediaResponse.audio = 'loopback';
           }
+          logSnapDiag('calling display media callback', {
+            videoId: sources[0].id,
+            hasAudio: Boolean(mediaResponse.audio)
+          });
           callback(mediaResponse);
         } else {
+          logSnapDiag('no screen sources returned, calling callback(null)');
           callback(null);
         }
       } catch (err) {
+        logSnapDiag('Display media handler error', { name: err?.name, message: err?.message, stack: err?.stack });
         console.error('[Stealth Overlay] Display media handler error:', err);
         callback(null);
       }

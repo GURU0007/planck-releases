@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('planckElectron', {
   resizeTo: (width, height) => ipcRenderer.send('overlay-resize-to', { width, height }),
   moveTo: (x, y) => ipcRenderer.send('overlay-move-to', { x, y }),
   ocrImages: (images) => ipcRenderer.invoke('planck-native-ocr', images),
+  logSnapDiag: (msg, data) => ipcRenderer.send('planck-snap-diag', { msg, data }),
   startMacSystemAudio: () => ipcRenderer.invoke('mac-system-audio-start'),
   stopMacSystemAudio: () => ipcRenderer.invoke('mac-system-audio-stop'),
   onMacSystemAudioData: (callback) => {
